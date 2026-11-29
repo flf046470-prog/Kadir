@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<title>FioreMatch · Quest</title>
+<link rel="stylesheet" href="style.css">
+<script src="panel.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <button class="brand" data-section="home" aria-label="FioreMatch ana sayfa"><img src="mark.svg" width="37" height="37" alt="">FioreMatch</button>
+  <nav aria-label="Ana menü"><button data-section="home">Ana sayfa</button><button data-section="plans">Üyelikler</button></nav>
+</header>
+<main>
+  <section id="gate"><h1 id="gateTitle">Hesabın kontrol ediliyor</h1><p id="gateText" role="status"></p><div class="actions" id="gateActions" hidden><button class="primary" data-action="retry">Yeniden dene</button><button class="secondary" data-action="exit">Çıkış</button></div></section>
+  <section id="home" hidden>
+    <div class="split">
+      <div class="intro">
+        <p class="context">Meta Quest <span> / </span> 18+</p>
+        <h1>Kendi dilinde<br><em>tanış.</em></h1>
+        <p class="lead">Ortak ilgi alanların olan kişileri keşfet. Eşleştiğinde her biriniz kendi dilinizde yazabilirsiniz.</p>
+        <div class="actions"><button id="explore" class="primary">Keşfet’i aç <span aria-hidden="true">↗</span></button><button class="secondary" data-section="plans">Üyelikleri incele</button></div>
+      </div>
+      <article class="conversation">
+        <div class="convhead"><span class="avatar rose">L</span><div><strong>Lena</strong><small>Berlin · Almanca</small></div><small class="sampleTag">Örnek sohbet</small></div>
+        <div class="bubbles">
+          <p class="bubble">Hafta sonu için en sevdiğin rota neresi?</p>
+          <button id="showOriginal" class="textbtn" aria-expanded="false">Almanca aslını göster</button>
+          <p id="original" class="original" lang="de" hidden>Welche Route magst du am Wochenende am liebsten?</p>
+          <p class="bubble sent">Vapurla Kadıköy’e geçip sahilde yürümek.</p>
+        </div>
+        <div class="route"><span>Berlin</span><span class="line"></span><img width="24" height="24" src="mark.svg" alt=""><span class="line"></span><span>İstanbul</span></div>
+      </article>
+    </div>
+    <div class="homefoot"><span id="homeMode"></span><button id="vrLounge" class="textbtn" data-action="vr" hidden>VR salonunu aç ↗</button><button id="homeLogin" class="textbtn" data-site="/tr/login" hidden>Hesabıma giriş yap ↗</button></div>
+  </section>
+  <section id="plans" hidden>
+    <div class="sectionhead"><div><p class="context">FioreMatch <span> / </span> Üyelikler</p><h1>Aylık planlar</h1></div><button class="secondary" id="restore" data-action="restore">Satın alımları geri yükle</button></div>
+    <p id="accountLine" class="account"></p>
+    <div class="plans">
+      <article class="plan"><h2>Ücretsiz</h2><p class="price">0 <small>USD</small></p><p class="period">Her zaman ücretsiz</p><ul><li>Profil oluşturma ve eşleşme</li><li>Eşleşmelerle mesajlaşma</li><li>Günde 15 çeviri</li></ul><button class="secondary" id="free">Keşfet’e geç</button></article>
+      <article class="plan plus"><h2>PLUS</h2><p class="price" id="plusPrice">—</p><p class="period" id="plusPeriod">Aylık toplam</p><ul><li>Günde 200 beğeni</li><li>Seni beğenenleri görme</li><li>Gelişmiş filtreler ve sınırsız çeviri</li></ul><button class="primary" id="plus" data-product="fiore_plus_monthly">PLUS’a geç</button></article>
+      <article class="plan vip"><h2>VIP</h2><p class="price" id="vipPrice">—</p><p class="period" id="vipPeriod">Aylık toplam</p><ul><li>PLUS özelliklerinin tamamı</li><li>Sınırsız beğeni ve keşfette öncelik</li><li>Profil ziyaretçilerini görme</li></ul><button class="lightbtn" id="vip" data-product="fiore_vip_monthly">VIP’ye geç</button></article>
+    </div>
+    <p class="terms">Abonelik her ay otomatik yenilenir. Bir sonraki ödemeyi durdurmak için Meta hesabından iptal edebilirsin. Erişimin, ödediğin dönemin sonuna kadar sürer.</p>
+    <div class="planlinks"><button class="textbtn" id="refresh" data-action="catalog">Mağazayı yenile</button><button class="textbtn legal" data-site="/tr/legal/terms">Kullanım koşulları</button><button class="textbtn legal" data-site="/tr/legal/privacy">Gizlilik</button></div>
+  </section>
+  <section id="sample" hidden>
+    <div class="sectionhead"><div><p class="context">Önizleme <span> / </span> Örnek profiller</p><h1>Keşfet</h1></div><button class="secondary" data-section="home">Ana sayfaya dön</button></div>
+    <div class="samplecard"><span class="avatar big" id="initial"></span><div><small id="place"></small><h2 id="name"></h2><p id="bio"></p><p class="interests" id="interests"></p></div></div>
+    <div class="actions"><button class="secondary" id="pass">Sıradaki profil →</button><button class="primary" id="like">Beğen ♡</button></div>
+    <p id="sampleStatus" class="terms" role="status"></p>
+  </section>
+  <p class="notice" id="notice" role="status" hidden></p>
+</main>
+</body>
+</html>

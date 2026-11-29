@@ -22,6 +22,7 @@ import type { RelationshipGoalId } from "@/lib/domain/taxonomies";
 export type ProfileCard = {
   id: string;
   displayName: string;
+  avatarStyle?: number;
   /** Derived from the birthdate on every read, so it is never a day stale. */
   age: number | null;
   bio: string | null;
@@ -61,6 +62,7 @@ export async function loadProfileCards(
       .select({
         id: profiles.userId,
         displayName: users.displayName,
+        avatarStyle: profiles.avatarStyle,
         birthdate: users.birthdate,
         bio: profiles.bio,
         cityId: profiles.cityId,
@@ -104,6 +106,7 @@ export async function loadProfileCards(
     cards.set(row.id, {
       id: row.id,
       displayName: row.displayName,
+      avatarStyle: row.avatarStyle,
       age: ageOn(row.birthdate),
       bio: row.bio,
       // City and country share one setting: hiding the city but publishing the

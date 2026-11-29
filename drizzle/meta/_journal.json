@@ -141,6 +141,41 @@
       "when": 1788678988657,
       "tag": "0019_chief_titanium_man",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1791582131078,
+      "tag": "0020_giant_tag",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795441514600,
+      "tag": "0021_meta_quest_annual",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795459543376,
+      "tag": "0022_vr_room_start",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795459734553,
+      "tag": "0023_vr_avatar",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795460058695,
+      "tag": "0024_vr_device_grant",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "@/i18n/navigation";
+import Link from "next/link";
 
 export function AppNav({
   locale,
@@ -66,6 +67,7 @@ export function AppNav({
       <a href={`/${locale}/app/profile`} className={destination}>
         {labels.profile}
       </a>
+      <Link href="/vr/index.html" prefetch={false} className={destination}>FioreMatch VR</Link>
       {isModerator && (
         <a
           href={`/${locale}/app/moderation`}

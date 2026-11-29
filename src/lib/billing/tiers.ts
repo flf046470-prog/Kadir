@@ -200,7 +200,7 @@ export function isTier(value: string): value is Tier {
  */
 export type SubscriptionStatus = "active" | "past_due" | "canceled" | "expired";
 
-const STATUSES_WITH_ACCESS: SubscriptionStatus[] = ["active", "past_due"];
+export const STATUSES_WITH_ACCESS: SubscriptionStatus[] = ["active", "past_due", "canceled"];
 
 /**
  * The tier a subscription grants right now.
@@ -218,7 +218,7 @@ export function activeTier(
 ): Tier {
   if (!subscription) return "free";
   if (subscription.currentPeriodEnd.getTime() <= now.getTime()) return "free";
-  if (!STATUSES_WITH_ACCESS.includes(subscription.status) && subscription.status !== "canceled") {
+  if (!STATUSES_WITH_ACCESS.includes(subscription.status)) {
     return "free";
   }
   return subscription.tier;

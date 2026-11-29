@@ -1,94 +1,19 @@
-# Meta Horizon Store — girilecek her alan
+# FioreMatch · Türkçe mağaza metni
 
-Kopyalanıp yapıştırılmak üzere.
+**Ad:** FioreMatch
 
-**Önce bunu oku:** [`submission.md`](submission.md). Bu sayfanın
-yayınlanabilmesi için başlık için derlenmiş bir APK gerekiyor ve FioreMatch'in
-yok. Aşağıdaki metin, o soru cevaplandığında hazır olsun diye yazıldı.
+**Kısa açıklama:** Meta Quest’te yeni insanlarla tanış ve eşleşmelerinle kendi dilinde yazış.
 
----
+**Tam açıklama:**
 
-## Uygulama adı
+FioreMatch, 18 yaş ve üzerindeki kişiler için bir tanışma uygulamasıdır. Quest’te bir panel olarak açılır. FioreMatch hesabınla giriş yap, profilleri keşfet ve karşılıklı beğeniyle eşleştiğin kişilerle sohbet et. Farklı dillerde yazışırken mesajın çevirisini ve özgün metnini görebilirsin.
 
-```
-FioreMatch
-```
+Ücretsiz üyelikle başlayabilirsin. Daha fazla özellik için aylık PLUS ve VIP seçeneklerini uygulamada karşılaştırabilirsin. İki planın da ABD fiyatı aylık 1,00 dolardır. Bölgen için geçerli fiyatı satın almadan önce Meta gösterir. Aboneliğini Meta hesabından yönetebilirsin.
 
-## Kısa açıklama  (Meta kartlarda ~80 karakterden sonrasını kırpıyor)
+**Başvuru alanları:** Panel (2D), Türkçe, sosyal/tanışma, uygulama içi abonelik. Hedef kitle 18+. Resmî yaş derecesini mağaza anketinin sonucu belirler. İnternet ve FioreMatch hesabı gerekir.
 
-```
-Ortak diliniz olmasa da tanışın — mesajlar sohbetin içinde çevrilir
-```
-67 karakter
+**Yayıncı tarafından doğrulanacak iletişim bilgileri:**
 
-## Tam açıklama
-
-```
-FioreMatch, ortak bir diliniz olmadan da tanışabileceğiniz bir uygulama.
-
-DİL ENGELİ DİYE BİR ŞEY YOK
-İkinizin de konuştuğu bir dil yoksa mesajlar sohbetin içinde otomatik çevrilir
-ve sana bunun neden olduğu söylenir. Orijinal metin her zaman çevirinin altında
-durur. Arayüz 12 dilde.
-
-GÜNÜN 5'İ
-Her gün senin için seçilmiş beş kişi. Akış değil — beş karar.
-
-SANAL BULUŞMALAR
-Planlanan, iki kişinin kabul ettiği buluşmalar. Kimse bir odaya davetsiz
-alınmaz; her buluşmanın bir kaydı ve iki tarafın da onayı vardır.
-
-GÜVENLİK SONRADAN EKLENMEDİ
-Engelleme, raporlama, dolandırıcılık örüntü tespiti ve insan incelemeli
-moderasyon ilk günden var. Fotoğraflar üye görmeden önce taranır.
-```
-
-## Kategori
-
-```
-Sosyal
-```
-
-Meta'nın "Dating" diye ayrı bir kategorisi yok; Sosyal doğru yer. Ama
-`submission.md`'deki politika sorusu burada başlıyor — kategori seçimi o soruyu
-çözmez.
-
-## Yaş derecelendirmesi ve içerik
-
-18+. Meta'nın IARC anketinde şunlar açıkça işaretlenmeli:
-
-- kullanıcılar arasında serbest metin mesajlaşma
-- kullanıcı tarafından yüklenen fotoğraf
-- yabancılarla eşleştirme
-- konum tabanlı öneri (şehir düzeyinde; kesin konum paylaşılmaz)
-
-Eksik beyan, incelemede reddin en sık sebebi ve düzeltilmesi yeniden gönderim
-gerektiriyor.
-
-## Konfor derecesi
-
-Meta her başlık için bir konfor derecesi ister. Buluşma odaları hareketsiz ve
-oturarak kullanılacak şekilde tasarlanmalı:
-
-```
-Rahat (Comfortable)
-```
-
-Bu bir tasarım kararı, bir form alanı değil — istemci yapılırken hareketli
-kamera kullanılırsa bu derece değişir ve listeleme yanlış olur.
-
-## Destek ve yasal
-
-| | |
-| --- | --- |
-| Destek e-postası | support@fiorematch.com |
-| Gizlilik politikası | https://fiorematch.com/tr/legal/privacy |
-| Kullanım şartları | https://fiorematch.com/tr/legal/terms |
-| Web sitesi | https://fiorematch.com |
-
-## Ekran görüntüleri
-
-2560×1440, en az beş adet. **Henüz üretilemez:** bunların headset içinden
-alınmış gerçek görüntüler olması gerekiyor ve istemci yok. Telefon ekran
-görüntüsü koymak, incelemede 2B uygulama olarak değerlendirilip reddedilmenin
-en doğrudan yolu.
+- Destek: support@fiorematch.com
+- Gizlilik: https://fiorematch.com/tr/legal/privacy
+- Koşullar: https://fiorematch.com/tr/legal/terms

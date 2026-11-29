@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application' version '8.8.2'
+}
+
+def configValue = { name -> providers.gradleProperty(name).orElse(providers.environmentVariable(name)).getOrElse('') }
+def metaId = configValue('META_APP_ID')
+def site = configValue('QUEST_SITE_ORIGIN') ?: 'https://fiorematch.com'
+def signingPath = configValue('QUEST_KEYSTORE')
+if (metaId && !(metaId ==~ /[1-9][0-9]{1,23}/)) throw new GradleException('META_APP_ID must be the numeric Horizon app ID.')
+if (site) {
+    def uri = new URI(site)
+    if (uri.scheme != 'https' || !uri.host || uri.userInfo || uri.query || uri.fragment || !(uri.path in ['', '/'])) {
+        throw new GradleException('QUEST_SITE_ORIGIN must be an HTTPS origin without a path.')
+    }
+    site = site.replaceAll('/$', '')
+}
+
+android {
+    namespace 'com.fiorematch.quest'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId 'com.fiorematch.quest'
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+        ndk { abiFilters 'arm64-v8a' }
+        buildConfigField 'String', 'META_APP_ID', groovy.json.JsonOutput.toJson(metaId)
+        buildConfigField 'String', 'SITE_ORIGIN', groovy.json.JsonOutput.toJson(site)
+    }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    signingConfigs {
+        if (signingPath) {
+            publisher {
+                storeFile file(signingPath)
+                storePassword configValue('QUEST_STORE_PASSWORD')
+                keyAlias configValue('QUEST_KEY_ALIAS')
+                keyPassword configValue('QUEST_KEY_PASSWORD')
+                enableV2Signing true
+            }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.preview'; versionNameSuffix '-preview' }
+        release {
+            if (signingPath) signingConfig signingConfigs.publisher
+            minifyEnabled false
+        }
+    }
+}
+def signingParts = [signingPath, configValue('QUEST_STORE_PASSWORD'), configValue('QUEST_KEY_ALIAS'), configValue('QUEST_KEY_PASSWORD')]
+if (signingParts.any { it } && !signingParts.every { it }) {
+    throw new GradleException('Set all four QUEST signing settings, or leave them empty to generate an unsigned release APK.')
+}
+dependencies { implementation 'com.meta.horizon.platform.ovr:android-platform-sdk:77.0.1' }
