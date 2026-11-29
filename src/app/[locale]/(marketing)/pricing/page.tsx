@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { useTranslations } from "next-intl";
 import { PageHero } from "@/components/PageHero";
+import { QuestPricingEntry } from "@/components/native/QuestPricingEntry";
 import { PricingCard } from "@/components/PricingCard";
 import { JsonLd } from "@/components/JsonLd";
 import { buildMetadata, faqSchema } from "@/lib/seo";
@@ -45,6 +46,7 @@ export default function PricingPage() {
 
   return (
     <>
+      <QuestPricingEntry />
       <JsonLd data={faqSchema(faqs)} />
       <PageHero eyebrow="Pricing" title={t("title")} subtitle={t("subtitle")} />
 

@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "./client";
-import { users, virtualDateInvites, virtualDateUsage } from "./schema";
+import { users, virtualDateInvites } from "./schema";
 import { resolveMatchFor } from "./messaging";
 import { advisoryLockKey } from "./advisory-lock";
 import { tierOf, virtualDateAllowance } from "./entitlements";
@@ -16,18 +16,7 @@ import { INVITE_TTL_DAYS, UNSCHEDULED_DATE_HOURS } from "@/lib/virtual-dates/rul
  * scheduling and answering today, and the VR client — when there is one — has a
  * surface to connect to rather than a design to invent.
  *
- * **Where the allowance is spent, and why it is spent twice.**
- *
- * A virtual date is the first thing in this product that costs money *while it
- * runs*: two people in a voice-and-network session, billed by the minute. So
- * the ceiling is not a fairness device like the like limit, it is a cost
- * control, and it has to be spent by everyone the cost is incurred for.
- *
- * The inviter's allowance is checked when they invite — sending an invitation
- * you cannot honour wastes the other person's answer. Both allowances are
- * checked *and spent* on acceptance, which is the moment a room would be
- * created. Charging only the inviter would make the limit trivially avoidable:
- * a member out of dates would simply ask to be invited.
+ * Acceptance records consent. The relay charges only once both participants are ready.
  */
 
 export { INVITE_TTL_DAYS, UNSCHEDULED_DATE_HOURS } from "@/lib/virtual-dates/rules";
@@ -257,35 +246,16 @@ export async function respondToInvite(
   }
 
   if (response === "decline") {
-    await db
+    const declined = await db
       .update(virtualDateInvites)
       .set({ status: "declined", respondedAt: now })
-      .where(eq(virtualDateInvites.id, inviteId));
+      .where(and(eq(virtualDateInvites.id, inviteId), eq(virtualDateInvites.status, "pending")))
+      .returning({ id: virtualDateInvites.id });
 
-    return { ok: true, status: "declined" };
+    return declined.length ? { ok: true, status: "declined" } : { ok: false, reason: "already_answered" };
   }
 
-  /**
-   * The claim, both allowance checks and the two charges are one transaction.
-   *
-   * They have to be, and the reason is two distinct races that both end with
-   * somebody getting a date they did not pay for:
-   *
-   *  - **The same invitation, accepted twice.** Two taps on a slow connection.
-   *    Without a `status = 'pending'` guard on the update, both commit and each
-   *    inserts a full pair of usage rows — one date costing two of each
-   *    member's five. `inviteToVirtualDate` and `cancelInvite` already guard
-   *    this way; this path did not.
-   *  - **Two different invitations, accepted at once.** The status guard does
-   *    not help here, because the two rows are different. Both calls read "one
-   *    left" before either writes, and the month ends at six of five.
-   *
-   * The advisory locks fix the second: every acceptance takes one per member,
-   * so any two acceptances sharing a member serialise. Taken in sorted order
-   * because two people accepting each other's invitations simultaneously would
-   * otherwise take the same pair in opposite orders and deadlock. The same
-   * mechanism guards the like/match path, for the same kind of reason.
-   */
+  // Serialize consent and allowance checks with concurrent room starts for either member.
   const [first, second] = [userId, invite.fromUserId].sort();
 
   return db.transaction(async (tx) => {
@@ -324,21 +294,6 @@ export async function respondToInvite(
      */
     if (!mine.allowed) throw new OutOfDates("you", mine.limit);
     if (!theirs.allowed) throw new OutOfDates("them", theirs.limit);
-
-    await tx.insert(virtualDateUsage).values([
-      {
-        userId: invite.toUserId,
-        matchId: invite.matchId,
-        environment: invite.environment,
-        startedAt: now
-      },
-      {
-        userId: invite.fromUserId,
-        matchId: invite.matchId,
-        environment: invite.environment,
-        startedAt: now
-      }
-    ]);
 
     return { ok: true as const, status: "accepted" as const };
   }).catch((error) => {
@@ -456,7 +411,7 @@ export async function listUpcomingDates(
         eq(virtualDateInvites.status, "accepted"),
         or(eq(virtualDateInvites.fromUserId, userId), eq(virtualDateInvites.toUserId, userId)),
         or(
-          gt(virtualDateInvites.scheduledFor, now),
+          gt(virtualDateInvites.scheduledFor, new Date(now.getTime() - 2 * 3600000)),
           and(
             isNull(virtualDateInvites.scheduledFor),
             gt(virtualDateInvites.respondedAt, unscheduledSince)

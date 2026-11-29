@@ -1,73 +1,30 @@
-# Meta Horizon Store — submission
+# FioreMatch · Meta Horizon Store başvuru dosyası
 
-## What is in this folder
+## Paketi kullanma
 
-`npm run store:meta` writes six images into `assets/`, at Meta's sizes:
+Önizleme APK’sı örnek profillerle paneli açar. Yerel önizleme gerçek bir ödeme almaz. İmzasız release APK’sı teknik inceleme içindir. Mağaza için yayıncı anahtarıyla imzalı release gerekir. Paket adı com.fiorematch.quest, sürüm 1.0.0, versionCode 1. Mevcut bir Meta kaydına güncelleme yapılacaksa önce paket adını, imza sertifikasını ve önceki sürüm kodunu karşılaştırın.
 
-| File | Size | Where the store shows it |
-| --- | --- | --- |
-| `app-icon-512x512.png` | 512×512 | the headset's own app grid |
-| `cover-landscape-2560x1440.png` | 2560×1440 | the primary store cover |
-| `cover-portrait-1008x1440.png` | 1008×1440 | portrait shelves |
-| `cover-square-1440x1440.png` | 1440×1440 | square placements |
-| `hero-2560x1440.png` | 2560×1440 | the banner at the top of the listing |
-| `logo-1440x720.png` | 1440×720 | overlaid on that banner — transparent |
+## Üretim yapılandırması
 
-All drawn from `scripts/brand-mark.mjs`, so they cannot drift from the app icon.
+1. Meta Horizon geliştirici panelindeki uygulama kaydında 2D panel türünü ve yetişkin hedef kitleyi doğrulayın. Yaş kategorisi, kullanıcı kimliği ve satın alım erişimlerini kullanılan Meta servislerine göre yapılandırın.
+2. FioreMatch sunucusuna META_APP_ID, META_APP_SECRET ve META_WEBHOOK_VERIFY_TOKEN tanımlayın. Projedeki veritabanı geçişlerini üretim dağıtımınızın normal prosedürüyle uygulayın. Webhook adresi /api/billing/meta/webhook. /api/billing/meta/config adresi doğru sayısal appId ile HTTP 200 döndürmeli. Gizli değerler yalnızca sunucuda kalır.
+3. fiore_plus_monthly ve fiore_vip_monthly ürünlerini tek dönemli, aylık ve otomatik yenilenen abonelikler olarak tanımlayın. Her iki ürünün ABD temel fiyatını 1,00 USD/ay olarak ayarlayın ve her bölgenin ödeme önizlemesini kontrol edin. Yıllık ürünler yeni satışa sunulmaz.
+4. JDK 17, Android SDK Platform 35 ve Build Tools 35.0.0 kurulu ortamda QUEST_KEYSTORE (mutlak yol), QUEST_STORE_PASSWORD, QUEST_KEY_ALIAS ve QUEST_KEY_PASSWORD değerlerini yayıncının güvenli derleme ortamından sağlayın. Gerekirse QUEST_SITE_ORIGIN ile HTTPS üretim adresini seçin. Kaynak ağacının kökünde çalıştırın:
 
-The lockup sits left of centre on the hero because the storefront draws its own
-title and buttons over the right of it — the same reason it does on Steam.
+```sh
+bash mobile/android/gradlew -p mobile/quest assembleRelease
+APK=mobile/quest/build/outputs/apk/release/FioreMatchQuest-release.apk
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+```
 
-## What is not here, and cannot be
+v2 imzasını ve yayıncı sertifikasını doğrulayın. META_APP_ID derlemede boşsa yayın sürümü değeri sunucunun yapılandırma adresinden alır.
 
-**The build.** The Horizon Store distributes an Android package built for the
-headset, and FioreMatch has no Quest build.
-[`../../docs/BUILDS.md`](../../docs/BUILDS.md) lists Meta Quest as needing
-Unity, and that has not started.
+## Alpha kanalında cihaz kabulü
 
-Worth being exact about why the existing Android build does not substitute:
-the Quest runs Android, but a 2D phone app submitted to the Horizon Store is
-judged as a VR application and rejected. What would ship is either a genuine VR
-client or a 2D panel app, and the second is a category Meta has been closing
-rather than opening.
+- Yetişkin test hesabıyla mağazadan edinme, ilk açılış, giriş, keşfet, karşılıklı eşleşme ve mesaj çevirisini deneyin. Yetişkin kategorisi doğrulanamadığında keşif ve ödemelerin kapalı kaldığını kontrol edin.
+- İki aylık üründe yerel fiyatı, ödeme iptalini, başarılı test satın alımını, geri yüklemeyi ve üyelik süresi dolduğunda erişimi sınayın. İkinci hesaba ilk hesabın üyeliği aktarılmamalı.
+- Destek, gizlilik ve koşul bağlantılarını oturumsuz açın. Engelleme, bildirme ve hesap silmeyi test edin. İnceleyicinin kullanabileceği test hesabı ve kısa giriş talimatı sağlayın.
+- Gerçek uygulamadan keşif, sohbet ve üyelik görünümlerini kişisel veriler olmadan çekin. Mağazanın istediği sayıyı ve biçimi Dashboard’da kontrol edin. assets klasöründeki altı marka görseli kapak, logo, banner ve ikon içindir.
+- İçerik ve veri anketinde yabancılarla eşleşme, mesajlar, fotoğraflar, konum kullanımı ve abonelikleri fiilî üretim davranışına göre beyan edin. Desteklenen cihazları test edilen modellerle eşleştirin.
 
-## What is already done, and is not nothing
-
-The server half of the VR product exists. Virtual dates — invitations,
-scheduling, accepting, the room record — are built, tested and behind a flag,
-and none of it needs a headset:
-[`../../docs/VR_SETUP.md`](../../docs/VR_SETUP.md) describes what a client would
-be handed. A date is rows and rules; a headset joins a room the server has
-already decided should exist.
-
-So the missing piece is a client, not a system.
-
-## Decisions this needs
-
-**1. Unity, and which headset first.** A licence tier and a target. This one
-blocker covers four build targets — Quest, Windows PC VR, Steam and Epic — so it
-is one decision, not four.
-
-**2. A verified developer organisation.** Meta requires organisation
-verification with a legal entity before a store submission, and the Horizon
-Store proper is curated — App Lab, the unreviewed route, was folded into the
-main store, so there is no longer a side door.
-
-**3. The content policy question.** Meta's rules on social and dating
-applications in VR are stricter than the phone stores', particularly around
-adults meeting strangers in embodied spaces and around who may be present.
-`docs/VOICE.md` already carries an unresolved question that lands here: what a
-report from inside a live voice date can be when nothing is recorded. In VR
-that question is sharper, not softer, and it should be answered before a
-submission rather than during review.
-
-That is a **store policy risk**, and under the standing instruction it is
-reported rather than worked around.
-
-## Recommendation
-
-Keep the art, park the store, and treat Unity as one decision covering all four
-VR-adjacent targets. [`../../docs/LAUNCH_ORDER.md`](../../docs/LAUNCH_ORDER.md)
-puts it in Stage 6, after there are members — the web application and the two
-phone shells are the product, and a headset client is an expansion that should
-be decided with real usage numbers rather than before any exist.
+Meta belgeleri: https://developers.meta.com/vr/resources/publish-submit/ · https://developers.meta.com/vr/resources/publish-mobile-manifest/ · https://developers.meta.com/vr/resources/vrc-quest-asset-5/

@@ -1,11 +1,11 @@
 import { and, count, eq, gt, gte, inArray, isNull, lt, sql, type SQLWrapper } from "drizzle-orm";
 import { db } from "./client";
+import { paidMembers } from "./entitlements";
 import {
   gifts,
   likes,
   matches,
   messages,
-  subscriptions,
   translationUsage,
   users,
   virtualDateInvites
@@ -50,6 +50,7 @@ const DAY = 86_400_000;
 
 export async function productMetrics(window: MetricsWindow): Promise<ProductMetrics> {
   const { from, to } = window;
+  const paid = paidMembers(to).as("paying_members");
   const inWindow = (column: SQLWrapper) => and(gte(column, from), lt(column, to));
 
   const [
@@ -110,36 +111,7 @@ export async function productMetrics(window: MetricsWindow): Promise<ProductMetr
       .from(translationUsage)
       .where(inWindow(translationUsage.createdAt)),
 
-    /**
-     * Who is paying *now*, not who paid during the window.
-     *
-     * A subscription is one row per member that is overwritten as it changes,
-     * so it has no history to slice by date — and the question anyone actually
-     * asks ("how many people are on VIP?") is about the present anyway.
-     * `currentPeriodEnd` is what decides, for the reason the schema gives:
-     * status is a hint, the date is authoritative.
-     */
-    db
-      .select({ key: subscriptions.tier, count: count() })
-      .from(subscriptions)
-      .where(
-        and(
-          gt(subscriptions.currentPeriodEnd, to),
-          /**
-           * The same statuses `activeTier` grants access for, not just
-           * `active`.
-           *
-           * Someone who cancelled keeps the period they bought, and someone
-           * whose card failed has not asked to stop — both still have the
-           * product, and both are still paying customers as far as this report
-           * is concerned. Counting only `active` under-reported PLUS and VIP
-           * and both conversion rates, while the comment above claimed the date
-           * decided. `expired` is the one that is genuinely gone.
-           */
-          inArray(subscriptions.status, ["active", "past_due", "canceled"])
-        )
-      )
-      .groupBy(subscriptions.tier),
+    db.select({ key: paid.tier, count: count() }).from(paid).groupBy(paid.tier),
 
     retentionFor(window)
   ]);

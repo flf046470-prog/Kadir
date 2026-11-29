@@ -5,16 +5,16 @@ import {
   boosts,
   likes,
   subscriptions,
+  metaMemberships,
   translationUsage,
   virtualDateUsage
 } from "./schema";
 import { advisoryLockKey } from "./advisory-lock";
 import { spendReward } from "./referral";
 import {
-  activeTier,
+  STATUSES_WITH_ACCESS,
   entitlementsFor,
   type Entitlements,
-  type SubscriptionStatus,
   type Tier
 } from "@/lib/billing/tiers";
 
@@ -55,27 +55,25 @@ export async function tierOf(
   now: Date = new Date(),
   executor: Executor = db
 ): Promise<Tier> {
-  const rows = await executor
-    .select({
-      tier: subscriptions.tier,
-      status: subscriptions.status,
-      currentPeriodEnd: subscriptions.currentPeriodEnd
-    })
-    .from(subscriptions)
-    .where(eq(subscriptions.userId, userId))
-    .limit(1);
+  const [row] = await paidMembers(now, executor, [userId]);
+  return row?.tier ?? "free";
+}
 
-  const row = rows[0];
-  if (!row) return "free";
-
-  return activeTier(
-    {
-      tier: row.tier as Tier,
-      status: row.status as SubscriptionStatus,
-      currentPeriodEnd: row.currentPeriodEnd
-    },
-    now
-  );
+// Resolve simultaneous purchases across stores once per member. Filters apply before grouping.
+export function paidMembers(now: Date, executor: Executor = db, userIds?: string[]) {
+  const source = (table: typeof subscriptions | typeof metaMemberships) => executor
+    .select({ userId: table.userId, tier: table.tier }).from(table)
+    .where(and(
+      gt(table.currentPeriodEnd, now),
+      inArray(table.status, STATUSES_WITH_ACCESS),
+      inArray(table.tier, ["plus", "vip"]),
+      userIds ? inArray(table.userId, userIds) : undefined
+    ));
+  const purchases = source(subscriptions).unionAll(source(metaMemberships)).as("paid_sources");
+  return executor.select({
+    userId: purchases.userId,
+    tier: sql<"vip" | "plus">`case when bool_or(${purchases.tier} = 'vip') then 'vip' else 'plus' end`.as("paid_tier")
+  }).from(purchases).groupBy(purchases.userId);
 }
 
 export async function entitlementsOf(
@@ -95,29 +93,7 @@ export async function tiersOf(
   const result = new Map<string, Tier>(userIds.map((id) => [id, "free"]));
   if (userIds.length === 0) return result;
 
-  const rows = await db
-    .select({
-      userId: subscriptions.userId,
-      tier: subscriptions.tier,
-      status: subscriptions.status,
-      currentPeriodEnd: subscriptions.currentPeriodEnd
-    })
-    .from(subscriptions)
-    .where(inArray(subscriptions.userId, userIds));
-
-  for (const row of rows) {
-    result.set(
-      row.userId,
-      activeTier(
-        {
-          tier: row.tier as Tier,
-          status: row.status as SubscriptionStatus,
-          currentPeriodEnd: row.currentPeriodEnd
-        },
-        now
-      )
-    );
-  }
+  for (const row of await paidMembers(now, db, userIds)) result.set(row.userId, row.tier);
 
   return result;
 }

@@ -110,6 +110,7 @@ export const profiles = pgTable(
     userId: uuid("user_id")
       .primaryKey()
       .references(() => users.id, { onDelete: "cascade" }),
+    avatarStyle: integer("avatar_style").notNull().default(0),
     bio: text("bio"),
     /**
      * woman | man | non_binary, or null for a member who has not answered.
@@ -1014,6 +1015,7 @@ export const virtualDateInvites = pgTable(
     scheduledFor: timestamp("scheduled_for", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     respondedAt: timestamp("responded_at", { withTimezone: true }),
+    roomStartedAt: timestamp("room_started_at", { withTimezone: true }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull()
   },
   (table) => [
@@ -1075,3 +1077,19 @@ export const userPlatformAccounts = pgTable(
     uniqueIndex("user_platform_accounts_member_idx").on(table.userId, table.platform)
   ]
 );
+
+// Meta purchases are bound to both accounts, independently of subscriptions from other stores.
+export const metaMemberships = pgTable("meta_memberships", {
+  ownerId: text("owner_id").primaryKey(),
+  userId: uuid("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  tier: text("tier").notNull().default("free"),
+  status: text("status").notNull().default("expired"),
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }).notNull().default(sql`to_timestamp(0)`)
+});
+
+/** Short-lived Meta proof of possession for the Quest alpha. One owner per FioreMatch member. */
+export const vrDeviceGrants = pgTable("vr_device_grants", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  ownerId: text("owner_id").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull()
+});
