@@ -1,0 +1,6 @@
+dist/
+steam/node_modules/
+steam/out/
+*.keystore
+__pycache__/
+*.blend1
