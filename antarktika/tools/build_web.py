@@ -38,5 +38,10 @@ open(p, "w", encoding="utf-8").write(s)
 open(os.path.join(out, "vercel.json"), "w").write(
     '{\n  "headers": [\n    { "source": "/manifest.webmanifest", "headers": [{ "key": "Content-Type", "value": "application/manifest+json" }] },\n'
     '    { "source": "/models/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] }\n  ]\n}\n')
+# the same rules for Netlify
+open(os.path.join(out, "_headers"), "w").write(
+    "/manifest.webmanifest\n  Content-Type: application/manifest+json\n"
+    "/.well-known/assetlinks.json\n  Content-Type: application/json\n"
+    "/models/*\n  Cache-Control: public, max-age=604800\n")
 size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(out) for f in fs)
 print("web build →", out, "%.1f MB" % (size / 1e6), "assetlinks:", os.path.exists(links))

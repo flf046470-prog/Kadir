@@ -58,5 +58,12 @@ Depoda hazır olanlar:
 5. APK'yı gerçek bir Quest'e kurup deneyin (`metavr app install`), sonra `ovr-platform-util upload-quest-build --channel ALPHA`.
    İlk yüklemede kuruluş yöneticisinin Developer Distribution Agreement'ı imzalaması gerekir.
 
+**Durum (05.12.2026):**
+- Site: https://antarktika-whiteout.netlify.app (Netlify projesi `antarktika-whiteout`; üretim adresi girişsiz, önizlemeler takım girişli)
+- Paket adı `com.antarktika.whiteout`; imza sertifikası SHA-256 `8D:05:87:B1:5D:45:31:91:66:6D:FA:B8:8E:0B:59:C6:C0:E4:CA:23:21:5F:BA:F7:B3:05:24:C2:DA:FA:DE:FF`
+- `quest/assetlinks.json` yayında; Google Digital Asset Links API'si eşleşmeyi doğruluyor
+- 1.0.0 (versionCode 1) imzalı APK üretildi. Anahtar depoda **yok**; sahibinde.
+- Horizon App ID henüz yok: `applicationId` "0". ID alınınca `appVersionCode` artırılıp yeniden derlenmeli.
+
 **Bu ortamda yapılmayanlar:** barındırma (yeni bir Vercel projesi açmak sizin kararınız), imza anahtarı, APK derlemesi, Quest üzerinde deneme,
 performans ölçümü (Quest'te hedef 72 FPS — **ölçülmedi**), VRC (Virtual Reality Check) uyum denetimi.
