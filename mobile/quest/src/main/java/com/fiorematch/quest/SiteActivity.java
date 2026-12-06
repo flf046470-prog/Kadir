@@ -105,8 +105,11 @@ public final class SiteActivity extends Activity {
         if (saved == null || site.restoreState(saved) == null) site.loadUrl(retryUrl);
     }
     private boolean trusted(Uri uri) {
-        Uri origin = Uri.parse(BuildConfig.SITE_ORIGIN);
-        return "https".equals(uri.getScheme()) && origin.getEncodedAuthority().equals(uri.getEncodedAuthority());
+        // The site answers on both the bare domain and www (one redirects to the other).
+        String host = Uri.parse(BuildConfig.SITE_ORIGIN).getHost(), other = uri.getHost();
+        if (!"https".equals(uri.getScheme()) || host == null || other == null || uri.getPort() != -1) return false;
+        String bare = host.startsWith("www.") ? host.substring(4) : host;
+        return other.equals(bare) || other.equals("www." + bare);
     }
     private void showPlans() { setResult(SHOW_PLANS); finish(); }
     private void showError(boolean show) { error.setVisibility(show ? View.VISIBLE : View.GONE); site.setVisibility(show ? View.GONE : View.VISIBLE); }

@@ -4,7 +4,7 @@ plugins {
 
 def configValue = { name -> providers.gradleProperty(name).orElse(providers.environmentVariable(name)).getOrElse('') }
 def metaId = configValue('META_APP_ID')
-def site = configValue('QUEST_SITE_ORIGIN') ?: 'https://fiorematch.com'
+def site = configValue('QUEST_SITE_ORIGIN') ?: 'https://www.fiorematch.com'
 def signingPath = configValue('QUEST_KEYSTORE')
 if (metaId && !(metaId ==~ /[1-9][0-9]{1,23}/)) throw new GradleException('META_APP_ID must be the numeric Horizon app ID.')
 if (site) {
@@ -23,8 +23,8 @@ android {
         applicationId 'com.fiorematch.quest'
         minSdk 29
         targetSdk 34
-        versionCode 1
-        versionName '1.0.0'
+        versionCode 2
+        versionName '1.0.1'
         ndk { abiFilters 'arm64-v8a' }
         buildConfigField 'String', 'META_APP_ID', groovy.json.JsonOutput.toJson(metaId)
         buildConfigField 'String', 'SITE_ORIGIN', groovy.json.JsonOutput.toJson(site)

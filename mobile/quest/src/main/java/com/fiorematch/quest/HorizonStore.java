@@ -56,9 +56,13 @@ final class HorizonStore {
                 if (init.getResult() != PlatformInitializeResult.Success) throw new IllegalStateException("entitlement");
                 return this.<Object>call(() -> (Request<Object>) Entitlements.getIsViewerEntitled(), 12000);
             })
-            .thenCompose(ignored -> call(UserAgeCategory::get, 12000))
-            .thenAccept(category -> {
-                if (category.getAgeCategory() != AccountAgeCategory.Ad) throw new IllegalStateException("adult_required");
+            .thenCompose(ignored -> this.<UserAccountAgeCategory>call(UserAgeCategory::get, 12000)
+                // A missing or unknown age signal is not proof of a minor: registration on the site
+                // still requires the user to confirm they are 18+. Only accounts Meta marks as
+                // child or teen are stopped here.
+                .handle((category, ex) -> ex == null ? category.getAgeCategory() : AccountAgeCategory.Unknown))
+            .thenAccept(age -> {
+                if (age == AccountAgeCategory.Ch || age == AccountAgeCategory.Tn) throw new IllegalStateException("adult_required");
             });
     }
     CompletableFuture<Proof> proof() {
