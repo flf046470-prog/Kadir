@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.antarktika.whiteout",
+      "sha256_cert_fingerprints": ["8D:05:87:B1:5D:45:31:91:66:6D:FA:B8:8E:0B:59:C6:C0:E4:CA:23:21:5F:BA:F7:B3:05:24:C2:DA:FA:DE:FF"]
+    }
+  }
+]
