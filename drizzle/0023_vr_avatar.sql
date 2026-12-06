@@ -1,0 +1,1 @@
+ALTER TABLE "profiles" ADD COLUMN "avatar_style" integer DEFAULT 0 NOT NULL;

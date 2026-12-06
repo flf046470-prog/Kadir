@@ -16,12 +16,12 @@ Written after producing them rather than before, so what is below has been run.
 | Android APK (sideload, testing) | ✅ signed | `./gradlew :app:assembleRelease` |
 | iOS | ⚠️ project only | needs macOS + Xcode to archive |
 | Microsoft Store (MSIX) | ⚠️ assets only | needs PWABuilder or Windows |
-| Meta Quest | ⚠️ store art only | needs Unity for the build |
+| Meta Quest (2D panel) | Preview and release APK | See [submission guide](../mobile/meta-store/submission.md) for build and signing |
 | Windows PC VR | ❌ | needs Unity |
 | Steam | ⚠️ store art only | needs a build **and** a Steamworks account |
 | Epic | ❌ | needs Unity **and** an Epic publisher account |
 
-The four VR rows are one blocker, not four: there is no Unity project in this
+For an immersive VR client, there is no Unity project in this
 repository, no Unity licence, and no headset to verify a build against. Their
 *server* halves are built and shipped — invitations, the environment catalogue,
 cross-platform identity, entitlements — so a client has something to connect to

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
+import { authorizeRoom } from "./vr-room";
 import { db } from "./client";
 import { matches, subscriptions, virtualDateInvites, virtualDateUsage } from "./schema";
 import { createTestUser, resetDatabase } from "./test-helpers";
@@ -244,14 +245,23 @@ describe("the monthly allowance", () => {
    * people. Charging only the inviter would make the ceiling trivial to avoid:
    * a member out of dates would ask to be invited instead.
    */
-  it("spends both members' allowance on acceptance", async () => {
+  it("charges once after both sockets are ready and rejects a blocked reconnect", async () => {
     const { a, b, matchId } = await matchedPair();
     const invite = await inviteToVirtualDate(a, matchId);
 
     await respondToInvite(b, (invite as { inviteId: string }).inviteId, "accept");
 
+    const id = (invite as { inviteId: string }).inviteId;
+    expect(await authorizeRoom(id, [a])).toBeTruthy();
+    expect(await authorizeRoom(id, [a], true)).toBeNull();
+    expect(await authorizeRoom(id, [a, a], true)).toBeNull();
+    expect(await authorizeRoom(id, [a, await createTestUser()], true)).toBeNull();
+    expect((await virtualDateAllowance(a)).used).toBe(0);
+    await Promise.all([authorizeRoom(id, [a, b], true), authorizeRoom(id, [b, a], true)]);
     expect((await virtualDateAllowance(a)).used).toBe(1);
     expect((await virtualDateAllowance(b)).used).toBe(1);
+    await blockUser(a,b);
+    expect(await authorizeRoom(id,[a,b],true)).toBeNull();
   });
 
   it("spends nothing when the invitation is declined", async () => {
@@ -353,7 +363,7 @@ describe("inviting someone the rollout has not reached", () => {
  * accept path became a single locked transaction.
  */
 describe("accepting concurrently", () => {
-  it("charges one date when the same invitation is accepted twice at once", async () => {
+  it("records one consent and charges nothing when the same invitation is accepted twice at once", async () => {
     const { a, b, matchId } = await matchedPair();
     const invite = await inviteToVirtualDate(a, matchId);
     const inviteId = (invite as { inviteId: string }).inviteId;
@@ -370,9 +380,9 @@ describe("accepting concurrently", () => {
     ]);
 
     // One date means one usage row each, not two.
-    expect(await db.select().from(virtualDateUsage)).toHaveLength(2);
-    expect((await virtualDateAllowance(a)).used).toBe(1);
-    expect((await virtualDateAllowance(b)).used).toBe(1);
+    expect(await db.select().from(virtualDateUsage)).toHaveLength(0);
+    expect((await virtualDateAllowance(a)).used).toBe(0);
+    expect((await virtualDateAllowance(b)).used).toBe(0);
   });
 
   /**
@@ -390,8 +400,10 @@ describe("accepting concurrently", () => {
     expect((await virtualDateAllowance(me)).used).toBe(free - 1);
 
     const inviteIds: string[] = [];
+    const peers: string[] = [];
     for (let i = 0; i < 2; i += 1) {
       const other = await createTestUser();
+      peers.push(other);
       const [userAId, userBId] = [me, other].sort();
       const [match] = await db
         .insert(matches)
@@ -403,8 +415,9 @@ describe("accepting concurrently", () => {
 
     const results = await Promise.all(inviteIds.map((id) => respondToInvite(me, id, "accept")));
 
-    expect(results.filter((result) => result.ok)).toHaveLength(1);
-    expect(results.filter((result) => !result.ok)).toMatchObject([{ reason: "no_dates_left" }]);
+    expect(results.every(r => r.ok)).toBe(true);
+    const started = await Promise.all(inviteIds.map((id,index) => authorizeRoom(id,[me,peers[index]],true)));
+    expect(started.filter(Boolean)).toHaveLength(1);
     expect((await virtualDateAllowance(me)).used).toBe(free);
   });
 
@@ -615,7 +628,7 @@ describe("accepted dates", () => {
   });
 
   /** A time that has passed is a date that has happened, or has been missed. */
-  it("drops a date once its time is behind us", async () => {
+  it("keeps a scheduled room open for two hours", async () => {
     const { a, b, matchId } = await matchedPair();
     const scheduledFor = new Date(Date.now() + 3_600_000);
     const invited = await inviteToVirtualDate(a, matchId, { scheduledFor });
@@ -623,7 +636,8 @@ describe("accepted dates", () => {
     await respondToInvite(b, invited.inviteId, "accept");
 
     expect(await listUpcomingDates(a)).toHaveLength(1);
-    expect(await listUpcomingDates(a, new Date(Date.now() + 2 * 3_600_000))).toEqual([]);
+    expect(await listUpcomingDates(a, new Date(Date.now() + 2 * 3_600_000))).toHaveLength(1);
+    expect(await listUpcomingDates(a, new Date(Date.now() + 4 * 3_600_000))).toEqual([]);
   });
 
   /**
@@ -669,6 +683,7 @@ describe("the accounting", () => {
 
     await respondToInvite(b, (invite as { inviteId: string }).inviteId, "accept");
 
+    await authorizeRoom((invite as { inviteId: string }).inviteId, [a,b], true);
     const rows = await db
       .select()
       .from(virtualDateUsage)
