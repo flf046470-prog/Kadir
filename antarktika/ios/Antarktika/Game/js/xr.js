@@ -53,7 +53,6 @@
   function paintHud(now) {
     hudProgram();   // creates the HUD canvas/texture on the first XR frame
     if (now - hudAt < 200) return; hudAt = now;
-    const d = window.ICEWALK_DIAGNOSTICS?.(); if (!d) return;
     const c = hudCtx || (hudCtx = hudCanvas && hudCanvas.getContext('2d')), $ = (id) => document.getElementById(id)?.textContent || '';
     if (!c) return;
     c.clearRect(0, 0, 512, 256);
@@ -73,10 +72,12 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
   // toast panel: separate small canvas texture
-  let toastTex = null, toastCanvas = null, toastShown = '';
+  let toastTex = null, toastCanvas = null, toastShown = '', paintedText = null;
   function paintToast() {
     const n = document.getElementById('notice'), txt = n && n.classList.contains('show') ? n.textContent : '';
     if (txt && txt !== toastShown) { toastShown = txt; toastText = txt; toastUntil = performance.now() + 4200; }
+    if (!txt) toastShown = '';
+    if (performance.now() >= toastUntil || paintedText === toastText) return;
     if (!toastTex) { toastTex = gl.createTexture(); toastCanvas = document.createElement('canvas'); toastCanvas.width = 1024; toastCanvas.height = 128; }
     const c = toastCanvas.getContext('2d'); if (!c) return;
     c.clearRect(0, 0, 1024, 128);
@@ -89,6 +90,7 @@
     }
     gl.bindTexture(gl.TEXTURE_2D, toastTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, toastCanvas);
+    paintedText = toastText;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
   function drawQuad(tex, model, view, proj, alpha) {
@@ -159,7 +161,8 @@
     const inWall = solid && Math.hypot(solid[0] - hm[12], solid[1] - hm[14]) > 0.02;
     fade += ((inWall ? 1 : 0) - fade) * Math.min(1, dt * 10);
     E.step(dt, 1);
-    paintHud(t); paintToast();
+    if (hands.left) paintHud(t);
+    paintToast();
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     for (const view of pose.views) {
       const vp = layer.getViewport(view);
@@ -194,7 +197,9 @@
     const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
     X.session = session; X.active = true; lastT = 0; snapYaw = 0;
     document.body.classList.add('xr-live');
-    session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl, { antialias: true }), depthNear: 0.05, depthFar: 900 });
+    const layer = new XRWebGLLayer(session, gl, { antialias: true, framebufferScaleFactor: 0.85 });
+    if ('fixedFoveation' in layer) layer.fixedFoveation = 0.5;
+    session.updateRenderState({ baseLayer: layer, depthNear: 0.05, depthFar: 900 });
     try { refSpace = await session.requestReferenceSpace('local-floor'); } catch (_) { refSpace = await session.requestReferenceSpace('local'); }
     session.addEventListener('end', () => { X.active = false; X.session = null; document.body.classList.remove('xr-live'); gl.bindFramebuffer(gl.FRAMEBUFFER, null); window.ICEWALK_INPUT && (window.ICEWALK_INPUT.active = false); window.ANTARKTIKA_SAVE?.save('xr-exit'); });
     session.requestAnimationFrame(onFrame);
