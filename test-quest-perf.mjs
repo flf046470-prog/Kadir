@@ -35,6 +35,14 @@ const runChecks = async (perfCode,xrCode) => {
     if(debug){assert(P.fps===36,'slow frames');tap();tap();tap();assert(gl.drawArrays===da&&!windowFrame&&!P.xrFrame,'disable');tap();tap();tap();assert(gl.drawArrays!==da&&P.xrFrame,'toggle on')}
     X.exit();left=true;await X.enter();tick(1000/90,165);assert(X.stats.scale===(quest?0.72:1),'scale reset');if(debug)assert(P.fps===90&&P.p95===11.1,'clean restart');
     X.exit();assert(!X.active,'session end');
+    await X.enter();
+    tick(1000/72,1);
+    for(let i=0;i<96;i++)tick(1000/(i%8?72:36),1);
+    assert(X.stats.scale===(quest?0.64:1),'frequent misses with good median');
+    X.exit();await X.enter();
+    tick(1000/72,40);tick(200,1);tick(1000/72,60);
+    assert(X.stats.scale===(quest?0.72:1),'one outlier');
+    X.exit();
   }
   for(const debug of [false,true])for(const quest of [true,false])await run(debug,quest);
   return {tests,frames:total,views:2*total};

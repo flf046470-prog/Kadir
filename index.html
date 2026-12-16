@@ -490,7 +490,11 @@ resize();requestAnimationFrame(loop);
 /* ANTARKTIKA // WHITEOUT — ICEWALK. Standalone WebGL first-person expedition. */
 (()=>{'use strict';
 const $=id=>document.getElementById(id), canvas=$('world'), overlay=$('overlay'), hud=$('hud'), notice=$('notice');
-const gl=canvas.getContext('webgl',{antialias:true,powerPreference:'high-performance',alpha:false})||canvas.getContext('experimental-webgl',{antialias:true});
+// Whiteout Quest pass 2. Leave desktop antialiasing and shaders unchanged.
+const questGPU=/OculusBrowser|Quest|Pacific/i.test(navigator.userAgent)||'getDigitalGoodsService' in window;
+const contextOptions={antialias:!questGPU,powerPreference:'high-performance',alpha:false};
+const gl=canvas.getContext('webgl',contextOptions)||canvas.getContext('experimental-webgl',contextOptions);
+if(questGPU && window.ICEWALK_VISUALS){window.ICEWALK_VISUALS.quality='low';window.ICEWALK_VISUALS.label?.();}
 if(!gl){window.launchIcewalkFallback();return;}
 // Pure software WebGL (SwiftShader) is considerably slower than the lightweight
 // Canvas 2D walking scene: choose that scene before constructing the GPU terrain.
@@ -517,7 +521,9 @@ function terrainY(x,z){let y=1.2*Math.sin(x*.029+z*.01)+.85*Math.cos(z*.042-x*.0
 }
 function normalAt(x,z){let h=.18,dx=terrainY(x-h,z)-terrainY(x+h,z),dz=terrainY(x,z-h)-terrainY(x,z+h);let l=Math.hypot(dx,2*h,dz);return [dx/l,2*h/l,dz/l];}
 function compile(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
-function program(v,f){const p=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,v));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}
+function program(v,f){
+ if(questGPU) f='#define WHITEOUT_MOBILE 1\n'+f;
+ const p=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,v));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}
 const skyP=program(`attribute vec2 aXY;varying vec2 vUV;void main(){vUV=aXY;gl_Position=vec4(aXY,0.,1.);}`,`
 precision highp float;varying vec2 vUV;uniform vec3 uForward,uRight,uUp;uniform float uAspect,uTan,uTime,uStorm;uniform sampler2D uSkyTex;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
@@ -526,14 +532,23 @@ void main(){vec3 d=normalize(uForward+uRight*vUV.x*uAspect*uTan+uUp*vUV.y*uTan);
 vec3 low=vec3(.72,.80,.83),high=vec3(.42,.53,.62);vec3 base=mix(low,high,smoothstep(-.09,.75,h));
 float panorama=fract(.5+atan(d.x,-d.z)/6.2831853);float sy=clamp(.07+.9*(1.-smoothstep(0.,.86,max(0.,h))),.07,.97);
 vec3 photo=texture2D(uSkyTex,vec2(panorama,sy)).rgb;
+#ifdef WHITEOUT_MOBILE
+// The panorama already contains clouds. Skip two layers of per-pixel noise.
+float clouds=.83;
+#else
 float cloud1=ns(d.xz*2.3+d.y*1.3+vec2(uTime*.0008,0.));float cloud2=ns(d.xz*7.+d.y*4.+vec2(0.,uTime*.001));
 float clouds=clamp(.67+.22*cloud1+.11*cloud2,0.,1.);
+#endif
 vec3 col=mix(base,photo,clamp(.58+.26*clouds-.48*max(0.,-h),0.,.85));
 float mist=1.-smoothstep(-.13,.13,h);col=mix(col,vec3(.81,.85,.85),mist*.82);
 vec3 sun=normalize(vec3(-.52,.18,-.84));float s=max(dot(d,sun),0.);
 col+=vec3(.99,.88,.73)*pow(s,16.)*.09+vec3(1.,.94,.82)*pow(s,170.)*.16;
 col=mix(col,vec3(.80,.84,.85),uStorm*.49);
+#ifdef WHITEOUT_MOBILE
+float grain=0.;
+#else
 float grain=(hash(gl_FragCoord.xy+uTime*.47)-.5)*.008;
+#endif
 gl_FragColor=vec4(clamp(col+grain,0.,1.),1.);
 }`);
 const meshP=program(`
@@ -547,9 +562,21 @@ float ns(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(hash(
 // Subpixel jitter and two differently scaled layers break obvious tiling.
 vec3 matTex(vec2 world,vec2 tile,float scale){vec2 tileUV=vec2(.001)+fract(world*scale)*.498;return texture2D(uAtlas,tile*.5+tileUV).rgb;}
 void main(){vec3 n=normalize(vNorm);vec3 sunlight=normalize(vec3(-.58,.47,-.68));vec3 viewDir=normalize(uCam-vPos);float direct=max(dot(n,sunlight),0.);float skyBounce=clamp(n.y*.28+.72,.37,1.);
-float ambient=.43+.27*skyBounce+.23*direct;vec3 litC=vec3(.78,.86,1.)*(.36+.24*skyBounce)+vec3(1.,.93,.80)*.62*direct;float coarse=ns(vPos.xz*.17);float micro=ns(vPos.xz*1.67);
+float ambient=.43+.27*skyBounce+.23*direct;vec3 litC=vec3(.78,.86,1.)*(.36+.24*skyBounce)+vec3(1.,.93,.80)*.62*direct;
+#ifdef WHITEOUT_MOBILE
+float coarse=.5;
+#else
+float coarse=ns(vPos.xz*.17);float micro=ns(vPos.xz*1.67);
+#endif
 vec3 col=vec3(.7);float rough=.85;
 if(uKind<.5){
+#ifdef WHITEOUT_MOBILE
+  // Use the existing snow atlas and height/slope mask without the procedural sine stack.
+  vec3 snow=matTex(vPos.xz,vec2(0.,0.),.093);
+  vec3 ice=matTex(vPos.xz,vec2(1.,0.),.071);
+  float blue=clamp((2.-smoothstep(.37,.93,n.y)-smoothstep(-7.5,-1.5,vPos.y))*.46,0.,.82);
+  col=mix(snow,ice,blue)*(litC+.02);rough=mix(.94,.23,blue);
+#else
   vec2 windUV=vec2(vPos.x*.96+vPos.z*.12,vPos.z*.38-vPos.x*.08);
   float crest=sin(windUV.y*12.4+ns(windUV*.38)*2.2);
   float grain=ns(vPos.xz*3.3);
@@ -565,7 +592,17 @@ if(uKind<.5){
   col*=litC+(.04*micro);rough=mix(.94,.23,blue);
   // Glint from rough wind-polished crust, not a uniform computer-generated shine.
   col+=vec3(.18,.22,.24)*pow(max(dot(n,normalize(vec3(-.6,.5,-.65))),0.),22.)*max(0.,grain-.45)*.13;
+#endif
 } else if(uKind<1.5){
+#ifdef WHITEOUT_MOBILE
+  vec2 uv=abs(n.x)>abs(n.z)?vPos.zy:vPos.xy;
+  vec3 ice=matTex(uv,vec2(1.,0.),.087);
+  vec3 snow=matTex(vPos.xz,vec2(0.,0.),.14);
+  float frost=smoothstep(.10,.70,n.y);
+  float cliff=(1.-smoothstep(.42,.80,n.y))*smoothstep(3.,12.,vPos.y);
+  col=mix(mix(ice*.90,snow,frost*.76),matTex(uv,vec2(0.,1.),.06)*vec3(.40,.37,.35),cliff*.92)*litC;
+  rough=mix(.24,.94,max(frost,cliff));
+#else
   vec3 blend=pow(abs(n),vec3(3.));blend/=max(.0001,blend.x+blend.y+blend.z);
   vec3 ice=matTex(vPos.zy,vec2(1.,0.),.087)*blend.x+matTex(vPos.xz,vec2(1.,0.),.087)*blend.y+matTex(vPos.xy,vec2(1.,0.),.087)*blend.z;
   vec3 snow=matTex(vPos.xz,vec2(0.,0.),.14);
@@ -577,6 +614,7 @@ if(uKind<.5){
   float cliff=(1.-smoothstep(.42,.80,n.y+(strata-.5)*.5+(ns(vPos.xz*.05)-.5)*.3))*smoothstep(3.,12.,vPos.y);
   col=mix(col,rk,clamp(cliff,0.,.92));col*=litC;
   rough=mix(mix(.24,.92,frost),.97,cliff);
+#endif
 } else if(uKind<2.5){
   vec3 blend=pow(abs(n),vec3(3.));blend/=max(.0001,blend.x+blend.y+blend.z);
   vec3 rock=matTex(vPos.zy,vec2(0.,1.),.08)*blend.x+matTex(vPos.xz,vec2(0.,1.),.08)*blend.y+matTex(vPos.xy,vec2(0.,1.),.08)*blend.z;
@@ -599,15 +637,57 @@ col=mix(col,fogC,fog);
 // Restrained photographic highlight roll-off and output transform.
 col=col/(vec3(.70)+col*.38);gl_FragColor=vec4(clamp(pow(max(col,0.),vec3(.95)),0.,1.),1.);
 }`);
-const snowP=program(`attribute vec3 aPos;attribute float aSize;uniform mat4 uProj,uView;uniform float uStorm;
-varying float vAlpha;void main(){vec4 p=uView*vec4(aPos,1.);gl_Position=uProj*p;gl_PointSize=clamp(aSize*12./max(1.,-p.z),1.,7.);vAlpha=clamp((1.-(-p.z)/65.)*.32+.07,0.,.61)*(.45+uStorm*.95);}`,`
+const snowP=program(`attribute vec3 aPos;uniform vec3 uOrigin;attribute float aSize;uniform mat4 uProj,uView;uniform float uStorm;
+varying float vAlpha;void main(){vec4 p=uView*vec4(aPos+uOrigin,1.);gl_Position=uProj*p;gl_PointSize=clamp(aSize*12./max(1.,-p.z),1.,7.);vAlpha=clamp((1.-(-p.z)/65.)*.32+.07,0.,.61)*(.45+uStorm*.95);}`,`
 precision mediump float; varying float vAlpha;void main(){vec2 q=gl_PointCoord-.5;float r=length(vec2(q.x*1.1,q.y*.85));float a=(1.-smoothstep(.10,.50,r))*vAlpha;gl_FragColor=vec4(.93,.96,.97,a);}`);
 const trackP=program(`attribute vec3 aPos;attribute vec2 aUV;attribute float aFade;uniform mat4 uView,uProj;varying vec2 vUV;varying float vFade;varying float vDist;void main(){vUV=aUV;vFade=aFade;vec4 eye=uView*vec4(aPos,1.);vDist=length(eye.xyz);gl_Position=uProj*eye;}`,`precision mediump float;varying vec2 vUV;varying float vFade,vDist;uniform float uStorm;void main(){vec2 q=(vUV-.5)*2.;float footprint=1.-smoothstep(.65,1.,dot(q,q));float tread=.84+.16*sin(vUV.y*47.);float fog=exp(-vDist*(.004+uStorm*.013));gl_FragColor=vec4(.055,.19,.25,footprint*tread*vFade*fog);}`);
 const trackGPU={prog:trackP,pos:gl.getAttribLocation(trackP,'aPos'),uv:gl.getAttribLocation(trackP,'aUV'),fade:gl.getAttribLocation(trackP,'aFade'),view:gl.getUniformLocation(trackP,'uView'),proj:gl.getUniformLocation(trackP,'uProj'),storm:gl.getUniformLocation(trackP,'uStorm'),buf:gl.createBuffer()};
-function renderTracks(view){const marks=window.ICEWALK_TRACKS.visible(elapsed,storm);if(!marks.length)return;const data=[];const corners=[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]];for(const mark of marks){if(Math.hypot(mark.x-player.x,mark.z-player.z)>80)continue;const rx=-mark.fz,rz=mark.fx;for(const [u,v] of corners){let dx=u*.15,dz=v*.285,x=mark.x+rx*dx+mark.fx*dz,z=mark.z+rz*dx+mark.fz*dz;data.push(x,terrainY(x,z)+.07,z,(u+1)/2,(v+1)/2,mark.alpha);}}if(!data.length)return;gl.useProgram(trackGPU.prog);gl.uniformMatrix4fv(trackGPU.view,false,view);gl.uniformMatrix4fv(trackGPU.proj,false,proj);gl.uniform1f(trackGPU.storm,storm);gl.bindBuffer(gl.ARRAY_BUFFER,trackGPU.buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);const stride=24;gl.enableVertexAttribArray(trackGPU.pos);gl.vertexAttribPointer(trackGPU.pos,3,gl.FLOAT,false,stride,0);gl.enableVertexAttribArray(trackGPU.uv);gl.vertexAttribPointer(trackGPU.uv,2,gl.FLOAT,false,stride,12);gl.enableVertexAttribArray(trackGPU.fade);gl.vertexAttribPointer(trackGPU.fade,1,gl.FLOAT,false,stride,20);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.drawArrays(gl.TRIANGLES,0,data.length/6);gl.depthMask(true);gl.disable(gl.BLEND);}
+// Footprints are fixed in world space. Rebuild positions only for new marks.
+const trackCorners=[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]];
+const trackGeometry=new WeakMap();
+let trackVertices=new Float32Array(200*36);
+function renderTracks(view,stereo){
+ let count=stereo?.trackCount;
+ if(count===undefined){
+  const trail=window.ICEWALK_TRACKS, marks=trail.visible(elapsed,storm);
+  if(trackVertices.length<marks.length*36)trackVertices=new Float32Array(marks.length*36);
+  count=0;
+  for(let idx=0;idx<marks.length;idx++){
+   const mark=marks[idx];
+   if((mark.x-player.x)**2+(mark.z-player.z)**2>6400)continue;
+   const source=trail.marks[idx]||mark;
+   let geometry=trackGeometry.get(source);
+   if(!geometry){
+    geometry=new Float32Array(36);
+    let offset=0;
+    for(const [u,v] of trackCorners){
+     const dx=u*.15,dz=v*.285,x=mark.x-mark.fz*dx+mark.fx*dz,z=mark.z+mark.fx*dx+mark.fz*dz;
+     geometry.set([x,terrainY(x,z)+.07,z,(u+1)/2,(v+1)/2,0],offset);offset+=6;
+    }
+    trackGeometry.set(source,geometry);
+   }
+   const off=count*6;trackVertices.set(geometry,off);
+   for(let at=off+5;at<off+36;at+=6)trackVertices[at]=mark.alpha;
+   count+=6;
+  }
+  if(stereo)stereo.trackCount=count;
+  if(count){
+   gl.bindBuffer(gl.ARRAY_BUFFER,trackGPU.buf);
+   gl.bufferData(gl.ARRAY_BUFFER,trackVertices.subarray(0,count*6),gl.DYNAMIC_DRAW);
+  }
+ }
+ if(!count)return;
+ gl.useProgram(trackGPU.prog);gl.uniformMatrix4fv(trackGPU.view,false,view);gl.uniformMatrix4fv(trackGPU.proj,false,proj);
+ gl.uniform1f(trackGPU.storm,storm);gl.bindBuffer(gl.ARRAY_BUFFER,trackGPU.buf);
+ for(const [loc,size,off] of [[trackGPU.pos,3,0],[trackGPU.uv,2,12],[trackGPU.fade,1,20]]){
+  gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,24,off);
+ }
+ gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+ gl.drawArrays(gl.TRIANGLES,0,count);gl.depthMask(true);gl.disable(gl.BLEND);
+}
 const sky={prog:skyP,xy:gl.getAttribLocation(skyP,'aXY'),fwd:gl.getUniformLocation(skyP,'uForward'),right:gl.getUniformLocation(skyP,'uRight'),up:gl.getUniformLocation(skyP,'uUp'),asp:gl.getUniformLocation(skyP,'uAspect'),tan:gl.getUniformLocation(skyP,'uTan'),time:gl.getUniformLocation(skyP,'uTime'),storm:gl.getUniformLocation(skyP,'uStorm'),tex:gl.getUniformLocation(skyP,'uSkyTex')};
 const m={prog:meshP,pos:gl.getAttribLocation(meshP,'aPos'),norm:gl.getAttribLocation(meshP,'aNorm'),view:gl.getUniformLocation(meshP,'uView'),proj:gl.getUniformLocation(meshP,'uProj'),cam:gl.getUniformLocation(meshP,'uCam'),camF:gl.getUniformLocation(meshP,'uCamForward'),time:gl.getUniformLocation(meshP,'uTime'),storm:gl.getUniformLocation(meshP,'uStorm'),kind:gl.getUniformLocation(meshP,'uKind'),tint:gl.getUniformLocation(meshP,'uTint'),flash:gl.getUniformLocation(meshP,'uFlash'),tex:gl.getUniformLocation(meshP,'uAtlas')};
-const s={prog:snowP,pos:gl.getAttribLocation(snowP,'aPos'),size:gl.getAttribLocation(snowP,'aSize'),view:gl.getUniformLocation(snowP,'uView'),proj:gl.getUniformLocation(snowP,'uProj'),storm:gl.getUniformLocation(snowP,'uStorm')};
+const s={prog:snowP,origin:gl.getUniformLocation(snowP,'uOrigin'),pos:gl.getAttribLocation(snowP,'aPos'),size:gl.getAttribLocation(snowP,'aSize'),view:gl.getUniformLocation(snowP,'uView'),proj:gl.getUniformLocation(snowP,'uProj'),storm:gl.getUniformLocation(snowP,'uStorm')};
 const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 function mesh(){return {p:[],n:[]};}
 function tri(b,a,c,d){const ab=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],ac=[d[0]-a[0],d[1]-a[1],d[2]-a[2]];let nx=ab[1]*ac[2]-ab[2]*ac[1],ny=ab[2]*ac[0]-ab[0]*ac[2],nz=ab[0]*ac[1]-ab[1]*ac[0],ll=Math.hypot(nx,ny,nz)||1;nx/=ll;ny/=ll;nz/=ll;for(const v of [a,c,d]){b.p.push(...v);b.n.push(nx,ny,nz);}}
@@ -827,11 +907,40 @@ let gamepadPressed=false;
 function render(X){if(!X)resize();const d=direction();let bob=player.bob,breath=Math.sin(elapsed*1.4)*.007;let eye=[player.x,groundY(player.x,player.z)+1.71+bob+breath,player.z],f=d.f,u=d.u,r=d.r;
 let view=lookAt(eye,f,r,u);if(X){eye=X.eye;f=X.f;r=X.r;u=X.u;view=X.view;proj=X.proj;aspect=X.aspect;}gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(sky.prog);gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.enableVertexAttribArray(sky.xy);gl.vertexAttribPointer(sky.xy,2,gl.FLOAT,false,0,0);
 gl.uniform3fv(sky.fwd,f);gl.uniform3fv(sky.right,r);gl.uniform3fv(sky.up,u);gl.uniform1f(sky.asp,aspect);gl.uniform1f(sky.tan,X?X.tan:Math.tan(76*PI/360));gl.uniform1f(sky.time,elapsed);gl.uniform1f(sky.storm,storm);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,skyTex);gl.uniform1i(sky.tex,1);gl.drawArrays(gl.TRIANGLES,0,3);
-gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.depthFunc(gl.LEQUAL);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(m.prog);gl.uniformMatrix4fv(m.view,false,view);gl.uniformMatrix4fv(m.proj,false,proj);gl.uniform3fv(m.cam,eye);gl.uniform3fv(m.camF,f);gl.uniform1f(m.time,elapsed);gl.uniform1f(m.storm,storm);gl.uniform1f(m.flash,torch?1:0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlasTex);gl.uniform1i(m.tex,0);
+gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.depthFunc(gl.LEQUAL);if(!X?.xr?.stereo)gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(m.prog);gl.uniformMatrix4fv(m.view,false,view);gl.uniformMatrix4fv(m.proj,false,proj);gl.uniform3fv(m.cam,eye);gl.uniform3fv(m.camF,f);gl.uniform1f(m.time,elapsed);gl.uniform1f(m.storm,storm);gl.uniform1f(m.flash,torch?1:0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlasTex);gl.uniform1i(m.tex,0);
 function drawMesh(me){gl.bindBuffer(gl.ARRAY_BUFFER,me.p);gl.enableVertexAttribArray(m.pos);gl.vertexAttribPointer(m.pos,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,me.n);gl.enableVertexAttribArray(m.norm);gl.vertexAttribPointer(m.norm,3,gl.FLOAT,false,0,0);gl.uniform1f(m.kind,me.kind);gl.uniform3fv(m.tint,me.tint);if(me.i){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,me.i);gl.drawElements(gl.TRIANGLES,me.count,gl.UNSIGNED_SHORT,0);}else gl.drawArrays(gl.TRIANGLES,0,me.count);}
-{const vp=new Float32Array(16);for(let c=0;c<4;c++)for(let rr=0;rr<4;rr++)vp[c*4+rr]=proj[rr]*view[c*4]+proj[4+rr]*view[c*4+1]+proj[8+rr]*view[c*4+2]+proj[12+rr]*view[c*4+3];const pl=[];for(const [sg,k] of [[1,0],[-1,0],[1,1],[-1,1],[1,2],[-1,2]]){const a=vp[3]+sg*vp[k],b=vp[7]+sg*vp[4+k],c=vp[11]+sg*vp[8+k],d=vp[15]+sg*vp[12+k],l=Math.hypot(a,b,c);pl.push([a/l,b/l,c/l,d/l]);}gl.bindBuffer(gl.ARRAY_BUFFER,terrain.p);gl.enableVertexAttribArray(m.pos);gl.vertexAttribPointer(m.pos,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,terrain.n);gl.enableVertexAttribArray(m.norm);gl.vertexAttribPointer(m.norm,3,gl.FLOAT,false,0,0);gl.uniform1f(m.kind,terrain.kind);gl.uniform3fv(m.tint,terrain.tint);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,terrain.i);let tv=0;for(const ch of terrainChunks){let out=false;for(const q of pl)if(q[0]*ch.c[0]+q[1]*ch.c[1]+q[2]*ch.c[2]+q[3]<-ch.r){out=true;break;}if(out)continue;gl.drawElements(gl.TRIANGLES,ch.count,gl.UNSIGNED_SHORT,ch.off);tv+=ch.count/3;}window.ICEWALK_TERRAIN_DRAWN=tv;}const A3=window.ANTARKTIKA3D;for(let me of scene){if(me.fallback&&A3&&A3.replaces(me.fallback))continue;drawMesh(me);}for(const me of crewGeometry){if(!loadedMeshes[me.crewId]&&!(A3&&A3.replaces('crew:'+me.crewId)))drawMesh(me);}for(const list of Object.values(loadedMeshes)){for(const me of list)drawMesh(me);}if(A3)A3.draw(view,proj,eye,f,{storm,torch,xr:X?X.xr:null});renderTracks(view);
+{const vp=new Float32Array(16);for(let c=0;c<4;c++)for(let rr=0;rr<4;rr++)vp[c*4+rr]=proj[rr]*view[c*4]+proj[4+rr]*view[c*4+1]+proj[8+rr]*view[c*4+2]+proj[12+rr]*view[c*4+3];const pl=[];for(const [sg,k] of [[1,0],[-1,0],[1,1],[-1,1],[1,2],[-1,2]]){const a=vp[3]+sg*vp[k],b=vp[7]+sg*vp[4+k],c=vp[11]+sg*vp[8+k],d=vp[15]+sg*vp[12+k],l=Math.hypot(a,b,c);pl.push([a/l,b/l,c/l,d/l]);}gl.bindBuffer(gl.ARRAY_BUFFER,terrain.p);gl.enableVertexAttribArray(m.pos);gl.vertexAttribPointer(m.pos,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,terrain.n);gl.enableVertexAttribArray(m.norm);gl.vertexAttribPointer(m.norm,3,gl.FLOAT,false,0,0);gl.uniform1f(m.kind,terrain.kind);gl.uniform3fv(m.tint,terrain.tint);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,terrain.i);
+// Adjacent visible chunks use consecutive 16-bit indices and identical uniforms.
+let tv=0,offset=0,runLength=0;
+function flushTerrain(){
+ if(runLength)gl.drawElements(gl.TRIANGLES,runLength,gl.UNSIGNED_SHORT,offset);
+ runLength=0;
+}
+for(const ch of terrainChunks){
+ let out=false;
+ for(const q of pl)if(q[0]*ch.c[0]+q[1]*ch.c[1]+q[2]*ch.c[2]+q[3]<-ch.r){out=true;break;}
+ if(out){flushTerrain();continue;}
+ if(!runLength)offset=ch.off;
+ runLength+=ch.count;tv+=ch.count/3;
+}
+flushTerrain();
+window.ICEWALK_TERRAIN_DRAWN=tv;}const A3=window.ANTARKTIKA3D;for(let me of scene){if(me.fallback&&A3&&A3.replaces(me.fallback))continue;drawMesh(me);}for(const me of crewGeometry){if(!loadedMeshes[me.crewId]&&!(A3&&A3.replaces('crew:'+me.crewId)))drawMesh(me);}for(const list of Object.values(loadedMeshes)){for(const me of list)drawMesh(me);}if(A3)A3.draw(view,proj,eye,f,{storm,torch,xr:X?X.xr:null});renderTracks(view,X?.xr?.stereo);
 // Floating 3D snow particles; visual strength scales with the changing Antarctic storm.
-gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(s.prog);gl.uniformMatrix4fv(s.view,false,view);gl.uniformMatrix4fv(s.proj,false,proj);gl.uniform1f(s.storm,storm);gl.bindBuffer(gl.ARRAY_BUFFER,snowBuffer);let positions=new Float32Array(FLAKES*3);for(let i=0;i<FLAKES;i++){let k=i*3;positions[k]=eye[0]+snowX[k];positions[k+1]=eye[1]+snowX[k+1];positions[k+2]=eye[2]+snowX[k+2];}gl.bufferData(gl.ARRAY_BUFFER,positions,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(s.pos);gl.vertexAttribPointer(s.pos,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,sizeBuffer);gl.enableVertexAttribArray(s.size);gl.vertexAttribPointer(s.size,1,gl.FLOAT,false,0,0);const flakeN=Math.round(FLAKES*(window.ANTARKTIKA3D?window.ANTARKTIKA3D.snowFactor():1)*(window.ICEWALK_VISUALS.quality==='low'?.45:1));if(flakeN>0)gl.drawArrays(gl.POINTS,0,flakeN);gl.disable(gl.BLEND);gl.depthMask(true);
+const flakeN=Math.round(FLAKES*(window.ANTARKTIKA3D?window.ANTARKTIKA3D.snowFactor():1)*(window.ICEWALK_VISUALS.quality==='low'?.45:1));
+if(flakeN>0){
+ const stereo=X?.xr?.stereo;
+ gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+ gl.useProgram(s.prog);gl.uniformMatrix4fv(s.view,false,view);gl.uniformMatrix4fv(s.proj,false,proj);
+ gl.uniform1f(s.storm,storm);gl.uniform3fv(s.origin,stereo?.origin||eye);
+ gl.bindBuffer(gl.ARRAY_BUFFER,snowBuffer);
+ if(!stereo || stereo.snowCount!==flakeN){
+  gl.bufferData(gl.ARRAY_BUFFER,snowX.subarray(0,flakeN*3),gl.DYNAMIC_DRAW);
+  if(stereo)stereo.snowCount=flakeN;
+ }
+ gl.enableVertexAttribArray(s.pos);gl.vertexAttribPointer(s.pos,3,gl.FLOAT,false,0,0);
+ gl.bindBuffer(gl.ARRAY_BUFFER,sizeBuffer);gl.enableVertexAttribArray(s.size);gl.vertexAttribPointer(s.size,1,gl.FLOAT,false,0,0);
+ gl.drawArrays(gl.POINTS,0,flakeN);gl.disable(gl.BLEND);gl.depthMask(true);
+}
 if(X)return;
 // Position the objective marker against the camera, preserving visual horizon instead of a top-down GPS map.
 const goal=window.ICEWALK_PROLOGUE.goal()||objects[Math.min(mission,5)],gx=goal.x-eye[0],gy=terrainY(goal.x,goal.z)+7-eye[1],gz=goal.z-eye[2];let depth=gx*f[0]+gy*f[1]+gz*f[2],side=gx*r[0]+gz*r[2],height=gx*u[0]+gy*u[1]+gz*u[2];let marker=$('waypoint');if(marker.dataset.phase!==(window.ICEWALK_PROLOGUE.active?'p'+window.ICEWALK_PROLOGUE.summary().stage:String(mission))){marker.dataset.phase=window.ICEWALK_PROLOGUE.active?'p'+window.ICEWALK_PROLOGUE.summary().stage:String(mission);marker.querySelector('small').textContent=goal.label||'KEŞİF NOKTASI';}if(state==='play'&&depth>3&&Math.abs(side/depth)<aspect*.73&&Math.abs(height/depth)<.48){let px=innerWidth/2+side/depth*innerHeight/(2*Math.tan(76*PI/360)),py=innerHeight/2-height/depth*innerHeight/(2*Math.tan(76*PI/360));marker.style.left=px+'px';marker.style.top=py+'px';marker.classList.add('show');}else marker.classList.remove('show');
@@ -854,6 +963,6 @@ window.addEventListener('resize',resize);resize();requestAnimationFrame(frame);
 (()=>{const panel=document.getElementById('helpPanel'),open=document.getElementById('helpButton'),close=document.getElementById('helpClose');function hide(){panel.classList.remove('open');open.focus()}open.addEventListener('click',()=>{if(window.ICEWALK_DIAGNOSTICS?.().mode==='play')window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));panel.classList.add('open');close.focus()});close.addEventListener('click',hide);panel.addEventListener('click',e=>{if(e.target===panel)hide()});document.addEventListener('keydown',e=>{if(panel.classList.contains('open')&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();hide()}},true)})();
 </script><style>
 #mobileControls{display:none;position:fixed;inset:0;z-index:20000;pointer-events:none;touch-action:none;font-family:system-ui;color:white}body.touch-device #mobileControls{display:block}#mobilePad{position:absolute;left:18px;bottom:30px;width:142px;height:142px;border:2px solid #d8f6ff88;border-radius:50%;background:#08283677;pointer-events:auto;touch-action:none}#mobileStick{position:absolute;width:54px;height:54px;left:42px;top:42px;border-radius:50%;background:#b6f4ff99;border:2px solid #dffaff}#mobileActions{position:absolute;right:14px;bottom:23px;display:grid;grid-template-columns:repeat(3,58px);gap:8px;pointer-events:auto}#mobileActions button{border:1px solid #b7e7ef99;background:#092c3ee8;color:white;border-radius:10px;min-height:46px;font-weight:700;touch-action:none}#mobileLook{position:absolute;right:0;top:12%;width:48%;height:53%;pointer-events:auto;touch-action:none}#mobileLook:after{content:'BAKMAK İÇİN SÜRÜKLE';position:absolute;left:12px;bottom:4px;font-size:9px;color:#d7f4ff88;pointer-events:none}body:not(:has(#hud.active)):not(:has(#helikonChamber.hcActive)) #mobileControls{display:none}body:has(#helikonChamber.hcActive #hcCurtain.hcVisible) #mobileControls,body:has(#helikonChamber.hcActive #hcEnding.hcVisible) #mobileControls,body:has(#helikonChamber.hcActive #hcEndCard.hcVisible) #mobileControls,body:has(#helikonChamber.hcActive #hcRecord.hcVisible) #mobileControls,body:has(#helpPanel.open) #mobileControls,body:has(#meshyLibrary.open) #mobileControls,body:has(#journal.open) #mobileControls{display:none}@media (max-height:500px){#mobilePad{width:105px;height:105px;bottom:12px}#mobileStick{width:40px;height:40px;left:31px;top:31px}#mobileActions{bottom:9px;grid-template-columns:repeat(3,50px)}#mobileActions button{min-height:36px}}body.touch-device #fieldScanner{bottom:194px;min-width:0;max-width:300px;padding:8px 12px}body.touch-device #cargoPanel{bottom:296px;padding:8px 12px}@media (max-height:500px){body.touch-device #fieldScanner{bottom:140px;max-width:250px;font-size:10px;padding:6px 10px}body.touch-device #cargoPanel{bottom:206px;font-size:10px;max-width:250px;padding:6px 10px;line-height:1.3}}
-</style><div id="mobileControls"><div id="mobilePad" aria-label="Hareket kontrolü"><div id="mobileStick"></div></div><div id="mobileLook" aria-label="Bakış kontrolü"></div><div id="mobileActions"><button data-key="e">E<br>ETKİLEŞ</button><button data-key="q">Q<br>TARA</button><button data-key="r">R<br>ÜRET</button><button data-key="f">F<br>FENER</button><button data-key="j">J<br>GÜNLÜK</button><button data-key="Escape" aria-label="Duraklat">Ⅱ<br>MENÜ</button><button data-key="Shift" data-hold="1">KOŞ</button><button data-key="k">EKİP</button></div></div><script src="js/touch.js"></script><style>@media(pointer:coarse){#hcCurtain,#hcEnding,#hcRecord,#hcEndCard{padding:20px;overflow-y:auto;justify-content:flex-start}#helikonChamber h2{font-size:clamp(28px,7vw,52px);letter-spacing:-1px;margin:10px 0}#helikonChamber p{font-size:14px;line-height:1.5}#helikonChamber button{padding:12px;margin-top:8px}#helikonChamber .hcSub{margin:8px 0;padding:8px}#helpButton{bottom:auto;top:env(safe-area-inset-top,0px);right:8px}#mobilePad{left:max(18px,env(safe-area-inset-left))}#mobileActions{right:max(14px,env(safe-area-inset-right))}}</style><script src="js/save.js"></script><script src="js/perf.js"></script><script src="js/iap.js"></script><script src="js/xr.js"></script></body></html>
+</style><div id="mobileControls"><div id="mobilePad" aria-label="Hareket kontrolü"><div id="mobileStick"></div></div><div id="mobileLook" aria-label="Bakış kontrolü"></div><div id="mobileActions"><button data-key="e">E<br>ETKİLEŞ</button><button data-key="q">Q<br>TARA</button><button data-key="r">R<br>ÜRET</button><button data-key="f">F<br>FENER</button><button data-key="j">J<br>GÜNLÜK</button><button data-key="Escape" aria-label="Duraklat">Ⅱ<br>MENÜ</button><button data-key="Shift" data-hold="1">KOŞ</button><button data-key="k">EKİP</button></div></div><script src="js/touch.js"></script><style>@media(pointer:coarse){#hcCurtain,#hcEnding,#hcRecord,#hcEndCard{padding:20px;overflow-y:auto;justify-content:flex-start}#helikonChamber h2{font-size:clamp(28px,7vw,52px);letter-spacing:-1px;margin:10px 0}#helikonChamber p{font-size:14px;line-height:1.5}#helikonChamber button{padding:12px;margin-top:8px}#helikonChamber .hcSub{margin:8px 0;padding:8px}#helpButton{bottom:auto;top:env(safe-area-inset-top,0px);right:8px}#mobilePad{left:max(18px,env(safe-area-inset-left))}#mobileActions{right:max(14px,env(safe-area-inset-right))}}</style><script src="js/save.js"></script><script src="js/perf.js?v=quest-2"></script><script src="js/iap.js"></script><script src="js/xr.js?v=quest-2"></script></body></html>
 <script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="c8646dfd-b56c-4cb9-91bf-d8a4a240442c" data-app-host="app.netlify.com" data-account-tier="free"></script>
 <script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="c8646dfd-b56c-4cb9-91bf-d8a4a240442c" data-app-host="app.netlify.com" data-account-tier="free"></script>
