@@ -206,6 +206,7 @@
       messageModel = mul(trans(hm[12] + Math.sin(yaw) * 1.4, hm[13] - 0.15, hm[14] - Math.cos(yaw) * 1.4), mul(rotY(-yaw), messageScale));
     }
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const stereo = { origin: [hm[12], hm[13], hm[14]] };
     for (const view of pose.views) {
       const vp = layer.getViewport(view);
       gl.viewport(vp.x, vp.y, vp.width, vp.height);
@@ -214,7 +215,7 @@
       const cam = {
         eye: [eyeM[12], eyeM[13], eyeM[14]], r: [eyeM[0], eyeM[1], eyeM[2]], u: [eyeM[4], eyeM[5], eyeM[6]], f: [-eyeM[8], -eyeM[9], -eyeM[10]],
         view: viewM, proj, aspect: vp.width / vp.height, tan: 1 / proj[5],
-        xr: { hands, torch: hands.right ? { p: [hands.right[12], hands.right[13], hands.right[14]], d: [-hands.right[8], -hands.right[9], -hands.right[10]] } : null },
+        xr: { stereo, hands, torch: hands.right ? { p: [hands.right[12], hands.right[13], hands.right[14]], d: [-hands.right[8], -hands.right[9], -hands.right[10]] } : null },
       };
       E.renderView(cam);
       // wrist panel on the left controller, toast 1.4 m ahead at eye height
@@ -234,16 +235,26 @@
     X.stats.scale = sc; X.stats.fb = layer.framebufferWidth + 'x' + layer.framebufferHeight;
     return layer;
   }
-  // Median frame time over ~1.5 s. Above 15 ms (below ~66 fps) step the render scale down by 0.08,
+  // React to sustained overload or frequent missed intervals in 96 frames,
   // at most once every 2 s, never under SCALE_MIN. Frame-time spikes from loading are ignored.
   function adapt(session, rawDt, t) {
     if (!rawDt || rawDt > 250) return;
     perfWin.push(rawDt); if (perfWin.length < 96) return;
+    const missed = perfWin.filter(ms => ms > 19).length / perfWin.length;
     const med = [...perfWin].sort((a, b) => a - b)[perfWin.length >> 1]; perfWin = [];
     X.stats.medianMs = +med.toFixed(1);
-    if (med > 15 && scale > SCALE_MIN + 1e-3 && t > perfCool) {
-      scale = Math.max(SCALE_MIN, +(scale - 0.08).toFixed(2)); perfCool = t + 2000;
-      try { session.updateRenderState({ baseLayer: makeLayer(session, scale) }); } catch (e) { console.warn('XR scale', e); }
+    X.stats.missedFraction = missed;
+    if ((med > 15 || missed >= 0.1) && scale > SCALE_MIN + 1e-3 && t > perfCool) {
+      const next = Math.max(SCALE_MIN, +(scale - 0.08).toFixed(2));
+      perfCool = t + 2000;
+      const before = { ...X.stats };
+      try {
+        session.updateRenderState({ baseLayer: makeLayer(session, next) });
+        scale = next;
+      } catch (e) {
+        Object.assign(X.stats, before);
+        console.warn('XR scale', e);
+      }
     }
   }
 
@@ -256,7 +267,7 @@
     const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
     X.session = session; X.active = true; lastT = 0; snapYaw = 0;
     document.body.classList.add('xr-live');
-    scale = SCALE0; perfWin = []; perfCool = 0;
+    scale = SCALE0; perfWin = []; perfCool = 0; X.stats.missedFraction = 0; X.stats.medianMs = 0;
     turnLatch = recentre = false; buttonsPrev = {}; fade = 0;
     window.ANTARKTIKA_PERF?.resetXR?.();
     hudKey = null; toastShown = toastText = toastPainted = ''; toastUntil = 0;

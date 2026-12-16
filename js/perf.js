@@ -68,6 +68,10 @@
     acc = n = 0;
     // A DOM overlay isn't visible in immersive VR. The wrist panel reads P.
     if (source === 'xr') return;
+    if(!gl || !window.ICEWALK_ENGINE) {
+      box.textContent = '2D yedek görünüm · VR ölçümü yok';
+      return;
+    }
     const A = window.ANTARKTIKA3D, d = window.ICEWALK_DIAGNOSTICS?.();
     box.textContent = `FPS ${P.fps}  ${P.ms} ms  p95 ${P.p95} ms\nWebGL draw ${P.draws}  üçgen ${P.tris.toLocaleString('tr-TR')}\n` +
       (A ? `A3D ${A.status}  draw ${A.stats.draws}  ışık ${A.stats.lights}  ayıklanan ${A.stats.culled}\nbölge ${A.zone || '-'}  doku ${(A.texBytes / 1048576 || 0).toFixed(1)} MB  yükleme ${A.loadMs} ms\n` : '') +
