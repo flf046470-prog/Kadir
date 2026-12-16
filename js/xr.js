@@ -64,37 +64,52 @@
     hudTex = gl.createTexture();
     return quad;
   }
+  let hudKey = null;
   function paintHud(now) {
     hudProgram();   // creates the HUD canvas/texture on the first XR frame
-    if (now - hudAt < 200) return; hudAt = now;
-    const d = window.ICEWALK_DIAGNOSTICS?.(); if (!d) return;
+    if (hudKey !== null && now - hudAt < 200) return;
+    hudAt = now;
     const c = hudCtx || (hudCtx = hudCanvas && hudCanvas.getContext('2d')), $ = (id) => document.getElementById(id)?.textContent || '';
     if (!c) return;
+    const hint = document.getElementById('interactHint');
+    const prompt = hint && hint.classList.contains('show') ? hint.textContent : '';
+    const fields = ['missionName', 'distance', 'temperature', 'stormVal', 'warmthVal', 'staminaVal'].map($);
+    const metrics = window.ANTARKTIKA_PERF;
+    const timing = metrics?.xrFrame && metrics.fps ? metrics.fps + ' FPS · p95 ' + metrics.p95 + ' ms · ' + Math.round(scale * 100) + '%' : '';
+    const key = JSON.stringify([fields, prompt, timing]);
+    if (key === hudKey) return;
+    const [mission, distance, temperature, storm, warmth, stamina] = fields;
     c.clearRect(0, 0, 512, 256);
     c.fillStyle = 'rgba(4,24,34,0.82)'; c.fillRect(0, 0, 512, 256);
     c.strokeStyle = 'rgba(160,230,240,0.5)'; c.lineWidth = 3; c.strokeRect(2, 2, 508, 252);
-    c.fillStyle = '#ffc292'; c.font = 'bold 26px system-ui,sans-serif'; c.fillText($('missionName').slice(0, 30), 18, 44);
-    c.fillStyle = '#e8fbff'; c.font = 'bold 40px system-ui,sans-serif'; c.fillText($('distance'), 18, 96);
-    c.font = '20px system-ui,sans-serif'; c.fillStyle = '#bfe3ea'; c.fillText($('temperature') + '   TİPİ ' + $('stormVal'), 200, 92);
+    c.fillStyle = '#ffc292'; c.font = 'bold 26px system-ui,sans-serif'; c.fillText(mission.slice(0, 30), 18, 44);
+    c.fillStyle = '#e8fbff'; c.font = 'bold 40px system-ui,sans-serif'; c.fillText(distance, 18, 96);
+    c.font = '20px system-ui,sans-serif'; c.fillStyle = '#bfe3ea'; c.fillText(temperature + '   TİPİ ' + storm, 200, 92);
     const bar = (y, label, val, col) => { c.fillStyle = '#9cc'; c.fillText(label, 18, y); c.fillStyle = 'rgba(80,110,120,0.6)'; c.fillRect(170, y - 16, 320, 14); c.fillStyle = col; c.fillRect(170, y - 16, 3.2 * val, 14); };
-    bar(140, 'VÜCUT ISISI', parseFloat($('warmthVal')) || 0, '#ffc37e');
-    bar(172, 'DAYANIKLILIK', parseFloat($('staminaVal')) || 0, '#e5f9ff');
-    const hint = document.getElementById('interactHint');
-    if (hint && hint.classList.contains('show')) { c.fillStyle = '#f5e9ce'; c.font = 'bold 22px system-ui,sans-serif'; c.fillText('TETİK · ' + hint.textContent.replace(/^E\s*/, ''), 18, 228); }
+    bar(140, 'VÜCUT ISISI', parseFloat(warmth) || 0, '#ffc37e');
+    bar(172, 'DAYANIKLILIK', parseFloat(stamina) || 0, '#e5f9ff');
+    if (prompt) { c.fillStyle = '#f5e9ce'; c.font = 'bold 22px system-ui,sans-serif'; c.fillText('TETİK · ' + prompt.replace(/^E\s*/, ''), 18, 228); }
+    if (timing) {
+      c.fillStyle = '#aef4ff'; c.font = 'bold 16px monospace';
+      c.fillText(timing, 18, 249);
+    }
     gl.bindTexture(gl.TEXTURE_2D, hudTex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, hudCanvas);
+    hudKey = key;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
   // toast panel: separate small canvas texture
-  let toastTex = null, toastCanvas = null, toastShown = '', toastPainted = null;
+  let toastTex = null, toastCanvas = null, toastShown = '', toastPainted = '';
   function paintToast() {
     const n = document.getElementById('notice'), txt = n && n.classList.contains('show') ? n.textContent : '';
+    if (!txt) toastShown = '';
     if (txt && txt !== toastShown) { toastShown = txt; toastText = txt; toastUntil = performance.now() + 4200; }
+    // Expired messages are not drawn. Keep the last valid pixels for a repeat.
+    if (performance.now() >= toastUntil || !toastText) return;
     if (!toastTex) { toastTex = gl.createTexture(); toastCanvas = document.createElement('canvas'); toastCanvas.width = 1024; toastCanvas.height = 128; }
-    const want = performance.now() < toastUntil ? toastText : '';
+    const want = toastText;
     if (want === toastPainted) return;   // unchanged: keep the uploaded texture
-    toastPainted = want;
     const c = toastCanvas.getContext('2d'); if (!c) return;
     c.clearRect(0, 0, 1024, 128);
     if (performance.now() < toastUntil) {
@@ -106,6 +121,7 @@
     }
     gl.bindTexture(gl.TEXTURE_2D, toastTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, toastCanvas);
+    toastPainted = want;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
   function drawQuad(tex, model, view, proj, alpha) {
@@ -153,6 +169,8 @@
     return hands;
   }
   let recentre = false;
+  const wristOffset = mul(trans(0, 0.06, 0.05), new Float32Array([0.22, 0, 0, 0, 0, 0, -0.22, 0, 0, 0.22, 0, 0, 0, 0, 0, 1]));
+  const messageScale = new Float32Array([1.2, 0, 0, 0, 0, 0.3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
   /* ---------------------------------------------------------------- frame */
   function onFrame(t, frame) {
@@ -160,7 +178,7 @@
     const E = window.ICEWALK_ENGINE, A = window.ANTARKTIKA3D; if (!E) return;
     const rawDt = lastT ? t - lastT : 0;
     const dt = Math.min(0.05, lastT ? rawDt / 1000 : 1 / 72); lastT = t;
-    adapt(s, rawDt, t);
+    if (QUEST) adapt(s, rawDt, t);
     const pose = frame.getViewerPose(refSpace); if (!pose) return;
     const layer = s.renderState.baseLayer;
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
@@ -178,8 +196,17 @@
     const inWall = solid && Math.hypot(solid[0] - hm[12], solid[1] - hm[14]) > 0.02;
     fade += ((inWall ? 1 : 0) - fade) * Math.min(1, dt * 10);
     E.step(dt, 1);
-    paintHud(t); paintToast();
+    if (hands.left) paintHud(t);
+    paintToast();
+    // Only the view/projection matrices differ between eyes for these overlays.
+    const wrist = hands.left && hudKey !== null ? mul(hands.left, wristOffset) : null;
+    let messageModel = null;
+    if (toastTex && performance.now() < toastUntil) {
+      const yaw = Math.atan2(hf[0], -hf[2]);
+      messageModel = mul(trans(hm[12] + Math.sin(yaw) * 1.4, hm[13] - 0.15, hm[14] - Math.cos(yaw) * 1.4), mul(rotY(-yaw), messageScale));
+    }
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const stereo = { origin: [hm[12], hm[13], hm[14]] };
     for (const view of pose.views) {
       const vp = layer.getViewport(view);
       gl.viewport(vp.x, vp.y, vp.width, vp.height);
@@ -188,39 +215,46 @@
       const cam = {
         eye: [eyeM[12], eyeM[13], eyeM[14]], r: [eyeM[0], eyeM[1], eyeM[2]], u: [eyeM[4], eyeM[5], eyeM[6]], f: [-eyeM[8], -eyeM[9], -eyeM[10]],
         view: viewM, proj, aspect: vp.width / vp.height, tan: 1 / proj[5],
-        xr: { hands, torch: hands.right ? { p: [hands.right[12], hands.right[13], hands.right[14]], d: [-hands.right[8], -hands.right[9], -hands.right[10]] } : null },
+        xr: { stereo, hands, torch: hands.right ? { p: [hands.right[12], hands.right[13], hands.right[14]], d: [-hands.right[8], -hands.right[9], -hands.right[10]] } : null },
       };
       E.renderView(cam);
       // wrist panel on the left controller, toast 1.4 m ahead at eye height
-      if (hands.left) drawQuad(hudTex, mul(hands.left, mul(trans(0, 0.06, 0.05), new Float32Array([0.22, 0, 0, 0, 0, 0, -0.22, 0, 0, 0.22, 0, 0, 0, 0, 0, 1]))), viewM, proj, 0.95);
-      if (performance.now() < toastUntil) {
-        const yaw = Math.atan2(hf[0], -hf[2]);
-        const tm = mul(trans(hm[12] + Math.sin(yaw) * 1.4, hm[13] - 0.15, hm[14] - Math.cos(yaw) * 1.4), mul(rotY(-yaw), new Float32Array([1.2, 0, 0, 0, 0, 0.3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])));
-        drawQuad(toastTex, tm, viewM, proj, 0.96);
-      }
+      if (wrist) drawQuad(hudTex, wrist, viewM, proj, 0.95);
+      if (messageModel) drawQuad(toastTex, messageModel, viewM, proj, 0.96);
       if (fade > 0.02) { gl.enable(gl.SCISSOR_TEST); gl.scissor(vp.x, vp.y, vp.width, vp.height); gl.clearColor(0, 0, 0, 1); if (fade > 0.6) gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST); }
       X.stats.views++;
     }
     X.stats.frames++;
+    window.ANTARKTIKA_PERF?.xrFrame?.(t);
   }
 
   /* ---------------------------------------------------------------- performance (Quest) */
   function makeLayer(session, sc) {
-    const layer = new XRWebGLLayer(session, gl, { antialias: true, framebufferScaleFactor: sc });
+    const layer = new XRWebGLLayer(session, gl, { antialias: !QUEST, framebufferScaleFactor: sc });
     try { if ('fixedFoveation' in layer) layer.fixedFoveation = QUEST ? 1 : 0; } catch (_) { /* optional */ }
     X.stats.scale = sc; X.stats.fb = layer.framebufferWidth + 'x' + layer.framebufferHeight;
     return layer;
   }
-  // Median frame time over ~1.5 s. Above 15 ms (below ~66 fps) step the render scale down by 0.08,
+  // React to sustained overload or frequent missed intervals in 96 frames,
   // at most once every 2 s, never under SCALE_MIN. Frame-time spikes from loading are ignored.
   function adapt(session, rawDt, t) {
     if (!rawDt || rawDt > 250) return;
     perfWin.push(rawDt); if (perfWin.length < 96) return;
+    const missed = perfWin.filter(ms => ms > 19).length / perfWin.length;
     const med = [...perfWin].sort((a, b) => a - b)[perfWin.length >> 1]; perfWin = [];
     X.stats.medianMs = +med.toFixed(1);
-    if (med > 15 && scale > SCALE_MIN + 1e-3 && t > perfCool) {
-      scale = Math.max(SCALE_MIN, +(scale - 0.08).toFixed(2)); perfCool = t + 2000;
-      try { session.updateRenderState({ baseLayer: makeLayer(session, scale) }); } catch (e) { console.warn('XR scale', e); }
+    X.stats.missedFraction = missed;
+    if ((med > 15 || missed >= 0.1) && scale > SCALE_MIN + 1e-3 && t > perfCool) {
+      const next = Math.max(SCALE_MIN, +(scale - 0.08).toFixed(2));
+      perfCool = t + 2000;
+      const before = { ...X.stats };
+      try {
+        session.updateRenderState({ baseLayer: makeLayer(session, next) });
+        scale = next;
+      } catch (e) {
+        Object.assign(X.stats, before);
+        console.warn('XR scale', e);
+      }
     }
   }
 
@@ -233,7 +267,10 @@
     const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
     X.session = session; X.active = true; lastT = 0; snapYaw = 0;
     document.body.classList.add('xr-live');
-    scale = SCALE0; perfWin = []; perfCool = 0;
+    scale = SCALE0; perfWin = []; perfCool = 0; X.stats.missedFraction = 0; X.stats.medianMs = 0;
+    turnLatch = recentre = false; buttonsPrev = {}; fade = 0;
+    window.ANTARKTIKA_PERF?.resetXR?.();
+    hudKey = null; toastShown = toastText = toastPainted = ''; toastUntil = 0;
     session.updateRenderState({ baseLayer: makeLayer(session, scale), depthNear: 0.05, depthFar: 900 });
     try { if (session.updateTargetFrameRate && session.supportedFrameRates && [...session.supportedFrameRates].includes(72)) await session.updateTargetFrameRate(72); } catch (_) { /* optional */ }
     try { refSpace = await session.requestReferenceSpace('local-floor'); } catch (_) { refSpace = await session.requestReferenceSpace('local'); }
