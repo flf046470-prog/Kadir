@@ -74,7 +74,9 @@
     const hint = document.getElementById('interactHint');
     const prompt = hint && hint.classList.contains('show') ? hint.textContent : '';
     const fields = ['missionName', 'distance', 'temperature', 'stormVal', 'warmthVal', 'staminaVal'].map($);
-    const key = JSON.stringify([fields, prompt]);
+    const metrics = window.ANTARKTIKA_PERF;
+    const timing = metrics?.xrFrame && metrics.fps ? metrics.fps + ' FPS · p95 ' + metrics.p95 + ' ms · ' + Math.round(scale * 100) + '%' : '';
+    const key = JSON.stringify([fields, prompt, timing]);
     if (key === hudKey) return;
     const [mission, distance, temperature, storm, warmth, stamina] = fields;
     c.clearRect(0, 0, 512, 256);
@@ -87,6 +89,10 @@
     bar(140, 'VÜCUT ISISI', parseFloat(warmth) || 0, '#ffc37e');
     bar(172, 'DAYANIKLILIK', parseFloat(stamina) || 0, '#e5f9ff');
     if (prompt) { c.fillStyle = '#f5e9ce'; c.font = 'bold 22px system-ui,sans-serif'; c.fillText('TETİK · ' + prompt.replace(/^E\s*/, ''), 18, 228); }
+    if (timing) {
+      c.fillStyle = '#aef4ff'; c.font = 'bold 16px monospace';
+      c.fillText(timing, 18, 249);
+    }
     gl.bindTexture(gl.TEXTURE_2D, hudTex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, hudCanvas);
@@ -218,6 +224,7 @@
       X.stats.views++;
     }
     X.stats.frames++;
+    window.ANTARKTIKA_PERF?.xrFrame?.(t);
   }
 
   /* ---------------------------------------------------------------- performance (Quest) */
@@ -250,6 +257,8 @@
     X.session = session; X.active = true; lastT = 0; snapYaw = 0;
     document.body.classList.add('xr-live');
     scale = SCALE0; perfWin = []; perfCool = 0;
+    turnLatch = recentre = false; buttonsPrev = {}; fade = 0;
+    window.ANTARKTIKA_PERF?.resetXR?.();
     hudKey = null; toastShown = toastText = toastPainted = ''; toastUntil = 0;
     session.updateRenderState({ baseLayer: makeLayer(session, scale), depthNear: 0.05, depthFar: 900 });
     try { if (session.updateTargetFrameRate && session.supportedFrameRates && [...session.supportedFrameRates].includes(72)) await session.updateTargetFrameRate(72); } catch (_) { /* optional */ }
