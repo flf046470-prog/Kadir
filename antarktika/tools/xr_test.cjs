@@ -17,7 +17,7 @@ const MOCK = () => {
   const left = { handedness: 'left', gripSpace: { id: 'L' }, targetRaySpace: { id: 'L' }, gamepad: pad([0, 0, 0, -1], [false, false, false, false, false, false]) };
   const right = { handedness: 'right', gripSpace: { id: 'R' }, targetRaySpace: { id: 'R' }, gamepad: pad([0, 0, 0, 0], [false, false, false, false, false, false]) };
   window.__xrMock = { left, right, frames: 0 };
-  class Layer { constructor(s, gl) { this.framebuffer = null; this.w = gl.drawingBufferWidth; this.h = gl.drawingBufferHeight; } getViewport(v) { const w = this.w / 2; return { x: v.eye === 'left' ? 0 : w, y: 0, width: w, height: this.h }; } }
+  class Layer { constructor(s, gl, o = {}) { this.scale = o.framebufferScaleFactor; this.fixedFoveation = 0; window.__xrMock.layers = (window.__xrMock.layers || 0) + 1; this.framebuffer = null; this.w = gl.drawingBufferWidth; this.h = gl.drawingBufferHeight; } getViewport(v) { const w = this.w / 2; return { x: v.eye === 'left' ? 0 : w, y: 0, width: w, height: this.h }; } }
   window.XRWebGLLayer = Layer;
   const session = {
     inputSources: [left, right], renderState: {}, listeners: {},
@@ -61,11 +61,17 @@ const MOCK = () => {
   await page.evaluate(() => { window.__xrMock.right.gamepad.buttons[0].pressed = false; });
   const r = await page.evaluate(() => ({ xr: window.ANTARKTIKA_XR.stats, active: window.ANTARKTIKA_XR.active, pos: ICEWALK_DIAGNOSTICS().position, notice: document.getElementById('notice').textContent, a3dDraws: ANTARKTIKA3D.stats.draws }));
   await page.screenshot({ path: path.join(out, 'xr_stereo.png'), timeout: 180000 });
+  // SwiftShader runs far below 60 FPS, so the adaptive controller must step through every level (Quest perf profile)
+  await page.waitForFunction(() => window.ANTARKTIKA_XR.level >= 3, null, { timeout: 240000 }).catch(() => {});
+  const pf = await page.evaluate(() => ({ level: ANTARKTIKA_XR.level, scale: ANTARKTIKA_XR.scale, layerScale: ANTARKTIKA_XR.session.renderState.baseLayer.scale,
+    foveation: ANTARKTIKA_XR.session.renderState.baseLayer.fixedFoveation, layers: window.__xrMock.layers, lights: ANTARKTIKA3D.stats.lights, shadowDraws: ANTARKTIKA3D.stats.shadowDraws | 0, fps: ANTARKTIKA_XR.stats.fps }));
   const moved = Math.hypot(r.pos[0] - p0[0], r.pos[1] - p0[1]);
   const checks = [
     ['VR session renders stereo frames (2 views per frame)', r.active && r.xr.frames >= 6 && r.xr.views >= r.xr.frames * 2 - 2, r.xr],
     ['left stick walks the player head-relative (forward = -z)', moved > 0.05 && r.pos[1] < p0[1], { from: p0, to: r.pos }],
     ['A3D world and controller hands draw in VR', r.a3dDraws > 4, { draws: r.a3dDraws }],
+    ['VR perf profile: no shadow pass, <= 1 light at level >= 1', pf.shadowDraws === 0 && pf.lights <= 1, pf],
+    ['slow frames raise the perf level to 75 % render scale with foveation', pf.level === 3 && pf.layerScale === 0.75 && pf.foveation === 1 && pf.layers >= 3, pf],
     ['no page errors in the VR path', errors.length === 0, errors.slice(0, 5)],
   ];
   for (const [n, ok, d] of checks) console.log((ok ? 'PASS ' : 'FAIL ') + n + ' — ' + JSON.stringify(d));

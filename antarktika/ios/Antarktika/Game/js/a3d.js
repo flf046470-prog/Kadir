@@ -21,6 +21,18 @@
     balanced: { lights: 3, lod: 1.0, normalMap: true, texScale: 1, dataScale: 0.5, aniso: 2, shadow: 1024, shadowR: 30 },
     cinematic: { lights: 4, lod: 1.5, normalMap: true, texScale: 1, dataScale: 1, aniso: 4, shadow: 2048, shadowR: 44 },
   };
+  // VR (Quest) render profile. Meta VRC.Quest.Performance.1 needs a steady >= 60 FPS; two eyes at headset resolution
+  // make the scene fill-rate bound, so in an XR session there is no sun shadow pass (a second full scene draw), fewer
+  // dynamic lights, shorter LOD/cull distances, and xr.js raises ANTARKTIKA_XR.level when frames run long:
+  //   level 0: 2 lights, normal maps   1: 1 light, normal maps   2+: 1 light, no normal maps, shorter LOD
+  // Texture sizes are fixed at load time and keep the menu's quality choice.
+  function curQ() {
+    const base = QUALITY[window.ICEWALK_VISUALS?.quality] || QUALITY.balanced, X = window.ANTARKTIKA_XR;
+    if (!X || !X.active) return base;
+    const lv = X.level | 0;
+    return { ...base, shadow: 0, shadowR: 0, lights: Math.min(base.lights, lv >= 1 ? 1 : 2),
+      normalMap: base.normalMap && lv < 2, lod: Math.min(base.lod, lv >= 2 ? 0.6 : 0.8) };
+  }
   const A = {
     status: 'idle', progress: 0, error: null, models: {}, ready: false, zone: null, loadMs: 0,
     stats: { draws: 0, tris: 0, lights: 0, culled: 0 },
@@ -1126,7 +1138,7 @@ if(amt<.003)discard;gl_FragColor=vec4(mix(vec3(1.),skyC/lit,amt),1.);}`;
   }
   function drawCatcher(view, proj, fogD) {
     if (!SH.on || !SH.c) return;
-    const q = QUALITY[window.ICEWALK_VISUALS?.quality] || QUALITY.balanced, R = q.shadowR, C = catcherMesh(SH.c, R);
+    const q = curQ(), R = q.shadowR, C = catcherMesh(SH.c, R);
     if (!catcherProg) {
       const mk = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o)); return o; };
       const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, CVS)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, CFS)); gl.linkProgram(p);
@@ -1271,7 +1283,7 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
 
   function draw(view, proj, eye, fwd, opts) {
     if (!A.ready) return;
-    const q = QUALITY[window.ICEWALK_VISUALS?.quality] || QUALITY.balanced;
+    const q = curQ();
     A.stats.draws = 0; A.stats.tris = 0; A.stats.culled = 0;
     const vp = M4.mul(proj, view), P = planes(vp);
     const storm = opts.storm, hall = A.zone === 'hall' || A.zone === 'city' || A.zone === 'grid' || A.zone === 'camp';
@@ -1330,7 +1342,7 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
         for (const pr of npc.model.meshes[n.mesh]) items.push({ e: null, pr, m: M4.ident(), skin: npc.model.skins[n.skin], d, decal: false, blend: false });
       }
     }
-    items.sort((a, b) => (a.decal - b.decal) || (a.blend - b.blend) || (a.blend ? b.d - a.d : 0));
+    items.sort((a, b) => (a.decal - b.decal) || (a.blend - b.blend) || (a.blend ? b.d - a.d : (a.decal ? 0 : a.d - b.d)));
     A.stats.shadowDraws = 0;
     try { renderShadows(eye, q, items, storm); drawCatcher(view, proj, fogD); } catch (err) { SH.on = 0; if (!A.shadowError) { A.shadowError = String(err && err.message || err); console.warn('A3D gölge kapatıldı:', err); } }
     if (SH.on) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, SH.tex); }
@@ -1419,7 +1431,7 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
     const hp = new Float32Array([q / asp, 0, 0, 0, 0, q, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]);
     if (!xr) gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
-    const progH = compile(QUALITY[window.ICEWALK_VISUALS?.quality]?.normalMap === false ? [] : ['NORMALMAP']);
+    const progH = compile(curQ().normalMap === false ? [] : ['NORMALMAP']);
     gl.useProgram(progH.p);
     const U = progH.u;
     gl.uniformMatrix4fv(U.uView, false, view); gl.uniformMatrix4fv(U.uProj, false, xr ? worldProj : hp);
@@ -2285,7 +2297,7 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
     chapter2Pressure,
     hallPressure,
     endingsGallery, endingsButton, syncAngle, clockMinutes: () => (clock7 ? clockMin() : null), dronePos: (i) => { const o = campOrigin(); return o ? dronePos(i, o) : null; }, detectRange: (warm, cover) => detectRange(warm, cover),
-    snowFactor() { return A.zone === 'indoor' || A.zone === 'hall' || A.zone === 'city' || A.zone === 'grid' || A.zone === 'camp' ? 0 : A.zone === 'cave' ? 0.15 : 1; },
+    snowFactor() { return (A.zone === 'indoor' || A.zone === 'hall' || A.zone === 'city' || A.zone === 'grid' || A.zone === 'camp' ? 0 : A.zone === 'cave' ? 0.15 : 1) * (window.ANTARKTIKA_XR?.active ? 0.5 : 1); },
     serialize() { return JSON.parse(JSON.stringify(A.state)); },
     restore(s) { if (!s) return; Object.assign(A.state, s, { tutorial: s.tutorial || {}, bb: s.bb || [0, 0, 0, 0], bbSeen: s.bbSeen || [0, 0, 0, 0], ch2: !!s.ch2, inHall: !!s.inHall, ch3: !!s.ch3, kaanSeen: !!s.kaanSeen, kaanFree: !!s.kaanFree, kaanTalk: s.kaanTalk | 0, kaanTrust: s.kaanTrust | 0, heatCell: s.heatCell | 0, steles: s.steles || [0, 0, 0, 0, 0], stars: s.stars || [], inCity: !!s.inCity, ch4: !!s.ch4, syms: s.syms || [0, 0, 0, 0, 0, 0], stones: s.stones || [0, 0, 0], bridge: !!s.bridge, voice: s.voice | 0, ending4: s.ending4 || '', inGrid: !!s.inGrid, plane5: s.plane5 | 0, left5: s.left5 | 0, cable5: s.cable5 | 0, dials: s.dials || [2, 0, 1], grid5: !!s.grid5, ch5: !!s.ch5, load5: s.load5 || '', inCamp: !!s.inCamp, pump6: s.pump6 | 0, pumpP: s.pumpP ?? 38, relay6: s.relay6 | 0, soldier6: s.soldier6 || '', spill6: s.spill6 | 0, spot6: s.spot6 | 0, ch6: !!s.ch6, ch7: !!s.ch7, ending7: s.ending7 || '' }); sync5 = null; blackoutUntil = 0; detect6 = 0; caughtUntil = 0; clock7 = null; if (A.state.power) startHum(); },
     resetState() { if (staticNode) staticNode.gain.value = 0; A.state = { power: false, freqIndex: -1, freqSolved: false, crystals: 0, caveSolved: false, labRead: false, artifact: false, drill: false, glyphRead: false, bb: [0, 0, 0, 0], bbSeen: [0, 0, 0, 0], ch2: false, inHall: false, ch3: false, kaanSeen: false, kaanFree: false, kaanTalk: 0, kaanTrust: 0, heatCell: 0, steles: [0, 0, 0, 0, 0], stars: [], inCity: false, ch4: false, syms: [0, 0, 0, 0, 0, 0], stones: [0, 0, 0], bridge: false, voice: 0, ending4: '', inGrid: false, plane5: 0, left5: 0, cable5: 0, dials: [2, 0, 1], grid5: false, ch5: false, load5: '', inCamp: false, pump6: 0, pumpP: 38, relay6: 0, soldier6: '', spill6: 0, spot6: 0, ch6: false, ch7: false, ending7: '', tutorial: {} }; },

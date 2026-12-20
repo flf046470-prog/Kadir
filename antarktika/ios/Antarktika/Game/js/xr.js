@@ -15,7 +15,7 @@
  */
 (() => {
   'use strict';
-  const X = (window.ANTARKTIKA_XR = { active: false, supported: false, session: null, stats: { frames: 0, views: 0 } });
+  const X = (window.ANTARKTIKA_XR = { active: false, supported: false, session: null, level: 0, scale: 1, stats: { frames: 0, views: 0, fps: 0, levelChanges: 0 } });
   const canvas = document.getElementById('world');
   const gl = canvas && canvas.getContext('webgl');
   if (!gl || !navigator.xr) return;
@@ -78,6 +78,9 @@
     const n = document.getElementById('notice'), txt = n && n.classList.contains('show') ? n.textContent : '';
     if (txt && txt !== toastShown) { toastShown = txt; toastText = txt; toastUntil = performance.now() + 4200; }
     if (!toastTex) { toastTex = gl.createTexture(); toastCanvas = document.createElement('canvas'); toastCanvas.width = 1024; toastCanvas.height = 128; }
+    // re-upload only when the text or its visibility changes (it used to be a 512 KB texture upload every frame)
+    const key = performance.now() < toastUntil ? toastText : '';
+    if (key === paintToast.last) return; paintToast.last = key;
     const c = toastCanvas.getContext('2d'); if (!c) return;
     c.clearRect(0, 0, 1024, 128);
     if (performance.now() < toastUntil) {
@@ -141,6 +144,7 @@
   function onFrame(t, frame) {
     const s = frame.session; s.requestAnimationFrame(onFrame);
     const E = window.ICEWALK_ENGINE, A = window.ANTARKTIKA3D; if (!E) return;
+    if (lastT) perfSample(t - lastT, s);
     const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 1 / 72); lastT = t;
     const pose = frame.getViewerPose(refSpace); if (!pose) return;
     const layer = s.renderState.baseLayer;
@@ -185,6 +189,34 @@
     X.stats.frames++;
   }
 
+  /* ---------------------------------------------------------------- performance (VRC.Quest.Performance.1: >= 60 FPS)
+   * Level 0 starts at 90 % render scale with fixed foveation at the 72 Hz refresh. Every 2 s the average frame
+   * interval is checked; below ~66 FPS the level goes up one step (fewer lights -> no normal maps -> 85 % -> 75 %
+   * render scale), never down again in the same session, so the picture does not pump. The first 4 s after entering
+   * (and after each change) are ignored: loading and shader compiles hitch there. a3d.js reads X.level. */
+  const LEVEL_SCALE = [0.9, 0.9, 0.85, 0.75], MAX_LEVEL = LEVEL_SCALE.length - 1;
+  let perfAcc = 0, perfN = 0, perfHold = 0;
+  function makeLayer(session) {
+    const scale = LEVEL_SCALE[X.level];
+    const layer = new XRWebGLLayer(session, gl, { antialias: true, framebufferScaleFactor: scale });
+    try { if ('fixedFoveation' in layer) layer.fixedFoveation = X.level >= 2 ? 1 : 0.6; } catch (_) {}
+    X.scale = scale;
+    return layer;
+  }
+  function perfSample(ms, session) {
+    if (ms > 250) return;                      // a pause (headset off, system menu), not a slow frame
+    if (perfHold > 0) { perfHold -= ms; return; }
+    perfAcc += ms; perfN++;
+    if (perfAcc < 2000) return;
+    const fps = 1000 * perfN / perfAcc; X.stats.fps = Math.round(fps); perfAcc = 0; perfN = 0;
+    if (fps < 66 && X.level < MAX_LEVEL) {
+      const was = LEVEL_SCALE[X.level];
+      X.level++; X.stats.levelChanges++; perfHold = 4000;
+      if (LEVEL_SCALE[X.level] !== was) session.updateRenderState({ baseLayer: makeLayer(session) });
+      console.info('[xr] perf level', X.level, 'fps', X.stats.fps, 'scale', X.scale);
+    }
+  }
+
   /* ---------------------------------------------------------------- session */
   async function enter() {
     if (X.active) return;
@@ -192,9 +224,11 @@
     if (E && E.state !== 'play') document.getElementById(document.getElementById('continueBtn') && !document.getElementById('continueBtn').hidden ? 'continueBtn' : 'startBtn')?.click();
     if (gl.makeXRCompatible) await gl.makeXRCompatible();
     const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
-    X.session = session; X.active = true; lastT = 0; snapYaw = 0;
+    X.session = session; X.active = true; lastT = 0; snapYaw = 0; X.level = 0; perfAcc = perfN = 0; perfHold = 4000;
     document.body.classList.add('xr-live');
-    session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl, { antialias: true }), depthNear: 0.05, depthFar: 900 });
+    session.updateRenderState({ baseLayer: makeLayer(session), depthNear: 0.05, depthFar: 900 });
+    // Quest runs WebXR at 72 Hz unless asked otherwise; pin it so the 60 FPS floor has headroom.
+    try { if (session.updateTargetFrameRate && session.supportedFrameRates && [...session.supportedFrameRates].includes(72)) await session.updateTargetFrameRate(72); } catch (_) {}
     try { refSpace = await session.requestReferenceSpace('local-floor'); } catch (_) { refSpace = await session.requestReferenceSpace('local'); }
     session.addEventListener('end', () => { X.active = false; X.session = null; document.body.classList.remove('xr-live'); gl.bindFramebuffer(gl.FRAMEBUFFER, null); window.ICEWALK_INPUT && (window.ICEWALK_INPUT.active = false); window.ANTARKTIKA_SAVE?.save('xr-exit'); });
     session.requestAnimationFrame(onFrame);
