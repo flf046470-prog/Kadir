@@ -44,7 +44,7 @@ You carry no weapon. Switch off the torch in your other hand, crouch in the dark
 BUILT FOR VR
 • Torch in your left hand, camcorder in your right: point them where you look
 • Smooth movement with snap turning, a comfort vignette while moving, and real crouching
-• Subtitles and documents on a panel in front of you, in 10 languages
+• Subtitles and documents on a panel in front of you, in 21 languages
 
 Seven closed endings. No do-overs.
 ```
@@ -60,7 +60,7 @@ Seven closed endings. No do-overs.
 | Supported controllers | Touch controllers (hand tracking is requested but not needed for play) | `src/fx-xr.js` |
 | Play area | Standing or sitting; roomscale optional | head-tracked crouch, stick movement |
 | Age group (upload) | `TEENS_AND_ADULTS` | horror; the IARC questionnaire decides the rating |
-| Languages | Interface + subtitles; no voice | same 10 as Steam, after the native-speaker review |
+| Languages | Interface + subtitles; no voice | same 21 as Steam, after the native-speaker review |
 | Privacy policy URL | `https://<DOMAIN>/privacy.html` | `public/privacy.html`; fill in the support e-mail first |
 | Internet | Not required | the offline build makes no requests |
 

@@ -123,7 +123,7 @@ Korkutucu temalar, rahatsız edici görüntüler ve tehditkâr takipçiler içer
 | --- | --- |
 | Genre | Adventure, Indie |
 | Tags (in this order; the first ones weigh most) | Psychological Horror, Horror, First-Person, Atmospheric, Story Rich, Mystery, Exploration, Stealth, Multiple Endings, Singleplayer, Supernatural, Thriller, Investigation, Dark, Survival Horror, Realistic, 3D, Indie, Walking Simulator |
-| Supported languages | Interface + subtitles (no full audio): Turkish, English, German, French, Spanish (Spain), Portuguese (Brazil), Russian, Simplified Chinese, Japanese, Korean. Tick a language only after a native speaker has read its translation. |
+| Supported languages | Interface + subtitles (no full audio): Turkish, English, German, French, Spanish (Spain), Portuguese (Brazil), Russian, Simplified Chinese, Traditional Chinese, Japanese, Korean, Italian, Polish, Ukrainian, Dutch, Swedish, Czech, Hungarian, Indonesian, Vietnamese, Thai (21). Tick a language only after a native speaker has read its translation. |
 | Platforms | Windows (the Linux build exists too; enable only after testing it on a real Linux / Steam Deck machine) |
 | Controller | Not supported yet (keyboard + mouse) |
 | Release date display | "Coming soon" or a year / quarter, not an exact date until the build is final |

@@ -75,8 +75,9 @@ Steam istemcisi açık bir Windows PC'de test gerekir).
 
 ## Karar vermen gerekenler
 
-- **Dil:** Oyunun arayüzü, altyazıları ve oyuncunun kullandığı tabelalar 10 dilde: Türkçe, İngilizce, Almanca, Fransızca,
-  İspanyolca, Brezilya Portekizcesi, Rusça, Basitleştirilmiş Çince, Japonca, Korece. Oyun ilk açılışta sistem dilini seçer;
+- **Dil:** Oyunun arayüzü, altyazıları ve oyuncunun kullandığı tabelalar 21 dilde: Türkçe, İngilizce, Almanca, Fransızca,
+  İspanyolca, Brezilya Portekizcesi, Rusça, Basitleştirilmiş Çince, Geleneksel Çince, Japonca, Korece, İtalyanca, Lehçe,
+  Ukraynaca, Felemenkçe, İsveççe, Çekçe, Macarca, Endonezce, Vietnamca, Tayca. Oyun ilk açılışta sistem dilini seçer;
   başlangıç ve duraklatma ekranından değiştirilebilir. Çeviriler makine kalitesinde taslak: Steam'de bir dili "desteklenen"
   diye işaretlemeden önce o dili anadili olan biri okumalı. Sesli diyalog yok, bu yüzden yalnızca "Arayüz" ve "Altyazılar"
   sütunları işaretlenir. Mağaza metinleri: `store-text.md` (EN/TR) ve `store-text-intl.md` (diğer 8 dil).
