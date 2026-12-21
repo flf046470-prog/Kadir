@@ -138,7 +138,8 @@ passes. Writing the code does not tick it.
   normal), shipped at 1K on a headset and 2K on PC high. The rule painter stays as the fallback.
   Needs B2. Exit: the `animal-geometry`, `animal-orientation` and `animal-motion` tests pass on all
   16; VRAM per tier measured.
-- [ ] **A14. Grip kinds made real or deleted** (Phase 7). `GripKind` is inert data today: branch
+- [ ] **A14. Grip kinds made real or deleted** (Phase 7). Half done 2026-12-21: vines swing
+  (`LevelDef.vines`, CLAUDE.md "Swinging vines"); `GripKind` itself is still inert. `GripKind` is inert data today: branch
   sway and vine swing, or remove the field. Exit: a test on whichever is chosen.
 
 **March–April 2027: the flagship map grows** (Phase 6)

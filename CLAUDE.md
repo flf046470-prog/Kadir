@@ -4116,6 +4116,68 @@ client's own vite; `.probe/level.mjs` shoots fixed cameras through the real `Ren
 
 Built on load (container CPU): canvas 237 ms, fur 155, leather 81, water 50, scales 9.
 
+## Trees are built from their colliders, in code
+
+`render/Trees.ts` builds every trunk, bough, limb, crown and bush of a map into **two meshes** (wood,
+leaves) from the level's colliders (`drawAs: 'trunk'` via `LevelBuilder.trunk`, `'branch'`) and the
+`tree`/`bush` props. Nothing is downloaded: no `tree-N.glb` or `bush-N.glb` on a map with trunks.
+`treeSpeciesFor(level.id)`: outback = river red gum, else broadleaf. `treeDetailFor`: foliage budget
+≥ 160 full, below it (low tier, headset) lite. This replaces "Trees were posts with planks".
+
+- **Bark keeps to the cylinder** over the climb: +3.2 / −7.9 cm. Roots flare 0.30 m, gone by 0.8 m;
+  caps are the collider's top; bough tops within 3 cm. Leaves keep out of `keepClear` (2.1 m over trunk
+  tops, platforms and boughs).
+- Triangles, trees + bushes: jungle 113k full / under 35k lite (the four vine trees are 12k of it),
+  outback 43k / 14k, replacing 125k / 82k and 94k / 65k of models. Quest overdraw is **not measured**.
+- **A trunk laid with `cylinder` is a post, and its boughs are then nobody's**: the vine trees came
+  back from their branch that way, and the count tests caught it.
+- Leaf cards are lit by the crown's normal, not their own, with the back-face flip undone.
+- **A cut-out leaf's alpha must not reach the picture.** `alphaToCoverage` wrote it, and the high tier's
+  post chain turned it into a white outline round every leaf. Custom blending replaces colour and
+  keeps the target's alpha.
+- The AO normal pass skips `alphaTest` materials, or each leaf occludes as its whole square card.
+- Only leaves carry the `sway` attribute; wood never moves, because it is climbed.
+
+## Deep water, and swimming in it
+
+`LevelDef.pools` is water you are *in*: a volume with a surface drawn as ordinary water and colliding
+with nothing, over a solid bed. `player/swim.ts` has all of it. The jungle river's southern reach
+(z 20–54, 2.65 m) is the one pool; jungle `version` 12. Shallow water elsewhere is unchanged.
+
+- **Swimming is a function of position** (feet over `SWIM_DEPTH` 0.8 m under), so nothing is on the
+  wire and `PlayerState.swimming` is recomputed at the top of every tick.
+- **The pool is dug last** (`LevelBuilder.pool`, after the scatter), so every random draw is the same.
+- **Measure whether anyone goes there first.** The cave pool was dug first: bots spent 0 s in it, past
+  the 67.5 m leash. All 88 m of river deep cost tags (494 → 289 over 48 seeds); with the northern
+  crossing shallow, 993 → 932 over 96, about one standard error.
+- A still player's eyes settle 0.25 m over the surface; stick 3.6 m/s, half a run; arms at 4 m/s pull /
+  1.5 m/s recovery 2.5 m/s. **A stroke needs the square of the palm's speed**: in proportion to it, a
+  pull and its return cancel however they are swum.
+- **`touchingWall` is true one tick in twelve** for a body pressed on a wall, so a hop at a sheer bank
+  usually did nothing. `besideWall` asks the world instead; `atPoolEdge` refuses the wall jump back in.
+- Bots make for the bank they beat their chaser to, chosen once per swim. Stuck 2.21 → 2.02 %, 0 falls.
+- Open: no swim animation, and no drowning, so a diver holding crouch can stay down (the owner's call).
+
+## Swinging vines
+
+`LevelDef.vines` are ropes with no collider, hung by `LevelBuilder.vine`, which refuses one with
+nothing solid over it or anything within 0.6 m of the rope. `player/vine.ts` is the mechanic. A held
+vine is a pendulum hung from the *hand*: a tracked arm hauls the body up it, a button player's arm is
+fixed. Grab takes one within 1 m, the stick pumps it, jump leaves with a hop, letting go keeps the
+velocity.
+
+- **Nothing is on the wire.** `Climbing` with an anchored hand was a state no player could be in, so
+  the two flags together say "on a vine"; anything new that sets both breaks this. Worst correction
+  100 ms behind at 20 Hz: 1.1 cm (button), 1.2 cm (headset).
+- Energy only falls. The stick pumps to 35° in 4 s, 50° in 8 s, no further; fastest 9.3 m/s.
+- Six on the jungle: four over the river at z = 28, two between tree-village platforms, built after
+  `enclose` and `hideSecrets` with no random draws. A swing is not a climb (`measureTravel`), or holding
+  W on a vine earned Master Climber.
+
+**`applySnapshot` never restored `hand.local`**, found by the vines: every rewind started a tracked arm a
+round trip ahead of itself, and a fast pull on a wall read as a pose jump. Measured through the codec,
+a headset climber was corrected by 14.9 cm; under 5 now (`vine-prediction.test.ts`).
+
 ## Contact shadows where there is no shadow map
 
 Every headset below the high tier and the low tier on every flat screen draw no shadow map

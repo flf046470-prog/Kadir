@@ -364,7 +364,7 @@ function buildJungleDistrict(b: LevelBuilder, rand: Rand): void {
     // nothing placed after the village moves.
     const out = 2.5 + VILLAGE_TRUNK_RADIUS;
     const top = y + 1;
-    b.cylinder(vec3(x + Math.sin(angle) * out, top / 2, z + Math.cos(angle) * out), VILLAGE_TRUNK_RADIUS, top / 2, 'wood', 'jungle');
+    b.trunk(x + Math.sin(angle) * out, z + Math.cos(angle) * out, VILLAGE_TRUNK_RADIUS, top, 'jungle');
   }
 
   b.spawn(vec3(0, 0.5, -14), 0, 'jungle', 'runner');
@@ -492,7 +492,7 @@ function buildVineRoutes(b: LevelBuilder): void {
 function bough(b: LevelBuilder, x: number, z: number, height: number, angle: number, y: number, length: number): void {
   const radius = 0.6;
   // Two metres into the ground, which rolls: a trunk cut off at 0 would stand clear of a hollow.
-  b.cylinder(vec3(x, height / 2 - 1, z), radius, height / 2 + 1, 'wood', 'jungle');
+  b.trunk(x, z, radius, height, 'jungle', -2);
   b.prop('tree', vec3(x, height * 0.78, z), angle, height / 13, 1);
   const half = (length - radius) / 2;
   const r = radius + half;

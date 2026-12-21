@@ -125,6 +125,12 @@ export interface CylinderCollider extends ColliderBase {
   center: Vec3;
   radius: number;
   halfHeight: number;
+  /**
+   * `trunk`: a living tree's trunk (`LevelBuilder.tree`), drawn as bark with a flared foot that
+   * keeps to the cylinder where it is climbed (`render/Trees.ts`), not as a plain post. A shed's
+   * post or a windmill's leg is wood too and is not marked. Physics never reads it.
+   */
+  drawAs?: 'trunk';
 }
 
 /**

@@ -39,8 +39,9 @@ export const AO_INTENSITY = 0.85;
  * `GTAOPass` draws every visible mesh with one opaque `MeshNormalMaterial`. Anything the picture
  * does not draw as a solid surface then occludes as one: the comfort vignette is a quad on the
  * camera and would darken the whole screen, the cage's blended fence would cast a dark wall, a
- * role ring at opacity 0 would put a shadow under every player, and a sprite (name tags) would be
- * drawn as a camera-facing card. The pass itself only hides points and lines.
+ * role ring at opacity 0 would put a shadow under every player, a sprite (name tags) would be
+ * drawn as a camera-facing card, and a tree's alpha-tested leaves as the whole squares they are cut
+ * out of. The pass itself only hides points and lines.
  */
 export function skipInNormalPass(object: THREE.Object3D): boolean {
   if (!object.visible) return false;
@@ -49,7 +50,7 @@ export function skipInNormalPass(object: THREE.Object3D): boolean {
   const material = (object as THREE.Mesh).material;
   if (!material) return false;
   const list = Array.isArray(material) ? material : [material];
-  return list.some((m) => m.transparent || !m.depthWrite || !m.visible);
+  return list.some((m) => m.transparent || m.alphaTest > 0 || !m.depthWrite || !m.visible);
 }
 
 /** `GTAOPass` with the normal pass limited to what is drawn as a solid surface. */

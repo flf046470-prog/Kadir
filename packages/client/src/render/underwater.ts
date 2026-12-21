@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-/** Deep water's colour from inside it: blue-green, and dark enough to read as depth rather than sky. */
-const WATER_COLOR = 0x1c6a70;
+/** Deep water's colour from inside it: river green, and dark enough to read as depth rather than sky. */
+const WATER_COLOR = 0x275f50;
 /** Fog under water. At this density about a fifth of the light from 8 m away gets through: across the pool, not along it. */
 const WATER_FOG_DENSITY = 0.16;
 /** The eye is wholly under this far below the surface, so a view bobbing at it does not flicker. */
