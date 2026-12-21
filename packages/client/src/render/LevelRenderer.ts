@@ -661,13 +661,16 @@ export class LevelRenderer {
     const source = await assets.loadGeometry(`/models/props/${LOG_MODEL}.glb`);
     if (!source || this.disposed || !this.logs) return;
     const geometry = fitLogBody(source);
-    // Same material as every other prop: see `upgradeProps` for why `flatShading` is load-bearing.
+    // The bark the trees wear, over the log's own paint. Drawn as a prop — faceted, its paint alone —
+    // it was a lump of tan clay beside a tree with bark on it. The model ships without normals.
+    geometry.computeVertexNormals();
     const material = createSurfaceMaterial('wood', surfaceQualityFor(this.profile), {
       color: 0xffffff,
       vertexColors: true,
-      detailOnly: true,
-      flatShading: true,
+      flatShading: false,
     });
+    // Paint and bark are both mid-tones, and their product is darker than either and redder.
+    material.color.setRGB(2.2, 2.7, 2.7);
     this.disposables.push(geometry, material);
     const { mesh: old, colliders } = this.logs;
     const mesh = new THREE.InstancedMesh(geometry, material, colliders.length);

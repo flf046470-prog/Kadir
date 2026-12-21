@@ -484,6 +484,9 @@ export async function seekPlayers(page, steering, { maxSeconds = 30 } = {}) {
  * A frame is ranked first by how many other players it shows, then by `frameScore`. Running blind,
  * the kangaroo met the nearest wall on every map: four of the five Steam screenshots looked at rock
  * or ice, and none of the five showed anyone else, in a game about chasing other players.
+ *
+ * Returns the frame and how many players are in it, so a caller can tell a shot with nobody in it
+ * from a good one: a run stuck against a ledge for its whole search used to hand back rock.
  */
 export async function captureBestHeldFrame(page, size, candidates = 6, log = () => {}) {
   const small = page.viewportSize();
@@ -527,7 +530,7 @@ export async function captureBestHeldFrame(page, size, candidates = 6, log = () 
     await page.keyboard.up('ShiftLeft').catch(() => {});
     await steering.end();
   }
-  return best?.frame ?? null;
+  return best;
 }
 
 /** Resize the window and wait until the game's canvas has followed it (see `snapAt`). */

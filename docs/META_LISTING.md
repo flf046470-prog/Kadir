@@ -158,9 +158,9 @@ without a browser; the full run needs Playwright and drives the real, built game
 ## What this cannot produce, said plainly rather than guessed at
 
 - **A headset's own render.** Meta prefers first-person POV ("1-2 third-person/mixed reality
-  shots allowed") because the product is judged by what a headset wearer sees. Three of the five
+  shots allowed") because the product is judged by what a headset wearer sees. Four of the five
   screenshots are the flat-screen first-person view (the eyes a headset player has, from the same
-  head position) and two are third-person, within the allowance. There is no headset in this
+  head position) and one is third-person, within the allowance. There is no headset in this
   environment, so none is a headset's own render: real gameplay, not a mockup, but not the
   headset's frame. Replacing them with real captures
   from an actual Quest session is the one asset upgrade worth doing before submission if a

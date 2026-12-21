@@ -86,19 +86,21 @@ const KEY_ART = [
 /**
  * Screenshots, one per mode — exactly five, as required, chosen for the widest spread of what
  * the game actually does: a chase, a ranged economy mode, a team-survival mode, a contested
- * objective, and a 1-on-1 fight. Infection, Parkour Race, VR Boxing and the Training Room are
- * real modes too; five slots is the constraint, not a judgement about the other four.
+ * objective, and a cage fight. The other modes are real too; five slots is the constraint, not a
+ * judgement about them.
  */
+/** Rounds to try before giving up on a shot with another player in it. */
+const ATTEMPTS = 3;
 const SHOTS = [
   // Maps as on Steam, chosen by measured share of time with somebody close and in sight
   // (CLAUDE.md, "Which map a screenshot is shot on is measured"). Meta wants first-person shots and
-  // allows one or two third-person ones, so three are the flat-screen first-person view — the eyes
-  // a headset player has, though not a headset's own render — and two keep the kangaroo in frame.
+  // allows one or two third-person ones, so four are the flat-screen first-person view — the eyes
+  // a headset player has, though not a headset's own render — and one keeps the kangaroo in frame.
   { file: '01-kangaroo-chase.png', mode: 'Kangaroo Chase', map: 'Jungle World', view: 'first' },
   { file: '02-the-hunt.png', mode: 'The Hunt', map: 'Outback Station', view: 'first' },
   { file: '03-roo-ball.png', mode: 'Roo Ball', map: 'Jungle World', view: 'first' },
   { file: '04-king-of-the-hill.png', mode: 'King of the Hill', map: 'Glacier World', view: 'third' },
-  { file: '05-conversion-duel.png', mode: 'Conversion Duel', map: 'Glacier World', view: 'third' },
+  { file: '05-cage-fight.png', mode: 'Cage Fight', map: 'Jungle World', view: 'first' },
 ];
 const SHOT_SIZE = { width: 2560, height: 1440 };
 
@@ -218,26 +220,36 @@ for (const shot of SHOTS) {
   // with the clock running a 2560x1440 frame took longer than Playwright's timeout to draw, and the
   // old blind sprint photographed walls.
   console.log(`pack:meta:listing — screenshot: ${shot.mode} on ${shot.map} (${shot.view} person)`);
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
-  await pinStoreQuality(context, shot.view);
-  await context.addInitScript(timeControlSource());
-  const page = await context.newPage();
-  page.setDefaultTimeout(180_000);
-  try {
-    await enterMatch(page, base, shot.mode, problem, shot.map, { held: true });
-    if (!(await rollPastCountdown(page))) problem(`${shot.mode} on ${shot.map}: the round never left its countdown`);
-    const frame = await captureBestHeldFrame(page, SHOT_SIZE);
-
-    await mkdir(outDir, { recursive: true });
-    const file = path.join(outDir, shot.file);
-    await writeFile(file, encodePngRGB(decodePng(frame)));
-    written.push({ ...(await verify(file, SHOT_SIZE.width, SHOT_SIZE.height)), note: shot.mode });
-  } catch (error) {
-    problem(`${shot.file}: ${String(error).split('\n')[0]}`);
-  } finally {
-    await releaseKeys(page);
-    await context.close();
+  let best = null;
+  // A round spreads its players over the map, and the one filming can start walled off from all of
+  // them. A shot with nobody in it is a picture of scenery, so it is another round's turn.
+  for (let attempt = 0; attempt < ATTEMPTS && !(best?.players > 0); attempt++) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+    await pinStoreQuality(context, shot.view);
+    await context.addInitScript(timeControlSource());
+    const page = await context.newPage();
+    page.setDefaultTimeout(180_000);
+    try {
+      await enterMatch(page, base, shot.mode, problem, shot.map, { held: true });
+      if (!(await rollPastCountdown(page))) problem(`${shot.mode} on ${shot.map}: the round never left its countdown`);
+      const taken = await captureBestHeldFrame(page, SHOT_SIZE, 6, console.log);
+      if (taken && (!best || taken.score > best.score)) best = taken;
+    } catch (error) {
+      console.log(`    attempt ${attempt + 1}: ${String(error).split('\n')[0]}`);
+    } finally {
+      await releaseKeys(page).catch(() => {});
+      await context.close();
+    }
   }
+  if (!best) {
+    problem(`${shot.file}: no frame could be captured`);
+    continue;
+  }
+  if (best.players === 0) problem(`${shot.file}: nobody is in the shot after ${ATTEMPTS} rounds`);
+  await mkdir(outDir, { recursive: true });
+  const file = path.join(outDir, shot.file);
+  await writeFile(file, encodePngRGB(decodePng(best.frame)));
+  written.push({ ...(await verify(file, SHOT_SIZE.width, SHOT_SIZE.height)), note: shot.mode });
 }
 
 await browser.close();

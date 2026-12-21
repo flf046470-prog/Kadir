@@ -4114,6 +4114,11 @@ client's own vite; `.probe/level.mjs` shoots fixed cameras through the real `Ren
   `shadowFocusFor` covers 90 m, led 22 m ahead, moving in whole texels as the light sees them so edges
   do not crawl. `PCFSoftShadowMap` is deprecated in three 0.182 and falls back with a warning.
 
+- **Fallen logs** wear the trees' bark over their own paint, smooth-shaded: drawn as a prop they were tan
+  clay. Paint times bark is dark and red, so the material's colour is over 1 to bring it back.
+- **A store shot with nobody in it is another round's turn** (`pack-meta-listing.mjs`, three tries): a run
+  stuck against a ledge for its whole search used to hand back rock.
+
 Built on load (container CPU): canvas 205 ms, fur 155, leather 81, water 50, scales 9.
 
 **A surface whose photograph is coming is generated at 128², not 512²** (`STAND_IN_SIZE`): it shows for a

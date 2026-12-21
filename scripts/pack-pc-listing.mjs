@@ -261,7 +261,7 @@ async function cleanFrame(size, mode, map, { self = true } = {}) {
       await hideInterface(page);
       if (!self) await hideSelf(page);
       if (!(await rollPastCountdown(page))) problem(`${mode} on ${map}: the round never left its countdown`);
-      return await captureBestHeldFrame(page, size, 5);
+      return (await captureBestHeldFrame(page, size, 5))?.frame ?? null;
     });
   } catch (error) {
     problem(`gameplay frame ${size.width}x${size.height}: ${String(error).split('\n')[0]}`);
@@ -313,7 +313,7 @@ for (const shot of ART_ONLY ? [] : SHOTS) {
     const frame = await withPage({ width: 1280, height: 720 }, async (page) => {
       await enterMatch(page, server.base, shot.mode, problem, shot.map, { held: true });
       if (!(await rollPastCountdown(page))) problem(`${shot.mode} on ${shot.map}: the round never left its countdown`);
-      return captureBestHeldFrame(page, SHOT_SIZE);
+      return (await captureBestHeldFrame(page, SHOT_SIZE))?.frame ?? null;
     });
     const png = await save('steam', `screenshots/${shot.name}.png`, encodePngRGB(decodePng(frame)));
     written.push({ ...(await verify('steam', png, SHOT_SIZE)), note: shot.mode });
