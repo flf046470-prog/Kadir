@@ -88,6 +88,8 @@ describe('floating', () => {
     const lands = events.filter((e) => e.type === 'land');
     expect(lands).toHaveLength(1);
     expect(lands[0]).toMatchObject({ material: 'water', magnitude: SPLASH_MAX });
+    // The body is let down gently; the splash is as big as the fall.
+    expect(Number(lands[0]?.data)).toBeGreaterThan(SPLASH_MAX);
     expect(lands[0]!.position.y).toBe(0);
   });
 });

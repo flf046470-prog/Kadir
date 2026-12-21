@@ -11,6 +11,7 @@ import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, m
 import type { PlantKind } from './Plants.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
 import { createWaterMaterial } from './Water.js';
+import { RippleField } from './WaterSurface.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
 
@@ -149,6 +150,8 @@ export class LevelRenderer {
   private portals: { group: THREE.Group; arch: THREE.Mesh; material: THREE.MeshStandardMaterial }[] = [];
   private portalVeils: THREE.Mesh[] = [];
   /** Every water material this level built — one per `kind:water` collider bucket, usually one. */
+  /** The rings on this level's water (`WaterSurface.ts`). */
+  readonly ripples = new RippleField();
   private waterMaterials: THREE.MeshStandardMaterial[] = [];
 
   /** Instanced meshes built from procedural geometry, replaced if authored models arrive. */
@@ -390,7 +393,7 @@ export class LevelRenderer {
     const quality = surfaceQualityFor(this.profile);
     const mat =
       isWater && quality.textures
-        ? createWaterMaterial({ shallow: 0x7d9a78, deep: 0x17332c, opacity: WATER_OPACITY })
+        ? createWaterMaterial({ shallow: 0x7d9a78, deep: 0x17332c, opacity: WATER_OPACITY, ripples: this.ripples })
         : createSurfaceMaterial(material, quality, {
             color,
             ...(isWater ? { transparent: true, opacity: WATER_OPACITY } : {}),
@@ -1099,6 +1102,7 @@ export class LevelRenderer {
       const clock = mat.userData.waterTime as { value: number } | undefined;
       if (clock) clock.value = time;
     }
+    this.ripples.update(time);
     if (this.leafWind) this.leafWind.value = time;
   }
 

@@ -75,7 +75,6 @@ describe('recipeFor', () => {
     const snow = land('snow', 8).soft;
     const rock = land('rock', 8).soft;
     const red = land('redEarth', 8).soft;
-    const water = land('water', 8).soft;
     // Snow is a big, dense white cloud that hangs; rock is mostly grit that drops.
     expect(snow.length).toBeGreaterThan(rock.length);
     expect(biggest(snow)).toBeGreaterThan(biggest(rock) * 1.2);
@@ -84,8 +83,8 @@ describe('recipeFor', () => {
     // Red earth's dust is red: more red than green, well beyond the jitter.
     const puff = red[0]!;
     expect((puff.color >> 16) & 0xff).toBeGreaterThan(((puff.color >> 8) & 0xff) * 1.15);
-    // Water throws droplets that go up and come straight back down.
-    expect(water.some((p) => p.vy > 2 && p.gravity > 9)).toBe(true);
+    // Water is not ground: a body going into it is `WorldEffects.splash` (`WaterSurface.test.ts`).
+    expect(land('water', 8).soft).toHaveLength(0);
   });
 
   it('draws dust paler than the ground it comes off', async () => {

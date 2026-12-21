@@ -33,8 +33,9 @@ describe('water', () => {
     };
     material.onBeforeCompile(shader as never, null as never);
     expect(shader.vertexShader).toContain('vWaterHalf =');
-    for (const piece of ['waterRipple( vec2 p )', 'vec3 ripple =', 'float glance', '0.75, waterFoam']) expect(shader.fragmentShader).toContain(piece);
+    for (const piece of ['waterRipple( vec2 p )', 'vec3 ripple =', 'float glance', 'bodyRipples( vWaterWorld.xz )', 'rings.z', 'ripple.xy += rings.xy', '0.75, waterFoam']) expect(shader.fragmentShader).toContain(piece);
     expect(shader.uniforms.uWaterTime).toBe(material.userData.waterTime);
+    expect(shader.uniforms.uRippleCount).toBeDefined();
     material.dispose();
   });
 });

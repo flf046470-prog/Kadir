@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getGadget } from '@kc/core';
 import type { SimEvent, SurfaceMaterial, Vec3 } from '@kc/core';
 import { styleForEntity } from './GadgetEntities.js';
+import { crownRecipe, jetDelay, jetRecipe, splashSize } from './WaterSurface.js';
 
 /**
  * World effects: the dust a landing kicks up, the sparks off a punch, the burst when somebody is
@@ -381,6 +382,8 @@ export function recipeFor(event: SimEvent, rand: Rand, lastGround?: SurfaceMater
   const at = event.position;
   switch (event.type) {
     case 'land':
+      // Water has its own answer (`WorldEffects.splash`): it is thrown, falls back and rings.
+      if (event.material === 'water') break;
       if (event.magnitude >= LAND_FX_MIN_SPEED) groundKick(at, event.material, event.magnitude, rand, out);
       break;
     case 'jump':
@@ -579,6 +582,8 @@ export class WorldEffects {
    */
   private readonly seenGadgetHits = new Set<string>();
   private seenTick = -1;
+  /** Splashes whose jet has not stood up yet. */
+  private readonly jets: { at: Vec3; speed: number; in: number }[] = [];
 
   /** `scale` thins every burst — the low tier and a headset below `high` get fewer particles. */
   constructor(
@@ -622,7 +627,22 @@ export class WorldEffects {
       if (this.seenGadgetHits.has(key)) return;
       this.seenGadgetHits.add(key);
     }
-    const recipe = recipeFor(event, this.rand, this.ground.get(event.playerId));
+    this.play(recipeFor(event, this.rand, this.ground.get(event.playerId)));
+  }
+
+  /** Something going into water at `speed`: the crown now, the jet when the hole has closed. */
+  splash(at: Vec3, speed: number, deep: boolean, camera?: Vec3): void {
+    if (camera && Math.hypot(at.x - camera.x, at.y - camera.y, at.z - camera.z) > FX_RANGE) return;
+    this.play(crownRecipe(at, speed, this.rand, deep));
+    if (this.jets.length < 8) this.jets.push({ at: { x: at.x, y: at.y, z: at.z }, speed, in: jetDelay(splashSize(speed)) });
+  }
+
+  /** One soft particle: a bubble, a drip. */
+  particle(p: ParticleSpec): void {
+    if (this.scale >= 1 || this.rand() < this.scale) this.soft.spawn(p);
+  }
+
+  private play(recipe: Recipe): void {
     const keep = Math.min(1, this.scale);
     for (const p of recipe.soft) if (keep >= 1 || this.rand() < keep) this.soft.spawn(p);
     for (const p of recipe.glow) if (keep >= 1 || this.rand() < keep) this.glow.spawn(p);
@@ -636,10 +656,7 @@ export class WorldEffects {
       const dz = at.z - camera.z;
       if (dx * dx + dy * dy + dz * dz > FX_RANGE * FX_RANGE) return;
     }
-    const recipe = footfallRecipe(at, material, this.rand);
-    const keep = Math.min(1, this.scale);
-    for (const p of recipe.soft) if (keep >= 1 || this.rand() < keep) this.soft.spawn(p);
-    for (const p of recipe.glow) if (keep >= 1 || this.rand() < keep) this.glow.spawn(p);
+    this.play(footfallRecipe(at, material, this.rand));
   }
 
   /**
@@ -651,6 +668,13 @@ export class WorldEffects {
   }
 
   update(dt: number): void {
+    for (let i = this.jets.length - 1; i >= 0; i--) {
+      const jet = this.jets[i] as (typeof this.jets)[number];
+      jet.in -= dt;
+      if (jet.in > 0) continue;
+      this.jets.splice(i, 1);
+      this.play(jetRecipe(jet.at, jet.speed, this.rand));
+    }
     this.soft.update(dt);
     this.glow.update(dt);
     this.sync(this.softGeometry, this.soft);
@@ -661,6 +685,7 @@ export class WorldEffects {
     this.soft.clear();
     this.glow.clear();
     this.ground.clear();
+    this.jets.length = 0;
     this.sync(this.softGeometry, this.soft);
     this.sync(this.glowGeometry, this.glow);
   }

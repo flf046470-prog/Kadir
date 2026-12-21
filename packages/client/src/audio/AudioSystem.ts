@@ -41,6 +41,9 @@ const AMBIENCE: Record<AmbienceKind, { centre: number; q: number; drift: number;
 export class AudioSystem {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  /** Everything but voices goes through here: with your head under water it is what muffles the world. */
+  private muffle: BiquadFilterNode | null = null;
+  private under = 0;
   private buses: Record<'sfx' | 'music' | 'voice', GainNode> | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private settings: Settings | null = null;
@@ -112,13 +115,19 @@ export class AudioSystem {
     this.master.gain.value = 0.9;
     this.master.connect(ctx.destination);
 
-    const makeBus = (value: number): GainNode => {
+    this.muffle = ctx.createBiquadFilter();
+    this.muffle.type = 'lowpass';
+    this.muffle.frequency.value = MUFFLE_OPEN;
+    this.muffle.Q.value = 0.5;
+    this.muffle.connect(this.master);
+
+    const makeBus = (value: number, out: AudioNode): GainNode => {
       const gain = ctx.createGain();
       gain.gain.value = value;
-      gain.connect(this.master as GainNode);
+      gain.connect(out);
       return gain;
     };
-    this.buses = { sfx: makeBus(1), music: makeBus(0.5), voice: makeBus(1) };
+    this.buses = { sfx: makeBus(1, this.muffle), music: makeBus(0.5, this.muffle), voice: makeBus(1, this.master) };
 
     // The music shares the ambience bus, so one slider governs "everything that is not the game
     // making a noise at you". Started here rather than on demand because the context only exists
@@ -206,7 +215,8 @@ export class AudioSystem {
         this.hop(at, event.magnitude, event.material);
         break;
       case 'land':
-        this.land(at, event.magnitude, event.material);
+        if (event.material === 'water') this.splash(at, typeof event.data === 'number' ? event.data : event.magnitude);
+        else this.land(at, event.magnitude, event.material);
         break;
       case 'wallBounce':
         this.impact(at, Math.min(1, event.magnitude / 14), 320);
@@ -627,6 +637,10 @@ export class AudioSystem {
    * no sound at all before this.
    */
   footfall(at: { x: number; y: number; z: number }, material?: SurfaceMaterial): void {
+    if (material === 'water') {
+      this.splash(at, 1.5);
+      return;
+    }
     const family = landingFamily(material, 0);
     if (family && this.playSample(family, at, FOOTFALL_LEVEL, 1.12)) return;
     this.impact(at, FOOTFALL_LEVEL, 80 + materialPitch(material));
@@ -642,6 +656,62 @@ export class AudioSystem {
     const family = landingFamily(material, 0);
     if (family && this.playSample(family, at, 0.12 + level * 0.3, 1.45)) return;
     this.impact(at, 0.1 + level * 0.3, 140 + materialPitch(material));
+  }
+
+  /** How far under water the listener's eyes are, 0 to 1: only voices stay clear, because they are play. */
+  setUnderwater(amount: number): void {
+    const a = amount > 0.5 ? 1 : 0;
+    if (a === this.under || !this.ctx || !this.muffle) return;
+    this.under = a;
+    // Quick going under, a little slower coming up: ears drain.
+    this.muffle.frequency.setTargetAtTime(a ? MUFFLE_UNDER : MUFFLE_OPEN, this.ctx.currentTime, a ? 0.03 : 0.09);
+  }
+
+  /**
+   * A body going into water, in the order it happens: the slap of the surface, the rush of what was
+   * thrown, the deep note of the hole closing over trapped air (which rises as the bubble shrinks),
+   * and drops falling back for a second after.
+   */
+  splash(at: { x: number; y: number; z: number }, speed: number): void {
+    const ctx = this.ctx;
+    const bus = this.buses?.sfx;
+    if (!ctx || !bus || !this.noiseBuffer || this.muted || !this.throttle('splash', 60)) return;
+    const plan = splashPlan(speed);
+    const now = ctx.currentTime;
+    const panner = this.panner(at);
+    if (panner) panner.connect(bus);
+    const out: AudioNode = panner ?? bus;
+    const envelope = (start: number, attack: number, peak: number, decay: number): GainNode => {
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), start + attack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + attack + decay);
+      gain.connect(out);
+      return gain;
+    };
+    for (const layer of plan.noise) {
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuffer;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = layer.q;
+      filter.frequency.setValueAtTime(layer.from, now + layer.at);
+      filter.frequency.exponentialRampToValueAtTime(layer.to, now + layer.at + layer.decay);
+      source.connect(filter);
+      filter.connect(envelope(now + layer.at, layer.attack, layer.gain, layer.decay));
+      source.start(now + layer.at, Math.random() * 0.5);
+      source.stop(now + layer.at + layer.attack + layer.decay + 0.05);
+    }
+    for (const tone of plan.tones) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(tone.from, now + tone.at);
+      osc.frequency.exponentialRampToValueAtTime(tone.to, now + tone.at + tone.decay);
+      osc.connect(envelope(now + tone.at, 0.006, tone.gain, tone.decay));
+      osc.start(now + tone.at);
+      osc.stop(now + tone.at + tone.decay + 0.05);
+    }
   }
 
   /** Play one variant of a recorded family at a position. False if nothing is loaded yet. */
@@ -796,6 +866,35 @@ export class AudioSystem {
     this.ctx = null;
     this.buses = null;
   }
+}
+
+const MUFFLE_OPEN = 20_000;
+const MUFFLE_UNDER = 520;
+
+export interface SplashPlan {
+  noise: { at: number; attack: number; decay: number; from: number; to: number; q: number; gain: number }[];
+  tones: { at: number; decay: number; from: number; to: number; gain: number }[];
+}
+
+/** The parts of a splash at `speed` m/s. Pure, so its order and its size can be tested. */
+export function splashPlan(speed: number, random: () => number = Math.random): SplashPlan {
+  const e = Math.min(1.5, Math.max(0.1, speed / 12));
+  const noise: SplashPlan['noise'] = [
+    { at: 0, attack: 0.004, decay: 0.1 + 0.08 * e, from: 2600, to: 900, q: 0.6, gain: 0.1 + 0.42 * e },
+    { at: 0.03, attack: 0.05, decay: 0.3 + 0.55 * e, from: 1500, to: 380, q: 0.5, gain: 0.06 + 0.3 * e },
+  ];
+  const tones: SplashPlan['tones'] = [];
+  if (e > 0.3) {
+    // A bigger cavity is a lower note.
+    tones.push({ at: 0.09 + 0.07 * e, decay: 0.16 + 0.12 * e, from: 190 / (0.7 + e), to: 420 / (0.7 + e), gain: 0.32 * e });
+    noise.push({ at: 0.32 + 0.3 * e, attack: 0.08, decay: 0.5 + 0.4 * e, from: 3400, to: 2100, q: 0.7, gain: 0.07 * e });
+  }
+  const drops = Math.round(2 + 7 * e);
+  for (let i = 0; i < drops; i++) {
+    const pitch = 700 + random() * 1500;
+    tones.push({ at: 0.22 + random() * (0.35 + 0.6 * e), decay: 0.03 + random() * 0.03, from: pitch, to: pitch * 1.7, gain: 0.02 + 0.03 * random() });
+  }
+  return { noise, tones };
 }
 
 /** A bound's footfall against an ordinary landing's 0.3–1: present under the music, never a drum roll. */

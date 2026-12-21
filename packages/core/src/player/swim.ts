@@ -239,7 +239,8 @@ function stroke(player: PlayerState, pools: readonly PoolDef[] | undefined, prev
 /**
  * A body falling through a pool's surface: a `land` on water, which is already a splash to every
  * player's ears and eyes. Never more than `SPLASH_MAX`, however far the fall, and the pool's bed
- * says nothing — a swimmer touching it is not landing on anything.
+ * says nothing — a swimmer touching it is not landing on anything. `data` is the fall's real speed,
+ * which is how big the splash is to look and sound: the body is let down gently, the water is not.
  */
 export function splash(
   player: PlayerState,
@@ -252,7 +253,7 @@ export function splash(
   const pool = poolAt(ctx.pools, p.x, p.y, p.z);
   if (!pool || fromY < pool.surfaceY || p.y >= pool.surfaceY) return;
   v3set(_at, p.x, pool.surfaceY, p.z);
-  ctx.events.emit('land', player.id, _at, ctx.tick, Math.min(SPLASH_MAX, fallSpeed), { material: 'water' });
+  ctx.events.emit('land', player.id, _at, ctx.tick, Math.min(SPLASH_MAX, fallSpeed), { material: 'water', data: Math.round(fallSpeed * 10) / 10 });
 }
 
 /** The share of a ball of radius `r` centred at `p` that is under water, 0..1. */

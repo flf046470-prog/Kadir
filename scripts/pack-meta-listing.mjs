@@ -58,6 +58,8 @@ const DIST = path.join(root, 'dist', 'client');
 const outDir = path.join(root, 'packaging', 'meta-quest', 'listing');
 
 const CHECK_ONLY = process.argv.includes('--check');
+/** `--only 01`: re-shoot the screenshots whose file name starts so, and leave the rest as they are. */
+const ONLY = process.argv.includes('--only') ? (process.argv[process.argv.indexOf('--only') + 1] ?? '') : null;
 
 /** Meta's own limit is per-asset and generous (50 MB for screenshots); this catches a runaway
  *  capture rather than approximating Meta's actual ceiling. */
@@ -191,7 +193,7 @@ const glyph = imageDataUri(icon);
 const TAGLINE = null;
 
 // Key art: one capture per size, so each is framed for its own aspect rather than cropped.
-for (const spec of KEY_ART) {
+for (const spec of ONLY === null ? KEY_ART : []) {
   const context = await browser.newContext({ viewport: { width: spec.width, height: spec.height }, deviceScaleFactor: 1 });
   const page = await context.newPage();
   try {
@@ -215,7 +217,7 @@ for (const spec of KEY_ART) {
 
 // Screenshots: the HUD stays on — it is what the player actually sees, not marketing material —
 // and nothing is drawn over the frame.
-for (const shot of SHOTS) {
+for (const shot of SHOTS.filter((s) => ONLY === null || s.file.startsWith(ONLY))) {
   // Held clock, menus at 1280x720, the window grown only for the frame kept (as the Steam capture):
   // with the clock running a 2560x1440 frame took longer than Playwright's timeout to draw, and the
   // old blind sprint photographed walls.

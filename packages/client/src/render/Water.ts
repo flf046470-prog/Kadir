@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RIPPLE_GLSL, RippleField } from './WaterSurface.js';
 
 /**
  * Moving water: two layers of ripples running along the channel, deep in the middle, clear and
@@ -82,6 +83,7 @@ uniform sampler2D uWaterNormal;
 uniform float uWaterTime;
 uniform vec3 uWaterDeep;
 float waterFoam;
+${RIPPLE_GLSL}
 vec3 waterRipple( vec2 p ) {
   // Along the channel, whichever way it runs, and a slower cross layer so the two never settle into
   // one pattern sliding by.
@@ -94,6 +96,9 @@ vec3 waterRipple( vec2 p ) {
 
 const FRAGMENT_COLOR = /* glsl */ `
 vec3 ripple = waterRipple( vWaterWorld.xz );
+vec3 rings = vWaterUp > 0.5 ? bodyRipples( vWaterWorld.xz ) : vec3( 0.0 );
+float chop = length( ripple.xy );
+ripple.xy += rings.xy;
 {
   vec2 toBank = vWaterHalf - abs( vWaterAt );
   // The bank wanders by the ripples, so no foam line is ruled straight.
@@ -104,7 +109,9 @@ vec3 ripple = waterRipple( vWaterWorld.xz );
   float lace = texture2D( uWaterNormal, vWaterWorld.xz * 0.9 + ripple.xy * 0.05 + uWaterTime * 0.02 ).x;
   waterFoam = vWaterUp > 0.5 ? smoothstep( 0.55, 0.0, bank ) * smoothstep( 0.42, 0.62, lace ) : 0.0;
   // And a crest of it on the steepest of the open water, thinly.
-  waterFoam = max( waterFoam, vWaterUp > 0.5 ? 0.35 * smoothstep( 0.4, 0.55, length( ripple.xy ) ) : 0.0 );
+  waterFoam = max( waterFoam, vWaterUp > 0.5 ? 0.35 * smoothstep( 0.4, 0.55, chop ) : 0.0 );
+  // Foam a body beat up: broken by the same lace, so it opens into holes as it thins.
+  waterFoam = max( waterFoam, clamp( rings.z, 0.0, 1.0 ) * smoothstep( 0.62 - rings.z * 0.5, 0.75, lace ) );
   diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.93, 0.97, 0.98 ), waterFoam );
   diffuseColor.a = max( diffuseColor.a, waterFoam * 0.92 );
 }`;
@@ -123,10 +130,12 @@ export interface WaterOptions {
   shallow: THREE.ColorRepresentation;
   deep: THREE.ColorRepresentation;
   opacity: number;
+  /** The rings bodies leave on it. */
+  ripples?: RippleField;
 }
 
 /** The water of one level. `userData.waterTime` is its clock (`LevelRenderer.animate`). */
-export function createWaterMaterial({ shallow, deep, opacity }: WaterOptions): THREE.MeshStandardMaterial {
+export function createWaterMaterial({ shallow, deep, opacity, ripples = new RippleField() }: WaterOptions): THREE.MeshStandardMaterial {
   const texture = new THREE.DataTexture(waterNormalData(), WATER_NORMAL_SIZE, WATER_NORMAL_SIZE, THREE.RGBAFormat);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.magFilter = THREE.LinearFilter;
@@ -143,6 +152,8 @@ export function createWaterMaterial({ shallow, deep, opacity }: WaterOptions): T
     Object.assign(shader.uniforms, {
       uWaterNormal: { value: texture },
       uWaterTime: time,
+      uRipples: { value: ripples.uniform },
+      uRippleCount: ripples.count,
       uWaterDeep: { value: new THREE.Color(deep) },
     });
     shader.vertexShader = shader.vertexShader

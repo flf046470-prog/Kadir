@@ -4184,6 +4184,22 @@ with nothing, over a solid bed. `player/swim.ts` has all of it. The jungle river
 - Bots make for the bank they beat their chaser to, chosen once per swim. Stuck 2.21 → 2.02 %, 0 falls.
 - Open: no swim animation, and no drowning, so a diver holding crouch can stay down (the owner's call).
 
+## Something going into water
+
+`render/WaterSurface.ts`, presentation only, nothing on the wire. A `land` on water carries the fall's
+real speed in `data` (its `magnitude` stays capped at `SPLASH_MAX`, for the body); `splashSize` is that
+over 12 m/s. In order: a crown of drops, the jet when the hole closes (`WorldEffects.splash` queues it),
+rings running out at 1.5 m/s, foam, and bubbles where there is depth. `WaterContacts` follows bodies
+frame to frame for wakes, breath, drips (4 s after climbing out) and balls.
+
+- Rings are 16 `vec4`s in the water's fragment shader; with none live the loop ends at once. The low
+  tier draws untextured water and has the spray without the rings.
+- **Compute the open-water foam from the ripples before the rings are added.** Taken after, every ring
+  crest was steep enough to count as a whitecap and a splash was a flat white target.
+- `splashPlan` is the sound, pure: slap, rush, the rising note of the cavity closing, drops. With the eye
+  under, everything but voices goes through a 520 Hz low-pass (`setUnderwater`).
+- Drops live exactly as long as their arc (`airTime`), so none is seen falling through the surface.
+
 ## Swinging vines
 
 `LevelDef.vines` are ropes with no collider, hung by `LevelBuilder.vine`, which refuses one with

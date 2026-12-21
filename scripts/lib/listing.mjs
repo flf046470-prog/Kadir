@@ -457,6 +457,11 @@ export class Steering {
 export async function seekPlayers(page, steering, { maxSeconds = 30 } = {}) {
   await page.keyboard.down('ShiftLeft');
   await page.keyboard.down('KeyW');
+  // Straight at the nearest player means straight into the wall between them: one shot spent three
+  // whole rounds with its nose against a cliff. No closer after 2 s of running, it slides along
+  // whatever it is on for the next 2, the other way each time.
+  let last = Infinity;
+  let slide = 0;
   try {
     for (let i = 0; i < maxSeconds * 10; i++) {
       // A hop every 1.6 s, as a player moves, and the way over a kerb the run would stall on.
@@ -464,10 +469,19 @@ export async function seekPlayers(page, steering, { maxSeconds = 30 } = {}) {
       if (i % 16 === 2) await page.keyboard.up('Space');
       const { view } = await steering.steer({ maxTurn: 0.3, anyone: true });
       if (inSight(view, 2.5, 20).length > 0) return i / 10;
+      if (i % 20 === 19) {
+        const nearest = Math.min(Infinity, ...(view?.others ?? []).map((o) => o.distance));
+        await page.keyboard.up('KeyA');
+        await page.keyboard.up('KeyD');
+        if (nearest > last - 1) await page.keyboard.down(slide++ % 2 === 0 ? 'KeyD' : 'KeyA');
+        last = nearest;
+      }
       await page.evaluate(() => window.__kcTime.step(100));
     }
     return null;
   } finally {
+    await page.keyboard.up('KeyA').catch(() => {});
+    await page.keyboard.up('KeyD').catch(() => {});
     await page.keyboard.up('Space').catch(() => {});
     await page.keyboard.up('KeyW').catch(() => {});
     await page.keyboard.up('ShiftLeft').catch(() => {});

@@ -10,6 +10,7 @@ import {
   buildLevel,
   createIntent,
   depthAt,
+  headOffset,
   getAnimal,
   listLevels,
   makeRaycastResult,
@@ -39,6 +40,8 @@ import type { NetStatus } from '../net/NetClient.js';
 import { Avatar } from '../render/Avatar.js';
 import { GadgetEntityView } from '../render/GadgetEntities.js';
 import { WorldEffects } from '../render/Effects.js';
+import { WaterContacts, isDeep, splashRipples } from '../render/WaterSurface.js';
+import type { Swimmer } from '../render/WaterSurface.js';
 import { ModeMarkers } from '../render/ModeMarkers.js';
 import { SecretsView } from '../render/Secrets.js';
 import { VinesView, vineGrip } from '../render/Vines.js';
@@ -263,6 +266,7 @@ export class GameClient {
    * this same method is already careful to avoid.
    */
   private landingKick = 0;
+  private readonly waterContacts = new WaterContacts(Math.random);
   private raycastResult = makeRaycastResult();
   private footfallRay = makeRaycastResult();
   private tmpVec = new THREE.Vector3();
@@ -967,6 +971,7 @@ export class GameClient {
       const isLocal = event.playerId === this.localId;
       this.audio.handleEvent(event, isLocal);
       this.effects.handleEvent(event, this.renderer.camera.getWorldPosition(this.tmpVec2));
+      if (event.type === 'land' && event.material === 'water') this.splash(event.position, typeof event.data === 'number' ? event.data : event.magnitude);
       if (isLocal && event.type === 'portal') this.enterPortal(String(event.data ?? ''));
       if (isLocal && event.type === 'land') this.applyLandingKick(event.magnitude);
       if (isLocal && event.type === 'secret') this.findSecret(String(event.data ?? ''));
@@ -1122,6 +1127,7 @@ export class GameClient {
     this.lastVine.clear();
     // Dust hanging where the old map's ground was would hang in mid-air over the new one.
     this.effects.clear();
+    this.waterContacts.clear();
     // The old map's zone is meaningless in the new one, and `updateZone` only acts on a change.
     this.darkness = 0;
     this.audio.setAmbience(null);
@@ -1263,6 +1269,7 @@ export class GameClient {
     this.vines.update(this.vineGrips, dt, time / 1000);
     this.updateGadgetEntities();
     this.updateContactShadows();
+    this.updateWater(dt);
     this.effects.update(dt);
     this.updateCamera(dt);
     this.updateZone(dt);
@@ -1335,7 +1342,38 @@ export class GameClient {
     const material = this.footfallRay.hit ? this.footfallRay.surface.material : undefined;
     const ground = this.footfallRay.hit ? { x: at.x, y: this.footfallRay.point.y, z: at.z } : at;
     this.audio.footfall(ground, material);
-    this.effects.footfall(ground, material, camera);
+    if (material === 'water') {
+      this.effects.splash(ground, 1.8, false, camera);
+      this.levelRenderer.ripples.add(ground.x, ground.z, 0.25);
+    } else this.effects.footfall(ground, material, camera);
+  }
+
+  /** A body or a ball going into water: thrown water and rings. The sound is the event's own. */
+  private splash(at: { x: number; y: number; z: number }, speed: number): void {
+    this.effects.splash(at, speed, isDeep(this.level.pools, at), this.renderer.camera.getWorldPosition(this.tmpVec2));
+    splashRipples(this.levelRenderer.ripples, at, speed, Math.random);
+  }
+
+  /** Wakes, breath and drips, for everybody drawn and every ball. See `WaterSurface.ts`. */
+  private updateWater(dt: number): void {
+    if (!this.level.pools) return;
+    const bodies: Swimmer[] = [];
+    const add = (id: string, avatar: Avatar | null | undefined, head: number): void => {
+      if (avatar?.group.visible) bodies.push({ id, x: avatar.group.position.x, y: avatar.group.position.y, z: avatar.group.position.z, head });
+    };
+    const local = this.localPlayer;
+    if (local) add(local.id, this.localAvatar, headOffset(local));
+    for (const [id, remote] of this.remotes) add(id, remote.avatar, 1.4);
+    let i = 0;
+    for (const ball of this.bodyView.drawn()) bodies.push({ id: `ball:${i++}`, x: ball.x, y: ball.y - ball.radius, z: ball.z, head: ball.radius * 2, ball: true });
+    this.waterContacts.update(bodies, this.level.pools, dt, {
+      particle: (p) => this.effects.particle(p),
+      ripples: this.levelRenderer.ripples,
+      splash: (at, speed) => {
+        this.splash(at, speed);
+        this.audio.splash(at, speed);
+      },
+    });
   }
 
   private updateAvatars(dt: number): void {
@@ -1548,7 +1586,9 @@ export class GameClient {
     this.effects.setDarkness(this.darkness);
     // The eye that sees, not the player's head: a third-person camera dips under on its own.
     const eye = this.input.kind === 'vr' ? this.eyeWorld : this.renderer.camera.getWorldPosition(this.tmpVec);
-    this.renderer.setUnderwater(depthAt(this.level.pools, eye));
+    const depth = depthAt(this.level.pools, eye);
+    this.renderer.setUnderwater(depth);
+    this.audio.setUnderwater(depth > 0 ? 1 : 0);
   }
 
   /**
