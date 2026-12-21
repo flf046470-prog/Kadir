@@ -26,7 +26,7 @@ function walledLevel(): LevelDef {
   const b = new LevelBuilder(new Rand(1));
   b.box(vec3(0, -1, 0), vec3(200, 1, 200), 'dirt');
   b.box(vec3(0, 20, 0), vec3(0.5, 20, 100), 'rock');
-  return { ...buildJungleWorld(), colliders: b.build(buildJungleWorld()).colliders, props: [], bodies: [] };
+  return { ...buildJungleWorld(), colliders: b.build(buildJungleWorld()).colliders, movers: [], props: [], bodies: [] };
 }
 
 /** Every snapshot a client was sent, decoded the way `NetClient` decodes them. */

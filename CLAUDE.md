@@ -4269,3 +4269,16 @@ height and widens as its caster rises; it fades into fog with the ground it dark
 **A container reset takes uncommitted work with it.** This whole change was written once, lost when
 the container was reclaimed after a month idle, and written again from the conversation. Commit
 before waiting on anything long.
+
+## Movers: rafts, hoists and rope bridges
+
+`LevelDef.movers` move boxes as a sine of the tick (`world/movers.ts`), so nothing is on the wire: a
+client rewound to a snapshot's tick has them where the server had. Each `Simulation` moves its own
+copies (`ownMovers`); a level is shared by every room. `Movers.carry` takes a rider and any hand holding
+one along *outside* the `stepPlayer` window, so a ride is not travel. `render/MoversView.ts` draws them
+from the colliders of this client's own simulation.
+
+- **A one-way platform lets through a body more than 9 cm under its top.** Bridge planks were one-way,
+  and where the bridge climbed each plank was that far above the one before: a runner sank through it.
+  They are solid `wood` now; rafts and hoists stay one-way, so a hoist coming down passes you.
+- Bots never ride them: 12 seeds a map read identical to the commit before.

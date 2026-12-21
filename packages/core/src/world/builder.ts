@@ -6,7 +6,7 @@ import { SurfaceFlags, makeRaycastResult, makeSurfaceQueryResult } from '../phys
 import { PhysicsWorld } from '../physics/world.js';
 import { colliderAabb, colliderBottom, colliderReach, colliderTop, makeAabb } from '../physics/geometry.js';
 import { heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '../physics/heightfield.js';
-import type { ArenaDef, BoardDef, BodyKind, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PoolDef, PortalDef, PropInstance, PropKind, SecretDef, SpawnPoint, VineDef, ZoneDef } from './level.js';
+import type { ArenaDef, BoardDef, BodyKind, MoverDef, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PoolDef, PortalDef, PropInstance, PropKind, SecretDef, SpawnPoint, VineDef, ZoneDef } from './level.js';
 
 /** A boomerang is a climb, not a hop: its top at least this far over the ground beside it… */
 const SECRET_MIN_HEIGHT = 3;
@@ -217,6 +217,8 @@ export class LevelBuilder {
   readonly portals: PortalDef[] = [];
   readonly arenas: ArenaDef[] = [];
   readonly boards: BoardDef[] = [];
+  /** By the box itself: an index would go stale the next time something loose is cleared away. */
+  private readonly moving: { box: Collider; def: Omit<MoverDef, 'collider'> }[] = [];
   readonly secrets: SecretDef[] = [];
   readonly pools: PoolDef[] = [];
   readonly vines: VineDef[] = [];
@@ -815,6 +817,60 @@ export class LevelBuilder {
     return pool;
   }
 
+  private mover(center: Vec3, half: Vec3, yaw: number, zone: string, def: Omit<MoverDef, 'collider'>, surface: SurfaceName = 'platform'): void {
+    const box = this.box(center, half, surface, yaw, zone);
+    if (box.kind === 'box') box.drawAs = 'mover';
+    this.moving.push({ box, def });
+  }
+
+  /** A log raft going to and fro over deep water, `travel` metres each way of (x, z) along `yaw`. */
+  raft(x: number, z: number, surfaceY: number, travel: number, yaw: number, period: number, zone: string): void {
+    this.mover(vec3(x, surfaceY + 0.1, z), vec3(1.5, 0.18, 1.8), yaw, zone, {
+      amplitude: vec3(Math.sin(yaw) * travel, 0, Math.cos(yaw) * travel), period, phase: 0, rig: 'raft', group: `raft-${this.moving.length}`,
+    });
+  }
+
+  /**
+   * A platform on ropes going up and down between the ground and `topY`, under a timber gallows.
+   * Its floor lets a body through from below, like every platform: coming down on somebody, it
+   * passes them rather than crushing them.
+   */
+  hoist(x: number, z: number, groundY: number, topY: number, yaw: number, period: number, zone: string): void {
+    const low = groundY + 0.35;
+    const beam = topY + 2.9;
+    const s = Math.sin(yaw);
+    const c = Math.cos(yaw);
+    this.clearLoose(x, z, 1.7, groundY + 1, topY);
+    for (const side of [-1, 1]) {
+      this.box(vec3(x + c * side * 1.62, (groundY - 0.4 + beam) / 2, z - s * side * 1.62), vec3(0.13, (beam - groundY + 0.4) / 2, 0.13), 'wood', yaw, zone);
+    }
+    this.box(vec3(x, beam + 0.13, z), vec3(1.9, 0.13, 0.13), 'wood', yaw, zone);
+    this.mover(vec3(x, (low + topY) / 2 - 0.1, z), vec3(1.3, 0.1, 1.3), yaw, zone, {
+      amplitude: vec3(0, (topY - low) / 2, 0), period, phase: 0.75, rig: 'hoist', group: `hoist-${this.moving.length}`, ropeY: beam,
+    });
+  }
+
+  /**
+   * A rope bridge from `a` to `b`: planks on two ropes that hang `sag` metres in the middle and
+   * swing, most in the middle and not at all at the ends, in a wave running along it. The planks
+   * are solid from below too: a one-way plank lets through a body more than 9 cm under its top, which
+   * is what each plank is to the feet on the one before it where the bridge climbs.
+   */
+  ropeBridge(a: Vec3, b: Vec3, sag: number, zone: string, sway = 0.2): void {
+    const span = Math.hypot(b.x - a.x, b.z - a.z);
+    const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+    const planks = Math.round(span / 0.62);
+    const group = `bridge-${this.moving.length}`;
+    for (let i = 0; i < planks; i++) {
+      const t = (i + 0.5) / planks;
+      const loose = 4 * t * (1 - t);
+      const y = a.y + (b.y - a.y) * t - sag * loose - 0.05;
+      this.mover(vec3(a.x + (b.x - a.x) * t, y, a.z + (b.z - a.z) * t), vec3(0.75, 0.05, (span / planks) * 0.43), yaw, zone, {
+        amplitude: vec3(Math.cos(yaw) * sway * loose, 0.035 * loose, -Math.sin(yaw) * sway * loose), period: 4.2, phase: t * 0.6, rig: 'bridge', group,
+      }, 'wood');
+    }
+  }
+
   /**
    * A diving board: a wooden post standing at (x, z), climbed like anything else, and a plank from
    * its top reaching `reach` metres along `yaw`, `height` over the water at `surfaceY`.
@@ -1205,6 +1261,7 @@ export class LevelBuilder {
       portals: this.portals,
       arenas: this.arenas,
       ...(this.boards.length > 0 ? { boards: this.boards } : {}),
+      ...(this.moving.length > 0 ? { movers: this.moving.map(({ box, def }) => ({ collider: this.colliders.indexOf(box), ...def })) } : {}),
       secrets: this.secrets,
       ...(this.pools.length > 0 ? { pools: this.pools } : {}),
       ...(this.vines.length > 0 ? { vines: this.vines } : {}),

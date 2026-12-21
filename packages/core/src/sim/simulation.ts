@@ -1,3 +1,4 @@
+import { Movers, ownMovers } from '../world/movers.js';
 import { Rand, hashString } from '../math/rand.js';
 import { v3distance, vec3 } from '../math/vec3.js';
 import { capsuleFits } from '../physics/character.js';
@@ -89,6 +90,8 @@ export class Simulation {
   readonly rand: Rand;
   readonly mode: GameMode;
   readonly gadgets = new GadgetRuntime();
+  /** Rafts, hoists and bridges: `LevelDef.movers`. */
+  readonly movers: Movers;
 
   tick = 0;
 
@@ -114,7 +117,13 @@ export class Simulation {
 
   constructor(options: SimulationOptions) {
     this.level = options.level;
-    this.world = new PhysicsWorld(options.level.colliders);
+    const movers = options.level.movers;
+    this.world = new PhysicsWorld(
+      ownMovers(options.level.colliders, movers),
+      undefined,
+      new Map((movers ?? []).map((m) => [m.collider, vec3(Math.abs(m.amplitude.x), Math.abs(m.amplitude.y), Math.abs(m.amplitude.z))])),
+    );
+    this.movers = new Movers(this.world, movers);
     this.bodies = new BodySystem(options.level, this.world);
     this.rand = new Rand(options.seed ?? hashString(options.level.id));
     this.mode = options.modeConfig ? createCustomMode(options.modeConfig) : createMode(options.modeId);
@@ -205,11 +214,14 @@ export class Simulation {
     this.modeCtx.tick = this.tick;
     this.gadgetCtx.tick = this.tick;
     this.reportPlacements();
+    this.movers.advance(this.tick);
 
     for (const player of this.players.values()) {
       if (!player.active) continue;
       const intent = this.intents.get(player.id);
       if (!intent) continue;
+      // Before the measuring: being carried is not travelling.
+      this.movers.carry(player);
       const beforeX = player.position.x;
       const beforeY = player.position.y;
       const beforeZ = player.position.z;

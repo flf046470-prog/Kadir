@@ -109,8 +109,10 @@ export interface BoxCollider extends ColliderBase {
    * `serac` is one of the glacier's ice towers: drawn as a faceted ice column (`serac-N.glb`, made
    * by `tools/blender/serac.py`) stretched to fill the box, carved only inwards, so the ice a
    * player sees never stands outside what they collide with and its top is the box's top.
+   *
+   * `mover` is moved every tick (`LevelDef.movers`), so nothing static may draw it.
    */
-  drawAs?: 'log' | 'cliff' | 'branch' | 'cage' | 'serac';
+  drawAs?: 'log' | 'cliff' | 'branch' | 'cage' | 'serac' | 'mover';
 }
 
 export interface SphereCollider extends ColliderBase {

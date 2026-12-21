@@ -68,6 +68,10 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
   b.enclose(killPlaneY, 'cliffRock');
   b.hideSecrets(90 * 0.75); // the bot leash: `playRadius` * 0.75
   buildVineRoutes(b);
+  // A log ferry across the pool's north end, and a rope bridge over the canyon's top two ledges.
+  // After the secrets are hidden and the edges walled, like the vines: neither is ground.
+  b.raft(46, 23.4, -0.15, 7.6, Math.PI / 2, 18, 'jungle');
+  b.ropeBridge(vec3(77.6, 22.35, 24), vec3(92.4, 24.75, 29.2), 0.6, 'canyon');
 
   return b.build({
     id: 'jungle-world',
@@ -88,7 +92,8 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
     // 12: the river's southern reach is a pool 2.65 m deep, and swum.
     // 12: vines to swing on, over the river and between tree-village platforms, and their four trees.
     // 14: diving boards over the pool, and an eleventh door (Cannonball).
-    version: 14,
+    // 15: a raft on the pool and a rope bridge across the canyon.
+    version: 15,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every

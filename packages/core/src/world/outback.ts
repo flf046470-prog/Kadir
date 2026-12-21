@@ -92,7 +92,8 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
     // 8: boundary walls stop where their run ends instead of padding onto the floor beside it.
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
     // 11: a stock tank with diving boards, and an eleventh door (Cannonball).
-    version: 11,
+    // 12: a hoist up the windmill and a rope bridge over the gorge.
+    version: 12,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every
@@ -326,12 +327,17 @@ function buildGorge(b: LevelBuilder, rand: Rand): void {
   // stepped on the west, which is the way out. The east face is split to leave the scree notch.
   b.box(vec3(-58, FLOOR_Y / 2, 25), vec3(1.5, 8, 19), 'redRock', 0, 'gorge');
   b.box(vec3(-58, FLOOR_Y / 2, -25), vec3(1.5, 8, 19), 'redRock', 0, 'gorge');
+  let topLedge = 0;
   for (let step = 0; step < 5; step++) {
     const y = FLOOR_Y + 2.6 + step * 2.9;
-    b.box(vec3(-90 + step * 2.1, y, rand.range(-16, 16)), vec3(2.6, 0.5, 5.5), 'redRock', 0, 'gorge');
+    topLedge = rand.range(-16, 16);
+    b.box(vec3(-90 + step * 2.1, y, topLedge), vec3(2.6, 0.5, 5.5), 'redRock', 0, 'gorge');
     b.grip(vec3(-90 + step * 2.1, y + 0.5, 0), vec3(0, 1, 0), 'ledge');
   }
   b.box(vec3(-92, FLOOR_Y / 2, 0), vec3(1.5, 8, 44), 'redRock', 0, 'gorge');
+  // Over the cut from the lip to the top ledge: the quick way across, in full view of everybody below.
+  const bridgeZ = topLedge < 0 ? Math.min(topLedge, -7.5) : Math.max(topLedge, 7.5);
+  b.ropeBridge(vec3(-59.4, 0.5, bridgeZ), vec3(-79.1, FLOOR_Y + 2.6 + 4 * 2.9 + 0.5, topLedge), 0.9, 'gorge');
   // End caps. The side walls were there from the start and these were not, so the gorge was a
   // corridor open at both ends into fifteen metres of nothing.
   b.box(vec3(-75, FLOOR_Y / 2, 44), vec3(16, 8, 1.5), 'redRock', 0, 'gorge');
@@ -468,6 +474,8 @@ function buildStation(b: LevelBuilder, rand: Rand): void {
   for (let deck = 0; deck < 3; deck++) {
     b.platform(MILL_X, 4.5 + deck * 4.5, MILL_Z, 4.4, 4.4, 'station');
   }
+  // The hoist beside it, to the second deck.
+  b.hoist(MILL_X - 3.7, MILL_Z, 0, 9.22, Math.PI / 2, 13, 'station');
   b.prop('torch', vec3(MILL_X, 14, MILL_Z), 0, 1.6, 0);
 
   // Fence lines. Waist-high: you vault them, you do not stop at them, and they shape where a

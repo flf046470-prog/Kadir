@@ -80,7 +80,8 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
     // 8: boundary walls stop where their run ends instead of padding onto the floor beside it.
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
     // 10: a hot spring with diving boards, and an eleventh door (Cannonball).
-    version: 10,
+    // 11: a hoist to the top of the tallest serac.
+    version: 11,
     seed,
     killPlaneY,
     // Scales with the map: 54 puts the turn-back at 40.5 m, which is this rink's far rim, and
@@ -281,6 +282,20 @@ function buildSeracField(b: LevelBuilder, rand: Rand): void {
     const yaw = Math.atan2(to.x - from.x, to.z - from.z);
     b.box(vec3(midX, Math.min(from.height, to.height) - 0.4, midZ), vec3(1.3, 0.3, span / 2), 'platform', yaw, 'seracs');
   }
+
+  // A hoist to the top of the tallest tower: their sides cannot be climbed, so until now the high line
+  // was for whoever could bounce there. Stood on the side with the most room round it.
+  const tallest = towers.reduce((a, t) => (t.height > a.height ? t : a), towers[0] ?? { x: 43, z: 2, height: 8 });
+  let best = { x: tallest.x, z: tallest.z, room: -1, yaw: 0 };
+  for (let k = 0; k < 16; k++) {
+    const yaw = (k / 16) * Math.PI * 2;
+    const x = tallest.x + Math.sin(yaw) * 4.6;
+    const z = tallest.z + Math.cos(yaw) * 4.6;
+    if (x < 21 || x > 65 || z < -20 || z > 24) continue;
+    const room = Math.min(Math.hypot(x - SERAC_SPAWN.x, z - SERAC_SPAWN.z), ...towers.filter((t) => t !== tallest).map((t) => Math.hypot(t.x - x, t.z - z)));
+    if (room > best.room) best = { x, z, room, yaw };
+  }
+  b.hoist(best.x, best.z, 0, tallest.height + 0.05, best.yaw, 16, 'seracs');
 
   b.spawn(vec3(SERAC_SPAWN.x, 0.4, SERAC_SPAWN.z), -Math.PI / 2, 'seracs', 'runner');
 }

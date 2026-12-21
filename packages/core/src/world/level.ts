@@ -55,6 +55,26 @@ export interface PoolDef {
   walled?: true;
 }
 
+/**
+ * A box that moves, as a sine of the simulation's tick about where it stands in the level
+ * (`world/movers.ts`). The box itself is in `colliders`, marked `drawAs: 'mover'`.
+ */
+export interface MoverDef {
+  /** Index into `colliders`. */
+  collider: number;
+  /** Furthest from its middle, each way, metres. */
+  amplitude: Vec3;
+  /** Seconds for there and back. */
+  period: number;
+  /** Where in it the first tick finds it, 0..1. */
+  phase: number;
+  rig: 'raft' | 'hoist' | 'bridge';
+  /** Movers of one bridge share it, in order from one end to the other. */
+  group: string;
+  /** Hoist: the height its ropes hang from. */
+  ropeY?: number;
+}
+
 /** A diving board over deep water: a post to climb and a plank to jump off (`LevelBuilder.board`). */
 export interface BoardDef {
   /** Where the post is climbed from: the ground behind it. */
@@ -210,6 +230,8 @@ export interface LevelDef {
   portals: PortalDef[];
   /** Fight cages. Every shipped map has one; a map without one plays Cage Fight in a ring. */
   arenas?: ArenaDef[];
+  /** Rafts, hoists and rope bridges. */
+  movers?: MoverDef[];
   /** Diving boards, all over the same pool. Cannonball is played off them. */
   boards?: BoardDef[];
   /** Water to swim in. Absent on a map with nothing deeper than a wade. */

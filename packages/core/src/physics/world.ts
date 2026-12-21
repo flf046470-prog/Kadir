@@ -35,7 +35,8 @@ export class PhysicsWorld {
   private scratchAabb: Aabb = makeAabb();
   private colliderBounds: Aabb[] = [];
 
-  constructor(colliders: Collider[], cellSize = 6) {
+  /** `reach`: how far each moving collider can be from where it stands now, by index. */
+  constructor(colliders: Collider[], cellSize = 6, private readonly reach: ReadonlyMap<number, Vec3> = new Map()) {
     this.colliders = colliders;
     this.cellSize = cellSize;
     this.stamp = new Int32Array(colliders.length);
@@ -61,10 +62,12 @@ export class PhysicsWorld {
         this.bounds.maxY = Math.max(this.bounds.maxY, box.maxY);
         this.bounds.maxZ = Math.max(this.bounds.maxZ, box.maxZ);
       }
-      const x0 = Math.floor(box.minX / this.cellSize);
-      const x1 = Math.floor(box.maxX / this.cellSize);
-      const z0 = Math.floor(box.minZ / this.cellSize);
-      const z1 = Math.floor(box.maxZ / this.cellSize);
+      // A mover is listed in every cell it ever enters, so moving it is only a matter of its bounds.
+      const r = this.reach.get(i);
+      const x0 = Math.floor((box.minX - (r?.x ?? 0)) / this.cellSize);
+      const x1 = Math.floor((box.maxX + (r?.x ?? 0)) / this.cellSize);
+      const z0 = Math.floor((box.minZ - (r?.z ?? 0)) / this.cellSize);
+      const z1 = Math.floor((box.maxZ + (r?.z ?? 0)) / this.cellSize);
       for (let x = x0; x <= x1; x++) {
         for (let z = z0; z <= z1; z++) {
           const key = cellKey(x, z);
@@ -78,6 +81,14 @@ export class PhysicsWorld {
       }
     }
     this.stamp = new Int32Array(this.colliders.length);
+  }
+
+  /** Move a box listed in `reach`. The collider is this world's own copy (`ownMovers`). */
+  moveCollider(index: number, x: number, y: number, z: number): void {
+    const c = this.colliders[index];
+    if (c?.kind !== 'box') return;
+    v3set(c.center, x, y, z);
+    colliderAabb(this.colliderBounds[index] as Aabb, c);
   }
 
   get levelBounds(): Readonly<Aabb> {

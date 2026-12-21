@@ -442,6 +442,8 @@ export class LevelRenderer {
         trees = true;
         return;
       }
+      // Drawn where it is this tick, by `MoversView`.
+      if (collider.kind === 'box' && collider.drawAs === 'mover') return;
       if (isTimber(collider)) {
         timber.push(collider);
         return;

@@ -44,6 +44,7 @@ import { WaterContacts, faceRecipe, isDeep, isDrenched, splashRipples, throwReci
 import type { Swimmer } from '../render/WaterSurface.js';
 import { ModeMarkers } from '../render/ModeMarkers.js';
 import { SecretsView } from '../render/Secrets.js';
+import { MoversView } from '../render/MoversView.js';
 import { VinesView, vineGrip } from '../render/Vines.js';
 import type { VineGrip } from '../render/Vines.js';
 import { BodyView } from '../render/Bodies.js';
@@ -233,6 +234,7 @@ export class GameClient {
   private foundSecrets = new Set<string>();
   /** The map's swinging vines, who is on them this frame, and which each player was on last. */
   private vines: VinesView;
+  private moversView: MoversView;
   private vineGrips: VineGrip[] = [];
   private readonly lastVine = new Map<string, number>();
   private interpolation = new InterpolationBuffer();
@@ -331,6 +333,8 @@ export class GameClient {
     this.renderer.scene.add(this.secrets.group);
     this.vines = new VinesView(this.level);
     this.renderer.scene.add(this.vines.mesh);
+    this.moversView = new MoversView(this.level, this.options.profileForQuality.shadows);
+    this.renderer.scene.add(this.moversView.group);
 
     this.sim = new Simulation({ level: this.level, modeId: this.modeId });
     this.audio.applySettings(this.settings);
@@ -1126,8 +1130,11 @@ export class GameClient {
     this.secrets = new SecretsView(this.level, this.assets, this.foundSecrets);
     this.renderer.scene.add(this.secrets.group);
     this.vines.dispose();
+    this.moversView.dispose();
     this.vines = new VinesView(this.level);
     this.renderer.scene.add(this.vines.mesh);
+    this.moversView = new MoversView(this.level, this.options.profileForQuality.shadows);
+    this.renderer.scene.add(this.moversView.group);
     this.lastVine.clear();
     // Dust hanging where the old map's ground was would hang in mid-air over the new one.
     this.effects.clear();
@@ -1271,6 +1278,7 @@ export class GameClient {
 
     this.updateAvatars(dt);
     this.vines.update(this.vineGrips, dt, time / 1000);
+    this.moversView.update(this.sim.world.colliders);
     this.updateGadgetEntities();
     this.updateContactShadows();
     this.updateWater(dt);
@@ -1822,6 +1830,7 @@ export class GameClient {
     this.contactShadows.dispose();
     this.modeMarkers.dispose();
     this.secrets.dispose();
+    this.moversView.dispose();
     this.vines.dispose();
     this.audio.dispose();
     this.voice.dispose();
