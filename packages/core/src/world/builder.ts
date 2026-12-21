@@ -645,17 +645,27 @@ export class LevelBuilder {
     return true;
   }
 
-  /** Rock cluster: cheap cover, a climbable route, and a wall-bounce surface. */
-  rocks(x: number, z: number, count: number, scale: number, zone = 'jungle'): void {
+  /**
+   * Rock cluster: cheap cover, a climbable route, and a wall-bounce surface. `floorY` is the top of
+   * the ground it lies on: with none to give, the gorge's boulders hung 15 m over the gorge.
+   */
+  rocks(x: number, z: number, count: number, scale: number, zone = 'jungle', floorY = 0): void {
     for (let i = 0; i < count; i++) {
       const angle = this.rand.range(0, Math.PI * 2);
       const dist = this.rand.range(0, scale * 1.6);
       const r = this.rand.range(scale * 0.5, scale);
       const px = x + Math.sin(angle) * dist;
       const pz = z + Math.cos(angle) * dist;
-      this.sphere(vec3(px, r * 0.55, pz), r, 'rock', zone);
-      this.prop('rock', vec3(px, 0, pz), angle, r, 1);
+      this.sphere(vec3(px, floorY + r * 0.55, pz), r, 'rock', zone);
+      this.prop('rock', vec3(px, floorY, pz), angle, r, 1);
     }
+  }
+
+  /** A termite mound: hard, chest-high, and drawn as what it is (`CylinderCollider.drawAs`). */
+  mound(x: number, y: number, z: number, radius: number, height: number, zone: string): void {
+    this.cylinder(vec3(x, y + height * 0.5, z), radius, height * 0.5, 'dirt', zone);
+    const mound = this.colliders[this.colliders.length - 1] as Collider;
+    if (mound.kind === 'cylinder') mound.drawAs = 'mound';
   }
 
   /** Bouncy mushroom — a readable "go up here" affordance for new players. */

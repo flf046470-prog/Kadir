@@ -1,12 +1,14 @@
 import { DistantLand } from './DistantLand.js';
 import * as THREE from 'three';
 import { PhysicsWorld, SURFACES, colliderBottom, heightfieldMaxX, heightfieldMaxZ, vec3 } from '@kc/core';
-import type { BoxCollider, Collider, HeightfieldCollider, LevelDef, PropInstance, SurfaceMaterial } from '@kc/core';
+import type { BoxCollider, Collider, CylinderCollider, HeightfieldCollider, LevelDef, PropInstance, SurfaceMaterial } from '@kc/core';
 import { terrainGeometry } from './Terrain.js';
 import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from './groundOcclusion.js';
 import { cliffGeometry } from './Cliffs.js';
 import { buildCageDressing, buildCageFence } from './Cage.js';
 import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
+import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
+import type { PlantKind } from './Plants.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
 import { createWaterMaterial } from './Water.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
@@ -33,13 +35,9 @@ const MODEL_PROPS: Record<string, { base: string; variants: number }> = {
   rock: { base: 'rock', variants: 4 },
   boulder: { base: 'boulder-tall', variants: 2 },
   bush: { base: 'bush', variants: 4 },
-  flower: { base: 'flower', variants: 3 },
-  mushroom: { base: 'mushroom', variants: 3 },
   tree: { base: 'tree', variants: 4 },
   palm: { base: 'tree', variants: 4 },
   vine: { base: 'vine', variants: 3 },
-  stalagmite: { base: 'stalagmite', variants: 3 },
-  crystal: { base: 'crystal', variants: 3 },
   banner: { base: 'banner', variants: 2 },
 };
 
@@ -72,22 +70,18 @@ const PROP_TINTS = [0x3f8f4a, 0x2f7a3c, 0x57a05a, 0x76b06a];
  *
  * Only the normal, roughness and occlusion are taken — never the albedo — because a prop carries
  * its own colour per instance and multiplying two greens together darkens every leaf in the world.
- * So this is a question about *surface*, not about hue: a crystal wants ice's polish and its
- * cracks, a log wants wood's grain, a stalagmite wants rock's creases.
+ * So this is a question about *surface*, not about hue: a banner's pole wants wood's
+ * grain, a boulder wants rock's creases.
  */
 const PROP_SURFACES: Record<string, SurfaceMaterial> = {
   tree: 'foliage',
   palm: 'foliage',
   bush: 'foliage',
   vine: 'foliage',
-  flower: 'foliage',
-  mushroom: 'foliage',
   rock: 'rock',
   boulder: 'rock',
-  stalagmite: 'stone',
   banner: 'wood',
   torch: 'wood',
-  crystal: 'ice',
 };
 
 /**
@@ -304,13 +298,16 @@ export class LevelRenderer {
       // for exactly that case, but this material is built here rather than by the loader, so
       // nothing had set it: the shader got no normals, Lambert returned no diffuse light, and
       // every bush and fern in the world rendered solid black.
-      const material = createSurfaceMaterial(PROP_SURFACES[kind] ?? 'foliage', surfaceQualityFor(this.profile), {
+      // The rocks carry moss in their paint, which is a jungle's: loose stones on red ground are that ground's.
+      const bareStone = kind === 'rock' && this.nativeStone() === 'redRock';
+      if (bareStone) for (const g of usable) if (!g.getAttribute('normal')) g.computeVertexNormals();
+      const material = bareStone ? this.material('redRock') : createSurfaceMaterial(PROP_SURFACES[kind] ?? 'foliage', surfaceQualityFor(this.profile), {
         color: PROP_TONES[kind] ?? 0xffffff,
         vertexColors: true,
         detailOnly: true,
         flatShading: true,
       });
-      this.disposables.push(material);
+      if (!bareStone) this.disposables.push(material);
 
       const perVariant: PropInstance[][] = usable.map(() => []);
       for (let i = 0; i < budget; i++) {
@@ -328,7 +325,7 @@ export class LevelRenderer {
         const list = perVariant[v] as PropInstance[];
         if (list.length === 0) continue;
         const mesh = new THREE.InstancedMesh(usable[v] as THREE.BufferGeometry, material, list.length);
-        mesh.castShadow = this.profile.shadows && kind !== 'flower' && kind !== 'bush';
+        mesh.castShadow = this.profile.shadows && kind !== 'bush';
         mesh.receiveShadow = true;
         for (let i = 0; i < list.length; i++) {
           const prop = list[i] as PropInstance;
@@ -366,7 +363,9 @@ export class LevelRenderer {
     const boulders = this.assets ? rockSphereSites(this.level) : null;
     // A crown on a trunk is drawn with it, by `buildTrees`, and so are the bushes of a map with trees.
     const crowns = trunkSites(this.level);
+    const pads = this.level.colliders.filter(isBouncePad);
     for (const prop of this.level.props) {
+      if (standsOnPad(prop, pads)) continue;
       if (prop.kind === 'tree' && crowns.has(siteKey(prop.position.x, prop.position.z))) continue;
       if (prop.kind === 'bush' && crowns.size > 0) continue;
       if (boulders && prop.kind === 'rock' && boulders.has(siteKey(prop.position.x, prop.position.z))) continue;
@@ -418,6 +417,8 @@ export class LevelRenderer {
     const buckets = new Map<string, { collider: Collider; index: number }[]>();
     const logs: BoxCollider[] = [];
     let trees = false;
+    const pads: CylinderCollider[] = [];
+    const mounds: CylinderCollider[] = [];
     const fence: BoxCollider[] = [];
     const seracs: BoxCollider[] = [];
     const cliffs = new Map<SurfaceMaterial, BoxCollider[]>();
@@ -432,6 +433,14 @@ export class LevelRenderer {
       }
       if (isTrunk(collider) || isBough(collider)) {
         trees = true;
+        return;
+      }
+      if (isMound(collider)) {
+        mounds.push(collider);
+        return;
+      }
+      if (isBouncePad(collider)) {
+        pads.push(collider);
         return;
       }
       if (collider.kind === 'box' && collider.drawAs === 'serac') {
@@ -508,6 +517,8 @@ export class LevelRenderer {
     if (logs.length > 0) this.buildLogs(logs);
     if (seracs.length > 0) this.buildSeracs(seracs);
     if (trees) this.buildTrees();
+    if (pads.length > 0) this.buildPads(pads);
+    if (mounds.length > 0) this.buildMounds(mounds);
     for (const [material, walls] of cliffs) this.buildCliffs(material, walls);
     if (fence.length > 0) {
       const cage = buildCageFence(fence, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
@@ -785,6 +796,10 @@ export class LevelRenderer {
     const up = new THREE.Vector3(0, 1, 0);
 
     for (const [kind, props] of byKind) {
+      if (isPlantKind(kind)) {
+        this.buildPlants(kind, props);
+        continue;
+      }
       const geometry = propGeometry(kind);
       if (!geometry) continue;
       this.disposables.push(geometry);
@@ -798,7 +813,7 @@ export class LevelRenderer {
       });
       this.disposables.push(material);
       const mesh = new THREE.InstancedMesh(geometry, material, budget);
-      mesh.castShadow = this.profile.shadows && kind !== 'flower' && kind !== 'bush';
+      mesh.castShadow = this.profile.shadows && kind !== 'bush';
       mesh.receiveShadow = true;
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(budget * 3), 3);
 
@@ -821,6 +836,72 @@ export class LevelRenderer {
       this.instanced.push(mesh);
       this.proceduralProps.push(mesh);
     }
+  }
+
+  /** The rock this map is made of. */
+  private nativeStone(): SurfaceMaterial {
+    return this.level.colliders.some((c) => c.surface.material === 'redRock') ? 'redRock' : 'rock';
+  }
+
+  /** Toadstools, wildflowers, crystals and stalagmites. See `Plants.ts`. */
+  private buildPlants(kind: PlantKind, props: readonly PropInstance[]): void {
+    const lite = treeDetailFor(this.profile.foliageBudget) === 'lite';
+    // Stone that grew out of this floor is this floor's stone.
+    const material = kind === 'stalagmite' ? this.material(this.nativeStone()) : plantMaterial(kind);
+    if (kind !== 'stalagmite') this.disposables.push(material);
+    const budget = Math.min(props.length, this.profile.foliageBudget);
+    const matrix = new THREE.Matrix4();
+    for (let v = 0; v < PLANT_VARIANTS; v++) {
+      const list = props.slice(0, budget).filter((_, i) => i % PLANT_VARIANTS === v);
+      if (list.length === 0) continue;
+      const geometry = plantGeometry(kind, v, lite);
+      this.disposables.push(geometry);
+      const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+      mesh.castShadow = this.profile.shadows && kind !== 'flower';
+      mesh.receiveShadow = true;
+      mesh.userData.kind = kind;
+      list.forEach((prop, i) => {
+        matrix.makeRotationY(prop.yaw).scale(new THREE.Vector3(prop.scale, prop.scale, prop.scale));
+        mesh.setMatrixAt(i, matrix.setPosition(prop.position.x, prop.position.y, prop.position.z));
+      });
+      this.group.add(mesh);
+      this.instanced.push(mesh);
+    }
+  }
+
+  /** The bounce pads: giant toadstools, each stretched to the cylinder players land on. */
+  private buildPads(pads: readonly CylinderCollider[]): void {
+    const lite = treeDetailFor(this.profile.foliageBudget) === 'lite';
+    const material = plantMaterial('pad');
+    this.disposables.push(material);
+    this.fitToCylinders(pads, bouncePadGeometry(lite, this.level.id === 'glacier-world'), material, 'pad');
+  }
+
+  /** Termite mounds, of the earth they stand on. */
+  private buildMounds(mounds: readonly CylinderCollider[]): void {
+    const lite = treeDetailFor(this.profile.foliageBudget) === 'lite';
+    const material = this.material('redEarth');
+    for (let v = 0; v < PLANT_VARIANTS; v++) {
+      const list = mounds.filter((_, i) => i % PLANT_VARIANTS === v);
+      if (list.length > 0) this.fitToCylinders(list, moundGeometry(v, lite), material, 'mound');
+    }
+  }
+
+  /** One unit-cylinder shape stretched to each collider: what is drawn is what is stood on. */
+  private fitToCylinders(list: readonly CylinderCollider[], geometry: THREE.BufferGeometry, material: THREE.Material, kind: string): void {
+    this.disposables.push(geometry);
+    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+    mesh.castShadow = this.profile.shadows;
+    mesh.receiveShadow = true;
+    mesh.userData.kind = kind;
+    const matrix = new THREE.Matrix4();
+    list.forEach((pad, i) => {
+      // Turned by its own id, so a row of them is not one shape stamped again and again.
+      matrix.makeRotationY(pad.id * 2.4).scale(new THREE.Vector3(pad.radius, pad.halfHeight, pad.radius));
+      mesh.setMatrixAt(i, matrix.setPosition(pad.center.x, pad.center.y, pad.center.z));
+    });
+    this.group.add(mesh);
+    this.instanced.push(mesh);
   }
 
   /**
@@ -1045,17 +1126,9 @@ function propGeometry(kind: string): THREE.BufferGeometry | null {
       return new THREE.ConeGeometry(2.4, 6, 5, 1);
     case 'bush':
       return new THREE.IcosahedronGeometry(0.9, 0);
-    case 'flower':
-      return new THREE.ConeGeometry(0.18, 0.55, 4, 1);
     case 'rock':
     case 'boulder':
       return new THREE.DodecahedronGeometry(1, 0);
-    case 'mushroom':
-      return new THREE.SphereGeometry(1, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.5);
-    case 'stalagmite':
-      return new THREE.ConeGeometry(0.8, 3, 5, 1);
-    case 'crystal':
-      return new THREE.OctahedronGeometry(0.6, 0);
     case 'vine':
       return new THREE.CylinderGeometry(0.06, 0.06, 2.4, 4);
     case 'banner':
@@ -1073,16 +1146,9 @@ function propColor(kind: string, tint: number): number {
     case 'palm':
     case 'bush':
       return PROP_TINTS[tint % PROP_TINTS.length] ?? 0x3f8f4a;
-    case 'flower':
-      return [0xff7ab6, 0xffd166, 0xf4978e, 0xa0e7e5][tint % 4] ?? 0xffd166;
     case 'rock':
     case 'boulder':
-    case 'stalagmite':
       return 0x7b7f86;
-    case 'mushroom':
-      return 0xef476f;
-    case 'crystal':
-      return 0x6ee7ff;
     case 'vine':
       return 0x7a5230;
     case 'banner':

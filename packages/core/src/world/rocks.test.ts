@@ -3,6 +3,8 @@ import { buildLevel } from '../index.js';
 import { Rand } from '../math/rand.js';
 import { vec3 } from '../math/vec3.js';
 import { LevelBuilder } from './builder.js';
+import { makeRaycastResult } from '../physics/types.js';
+import { PhysicsWorld } from '../physics/world.js';
 import type { Collider } from '../physics/types.js';
 
 /**
@@ -26,6 +28,23 @@ describe('rocks are solid', () => {
       else expect(loose.length).toBeGreaterThanOrEqual(0);
     });
   }
+
+  it('no map hangs a boulder in the air but the canyon\'s jump islands', () => {
+    // The outback's gorge had eleven of them fifteen metres over its bed: `rocks` only knew y = 0.
+    for (const id of ['jungle-world', 'glacier-world', 'outback-station']) {
+      const level = buildLevel(id);
+      const world = new PhysicsWorld(level.colliders);
+      const hit = makeRaycastResult();
+      const hanging = level.colliders.filter((c): c is Extract<Collider, { kind: 'sphere' }> => {
+        if (c.kind !== 'sphere') return false;
+        const down = vec3(c.center.x, c.center.y - c.radius - 0.02, c.center.z);
+        world.raycast(hit, down, vec3(0, -1, 0), 60);
+        // Bedded in the ground, the ray starts inside it: no gap at all.
+        return hit.hit && hit.distance > 0.3;
+      });
+      expect(hanging.length, `${id}: ${hanging.map((c) => `${c.center.x.toFixed(0)},${c.center.y.toFixed(1)},${c.center.z.toFixed(0)}`).join(' ')}`).toBe(id === 'jungle-world' ? 7 : 0);
+    }
+  });
 
   it('a solid rock leaves a gap round itself, and is refused on a site', () => {
     const b = new LevelBuilder(new Rand(1));

@@ -4147,6 +4147,23 @@ leaves) from the level's colliders (`drawAs: 'trunk'` via `LevelBuilder.trunk`, 
 - The AO normal pass skips `alphaTest` materials, or each leaf occludes as its whole square card.
 - Only leaves carry the `sway` attribute; wood never moves, because it is climbed.
 
+## Small plants, bounce pads and termite mounds are built in code
+
+`render/Plants.ts`: mushrooms, flowers, crystals and stalagmites (three shapes a kind, no downloads;
+`mushroom-N`, `flower-N`, `crystal-N` and `stalagmite-N.glb` are no longer loaded), and two colliders drawn
+as what they are. A bounce pad was the bare green cylinder with a small mushroom on top; it is a giant
+toadstool filling that cylinder now, snow-capped on the glacier. A termite mound
+(`LevelBuilder.mound`, `drawAs: 'mound'`) was a dirt drum with a spike in it.
+
+- Pads and mounds are a unit cylinder shape stretched by `fitToCylinders`: carved inwards only, crown at
+  the collider's top. Triangles are held to what the sculpts cost, under half of it at the lite detail.
+- **`LevelBuilder.rocks` only knew y = 0**, so the outback gorge's eleven boulders, meant for its bed,
+  hung 15 m over it; the jungle canyon's falls rock hung 2 m over its pool. `rocks` takes `floorY`, and
+  `rocks.test.ts` refuses a boulder with air under it (the canyon's seven jump islands are the
+  exception, and deliberate). Jungle `version` 13, outback 10. Bots, 12 seeds: 0 falls, stuck
+  29 → 32 of 5,688 on the outback, jungle unchanged.
+- The gorge's loose rocks are `solidRock` now; the road's pebbles wear the map's own red stone, not moss.
+
 ## Deep water, and swimming in it
 
 `LevelDef.pools` is water you are *in*: a volume with a surface drawn as ordinary water and colliding

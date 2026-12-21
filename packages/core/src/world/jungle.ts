@@ -85,7 +85,7 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
     // 12: the river's southern reach is a pool 2.65 m deep, and swum.
     // 12: vines to swing on, over the river and between tree-village platforms, and their four trees.
-    version: 12,
+    version: 13,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every
@@ -445,8 +445,8 @@ function buildCanyonDistrict(b: LevelBuilder, rand: Rand): void {
   // Waterfall + plunge pool at the canyon head.
   b.box(vec3(cx, -4.4, 40), vec3(12, 0.6, 8), 'water', 0, 'canyon');
   // The rock the falls come over, solid like every other: drawn as the rock sphere it stands on.
-  b.sphere(vec3(cx, 3.6 * 0.55, 44), 3.6, 'rock', 'canyon');
-  b.prop('rock', vec3(cx, 0, 44), 0, 3.6, 1);
+  b.sphere(vec3(cx, -4 + 3.6 * 0.55, 44), 3.6, 'rock', 'canyon');
+  b.prop('rock', vec3(cx, -4, 44), 0, 3.6, 1);
 
   // Ruined arch: a landmark that doubles as a climb.
   b.box(vec3(cx - 2, 2, -34), vec3(1.2, 6, 1.2), 'rock', 0.2, 'canyon');

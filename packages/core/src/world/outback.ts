@@ -88,7 +88,7 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
     // 7: the creek runs in a channel cut 0.3 m into the bed, so the water is the ground in it.
     // 8: boundary walls stop where their run ends instead of padding onto the floor beside it.
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
-    version: 9,
+    version: 10,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every
@@ -242,8 +242,9 @@ function buildGumFlat(b: LevelBuilder, rand: Rand): void {
     const z = Math.cos(angle) * dist;
     if (Math.abs(z + 34) < 6) continue;
     const height = rand.range(1.3, 2.4);
-    b.cylinder(vec3(x, height * 0.5, z), rand.range(0.5, 0.9), height * 0.5, 'dirt', 'flat');
-    b.prop('stalagmite', vec3(x, 0, z), rand.range(0, Math.PI * 2), height * 0.6, 1);
+    b.mound(x, 0, z, rand.range(0.5, 0.9), height, 'flat');
+    // The draw the mound's own prop used to take, so everything placed after it stays where it was.
+    rand.range(0, Math.PI * 2);
   }
 
   // Two granite outcrops. The only ground-level cover worth the name, and deliberately placed out
@@ -382,10 +383,10 @@ function buildGorge(b: LevelBuilder, rand: Rand): void {
 
   // Boulders in the bed: the only footing that is neither wet nor exposed, and the bounce route
   // for anyone who would rather cross the gorge than go down into it.
-  b.rocks(-68, -18, 5, 2.4, 'gorge');
-  b.rocks(-80, 12, 6, 2.8, 'gorge');
+  b.rocks(-68, -18, 5, 2.4, 'gorge', FLOOR_Y);
+  b.rocks(-80, 12, 6, 2.8, 'gorge', FLOOR_Y);
   for (let i = 0; i < 9; i++) {
-    b.prop('rock', vec3(-74 + rand.range(-13, 13), FLOOR_Y, rand.range(-40, 40)), rand.range(0, Math.PI * 2), rand.range(0.8, 1.9), 1);
+    b.solidRock(-74 + rand.range(-13, 13), FLOOR_Y, rand.range(-40, 40), rand.range(0, Math.PI * 2), rand.range(0.8, 1.9), 'gorge');
   }
 }
 
