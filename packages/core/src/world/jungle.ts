@@ -65,6 +65,7 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
   const killPlaneY = -35;
   b.enclose(killPlaneY, 'cliffRock');
   b.hideSecrets(90 * 0.75); // the bot leash: `playRadius` * 0.75
+  buildVineRoutes(b);
 
   return b.build({
     id: 'jungle-world',
@@ -83,6 +84,7 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
     //    It had closed the gap round the north end of the canyon's west wall to 0.5 m.
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
     // 12: the river's southern reach is a pool 2.65 m deep, and swum.
+    // 12: vines to swing on, over the river and between tree-village platforms, and their four trees.
     version: 12,
     seed,
     killPlaneY,
@@ -454,6 +456,48 @@ function buildCanyonDistrict(b: LevelBuilder, rand: Rand): void {
 
   b.spawn(vec3(cx, -3.5, -20), 0, 'canyon', 'runner');
   b.spawn(vec3(cx + 6, -3.5, 20), Math.PI, 'canyon', 'runner');
+}
+
+/**
+ * Vines to swing on, each hung from a bough grown for it (`player/vine.ts`).
+ *
+ * After everything else, boundary and boomerangs included, and without one random draw: nothing
+ * that was on the map before them moves. Heights are chosen from the ground a player leaves: the
+ * end of each rope is a hand's reach over it, so a swing at the bottom of its arc clears the
+ * river, and one off a platform comes down on the next.
+ */
+function buildVineRoutes(b: LevelBuilder): void {
+  // Across the river, bank to bank, five metres apart: one swing's far end reaches the next. The
+  // trees stand back from the banks, which leaves a run-up between trunk and rope.
+  bough(b, 30.5, 28, 11, Math.PI / 2, 8, 15.5);
+  bough(b, 60, 28, 11, -Math.PI / 2, 8, 14);
+  for (const x of [38.5, 43.5, 48.5, 53.5]) b.vine(x, 7, 28, 6);
+
+  // Between tree-village platforms (`buildJungleDistrict`), over the middle of the gap. Only gaps
+  // that are level or go down: a swing gains nobody height.
+  const gap = (i: number, height: number, out: number): void => {
+    const angle = ((i + 0.5) / 7) * Math.PI * 2;
+    const middle = 16 * Math.cos(Math.PI / 7);
+    const at = (r: number): [number, number] => [-30 + Math.sin(angle) * r, 10 + Math.cos(angle) * r];
+    const [tx, tz] = at(middle + out);
+    const [x, z] = at(middle);
+    bough(b, tx, tz, height + 9, angle + Math.PI, height + 7, out + 0.3);
+    b.vine(x, height + 6, z, 5);
+  };
+  gap(6, 12, 6); // 12 m to 12 m
+  gap(5, 16.4, 4); // 16.4 m down to 12 m
+}
+
+/** A tree with one long bough at `y`, out `length` from the middle of its trunk towards `angle`. */
+function bough(b: LevelBuilder, x: number, z: number, height: number, angle: number, y: number, length: number): void {
+  const radius = 0.6;
+  // Two metres into the ground, which rolls: a trunk cut off at 0 would stand clear of a hollow.
+  b.cylinder(vec3(x, height / 2 - 1, z), radius, height / 2 + 1, 'wood', 'jungle');
+  b.prop('tree', vec3(x, height * 0.78, z), angle, height / 13, 1);
+  const half = (length - radius) / 2;
+  const r = radius + half;
+  const branch = b.box(vec3(x + Math.sin(angle) * r, y, z + Math.cos(angle) * r), vec3(0.28, 0.18, half), 'wood', angle, 'jungle');
+  if (branch.kind === 'box') branch.drawAs = 'branch';
 }
 
 /** Parkour route: jungle floor → canopy → canyon walls → cave → finish. */

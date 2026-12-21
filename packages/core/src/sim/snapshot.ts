@@ -2,6 +2,7 @@ import type { ModeStateView } from '../modes/types.js';
 import type { PlayerState } from '../player/state.js';
 import type { GadgetEntity } from '../gadgets/types.js';
 import { selectedGadget, setHeldGadget } from '../gadgets/state.js';
+import { TICK_DT } from './simulation.js';
 
 /** Bit flags packed into a snapshot — cheap to send, cheap to compare for delta encoding. */
 export const SnapFlags = {
@@ -167,6 +168,7 @@ export function snapshotEntity(entity: GadgetEntity): EntitySnapshot {
 
 /** Apply a snapshot to a local (remote-player) state object — used by the client. */
 export function applySnapshot(player: PlayerState, snap: PlayerSnapshot): void {
+  player.rewound = true;
   player.position.x = snap.x;
   player.position.y = snap.y;
   player.position.z = snap.z;
@@ -214,6 +216,16 @@ export function applySnapshot(player: PlayerState, snap: PlayerSnapshot): void {
       hand.world.x = snap.x + h.x;
       hand.world.y = snap.y + h.y;
       hand.world.z = snap.z + h.z;
+      // And where it was in the body's own frame, which the next tick measures the arm's motion from.
+      // Left as it was, the replay began from an arm pose a round trip ahead, and a fast pull while
+      // holding a wall read as a pose jump. The hand was posed before the body moved that tick.
+      const x = h.x + snap.vx * TICK_DT;
+      const z = h.z + snap.vz * TICK_DT;
+      const sin = Math.sin(snap.yaw);
+      const cos = Math.cos(snap.yaw);
+      hand.local.x = z * sin - x * cos;
+      hand.local.y = h.y + snap.vy * TICK_DT;
+      hand.local.z = x * sin + z * cos;
     }
   }
 }

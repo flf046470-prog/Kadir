@@ -41,6 +41,8 @@ import { GadgetEntityView } from '../render/GadgetEntities.js';
 import { WorldEffects } from '../render/Effects.js';
 import { ModeMarkers } from '../render/ModeMarkers.js';
 import { SecretsView } from '../render/Secrets.js';
+import { VinesView, vineGrip } from '../render/Vines.js';
+import type { VineGrip } from '../render/Vines.js';
 import { BodyView } from '../render/Bodies.js';
 import { ContactShadows } from '../render/ContactShadows.js';
 import type { ShadowCaster } from '../render/ContactShadows.js';
@@ -226,6 +228,10 @@ export class GameClient {
   /** The map's golden boomerangs, less the ones this player has found (`secretsFound`). */
   private secrets: SecretsView;
   private foundSecrets = new Set<string>();
+  /** The map's swinging vines, who is on them this frame, and which each player was on last. */
+  private vines: VinesView;
+  private vineGrips: VineGrip[] = [];
+  private readonly lastVine = new Map<string, number>();
   private interpolation = new InterpolationBuffer();
   private prediction = new PredictionBuffer();
   private intent: InputIntent = createIntent();
@@ -319,6 +325,8 @@ export class GameClient {
     this.renderer.scene.add(this.modeMarkers.group);
     this.secrets = new SecretsView(this.level, this.assets, this.foundSecrets);
     this.renderer.scene.add(this.secrets.group);
+    this.vines = new VinesView(this.level);
+    this.renderer.scene.add(this.vines.mesh);
 
     this.sim = new Simulation({ level: this.level, modeId: this.modeId });
     this.audio.applySettings(this.settings);
@@ -1108,6 +1116,10 @@ export class GameClient {
     this.secrets.dispose();
     this.secrets = new SecretsView(this.level, this.assets, this.foundSecrets);
     this.renderer.scene.add(this.secrets.group);
+    this.vines.dispose();
+    this.vines = new VinesView(this.level);
+    this.renderer.scene.add(this.vines.mesh);
+    this.lastVine.clear();
     // Dust hanging where the old map's ground was would hang in mid-air over the new one.
     this.effects.clear();
     // The old map's zone is meaningless in the new one, and `updateZone` only acts on a change.
@@ -1248,6 +1260,7 @@ export class GameClient {
     if (resample) this.tickPoses.endFrame(this.intent);
 
     this.updateAvatars(dt);
+    this.vines.update(this.vineGrips, dt, time / 1000);
     this.updateGadgetEntities();
     this.updateContactShadows();
     this.effects.update(dt);
@@ -1328,6 +1341,7 @@ export class GameClient {
   private updateAvatars(dt: number): void {
     const cameraPosition = this.renderer.camera.getWorldPosition(this.tmpVec2);
     const local = this.localPlayer;
+    this.vineGrips.length = 0;
 
     if (local && this.localAvatar) {
       const snapshot = snapshotPlayer(local);
@@ -1345,6 +1359,7 @@ export class GameClient {
       snapshot.x += this.prediction.smoothingOffset.x;
       snapshot.y += this.prediction.smoothingOffset.y;
       snapshot.z += this.prediction.smoothingOffset.z;
+      this.noteVineGrip(snapshot);
       this.localAvatar.update(snapshot, dt, cameraPosition);
       // Set every frame rather than once, so it survives the avatar being rebuilt (a new animal).
       this.localAvatar.group.visible = this.selfVisible;
@@ -1377,6 +1392,7 @@ export class GameClient {
         }
         remote.avatar.group.visible = true;
         remote.avatar.update(sample, dt, cameraPosition);
+        this.noteVineGrip(sample);
         if (remote.avatar.takeFootfalls() > 0) this.footfall(sample, cameraPosition);
         remote.avatar.setRole(sample.role, this.settings.colorblindSafe);
         remote.avatar.setDetailed(rendered++ < detailBudget);
@@ -1389,6 +1405,7 @@ export class GameClient {
         remote.avatar.group.visible = true;
         const snapshot = snapshotPlayer(player);
         remote.avatar.update(snapshot, dt, cameraPosition);
+        this.noteVineGrip(snapshot);
         if (remote.avatar.takeFootfalls() > 0) this.footfall(snapshot, cameraPosition);
         remote.avatar.setRole(player.role, this.settings.colorblindSafe);
         remote.avatar.setDetailed(rendered++ < detailBudget);
@@ -1399,6 +1416,16 @@ export class GameClient {
     const listener = local ? { x: local.position.x, y: local.position.y + 1.6, z: local.position.z } : undefined;
     if (this.online) this.voice.updatePeers(voicePositions, listener);
     this.voice.updatePositions(voicePositions, listener);
+  }
+
+  /** Bend a vine to this player's hand if they are drawn on one. */
+  private noteVineGrip(snapshot: PlayerSnapshot): void {
+    const vines = this.level.vines;
+    if (!vines) return;
+    const grip = vineGrip(vines, snapshot, this.lastVine.get(snapshot.id));
+    if (!grip) return;
+    this.lastVine.set(snapshot.id, grip.vine);
+    this.vineGrips.push(grip);
   }
 
   /**
@@ -1733,6 +1760,7 @@ export class GameClient {
     this.contactShadows.dispose();
     this.modeMarkers.dispose();
     this.secrets.dispose();
+    this.vines.dispose();
     this.audio.dispose();
     this.voice.dispose();
   }

@@ -11,6 +11,7 @@ import type { Vec3 } from '../math/vec3.js';
 import { Buttons, createIntent } from '../input/intent.js';
 import { createPlayerState } from '../player/state.js';
 import { stepPlayer } from '../player/locomotion.js';
+import { VINE_HOLD_HEIGHT, onVine } from '../player/vine.js';
 import type { LocomotionContext } from '../player/locomotion.js';
 import { Bot, botName } from './bot.js';
 import type { PlayerState } from '../player/state.js';
@@ -707,6 +708,28 @@ describe('a bot that runs into a wall goes along it', () => {
     }
     return { self, closest };
   }
+
+  it('hops off a vine it took hold of on its way up, instead of hanging there', () => {
+    const vine = level.vines![1]!;
+    const sim = new Simulation({ level, modeId: 'training', seed: 1 });
+    const self = sim.addPlayer({ id: 'b' });
+    Object.assign(self.position, vec3(vine.anchor.x, vine.anchor.y - 4 - VINE_HOLD_HEIGHT, vine.anchor.z));
+    const bot = new Bot('b', { skill: 0.7, seed: 3 });
+    // Overhead, which is when a bot holds grab.
+    const goal = vec3(vine.anchor.x + 4, vine.anchor.y + 3, vine.anchor.z);
+    let taken = 0;
+    let longest = 0;
+    let run = 0;
+    for (let t = 0; t < 600; t++) {
+      sim.setIntent('b', bot.think(self, sim.players.values(), level, 1 / 60, goal), false);
+      sim.step();
+      run = onVine(self) ? run + 1 : 0;
+      if (run === 1) taken++;
+      longest = Math.max(longest, run);
+    }
+    expect(taken).toBeGreaterThan(0);
+    expect(longest).toBeLessThan(30);
+  });
 
   it('takes prey along the wall, the side away from what it is running from', () => {
     // A chaser just to the east of straight behind: the way out is west, along the wall.

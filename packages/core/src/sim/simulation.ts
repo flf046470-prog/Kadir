@@ -21,6 +21,7 @@ import type { MovementConfig } from '../player/config.js';
 import { DEFAULT_MOVEMENT } from '../player/config.js';
 import type { LocomotionContext } from '../player/locomotion.js';
 import { stepPlayer } from '../player/locomotion.js';
+import { onVine } from '../player/vine.js';
 import type { PlayerState, PlayerRole } from '../player/state.js';
 import { createPlayerState, isGrabbing, respawnPlayer } from '../player/state.js';
 import type { LevelDef, SpawnPoint } from '../world/level.js';
@@ -125,6 +126,7 @@ export class Simulation {
       tick: 0,
       killPlaneY: options.level.killPlaneY,
       ...(options.level.pools ? { pools: options.level.pools } : {}),
+      ...(options.level.vines ? { vines: options.level.vines } : {}),
     };
 
     this.gadgetCtx = {
@@ -364,7 +366,8 @@ export class Simulation {
       this.travel.set(player.id, entry);
     }
     entry.distance += step;
-    if (rise > 0 && isGrabbing(player)) entry.climb += rise;
+    // Nor is a swing: every arc of a vine rises as far as it fell.
+    if (rise > 0 && isGrabbing(player) && !onVine(player)) entry.climb += rise;
   }
 
   /**

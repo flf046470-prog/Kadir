@@ -9,10 +9,11 @@ import type { SurfaceQueryResult } from '../physics/types.js';
 import type { InputIntent } from '../input/intent.js';
 import { Buttons, hasButton } from '../input/intent.js';
 import type { SimEventQueue } from '../sim/events.js';
-import type { PoolDef } from '../world/level.js';
+import type { PoolDef, VineDef } from '../world/level.js';
 import type { HandState, PlayerState } from './state.js';
 import { LEFT, PULL_WINDOW, RIGHT } from './state.js';
 import { atPoolEdge, handStep, headOffset, isSwimming, splash, swim } from './swim.js';
+import { dropVine, onVine, resumeVine, stepVine } from './vine.js';
 
 export interface LocomotionContext {
   world: PhysicsWorld;
@@ -22,6 +23,8 @@ export interface LocomotionContext {
   killPlaneY: number;
   /** Water deep enough to swim in (`LevelDef.pools`). */
   pools?: readonly PoolDef[];
+  /** The map's swinging vines (`vine.ts`). */
+  vines?: readonly VineDef[];
 }
 
 /** Below this speed a grounded player is treated as stationary. */
@@ -51,6 +54,7 @@ export function stepPlayer(player: PlayerState, intent: InputIntent, ctx: Locomo
   const cfg = player.config;
 
   advanceTimers(player, dt);
+  resumeVine(player, ctx.vines, dt);
 
   const prevYaw = player.yaw;
   player.yaw = intent.lookYaw;
@@ -83,22 +87,26 @@ export function stepPlayer(player: PlayerState, intent: InputIntent, ctx: Locomo
     if (!player.hands[0].jumped && !player.hands[1].jumped) recordPull(player);
   } else {
     releasePull(player);
-    applyPalmPush(player, ctx, dt);
+    if (!onVine(player)) applyPalmPush(player, ctx, dt);
   }
 
-  const climbing = updateClimb(player, intent, ctx, dt, !frozen && (grabLeft || grabRight), handDriven);
+  // A wall in reach is taken before a vine, as it always was.
+  const climbing =
+    !onVine(player) && updateClimb(player, intent, ctx, dt, !frozen && (grabLeft || grabRight), handDriven);
+  const swinging = !climbing && stepVine(player, intent, ctx, dt, prevYaw, handDriven);
 
   const wantsJump = hasButton(intent.buttons, Buttons.Jump);
   const jumpPressed = wantsJump && !player.jumpHeld;
   player.jumpHeld = wantsJump;
   if (wantsJump) player.jumpBufferTimer = cfg.jumpBufferTime;
 
-  if (!handDriven && !climbing) {
+  if (!handDriven && !climbing && !swinging) {
     if (player.swimming) swim(player, intent, ctx, prevYaw, _forward, _right, dt);
     else applyGroundAndAir(player, intent, ctx, dt, wantsJump);
   } else if (jumpPressed) {
     // A press, not a hold (`PlayerState.jumpHeld`): a held grab re-grips the wall next tick, and
     // a held jump would launch off it again, every tick, straight up the wall.
+    dropVine(player);
     launchFromGrab(player, ctx, climbing);
   }
 
@@ -457,6 +465,7 @@ function updateHandGrips(player: PlayerState, ctx: LocomotionContext, prevYaw: n
   let anchored = 0;
   for (let i = 0; i < 2; i++) {
     const hand = player.hands[i] as HandState;
+    if (hand.vine >= 0) continue; // on a rope, which is `stepVine`'s to keep or lose
     if (!hand.tracked) {
       // Non-VR hands never anchor here; the assisted climb system handles those platforms.
       hand.anchored = false;
@@ -543,7 +552,7 @@ function applyHandCorrection(player: PlayerState, anchoredCount: number, dt: num
   v3set(_correction, 0, 0, 0);
 
   for (const hand of player.hands) {
-    if (!hand.anchored) continue;
+    if (!hand.anchored || hand.vine >= 0) continue;
     _correction.x += hand.anchor.x - hand.world.x;
     _correction.y += hand.anchor.y - hand.world.y;
     _correction.z += hand.anchor.z - hand.world.z;

@@ -1,4 +1,6 @@
+import { VINE_HOLD_HEIGHT, onVine } from '@kc/core';
 import type { HandSnapshot, PlayerState } from '@kc/core';
+import { GRIP_FORWARD } from '../render/Vines.js';
 
 /** Where a hand with nothing to do rests in a first-person view: right, up and forward of the eye. */
 const REST = { side: 0.23, up: -0.21, forward: 0.44 };
@@ -54,6 +56,14 @@ export class ViewHands {
   }
 
   private hand(i: 0 | 1, player: PlayerState): HandSnapshot {
+    if (onVine(player)) {
+      // Round the rope, one over the other, where `render/Vines.ts` draws it held.
+      return {
+        x: Math.sin(player.yaw) * GRIP_FORWARD,
+        y: VINE_HOLD_HEIGHT + (i === 0 ? 0.07 : -0.07),
+        z: Math.cos(player.yaw) * GRIP_FORWARD,
+      };
+    }
     const { world } = player.hands[i];
     return { x: world.x - player.position.x, y: world.y - player.position.y, z: world.z - player.position.z };
   }

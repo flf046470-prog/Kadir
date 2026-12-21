@@ -3,6 +3,7 @@ import { selectedGadget } from '../gadgets/state.js';
 import { Rand } from '../math/rand.js';
 import { v3distance } from '../math/vec3.js';
 import { isGrabbable } from '../physics/types.js';
+import { onVine } from '../player/vine.js';
 import { Buttons, createIntent } from '../input/intent.js';
 import type { InputIntent } from '../input/intent.js';
 import type { PlayerState } from '../player/state.js';
@@ -334,6 +335,9 @@ export class Bot {
           intent.moveX = 0;
           intent.moveZ = 1;
         }
+        // Grab held beside a vine took hold of it, and a bot does not know how to swing: it hung
+        // there. It hops off towards what it was after.
+        if (onVine(self)) intent.buttons |= Buttons.Jump;
       }
     }
 
