@@ -1,10 +1,13 @@
 import * as THREE from 'three';
-import type { BoxCollider } from '@kc/core';
+import { CAGE_APRON, CAGE_FLOOR } from '@kc/core';
+import type { ArenaDef, BoxCollider } from '@kc/core';
+
+import { fbm, heightToNormal } from './noise.js';
 
 /** The chain-link's diamond, in metres across, and the wire's share of it. */
 export const CHAIN_LINK_CELL = 0.22;
 const WIRE = 0.16;
-const TEXTURE_SIZE = 64;
+const TEXTURE_SIZE = 128;
 
 /**
  * Chain-link as a texture: a diamond of wire, open in the middle, alpha 255 on the wire and 0
@@ -41,6 +44,35 @@ export function chainLinkTexture(): THREE.DataTexture {
   return texture;
 }
 
+/** The same diamonds as relief: round wire, and one strand passing over the other where they cross. */
+function chainLinkNormals(): THREE.DataTexture {
+  const height = new Float32Array(TEXTURE_SIZE * TEXTURE_SIZE);
+  for (let y = 0; y < TEXTURE_SIZE; y++) {
+    for (let x = 0; x < TEXTURE_SIZE; x++) {
+      const u = (x + 0.5) / TEXTURE_SIZE;
+      const v = (y + 0.5) / TEXTURE_SIZE;
+      const a = 0.5 - Math.abs(((u + v) % 1) - 0.5);
+      const b = 0.5 - Math.abs((((u - v) % 1) + 1) % 1 - 0.5);
+      const round = (d: number): number => Math.sqrt(Math.max(0, 1 - (d / (WIRE / 2)) ** 2));
+      // Which strand is on top swaps from one crossing to the next, as in woven wire.
+      const over = Math.sin(u * Math.PI * 2) > 0 ? 0.5 : -0.5;
+      height[y * TEXTURE_SIZE + x] = Math.max(round(a) * (1 + over * 0.5), round(b) * (1 - over * 0.5));
+    }
+  }
+  return tiling(new Uint8Array(heightToNormal(height, TEXTURE_SIZE, 5)), TEXTURE_SIZE);
+}
+
+function tiling(data: Uint8Array, size: number): THREE.DataTexture {
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 export interface CageMeshes {
   /** The chain-link, one instance per fence panel. */
   fence: THREE.InstancedMesh;
@@ -68,10 +100,15 @@ export interface CageMeshes {
 export function buildCageFence(panels: BoxCollider[], matrixOf: (collider: BoxCollider, out: THREE.Matrix4) => THREE.Matrix4, shadows: boolean): CageMeshes {
   const texture = chainLinkTexture();
   const first = panels[0];
-  if (first) texture.repeat.set((first.half.x * 2) / CHAIN_LINK_CELL, (first.half.y * 2) / CHAIN_LINK_CELL);
+  const normals = chainLinkNormals();
+  if (first) {
+    texture.repeat.set((first.half.x * 2) / CHAIN_LINK_CELL, (first.half.y * 2) / CHAIN_LINK_CELL);
+    normals.repeat.copy(texture.repeat);
+  }
   const plane = new THREE.PlaneGeometry(1, 1);
   const fenceMaterial = new THREE.MeshStandardMaterial({
     map: texture,
+    normalMap: normals,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -122,8 +159,140 @@ export function buildCageFence(panels: BoxCollider[], matrixOf: (collider: BoxCo
       plane.dispose();
       bar.dispose();
       texture.dispose();
+      normals.dispose();
       fenceMaterial.dispose();
       railMaterial.dispose();
+    },
+  };
+}
+
+const CANVAS_SIZE = 512;
+/** How far the canvas lies over the boards: enough that the two never share a depth from the lobby. */
+const CANVAS_LIFT = 0.012;
+/** A post's padding, round the post that stops you (0.09 m). */
+export const POST_PAD = 0.15;
+const RED = 0xb3202a;
+const BLUE = 0x1f4fa8;
+const BLACK = 0x17181c;
+
+/**
+ * The fight floor seen from above: stretched canvas inside the octagon, scuffed where people fight,
+ * a paw print in the middle, a red and a blue corner, and a black apron outside the fence.
+ */
+export function canvasTexture(radius: number, half: number): THREE.DataTexture {
+  const data = new Uint8Array(CANVAS_SIZE * CANVAS_SIZE * 4);
+  const c = new THREE.Color();
+  const ink = new THREE.Color();
+  const cloth = new THREE.Color(0xb4ae9f);
+  for (let py = 0; py < CANVAS_SIZE; py++) {
+    for (let px = 0; px < CANVAS_SIZE; px++) {
+      const u = (px + 0.5) / CANVAS_SIZE;
+      const v = (py + 0.5) / CANVAS_SIZE;
+      const x = (u * 2 - 1) * half;
+      const z = (v * 2 - 1) * half;
+      // Distance to the nearest fence panel: the octagon's flats face 0, 45, 90… degrees.
+      let edge = Infinity;
+      for (let i = 0; i < 8; i++) edge = Math.min(edge, radius - (x * Math.sin((i * Math.PI) / 4) + z * Math.cos((i * Math.PI) / 4)));
+      const stain = fbm(u, v, { octaves: 4, frequency: 6, lacunarity: 2, gain: 0.55 }, 5);
+      if (edge < 0) {
+        c.set(BLACK).multiplyScalar(0.85 + stain * 0.4);
+      } else {
+        c.copy(cloth).multiplyScalar(0.84 + stain * 0.2);
+        // Sewn from strips; the seams run one way.
+        if (Math.abs(((x + 60) % 2.4) - 1.2) < 0.018) c.multiplyScalar(0.8);
+        const paint = (color: number, strength: number): void => {
+          c.lerp(ink.set(color), strength * (0.72 + stain * 0.3));
+        };
+        const r = Math.hypot(x, z);
+        if (Math.abs(r - 1.9) < 0.07 || Math.abs(r - 1.72) < 0.025) paint(0x1d3b2a, 0.95);
+        if (paw(x, z)) paint(0x1d3b2a, 0.92);
+        // The corners stand where the red and the blue team do, on Z.
+        if (Math.abs(z) > radius * 0.72) paint(z > 0 ? BLUE : RED, 0.85);
+        // Scuffed dark by feet, most of all round the middle.
+        c.multiplyScalar(1 - 0.5 * Math.max(0, fbm(u, v, { octaves: 5, frequency: 11, lacunarity: 2, gain: 0.55 }, 9) - 0.45) * (r < 4.5 ? 3 : 1.4));
+        if (edge < 0.3) c.set(BLACK);
+      }
+      c.convertLinearToSRGB();
+      const i = (py * CANVAS_SIZE + px) * 4;
+      data[i] = Math.round(THREE.MathUtils.clamp(c.r, 0, 1) * 255);
+      data[i + 1] = Math.round(THREE.MathUtils.clamp(c.g, 0, 1) * 255);
+      data[i + 2] = Math.round(THREE.MathUtils.clamp(c.b, 0, 1) * 255);
+      data[i + 3] = 255;
+    }
+  }
+  const texture = tiling(data, CANVAS_SIZE);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** A kangaroo's print: one long toe, a short one either side of it, and the heel. */
+function paw(x: number, z: number): boolean {
+  const blob = (cx: number, cz: number, rx: number, rz: number, turn: number): boolean => {
+    const dx = (x - cx) * Math.cos(turn) - (z - cz) * Math.sin(turn);
+    const dz = (x - cx) * Math.sin(turn) + (z - cz) * Math.cos(turn);
+    return (dx / rx) ** 2 + (dz / rz) ** 2 < 1;
+  };
+  return blob(0, 0.35, 0.24, 0.85, 0) || blob(0.45, 0.1, 0.15, 0.48, 0.3) || blob(-0.45, 0.1, 0.15, 0.48, -0.3) || blob(0, -0.85, 0.36, 0.42, 0);
+}
+
+export interface CageDressing {
+  floor: THREE.Mesh;
+  pads: THREE.InstancedMesh;
+  dispose(): void;
+}
+
+/**
+ * What a cage wears over the boards and posts that stop you: the canvas with its skirt, and padding
+ * on the posts, a red and a blue corner among the black. Two draw calls. Nothing here is solid; the
+ * pads stand 6 cm proud of their posts, as padding does.
+ */
+export function buildCageDressing(arena: ArenaDef, shadows: boolean): CageDressing {
+  const half = arena.radius + CAGE_APRON;
+  const texture = canvasTexture(arena.radius, half);
+  const { x, y, z } = arena.center;
+
+  // A lid: its top carries the canvas, its sides the texture's own black border.
+  const lid = new THREE.BoxGeometry(half * 2 + 0.03, CAGE_FLOOR + CANVAS_LIFT, half * 2 + 0.03);
+  const normal = lid.getAttribute('normal');
+  const at = lid.getAttribute('position');
+  const uv = lid.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) {
+    if (normal.getY(i) > 0.5) uv.setXY(i, at.getX(i) / (half * 2) + 0.5, at.getZ(i) / (half * 2) + 0.5);
+    else uv.setXY(i, 0.01 + uv.getX(i) * 0.03, 0.01 + uv.getY(i) * 0.03);
+  }
+  const canvas = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.93, metalness: 0 });
+  const floor = new THREE.Mesh(lid, canvas);
+  floor.position.set(x, y + CANVAS_LIFT - (CAGE_FLOOR + CANVAS_LIFT) / 2, z);
+  floor.receiveShadow = shadows;
+  floor.userData.kind = 'cage-floor';
+
+  const height = arena.fenceHeight - 0.1;
+  const pad = new THREE.CapsuleGeometry(POST_PAD, height - POST_PAD * 2, 3, 12);
+  const vinyl = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0 });
+  const pads = new THREE.InstancedMesh(pad, vinyl, 8);
+  pads.userData.kind = 'cage-pad';
+  pads.castShadow = shadows;
+  pads.receiveShadow = shadows;
+  const matrix = new THREE.Matrix4();
+  const color = new THREE.Color();
+  const reach = arena.radius / Math.cos(Math.PI / 8);
+  for (let i = 0; i < 8; i++) {
+    const corner = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const dz = Math.cos(corner) * reach;
+    pads.setMatrixAt(i, matrix.makeTranslation(x + Math.sin(corner) * reach, y + 0.05 + height / 2, z + dz));
+    pads.setColorAt(i, color.set(dz > arena.radius * 0.7 ? BLUE : dz < -arena.radius * 0.7 ? RED : BLACK));
+  }
+  pads.instanceMatrix.needsUpdate = true;
+  return {
+    floor,
+    pads,
+    dispose() {
+      lid.dispose();
+      texture.dispose();
+      canvas.dispose();
+      pad.dispose();
+      vinyl.dispose();
+      pads.dispose();
     },
   };
 }

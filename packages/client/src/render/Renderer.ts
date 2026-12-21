@@ -44,6 +44,33 @@ export function sunPositionFor(targetX: number, targetZ: number): { x: number; y
   return { x: targetX + SUN_OFFSET.x, y: SUN_OFFSET.y, z: targetZ + SUN_OFFSET.z };
 }
 
+/** Half the width of ground the shadow map covers. */
+export const SHADOW_EXTENT = 45;
+/** How far ahead of the player that ground is centred: they look at what is in front of them. */
+export const SHADOW_LEAD = 22;
+
+/**
+ * Where to centre the shadow map for a player at (x, z) facing `yaw`.
+ *
+ * It covered 140 m round the player, 7 cm a texel at the high tier and 14 at medium, and shadow
+ * edges were staircases a player could count. It covers 90 m now and most of that is ahead, so it
+ * still reaches 67 m into the view. And it moves in whole texels as the light sees them: moved
+ * freely, every edge crawls as the player walks, which a coarser map had hidden.
+ */
+export function shadowFocusFor(x: number, z: number, yaw: number, mapSize: number): { x: number; z: number } {
+  const texel = (SHADOW_EXTENT * 2) / mapSize;
+  const fx = x + Math.sin(yaw) * SHADOW_LEAD;
+  const fz = z + Math.cos(yaw) * SHADOW_LEAD;
+  // The light's sideways axis lies flat; a step along its other one is foreshortened by its height.
+  const flat = Math.hypot(SUN_OFFSET.x, SUN_OFFSET.z);
+  const hx = SUN_OFFSET.x / flat;
+  const hz = SUN_OFFSET.z / flat;
+  const steep = SUN_OFFSET.y / Math.hypot(flat, SUN_OFFSET.y);
+  const across = Math.round((fx * -hz + fz * hx) / texel) * texel;
+  const along = Math.round((fx * hx + fz * hz) / (texel / steep)) * (texel / steep);
+  return { x: across * -hz + along * hx, z: across * hx + along * hz };
+}
+
 export interface DarknessValues {
   amount: number;
   skyScale: number;
@@ -203,7 +230,7 @@ export class Renderer {
     this.renderer.setPixelRatio(this.pixelRatio * options.profile.renderScale);
     this.renderer.setSize(options.container.clientWidth || 1, options.container.clientHeight || 1, false);
     this.renderer.shadowMap.enabled = options.profile.shadows;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.xr.enabled = options.platform === 'vr';
     options.container.append(this.renderer.domElement);
 
@@ -225,12 +252,14 @@ export class Renderer {
     this.sun.shadow.mapSize.set(options.profile.shadowMapSize, options.profile.shadowMapSize);
     this.sun.shadow.camera.near = 1;
     this.sun.shadow.camera.far = 220;
-    const extent = 70;
+    const extent = SHADOW_EXTENT;
     this.sun.shadow.camera.left = -extent;
     this.sun.shadow.camera.right = extent;
     this.sun.shadow.camera.top = extent;
     this.sun.shadow.camera.bottom = -extent;
-    this.sun.shadow.bias = -0.0008;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.radius = 1.6;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
 
@@ -485,9 +514,10 @@ export class Renderer {
     this.renderer.setAnimationLoop(loop);
   }
 
-  /** Keep the shadow frustum centred on the player — one cascade is enough at this scale. */
-  updateShadowFocus(x: number, z: number): void {
+  /** Keep the shadow frustum over what the player is looking at — one cascade is enough at this scale. */
+  updateShadowFocus(playerX: number, playerZ: number, yaw: number): void {
     if (!this.profile.shadows) return;
+    const { x, z } = shadowFocusFor(playerX, playerZ, yaw, this.profile.shadowMapSize);
     const sunPos = sunPositionFor(x, z);
     this.sun.position.set(sunPos.x, sunPos.y, sunPos.z);
     this.sun.target.position.set(x, 0, z);

@@ -5,10 +5,14 @@ import type { BoxCollider, Collider, HeightfieldCollider, LevelDef, PropInstance
 import { terrainGeometry } from './Terrain.js';
 import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from './groundOcclusion.js';
 import { cliffGeometry } from './Cliffs.js';
-import { buildCageFence } from './Cage.js';
+import { buildCageDressing, buildCageFence } from './Cage.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
+import { createWaterMaterial } from './Water.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
+
+/** How see-through water is where nothing says otherwise; `Water.ts` takes it from there by depth. */
+const WATER_OPACITY = 0.72;
 
 /**
  * Which authored model stands in for which prop kind, and how many variants it has.
@@ -368,11 +372,15 @@ export class LevelRenderer {
   private material(material: SurfaceMaterial): THREE.Material {
     const color = MATERIAL_COLORS[material] ?? 0x888888;
     const isWater = material === 'water';
-    const mat = createSurfaceMaterial(material, surfaceQualityFor(this.profile), {
-      color,
-      ...(isWater ? { transparent: true, opacity: 0.72 } : {}),
-      flatShading: true,
-    });
+    const quality = surfaceQualityFor(this.profile);
+    const mat =
+      isWater && quality.textures
+        ? createWaterMaterial({ shallow: 0x7d9a78, deep: 0x17332c, opacity: WATER_OPACITY })
+        : createSurfaceMaterial(material, quality, {
+            color,
+            ...(isWater ? { transparent: true, opacity: WATER_OPACITY } : {}),
+            flatShading: true,
+          });
     this.disposables.push(mat);
     if (isWater) {
       // Water wins a depth tie with the ground. Where a bank meets a pool's edge the terrain grid
@@ -474,6 +482,11 @@ export class LevelRenderer {
       this.group.add(cage.fence, cage.rails);
       this.instanced.push(cage.fence, cage.rails);
       this.cageDisposers.push(cage.dispose);
+      for (const arena of this.level.arenas ?? []) {
+        const dressing = buildCageDressing(arena, this.profile.shadows);
+        this.group.add(dressing.floor, dressing.pads);
+        this.cageDisposers.push(dressing.dispose);
+      }
     }
   }
 
@@ -806,7 +819,7 @@ export class LevelRenderer {
 
       // The arch. A torus stands in until the model loads; both are the same size, so the swap
       // does not make the door jump.
-      const archGeometry = new THREE.TorusGeometry(1.7, 0.18, 6, 20);
+      const archGeometry = new THREE.TorusGeometry(1.7, 0.18, 12, 56);
       this.disposables.push(archGeometry);
       const archMaterial = new THREE.MeshStandardMaterial({
         color: colour,
@@ -907,7 +920,7 @@ export class LevelRenderer {
   }
 
   private buildCheckpoints(): void {
-    const geometry = new THREE.TorusGeometry(1.6, 0.14, 6, 20);
+    const geometry = new THREE.TorusGeometry(1.6, 0.14, 10, 48);
     this.disposables.push(geometry);
     for (const checkpoint of this.level.checkpoints) {
       const material = new THREE.MeshBasicMaterial({
@@ -957,14 +970,10 @@ export class LevelRenderer {
       ring.rotation.z = time * 0.7 + i;
     }
 
-    // Water was a perfectly still, glossy surface — the ripple normal map is real but frozen, so a
-    // river read as varnished glass rather than moving water. `flowOffset` is `applyTriplanar`'s
-    // generic per-material UV scroll (see surfaces.ts); water is the only material that ever moves
-    // it. Different rates on each axis so the drift reads as a current rather than a diagonal
-    // texture repeat sliding past.
+    // Water moves by its own clock (`Water.ts`): it is the only surface on a map that does.
     for (const mat of this.waterMaterials) {
-      const flow = mat.userData.flowOffset as { value: THREE.Vector2 } | undefined;
-      if (flow) flow.value.set(time * 0.035, time * 0.05);
+      const clock = mat.userData.waterTime as { value: number } | undefined;
+      if (clock) clock.value = time;
     }
   }
 

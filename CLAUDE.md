@@ -4085,6 +4085,37 @@ colours. Rendered and looked at for seven animals, open, pointing, in a fist and
 
 Eleven mutations, each failing its own test (one more survived until the single-hand case was asked).
 
+## Coats, eyes, gloves, the cage and water: what a flat colour was hiding
+
+The owner asked for everything to look real. Each of these was judged by rendering it and looking
+(`probe-hands.html`, `probe-glove.html`, `probe-level.html?level=&tier=`, untracked, served by the
+client's own vite; `.probe/level.mjs` shoots fixed cameras through the real `Renderer`).
+
+- **Animals** (`render/dressModel.ts`, `coat.ts`), done once a model on load:
+  - The generator paints whole triangles, so every colour boundary was a saw blade. Colours are
+    averaged onto welded vertices (parts share a place, not a vertex). That rubs out one-triangle
+    stripes, so the tiger's and raptor's are drawn by the shader.
+  - **Fur, scales, feathers, skin or cloth by the bind-pose position**, three reads of one 256² height
+    tile, relief from its screen derivatives: no UVs, and it moves with the skin.
+  - **Eyes were flat black polygons, and eight of the sixteen lacked a pair** (four had one eye, four
+    none). Mirrored patches become wet balls; a lone one is mirrored; bear, panda, raccoon and dragon
+    are placed by hand (`PLACED`). Each is put on the skin itself, because no sculpt is a mirror image.
+  - **Skinning ignores the mesh's node.** Taken through `matrixWorld`, the eyes floated a metre behind
+    the head; a point of the sculpt goes to a bone by `boneInverse × bindMatrix`.
+- **Boxing gloves** (`render/gloves.ts`): a smooth union of pads with its skin walked in from outside,
+  2,080 triangles, sewn leather, laces. The mitts are the same shape at 0.72.
+- **The cage** (`Cage.ts`): canvas lid with a paw, red and blue corners where the teams stand
+  (red on -Z), padded posts, round woven wire. The fence keeps its one flat colour; the relief is in
+  a normal map, so the far haze did not darken.
+- **Water** (`render/Water.ts`): two ripple layers along the channel, clear at the bank and dark in the
+  middle, foam at the edge, a mirror at a glance. Bank distance is arithmetic on the box, never a
+  depth read. The triplanar `uFlowOffset` it replaced is gone.
+- **Shadows** covered 140 m in one map, 7 cm a texel at high and 14 at medium: staircases.
+  `shadowFocusFor` covers 90 m, led 22 m ahead, moving in whole texels as the light sees them so edges
+  do not crawl. `PCFSoftShadowMap` is deprecated in three 0.182 and falls back with a warning.
+
+Built on load (container CPU): canvas 237 ms, fur 155, leather 81, water 50, scales 9.
+
 ## Contact shadows where there is no shadow map
 
 Every headset below the high tier and the low tier on every flat screen draw no shadow map

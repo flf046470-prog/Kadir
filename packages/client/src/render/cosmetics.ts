@@ -1,5 +1,6 @@
 import type { CosmeticDef } from '@kc/core';
 import * as THREE from 'three';
+import { cuffGeometry, gloveGeometry, laceGeometry, leatherTextures } from './gloves.js';
 
 /**
  * Meshes for equipped cosmetics, one recipe per `visual.shape`.
@@ -333,40 +334,30 @@ const RECIPES: Record<string, Recipe> = {
 
   // --- hands: one object per hand, the hand's own origin is the fist ---
   gloves: (kit, c, hands) => {
-    const palm = kit.geo(new THREE.SphereGeometry(0.1, 8, 6));
-    const cuff = kit.geo(new THREE.TorusGeometry(0.075, 0.022, 5, 12));
-    const leather = kit.mat(c.main);
-    const trim = kit.mat(c.accent);
-    const handNodes: THREE.Object3D[] = [];
-    for (let i = 0; i < hands; i++) {
-      const glove = new THREE.Group();
-      const p = kit.mesh(palm, leather);
-      p.scale.set(1, 0.85, 1.1);
-      const ring = kit.mesh(cuff, trim, 0, 0, -0.08);
-      glove.add(p, ring);
-      handNodes.push(glove);
-    }
-    return { node: new THREE.Group(), handNodes };
+    // A knitted mitt: the same hand as the boxing glove, taken in to the size of a paw.
+    const wool = kit.mat(c.main, { flatShading: false, roughness: 0.95 });
+    const cuff = kit.geo(cuffGeometry(0.72));
+    const trim = kit.mat(c.accent, { flatShading: false, roughness: 0.95 });
+    return {
+      node: new THREE.Group(),
+      handNodes: Array.from({ length: hands }, (_, i) =>
+        new THREE.Group().add(kit.mesh(kit.geo(gloveGeometry(i === 0, 0.72)), wool), kit.mesh(cuff, trim)),
+      ),
+    };
   },
   boxing: (kit, c, hands) => {
-    const fist = kit.geo(new THREE.SphereGeometry(0.15, 10, 8));
-    const thumb = kit.geo(new THREE.SphereGeometry(0.055, 6, 4));
-    const cuff = kit.geo(new THREE.CylinderGeometry(0.09, 0.1, 0.1, 10));
-    const red = kit.mat(c.main, { roughness: 0.4 });
-    const white = kit.mat(0xf8fafc);
-    const handNodes: THREE.Object3D[] = [];
-    for (let i = 0; i < hands; i++) {
-      const glove = new THREE.Group();
-      const f = kit.mesh(fist, red, 0, 0, 0.02);
-      f.scale.set(1, 0.9, 1.15);
-      const side = i === 0 ? 1 : -1;
-      glove.add(f, kit.mesh(thumb, red, side * 0.1, 0.03, 0.06));
-      const c2 = kit.mesh(cuff, white, 0, 0, -0.13);
-      c2.rotation.x = Math.PI / 2;
-      glove.add(c2);
-      handNodes.push(glove);
-    }
-    return { node: new THREE.Group(), handNodes };
+    const { map, normalMap } = leatherTextures();
+    const hide = kit.mat(c.main, { flatShading: false, roughness: 0.36, map, normalMap });
+    const white = kit.mat(0xf1efe8, { flatShading: false, roughness: 0.55 });
+    const thread = kit.mat(0x17181b, { flatShading: false });
+    const cuff = kit.geo(cuffGeometry());
+    const lace = kit.geo(laceGeometry());
+    return {
+      node: new THREE.Group(),
+      handNodes: Array.from({ length: hands }, (_, i) =>
+        new THREE.Group().add(kit.mesh(kit.geo(gloveGeometry(i === 0)), hide), kit.mesh(cuff, white), kit.mesh(lace, thread)),
+      ),
+    };
   },
 
   // --- effects: hung on the back socket, centred on the body a little in front of it ---

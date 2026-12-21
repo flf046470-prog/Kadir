@@ -7,6 +7,8 @@ import { measureFootprint } from './ContactShadows.js';
 import type { Footprint } from './ContactShadows.js';
 import { buildCosmetic, disposeCosmetic } from './cosmetics.js';
 import type { CosmeticBuild, CosmeticFrame } from './cosmetics.js';
+import { coatOf } from './coat.js';
+import { dressModel } from './dressModel.js';
 import { HandRig, handQuaternion, reachQuaternion } from './HandRig.js';
 import type { ArmPose } from './HandRig.js';
 import type { HandPose } from '../platform/handPose.js';
@@ -917,6 +919,7 @@ export class Avatar {
     });
 
     this.modelRoot = loaded.scene;
+    dressModel(loaded.scene, this.animal.id);
     this.body.add(loaded.scene);
     this.moveSocketsOntoModel(loaded.scene);
     // The model alone, never `body`: the procedural meshes it replaces are only hidden, and a
@@ -1915,9 +1918,10 @@ export class Avatar {
       const { body: arm, accent, belly: pad } = this.animal.visual;
       // Paws are the accent colour, as on the models. A person's hands are their skin, not a sleeve.
       const hand = this.animal.id === 'human' ? pad : accent;
+      const coat = coatOf(this.animal.id);
       this.rigs = [
-        new HandRig(0, { arm, hand, pad }, this.castShadow),
-        new HandRig(1, { arm, hand, pad }, this.castShadow),
+        new HandRig(0, { arm, hand, pad }, this.castShadow, coat),
+        new HandRig(1, { arm, hand, pad }, this.castShadow, coat),
       ];
       this.rigs.forEach((rig, i) => this.hands[i]!.add(rig.mesh));
     }

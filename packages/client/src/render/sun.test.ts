@@ -1,6 +1,7 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { sunPositionFor } from './Renderer.js';
+import { SHADOW_EXTENT, SHADOW_LEAD, shadowFocusFor, sunPositionFor } from './Renderer.js';
 
 /**
  * The sun's angle, tested away from the renderer because this half has a right answer and the
@@ -39,5 +40,38 @@ describe('sunPositionFor', () => {
     expect(moved.x - origin.x).toBeCloseTo(30, 10);
     expect(moved.z - origin.z).toBeCloseTo(-12, 10);
     expect(moved.y).toBe(origin.y);
+  });
+});
+
+describe('shadowFocusFor', () => {
+  it('covers the view ahead further than the old map covered anything, and some ground behind', () => {
+    for (const yaw of [0, 1, -2.5]) {
+      const at = shadowFocusFor(10, -4, yaw, 2048);
+      const ahead = (at.x - 10) * Math.sin(yaw) + (at.z + 4) * Math.cos(yaw);
+      expect(ahead).toBeCloseTo(SHADOW_LEAD, 0);
+      expect(ahead + SHADOW_EXTENT).toBeGreaterThan(60);
+      expect(SHADOW_EXTENT - ahead).toBeGreaterThan(15);
+    }
+  });
+
+  it('moves by whole texels as the light sees them, so no edge crawls while a player walks', () => {
+    const size = 1024;
+    const texel = (SHADOW_EXTENT * 2) / size;
+    const from = sunPositionFor(0, 0);
+    const light = new THREE.OrthographicCamera();
+    light.position.set(from.x, from.y, from.z);
+    light.lookAt(0, 0, 0);
+    light.updateMatrixWorld();
+    const seen = (x: number, z: number) => new THREE.Vector3(x, 0, z).applyMatrix4(light.matrixWorldInverse);
+    const start = shadowFocusFor(0, 0, 0.3, size);
+    const zero = seen(start.x, start.z);
+    let moved = 0;
+    for (let step = 1; step <= 60; step++) {
+      const at = shadowFocusFor(step * 0.037, step * 0.021, 0.3, size);
+      const to = seen(at.x, at.z).sub(zero);
+      for (const d of [to.x / texel, to.y / texel]) expect(Math.abs(d - Math.round(d))).toBeLessThan(1e-6);
+      moved = Math.max(moved, Math.hypot(to.x, to.y));
+    }
+    expect(moved).toBeGreaterThan(1);
   });
 });

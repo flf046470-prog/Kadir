@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { buildLevel, DEFAULT_SETTINGS } from '@kc/core';
 import type { BoxCollider, Collider } from '@kc/core';
-import { buildCageFence, chainLinkTexture } from './Cage.js';
+import { POST_PAD, buildCageDressing, buildCageFence, canvasTexture, chainLinkTexture } from './Cage.js';
 import { LevelRenderer, colliderMatrix } from './LevelRenderer.js';
 import { profileFor } from '../platform/Platform.js';
 
@@ -86,5 +86,54 @@ describe('the cage fence', () => {
     expect(material.depthWrite).toBe(false);
     expect([...colours]).toHaveLength(1);
     cage.dispose();
+  });
+
+  it('wears a canvas over its boards and pads on its posts, red and blue where the teams stand', () => {
+    const level = buildLevel('jungle-world');
+    const arena = level.arenas![0]!;
+    const { floor, pads, dispose } = buildCageDressing(arena, true);
+    const lid = new THREE.Box3().setFromObject(floor);
+    // Over the boards by less than anyone could see they stand in it, but not in their plane.
+    expect(lid.max.y).toBeGreaterThan(arena.center.y + 0.005);
+    expect(lid.max.y).toBeLessThan(arena.center.y + 0.02);
+    const posts = level.colliders.filter((c) => c.kind === 'cylinder' && Math.hypot(c.center.x - arena.center.x, c.center.z - arena.center.z) < arena.radius + 1);
+    expect(posts).toHaveLength(8);
+    const at = new THREE.Matrix4();
+    const color = new THREE.Color();
+    const seen = { red: 0, blue: 0 };
+    for (let i = 0; i < pads.count; i++) {
+      pads.getMatrixAt(i, at);
+      const p = new THREE.Vector3().setFromMatrixPosition(at);
+      const post = posts.find((c) => Math.hypot(c.center.x - p.x, c.center.z - p.z) < 1e-3);
+      expect(post, 'a pad is round a post').toBeDefined();
+      expect(POST_PAD).toBeGreaterThan((post as { radius: number }).radius);
+      pads.getColorAt(i, color);
+      // `CageFight`: red starts on -Z, blue on +Z.
+      if (color.r > 0.3) {
+        seen.red++;
+        expect(p.z).toBeLessThan(arena.center.z);
+      }
+      if (color.b > 0.3) {
+        seen.blue++;
+        expect(p.z).toBeGreaterThan(arena.center.z);
+      }
+    }
+    expect(seen).toEqual({ red: 2, blue: 2 });
+    dispose();
+  });
+
+  it('paints the red corner on the red side of the canvas', () => {
+    const texture = canvasTexture(6, 7.2);
+    const { data, width } = texture.image as { data: Uint8Array; width: number };
+    const pixel = (x: number, z: number) => {
+      const i = (Math.floor((z / 14.4 + 0.5) * width) * width + Math.floor((x / 14.4 + 0.5) * width)) * 4;
+      return [data[i]!, data[i + 1]!, data[i + 2]!] as const;
+    };
+    const red = pixel(0.3, -5.2);
+    const blue = pixel(0.3, 5.2);
+    expect(red[0]).toBeGreaterThan(red[2] + 40);
+    expect(blue[2]).toBeGreaterThan(blue[0] + 40);
+    expect(Math.max(...pixel(7, 7)), 'the apron is black').toBeLessThan(70);
+    texture.dispose();
   });
 });

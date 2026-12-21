@@ -211,13 +211,6 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
     if (varied) shader.defines = { ...shader.defines, TRI_VARIED: '' };
     if (varied && frost) shader.defines = { ...shader.defines, TRI_FROST: '' };
     shader.uniforms.uTriplanarScale = { value: 1 / tile };
-    // A per-material scroll, in tile units, left at zero for every material except water — see
-    // `LevelRenderer.animate`, the one place that ever writes to it. Kept generic rather than
-    // water-specific because the cost is one vector add per sample, already dwarfed by the texture
-    // fetch itself, and a second shader variant just to omit it would double the compiled programs
-    // for no measurable saving.
-    shader.uniforms.uFlowOffset = { value: new THREE.Vector2(0, 0) };
-    material.userData.flowOffset = shader.uniforms.uFlowOffset;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -260,7 +253,6 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
         '#include <common>',
         `#include <common>
          uniform float uTriplanarScale;
-         uniform vec2 uFlowOffset;
          varying vec3 vTriWorld;
          varying vec3 vTriNormal;
 
@@ -318,14 +310,14 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
              return smoothstep( 18.0, 55.0, distance( vTriWorld, cameraPosition ) );
            }
            vec4 triTex( sampler2D tex, vec2 uv, float cross ) {
-             vec4 a = texture2D( tex, uv + uFlowOffset );
-             vec4 b = texture2D( tex, mat2( 0.788, 0.616, -0.616, 0.788 ) * uv + vec2( 0.37, 0.71 ) + uFlowOffset );
-             vec4 c = texture2D( tex, mat2( 0.423, -0.906, 0.906, 0.423 ) * uv * 0.29 + vec2( 0.53, 0.19 ) + uFlowOffset );
+             vec4 a = texture2D( tex, uv );
+             vec4 b = texture2D( tex, mat2( 0.788, 0.616, -0.616, 0.788 ) * uv + vec2( 0.37, 0.71 ) );
+             vec4 c = texture2D( tex, mat2( 0.423, -0.906, 0.906, 0.423 ) * uv * 0.29 + vec2( 0.53, 0.19 ) );
              return mix( mix( a, b, cross ), c, triFar() * 0.75 );
            }
          #else
            float triCross() { return 0.0; }
-           vec4 triTex( sampler2D tex, vec2 uv, float cross ) { return texture2D( tex, uv + uFlowOffset ); }
+           vec4 triTex( sampler2D tex, vec2 uv, float cross ) { return texture2D( tex, uv ); }
          #endif
 
          vec4 triSample( sampler2D tex, vec3 w, float scale ) {
@@ -435,9 +427,9 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
            vec3 triWn = triWeights();
            vec3 triWorldN = normalize( vTriNormal );
 
-           vec3 tnX = texture2D( normalMap, vTriWorld.zy * uTriplanarScale + uFlowOffset ).xyz * 2.0 - 1.0;
-           vec3 tnY = texture2D( normalMap, vTriWorld.xz * uTriplanarScale + uFlowOffset ).xyz * 2.0 - 1.0;
-           vec3 tnZ = texture2D( normalMap, vTriWorld.xy * uTriplanarScale + uFlowOffset ).xyz * 2.0 - 1.0;
+           vec3 tnX = texture2D( normalMap, vTriWorld.zy * uTriplanarScale ).xyz * 2.0 - 1.0;
+           vec3 tnY = texture2D( normalMap, vTriWorld.xz * uTriplanarScale ).xyz * 2.0 - 1.0;
+           vec3 tnZ = texture2D( normalMap, vTriWorld.xy * uTriplanarScale ).xyz * 2.0 - 1.0;
 
            tnX.xy *= normalScale;
            tnY.xy *= normalScale;

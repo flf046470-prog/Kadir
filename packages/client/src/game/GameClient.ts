@@ -1258,7 +1258,7 @@ export class GameClient {
     this.secrets.animate(time / 1000);
 
     const local = this.localPlayer;
-    if (local) this.renderer.updateShadowFocus(local.position.x, local.position.z);
+    if (local) this.renderer.updateShadowFocus(local.position.x, local.position.z, local.yaw);
 
     this.stats.players = this.remotes.size + 1;
     const covered = this.callbacks.worldCovered();
