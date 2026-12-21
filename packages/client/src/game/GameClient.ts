@@ -41,6 +41,8 @@ import { WorldEffects } from '../render/Effects.js';
 import { ModeMarkers } from '../render/ModeMarkers.js';
 import { SecretsView } from '../render/Secrets.js';
 import { BodyView } from '../render/Bodies.js';
+import { ContactShadows } from '../render/ContactShadows.js';
+import type { ShadowCaster } from '../render/ContactShadows.js';
 import { AssetLibrary } from '../render/AssetLibrary.js';
 import { Vignette } from '../render/Vignette.js';
 import { EYE_COVER_START, easeRigHeight, eyeCoverFor, isTeleport } from '../platform/vr/comfort.js';
@@ -214,6 +216,11 @@ export class GameClient {
   private effects: WorldEffects;
   /** Loose balls — the simulation's `bodies`, drawn with their roll. */
   private bodyView: BodyView;
+  /** The patch under each player and ball on tiers with no shadow map — see `ContactShadows.ts`. */
+  private contactShadows = new ContactShadows();
+  private shadowCasters: ShadowCaster[] = [];
+  /** Off only for a fixed-camera A/B under automation (`__kcContactShadows`). */
+  private contactShadowsShown = true;
   private modeMarkers = new ModeMarkers();
   /** The map's golden boomerangs, less the ones this player has found (`secretsFound`). */
   private secrets: SecretsView;
@@ -306,6 +313,7 @@ export class GameClient {
     this.renderer.scene.add(this.effects.group);
     this.bodyView = new BodyView(this.levelRendererProfile.shadows);
     this.renderer.scene.add(this.bodyView.group);
+    this.renderer.scene.add(this.contactShadows.mesh);
     this.renderer.scene.add(this.modeMarkers.group);
     this.secrets = new SecretsView(this.level, this.assets, this.foundSecrets);
     this.renderer.scene.add(this.secrets.group);
@@ -1239,6 +1247,7 @@ export class GameClient {
 
     this.updateAvatars(dt);
     this.updateGadgetEntities();
+    this.updateContactShadows();
     this.effects.update(dt);
     this.updateCamera(dt);
     this.updateZone(dt);
@@ -1381,6 +1390,56 @@ export class GameClient {
     const listener = local ? { x: local.position.x, y: local.position.y + 1.6, z: local.position.z } : undefined;
     if (this.online) this.voice.updatePeers(voicePositions, listener);
     this.voice.updatePositions(voicePositions, listener);
+  }
+
+  /**
+   * A shadow under every drawn body and every ball, read off the profile *in force* — the governor
+   * can drop the shadow map mid-match, and the patch has to appear the frame it goes.
+   */
+  /** Returns how many patches the last frame drew, and why none might have been. */
+  setContactShadowsShown(shown: boolean): { drawn: number; casters: number; shadowMap: boolean } {
+    this.contactShadowsShown = shown;
+    return {
+      drawn: this.contactShadows.mesh.count,
+      casters: this.shadowCasters.length,
+      shadowMap: this.renderer.currentProfile.shadows,
+    };
+  }
+
+  private updateContactShadows(): void {
+    const enabled = this.contactShadowsShown && !this.renderer.currentProfile.shadows;
+    const casters = this.shadowCasters;
+    let n = 0;
+    const next = (): ShadowCaster => {
+      const caster = casters[n] ?? { x: 0, y: 0, z: 0, yaw: 0, footprint: { across: 0, along: 0, centre: 0 } };
+      casters[n++] = caster;
+      return caster;
+    };
+    if (enabled) {
+      const addAvatar = (avatar: Avatar | null | undefined): void => {
+        if (!avatar?.bodyDrawn) return;
+        const caster = next();
+        caster.x = avatar.group.position.x;
+        caster.y = avatar.group.position.y;
+        caster.z = avatar.group.position.z;
+        caster.yaw = avatar.yaw;
+        caster.footprint = avatar.shadowFootprint;
+      };
+      addAvatar(this.localAvatar);
+      for (const remote of this.remotes.values()) addAvatar(remote.avatar);
+      for (const ball of this.bodyView.drawn()) {
+        const caster = next();
+        caster.x = ball.x;
+        caster.y = ball.y - ball.radius;
+        caster.z = ball.z;
+        caster.yaw = 0;
+        // A sphere's patch is round and a little smaller than the ball: the sky still reaches the
+        // ground under its outer edge.
+        caster.footprint = { across: ball.radius * 0.9, along: ball.radius * 0.9, centre: 0 };
+      }
+    }
+    casters.length = n;
+    this.contactShadows.update(casters, this.sim.world, enabled);
   }
 
   /**
@@ -1659,6 +1718,7 @@ export class GameClient {
     this.gadgetEntities.dispose();
     this.effects.dispose();
     this.bodyView.dispose();
+    this.contactShadows.dispose();
     this.modeMarkers.dispose();
     this.secrets.dispose();
     this.audio.dispose();

@@ -3,6 +3,8 @@ import type { AnimalDef, AnimalVisual, PlayerSnapshot } from '@kc/core';
 import { DEFAULT_MOVEMENT, EMOTE_CLIPS, SnapFlags, emoteClip, getAnimal, getCosmetic } from '@kc/core';
 import { AssetLibrary } from './AssetLibrary.js';
 import type { LoadedModel } from './AssetLibrary.js';
+import { measureFootprint } from './ContactShadows.js';
+import type { Footprint } from './ContactShadows.js';
 import { buildCosmetic, disposeCosmetic } from './cosmetics.js';
 import type { CosmeticBuild, CosmeticFrame } from './cosmetics.js';
 
@@ -717,6 +719,13 @@ export class Avatar {
    * headset. See `placeHandCosmetics`.
    */
   private modelHands: (THREE.Object3D | null)[] = [null, null];
+  /**
+   * The ground this body covers, in its own frame before `bodyScale`: measured from the procedural
+   * body when it is built and again from the model when it lands. Measured rather than tabled per
+   * body plan, because the plans do not decide it: a shark's and a dragon's tails lie on the ground
+   * behind them, and of two quadrupeds the fox's patch reaches 0.24 m further back than its width.
+   */
+  private footprint: Footprint = { across: 0.3, along: 0.3, centre: 0 };
   private handsTracked = false;
   private readonly cosmeticFrame: CosmeticFrame = {
     time: 0, dt: 0, origin: new THREE.Vector3(), speed: 0, grounded: true,
@@ -811,6 +820,24 @@ export class Avatar {
     this.animal = getAnimal(animalId) ?? (getAnimal('kangaroo') as AnimalDef);
     this.hands = [new THREE.Group(), new THREE.Group()];
     this.build(castShadow);
+    this.footprint = measureFootprint(this.body, this.body) ?? this.footprint;
+  }
+
+  /** The ground under this animal as drawn, for its contact shadow (`ContactShadows.ts`). */
+  get shadowFootprint(): Footprint {
+    const scale = this.bodyScale.scale.x;
+    const { across, along, centre } = this.footprint;
+    return { across: across * scale, along: along * scale, centre: centre * scale };
+  }
+
+  /** Which way the body faces this frame, as `locomotion.ts` measures yaw. */
+  get yaw(): number {
+    return this.body.rotation.y;
+  }
+
+  /** Whether the body is on screen: not in first person, not hidden as a player out of sight. */
+  get bodyDrawn(): boolean {
+    return this.group.visible && this.body.visible;
   }
 
   get animalId(): string {
@@ -845,6 +872,9 @@ export class Avatar {
     this.modelRoot = loaded.scene;
     this.body.add(loaded.scene);
     this.moveSocketsOntoModel(loaded.scene);
+    // The model alone, never `body`: the procedural meshes it replaces are only hidden, and a
+    // cosmetic trail on a socket would stretch the patch to wherever the feet last were.
+    this.footprint = measureFootprint(loaded.scene, this.body) ?? this.footprint;
 
     if (loaded.clips.length > 0) {
       this.mixer = new THREE.AnimationMixer(loaded.scene);

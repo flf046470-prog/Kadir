@@ -88,6 +88,7 @@ export class BodyView {
   private readonly rolling = new Map<number, Rolling>();
   private readonly disposables: (THREE.BufferGeometry | THREE.Material)[] = [];
   private frame = 0;
+  private readonly balls: { x: number; y: number; z: number; radius: number }[] = [];
 
   constructor(shadows = true) {
     const make = (kind: BodyKind, geometry: THREE.BufferGeometry, roughness: number): void => {
@@ -109,8 +110,14 @@ export class BodyView {
     make('rooball', rooballGeometry(), 0.45);
   }
 
+  /** Every ball the last `update` drew, centre and radius — for the shadow under it. */
+  drawn(): readonly { x: number; y: number; z: number; radius: number }[] {
+    return this.balls;
+  }
+
   update(entities: readonly EntitySnapshot[]): void {
     this.frame++;
+    this.balls.length = 0;
     const counts = new Map<BodyKind, number>();
     const matrix = new THREE.Matrix4();
     const scale = new THREE.Vector3();
@@ -145,6 +152,7 @@ export class BodyView {
       state.seen = this.frame;
       scale.setScalar(def.radius);
       mesh.setMatrixAt(index, matrix.compose(position, state.quaternion, scale));
+      this.balls.push({ x: entity.x, y: entity.y, z: entity.z, radius: def.radius });
     }
     for (const [kind, mesh] of this.meshes) {
       mesh.count = counts.get(kind) ?? 0;

@@ -4054,3 +4054,33 @@ Three sampling mistakes, each found by the wall test and now pinned:
 The terrain material gets its own program key: surface materials share `triplanar:…`, and a box
 handed the terrain's program reads the missing attribute as 0 and goes black. Seven mutations, each
 failing `groundOcclusion.test.ts`. Not yet checked in a rendered frame.
+
+## Contact shadows where there is no shadow map
+
+Every headset below the high tier and the low tier on every flat screen draw no shadow map
+(`profileFor`), so a player, a ball or a legless torso had nothing under it. `render/ContactShadows.ts`
+lays a soft patch straight down under every drawn body and every ball — the sky's shadow, not the
+sun's — one instanced draw call, one physics ray each, only while `currentProfile.shadows` is false
+(with it on, a second patch under a jumping player would be a second sun). It fades out by 5 m of
+height and widens as its caster rises; it fades into fog with the ground it darkens.
+
+- **The footprint is measured, not tabled** (`measureFootprint`, 5th–95th percentile of the model's
+  vertices in the body's frame, at build and again when the model lands). Measured per animal: the
+  quadrupeds are 0.21 m across and 0.73 m along, centred 0.24 m behind; the waddlers 0.45 m across;
+  the shark's and the dragon's tails lie 0.9–1.2 m behind them.
+- **The patch's basis is (normal × forward, normal, forward)**, which is the body's *left*. The
+  body's right would mirror the matrix, flip the winding and cull every patch; `ContactShadows.test.ts`
+  holds the determinant positive at four yaws (mutation: crossing the other way fails it).
+- **Drawn the body's own size it was invisible**: the first real frame changed 64 pixels under a
+  kangaroo, nearly all hidden behind it from the third-person camera. It reaches
+  `CONTACT_SHADOW_REACH` (1.35×) past the body now, with a single smoothstep falloff: 215–298 pixels.
+  From behind it is still subtle; it is for seeing other players and balls, and above all for judging
+  a jump's landing in a headset, which nothing here can look at.
+- `window.__kcContactShadows(on)` (webdriver only) toggles it and returns how many patches the last
+  frame drew, the caster count and whether a shadow map is on — `.probe/cs-ab.mjs` is the A/B.
+- Seven mutations each fail their own test: no height fade, a mirrored basis, yaw ignored, normal
+  ignored, no fog fade, no spread, no wall guard.
+
+**A container reset takes uncommitted work with it.** This whole change was written once, lost when
+the container was reclaimed after a month idle, and written again from the conversation. Commit
+before waiting on anything long.

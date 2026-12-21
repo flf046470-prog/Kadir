@@ -437,6 +437,7 @@ async function main(): Promise<void> {
         __kcVr?: () => unknown;
         __kcEndRound?: () => void;
         __kcAo?: (enabled: boolean) => boolean;
+        __kcContactShadows?: (enabled: boolean) => unknown;
       };
       hooks.__kcView = () => game?.captureView() ?? null;
       hooks.__kcHideSelf = (hidden) => game?.setSelfVisible(!hidden);
@@ -447,6 +448,8 @@ async function main(): Promise<void> {
         renderer.setAmbientOcclusion(enabled);
         return renderer.ambientOcclusion;
       };
+      // Contact shadows off and on, the same A/B for the shadowless tiers. Changes what this tab draws.
+      hooks.__kcContactShadows = (enabled) => game?.setContactShadowsShown(enabled);
       // The headset's panels and wrist, and a round ended on demand, for `check:xrsim`'s end-of-round
       // check. The first only reads; the second ends a practice round, as its clock would.
       hooks.__kcVr = () => ({
