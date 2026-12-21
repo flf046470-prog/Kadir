@@ -167,6 +167,7 @@ export function snapshotEntity(entity: GadgetEntity): EntitySnapshot {
 
 /** Apply a snapshot to a local (remote-player) state object — used by the client. */
 export function applySnapshot(player: PlayerState, snap: PlayerSnapshot): void {
+  player.rewound = true;
   player.position.x = snap.x;
   player.position.y = snap.y;
   player.position.z = snap.z;

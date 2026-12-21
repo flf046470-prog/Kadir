@@ -45,6 +45,12 @@ export interface HandState {
   anchor: Vec3;
   anchorCollider: number;
   /**
+   * Index into the level's vines of the one this hand is on, or −1; and the last it was on, which is
+   * how a rewound client tells two vines apart that hang close enough to both reach (`vine.ts`).
+   */
+  vine: number;
+  lastVine: number;
+  /**
    * False exactly once: on the tick this hand's pose is first ever computed, and again on the
    * tick right after a respawn. `updateHandPoses` uses it to snap `prevWorld` to the freshly
    * computed `world` instead of leaving it at a stale or default position — without this, that
@@ -110,6 +116,8 @@ export function createHandState(): HandState {
     anchored: false,
     anchor: vec3(),
     anchorCollider: -1,
+    vine: -1,
+    lastVine: -1,
     posed: false,
     jumped: false,
     local: vec3(),
@@ -194,7 +202,13 @@ export interface PlayerState {
    * reports it once as a `placed` event carrying the facing the placement gave, and clears it.
    */
   placed: boolean;
+  /**
+   * Set by `applySnapshot`: this player was put back to what the server said, and the next tick has
+   * to work out what a snapshot does not carry before it moves them (`resumeVine`).
+   */
+  rewound: boolean;
 
+  /** Climbing a wall; or, with a hand anchored as well, swinging on a vine (`vine.ts`). */
   climbing: boolean;
   climbAnchor: Vec3;
   climbNormal: Vec3;
@@ -311,6 +325,7 @@ export function createPlayerState(options: CreatePlayerOptions): PlayerState {
     invulnTimer: 0,
     tagCooldown: 0,
     placed: false,
+    rewound: false,
 
     climbing: false,
     climbAnchor: vec3(),
@@ -386,6 +401,7 @@ export function respawnPlayer(player: PlayerState, position: Vec3, tick: number)
   for (const hand of player.hands) {
     hand.anchored = false;
     hand.anchorCollider = -1;
+    hand.vine = -1;
     hand.punchCooldown = 0;
     // The body just teleported to `position`; without this, the next tick's hand pose jumps
     // there too while `prevWorld` is still back at the old position, and the resulting velocity

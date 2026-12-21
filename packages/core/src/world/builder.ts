@@ -2,11 +2,11 @@ import type { Rand } from '../math/rand.js';
 import type { Vec3 } from '../math/vec3.js';
 import { vec3 } from '../math/vec3.js';
 import type { Collider, HeightfieldCollider, RaycastResult, SurfaceMaterial, SurfaceProps } from '../physics/types.js';
-import { SurfaceFlags, makeRaycastResult } from '../physics/types.js';
+import { SurfaceFlags, makeRaycastResult, makeSurfaceQueryResult } from '../physics/types.js';
 import { PhysicsWorld } from '../physics/world.js';
 import { colliderAabb, colliderBottom, colliderReach, colliderTop, makeAabb } from '../physics/geometry.js';
 import { heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '../physics/heightfield.js';
-import type { ArenaDef, BodyKind, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PortalDef, PropInstance, PropKind, SecretDef, SpawnPoint, ZoneDef } from './level.js';
+import type { ArenaDef, BodyKind, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PortalDef, PropInstance, PropKind, SecretDef, SpawnPoint, VineDef, ZoneDef } from './level.js';
 
 /** A boomerang is a climb, not a hop: its top at least this far over the ground beside it… */
 const SECRET_MIN_HEIGHT = 3;
@@ -21,6 +21,10 @@ const ROCK_RADIUS = 0.9;
  * than a kangaroo for a bot to hop into and wedge.
  */
 const SOLID_ROCK_GAP = 1;
+/** Clear space a vine needs round it: a hanging kangaroo's width, and a hand's. */
+const VINE_CLEARANCE = 0.6;
+/** How far under its bough a rope may still be tangled in it, before that clearance counts. */
+const VINE_KNOT = 0.8;
 /** How far over its perch a boomerang floats — about a kangaroo's chest. */
 export const SECRET_LIFT = 0.9;
 
@@ -209,6 +213,7 @@ export class LevelBuilder {
   readonly portals: PortalDef[] = [];
   readonly arenas: ArenaDef[] = [];
   readonly secrets: SecretDef[] = [];
+  readonly vines: VineDef[] = [];
   private nextId = 0;
   /** Raycasts against what is built so far, rebuilt when something is added. */
   private probe: { world: PhysicsWorld; count: number } | null = null;
@@ -610,6 +615,26 @@ export class LevelBuilder {
         this.prop('vine', vec3(bx, y, bz), angle, this.rand.range(0.8, 1.4), tint);
       }
     }
+  }
+
+  /**
+   * Hang a vine at (`x`, `z`) from whatever solid is within a metre over `y`, its end `length`
+   * below that. Refused, and nothing placed, where there is nothing over it to hang from or
+   * anything solid within `VINE_CLEARANCE` of the rope: a vine is never a collider, so one through
+   * a branch would be a rope nobody could swing. Draws no random numbers.
+   */
+  vine(x: number, y: number, z: number, length: number): boolean {
+    const world = this.probeWorld();
+    const ray = makeRaycastResult();
+    world.raycast(ray, vec3(x, y, z), vec3(0, 1, 0), 1);
+    if (!ray.hit || ray.distance <= 0) return false;
+    const anchor = vec3(x, ray.point.y, z);
+    const near = makeSurfaceQueryResult();
+    for (let d = VINE_KNOT; d < length + VINE_CLEARANCE / 2; d += VINE_CLEARANCE / 2) {
+      if (world.closestSurface(near, vec3(x, anchor.y - Math.min(d, length), z), VINE_CLEARANCE).hit) return false;
+    }
+    this.vines.push({ id: `vine-${this.vines.length + 1}`, anchor, length });
+    return true;
   }
 
   /** Rock cluster: cheap cover, a climbable route, and a wall-bounce surface. */
@@ -1069,6 +1094,7 @@ export class LevelBuilder {
       portals: this.portals,
       arenas: this.arenas,
       secrets: this.secrets,
+      ...(this.vines.length > 0 ? { vines: this.vines } : {}),
     };
   }
 }

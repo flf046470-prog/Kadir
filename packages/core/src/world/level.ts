@@ -147,6 +147,16 @@ export interface SecretDef {
   position: Vec3;
 }
 
+/**
+ * A vine to swing on (`player/vine.ts`): a rope `length` long hanging from `anchor`. It is no
+ * collider, so it stands in nobody's way.
+ */
+export interface VineDef {
+  id: string;
+  anchor: Vec3;
+  length: number;
+}
+
 /** How a find is kept on a profile (`PlayerProfile.secretsFound`), so one map's `boomerang-1` is not another's. */
 export function secretKey(levelId: string, id: string): string {
   return `${levelId}:${id}`;
@@ -172,6 +182,8 @@ export interface LevelDef {
   arenas?: ArenaDef[];
   /** Golden boomerangs, three a map. Absent on a level built before they existed. */
   secrets?: SecretDef[];
+  /** Vines to swing on. Absent on a map without any. */
+  vines?: VineDef[];
   killPlaneY: number;
   /**
    * How far from the origin the game is *worth playing*, not how far it is possible to walk.
@@ -238,6 +250,12 @@ export function levelFingerprint(level: LevelDef): string {
     mix(collider.center.z);
     // Terrain's shape is its heights, not its centre: two floors with different hills share one.
     if (collider.kind === 'heightfield') for (const h of collider.heights) mix(h);
+  }
+  for (const vine of level.vines ?? []) {
+    mix(vine.anchor.x);
+    mix(vine.anchor.y);
+    mix(vine.anchor.z);
+    mix(vine.length);
   }
   return `${level.id}:${(hash >>> 0).toString(36)}`;
 }
