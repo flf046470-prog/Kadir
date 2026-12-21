@@ -172,7 +172,9 @@ const prev = {};
 function edge(id, now) { const was = prev[id]; prev[id] = now; return now && !was; }
 const live = () => xr.on && state.started && !state.ended && !paused;
 for (const h of hands) {
-  h.aim.addEventListener('selectstart', () => { if (!live()) return; if (h.side === 'left') { if (player.enabled) toggleTorch(); } else doInteract(); });
+  h.aim.addEventListener('selectstart', () => { if (!live() || shop.offer) return; if (h.side === 'left') { if (player.enabled) toggleTorch(); } else doInteract(); });
+  // the Quest store offer at the end of the demo (game.html, LOCK): a whole trigger press, so the payment dialog has its user activation
+  h.aim.addEventListener('select', () => { if (!shop.offer) return; if (h.side === 'right') shopBuy(); else shopDecline(); });
   h.aim.addEventListener('squeezestart', () => { if (live() && h.side === 'right' && player.enabled && !state.reading) toggleCam(); });
 }
 function readSticks() {
@@ -186,7 +188,7 @@ function readSticks() {
   else if (xr.snapArmed && Math.abs(rx) > .7) { xr.snapArmed = false; turn(-Math.sign(rx) * SNAP); }
   if (ry < .4) xr.crouchArmed = true;
   else if (xr.crouchArmed && ry > .8) { xr.crouchArmed = false; xr.crouchToggle = !xr.crouchToggle; }
-  if (edge('a', pressed(R, 4)) && live()) doInteract();
+  if (edge('a', pressed(R, 4)) && live() && !shop.offer) doInteract();
 }
 // turn the rig about the head, so the head stays where it is
 function turn(a) {

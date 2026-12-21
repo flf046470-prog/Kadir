@@ -22,6 +22,7 @@ ap.add_argument("--only", default=None)
 ap.add_argument("--none", action="store_true")
 ap.add_argument("--offline", action="store_true")
 ap.add_argument("--demo", action="store_true")
+ap.add_argument("--quest", action="store_true", help="Meta Quest build: chapter 1 free, chapters 2-4 behind the store add-on")
 ap.add_argument("--src", default=str(root / "game.html"), help="game page to build (DERİNLİK II passes its generated page)")
 ap.add_argument("--out", default=str(root / "dist" / "index.html"))
 args = ap.parse_args()
@@ -30,6 +31,9 @@ src = pathlib.Path(args.src).read_text(encoding="utf-8")
 if args.demo:  # Steam demo: Sakarya only, then the demo end screen (game.html DEMO); before bundling strips comments
     assert "/*DEMO*/false" in src
     src = src.replace("/*DEMO*/false", "true")
+if args.quest:  # Meta Quest: Sakarya free, the rest unlocked by the store add-on (game.html LOCK)
+    assert "/*LOCK*/false" in src
+    src = src.replace("/*LOCK*/false", "true")
 
 # --- models
 models = {}

@@ -210,7 +210,7 @@ body.cam-on #objective { opacity: 0; }
     <p class="lede" id="endText"></p>
     <p class="note" id="endStats"></p>
     <div id="tape" hidden><div class="eyebrow">KASETİN</div><div id="tapeGrid"></div><div class="row"><button class="go ghost" id="tapeSave" type="button">Kaseti kaydet</button></div></div>
-    <div class="row"><button class="go" id="againBtn" type="button"><span class="dot"></span>Baştan oyna</button><button class="go ghost quit" type="button" hidden>Masaüstüne çık</button></div>
+    <div class="row"><button class="go" id="shopBtn" type="button" hidden><span class="dot"></span>Tam sürümü satın al</button><button class="go" id="againBtn" type="button"><span class="dot"></span>Baştan oyna</button><button class="go ghost quit" type="button" hidden>Masaüstüne çık</button></div>
   </div>
 </section>
 
@@ -962,6 +962,7 @@ function buildChapter(i, { persist = true } = {}) {
 function goChapter(i) {
   if (state.transit) return;
   if (DEMO && i >= 1) { demoEnd(); return; }
+  if (LOCK && i >= 1 && !shop.owned) { lockGate(i); return; }
   state.transit = true; player.enabled = false; FX.emit('transit', i);
   $('fade').style.opacity = '1'; sfx.whisper(null, 2.4, .3); sfx.rumble(null, 2);
   later(1800, () => {
@@ -1739,7 +1740,7 @@ FX.on('draw', (dt) => {
 /* ================================================================ Steam demo (build.py --demo) */
 // The demo is Sakarya only. Leaving the basement ends it on the end screen with the player's tape and the wishlist line.
 const DEMO = /*DEMO*/false;
-function demoEnd() {
+function demoEnd(note) {
   state.ended = true; player.enabled = false; if (state.camRaised) toggleCam();
   try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
   $('fade').style.opacity = '1'; $('hud').hidden = true; $('touch').hidden = true; try { document.exitPointerLock(); } catch (_) {}
@@ -1747,10 +1748,76 @@ function demoEnd() {
   later(2400, () => {
     $('endEyebrow').textContent = t('DEMO SONU'); $('endTitle').textContent = 'DERİNLİK';
     $('endText').textContent = t("Sakarya'daki kapı yalnızca ilkiydi. Nevşehir'in yeraltı şehri, Kola Yarımadası'ndaki SIFIR-17 ve Paris'in altındaki son tanık tam sürümde seni bekliyor. Seçimlerin kimin geri döneceğini belirleyecek.");
-    $('endStats').textContent = t("Steam'de istek listene ekle.");
+    $('endStats').textContent = note !== undefined ? note : t("Steam'de istek listene ekle.");
+    $('shopBtn').hidden = !(LOCK && 'getDigitalGoodsService' in window);
     showTape(); $('end').hidden = false;
   });
 }
+
+/* ================================================================ Meta Horizon Store: free demo, full game as an add-on (build.py --quest) */
+// On Quest the app is free: Sakarya is the demo and the other three chapters are one durable add-on (SKU FULL_SKU),
+// bought inside the installed app through the Digital Goods API, which Meta offers only to WebXR PWAs installed from
+// the Store (ALPHA and BETA channels included). Ownership is read from the store at every launch; the cached flag only
+// carries an owner through a launch without a network. A browser tab has no store: there the demo ends on the end screen.
+// In the headset the offer is on the panel: the right trigger buys (the trigger is the user activation the payment
+// dialog needs), the left trigger declines, which ends the demo on the end screen where the same offer is a button.
+const LOCK = /*LOCK*/false;
+const FULL_SKU = 'derinlik_full', BILLING = 'https://quest.meta.com/billing', OWNED_KEY = 'derinlik.full.v1';
+const shop = { svc: null, owned: false, offer: false, next: 1, busy: false, price: '' };
+const shopNote = () => (shop.price ? t('Tam sürüm') + ': ' + shop.price : '');
+async function shopService() {
+  if (!shop.svc && 'getDigitalGoodsService' in window) {
+    try { shop.svc = await window.getDigitalGoodsService(BILLING); } catch (e) { console.warn('store', e); }
+  }
+  return shop.svc;
+}
+function shopOwned(v) { shop.owned = v; try { if (v) localStorage.setItem(OWNED_KEY, '1'); else localStorage.removeItem(OWNED_KEY); } catch (_) {} }
+async function shopCheck() { // the store's own record; a failure (no network) leaves what is known
+  const s = await shopService(); if (!s) return;
+  try { shopOwned((await s.listPurchases()).some((p) => p.itemId === FULL_SKU)); } catch (e) { console.warn('store', e); }
+}
+if (LOCK) {
+  try { shop.owned = localStorage.getItem(OWNED_KEY) === '1'; } catch (_) {}
+  shopCheck().then(async () => {
+    const s = await shopService(); if (!s) return;
+    try {
+      const d = (await s.getDetails([FULL_SKU])).find((x) => x.itemId === FULL_SKU);
+      if (d && d.price) shop.price = new Intl.NumberFormat(undefined, { style: 'currency', currency: d.price.currency }).format(Number(d.price.value));
+    } catch (e) { console.warn('store', e); }
+  });
+}
+function lockGate(next) {
+  shop.next = next;
+  if (!('getDigitalGoodsService' in window)) { demoEnd(t("Tam sürüm Meta Horizon Store'da.")); return; }
+  if (!(FX.xr && FX.xr.on)) { demoEnd(shopNote()); return; }
+  state.transit = true; player.enabled = false; if (state.camRaised) toggleCam();
+  $('fade').style.opacity = '1'; sfx.whisper(null, 2.4, .3);
+  later(1800, () => shopOffer(''));
+}
+function shopOffer(lead) {
+  shop.offer = true;
+  toast(lead + t('DEMO SONU') + '. ' + t('Tam sürümü açmak için sağ tetiğe bas, vazgeçmek için sol tetiğe.') + (shop.price ? ' (' + shop.price + ')' : ''), 864e5);
+}
+function shopDecline() { if (!shop.offer || shop.busy) return; shop.offer = false; $('toast').classList.remove('show'); state.transit = false; demoEnd(shopNote()); }
+async function shopBuy() {
+  if (shop.busy || shop.owned) return;
+  shop.busy = true; const inOffer = shop.offer; shop.offer = false;
+  try {
+    // the amount is not used by the store; the SKU in the method data is what is sold
+    const req = new PaymentRequest([{ supportedMethods: BILLING, data: { sku: FULL_SKU } }], { total: { label: 'Total', amount: { currency: 'USD', value: '0' } } });
+    const res = await req.show();
+    await res.complete('success'); // at once: until it is called the browser can hold input
+    shopOwned(true);
+  } catch (e) { console.warn('store', e); }
+  shop.busy = false;
+  if (!shop.owned) { if (inOffer) shopOffer(t('Satın alma tamamlanmadı.') + ' '); else toast(t('Satın alma tamamlanmadı.')); return; }
+  if (state.ended) { // from the end screen: carry the run into the next chapter through the save
+    state.chapter = shop.next; save(); location.reload(); return;
+  }
+  toast(t('Tam sürüm açıldı.'));
+  state.transit = false; goChapter(shop.next);
+}
+$('shopBtn').addEventListener('click', () => shopBuy());
 
 /* ================================================================ the tape: what Ekin's camcorder caught */
 // Only the raised camcorder records. The strongest moments (evidence filmed, the Copy in frame, a chase, a gate waking)
@@ -1939,5 +2006,5 @@ const ready = loadModels().catch((e) => console.warn(e)).then(() => { FX.emit('i
 
 // Test hooks for the automated play-through: advance() runs the simulation at 30 Hz without waiting on frames.
 function advance(seconds) { for (let t = 0; t < seconds; t += 1 / 30) step(1 / 30); draw(1 / 30); }
-window.__derinlik = { state, player, W, DEBUG, FX, renderer, scene, camera, torch, MODELS, draw, begin, advance, step, face, toggleCam, toggleCrouch, doInteract, closeReader, toggleArchive, EVIDENCE, CHOICES, CHOICE_TEXT, choose, confirmChoice, endingFor, ENDINGS, ending, save, loadSave, SAVE_KEY, get choices() { return state.choices; }, goChapter, buildChapter, get enemy() { return enemy; }, setLook: (yaw, pitch) => { player.yaw = yaw; player.pitch = pitch; } };
+window.__derinlik = { shop, shopBuy, shopDecline, state, player, W, DEBUG, FX, renderer, scene, camera, torch, MODELS, draw, begin, advance, step, face, toggleCam, toggleCrouch, doInteract, closeReader, toggleArchive, EVIDENCE, CHOICES, CHOICE_TEXT, choose, confirmChoice, endingFor, ENDINGS, ending, save, loadSave, SAVE_KEY, get choices() { return state.choices; }, goChapter, buildChapter, get enemy() { return enemy; }, setLook: (yaw, pitch) => { player.yaw = yaw; player.pitch = pitch; } };
 </script>

@@ -266,5 +266,11 @@
   "VR'da oyna": "VR로 플레이",
   "VR'da devam et": "VR로 계속하기",
   "TETİK": "트리거",
-  "VR oturumu açılamadı.": "VR 세션을 시작할 수 없습니다."
+  "VR oturumu açılamadı.": "VR 세션을 시작할 수 없습니다.",
+  "Tam sürümü satın al": "정식판 구매",
+  "Tam sürüm Meta Horizon Store'da.": "정식판은 Meta Horizon Store에 있습니다.",
+  "Tam sürüm": "정식판",
+  "Tam sürümü açmak için sağ tetiğe bas, vazgeçmek için sol tetiğe.": "오른쪽 트리거로 정식판 잠금 해제, 왼쪽 트리거로 취소.",
+  "Satın alma tamamlanmadı.": "구매가 완료되지 않았습니다.",
+  "Tam sürüm açıldı.": "정식판이 잠금 해제되었습니다."
 }

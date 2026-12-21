@@ -24,7 +24,26 @@ kurulan uygulama açılınca oyun doğrudan gözlüğe girer (`DerinlikWeb/src/f
 | Fragman | Steam fragmanı v3 doğrudan kullanılabilir: 1920×1080, 61,4 s, H.264/AAC (Meta: 1080p–2K, 30 s–2 dk). Başka platform logosu ya da donanım göstermiyor. Video ~140 MB, depoda değil (`DerinlikSteam/README.md`'deki komutlarla yeniden üretilir). |
 | Performans (Quest 2'de 72 Hz, Quest 3'te 90 Hz) | **Ölçülmedi.** Bu ortamda gerçek GPU yok. VR'da kalite otomatik "Düşük"e iner ve son işleme kapanır. |
 
-## Senin yapman gerekenler (hesap ve izin gerektirir)
+## Ücretsiz demo + tam sürüm (uygulama içi satın alma)
+
+Quest uygulaması mağazada **ücretsiz**. Birinci bölüm (Sakarya) demo; Nevşehir, Kola ve Paris tek bir kalıcı eklentiyle
+açılır. Satın alma Meta'nın Digital Goods API'siyle oyunun içinden yapılır (`DerinlikWeb/game.html`, `LOCK`;
+`make_quest.py` bunu `build.py --quest` ile açar). Akış:
+
+- Bodrumdan çıkınca, gözlükte panelde teklif çıkar: **sağ tetik** satın alır, **sol tetik** vazgeçer. Vazgeçen ya da
+  gözlüksüz açan oyuncu son ekranda **Tam sürümü satın al** düğmesini görür. Satın alınca oyun Nevşehir'den sürer.
+- Sahiplik her açılışta mağazadan okunur (`listPurchases`); ağ yoksa son bilinen durum kullanılır.
+- Tarayıcı sekmesinde mağaza yok: demo, "Tam sürüm Meta Horizon Store'da" notuyla biter.
+- Test: `node DerinlikQuest/test_store.mjs` (sahte mağazayla 10 kontrol). Gerçek ödeme yalnızca gözlükte, mağazadan
+  (ALPHA/BETA dahil) kurulan uygulamada denenebilir; yandan yüklenen APK için tarayıcıda
+  `chrome://flags/#enable-debug-for-store-billing` açılmalı.
+
+Panelde yapılacaklar:
+1. *Monetization → Add-ons*: **SKU `derinlik_full`**, tür **Durable**, fiyat **0,99 USD**, ad "DERİNLİK — Tam sürüm".
+2. *Requirements → Data Use Checkup*: **In-app purchases and/or downloadable content** özelliğini iste (test
+   kullanıcıları için bile gerekli).
+3. Uygulamanın fiyatı: **Ücretsiz**.
+
 
 1. **Meta geliştirici hesabı ve uygulama:** developers.meta.com/horizon → organizasyon → *Create New App* (Quest).
    Buradan **App ID** (sayı) ve *API* sekmesinden **App Secret** alınır. İlk yüklemeden önce organizasyon yöneticisi

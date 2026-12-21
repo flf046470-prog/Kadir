@@ -44,7 +44,7 @@ web.mkdir(exist_ok=True)
 # --- the game page: the offline build (no CDN, fonts inside), plus the manifest link the store wrapper needs
 page = web / "index.html"
 if not a.skip_build:
-    subprocess.run([sys.executable, str(repo / "DerinlikWeb" / "build.py"), "--offline", "--out", str(page)], check=True)
+    subprocess.run([sys.executable, str(repo / "DerinlikWeb" / "build.py"), "--offline", "--quest", "--out", str(page)], check=True)
 html = page.read_text(encoding="utf-8")
 head = ('<link rel="manifest" href="/manifest.webmanifest">\n<meta name="theme-color" content="#050506">\n'
         '<link rel="icon" href="/icons/icon-192.png">\n')

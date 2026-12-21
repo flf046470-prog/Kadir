@@ -266,5 +266,11 @@
  "VR'da oyna": "Play in VR",
  "VR'da devam et": "Continue in VR",
  "TETİK": "TRIGGER",
- "VR oturumu açılamadı.": "Could not start the VR session."
+ "VR oturumu açılamadı.": "Could not start the VR session.",
+ "Tam sürümü satın al": "Buy the full game",
+ "Tam sürüm Meta Horizon Store'da.": "The full game is on the Meta Horizon Store.",
+ "Tam sürüm": "Full game",
+ "Tam sürümü açmak için sağ tetiğe bas, vazgeçmek için sol tetiğe.": "Press the right trigger to unlock the full game, the left trigger to decline.",
+ "Satın alma tamamlanmadı.": "The purchase was not completed.",
+ "Tam sürüm açıldı.": "The full game is unlocked."
 }
