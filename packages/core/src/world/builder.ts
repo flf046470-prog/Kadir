@@ -580,15 +580,22 @@ export class LevelBuilder {
     (def.exits ??= []).push({ foot, top });
   }
 
+  /** A tree's trunk standing on the ground, marked so the renderer draws bark and not a post. */
+  trunk(x: number, z: number, radius: number, height: number, zone?: string): Collider {
+    const trunk = this.cylinder(vec3(x, height / 2, z), radius, height / 2, 'wood', zone);
+    if (trunk.kind === 'cylinder') trunk.drawAs = 'trunk';
+    return trunk;
+  }
+
   /**
    * A climbable tree: trunk, a spiral of branches (each a real collider *and* a grip), and a
    * canopy prop. Branches are the primary vertical route in the jungle.
    */
   tree(x: number, z: number, height: number, zone = 'jungle', tint = 0): void {
     const radius = 0.42 + height * 0.018;
-    this.cylinder(vec3(x, height / 2, z), radius, height / 2, 'wood', zone);
-    // The canopy cone is centred on its origin, so it is placed near the top of the trunk
-    // rather than at ground level.
+    this.trunk(x, z, radius, height, zone);
+    // Where the crown grows, and the turn and tint it takes: the renderer draws it on this trunk
+    // (`render/Trees.ts`), starting at the trunk's top and so above every branch.
     this.prop('tree', vec3(x, height * 0.78, z), this.rand.range(0, Math.PI * 2), height / 13, tint);
 
     const branchCount = Math.max(2, Math.floor(height / 3.4));
@@ -603,7 +610,7 @@ export class LevelBuilder {
       // direction the branch was pushed out along — so it runs out of the trunk rather than
       // across it. It was long along X at `-angle`, which is radial under neither rotation.
       const branch = this.box(vec3(bx, y, bz), vec3(0.28, 0.18, length * 0.5), 'wood', angle, zone);
-      // Drawn as a branch, not as the plank it collides as (`LevelRenderer.buildBranches`).
+      // Drawn as a branch, not as the plank it collides as (`render/Trees.ts`).
       if (branch.kind === 'box') branch.drawAs = 'branch';
       this.grip(vec3(bx + Math.sin(angle) * length * 0.4, y + 0.18, bz + Math.cos(angle) * length * 0.4), vec3(0, 1, 0), 'branch');
       if (this.rand.bool(0.35)) {

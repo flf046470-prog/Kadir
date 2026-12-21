@@ -66,6 +66,8 @@ describe('the AO normal pass', () => {
     expect(skipInNormalPass(mesh())).toBe(false);
     expect(skipInNormalPass(mesh({ transparent: true, opacity: 0 }))).toBe(true);
     expect(skipInNormalPass(mesh({ depthWrite: false }))).toBe(true);
+    // A tree's leaves are cut out of square cards; this pass would draw the squares.
+    expect(skipInNormalPass(mesh({ alphaTest: 0.4 }))).toBe(true);
     expect(skipInNormalPass(new THREE.Sprite())).toBe(true);
     expect(skipInNormalPass(new THREE.Points())).toBe(true);
     expect(skipInNormalPass(new THREE.Group())).toBe(false);

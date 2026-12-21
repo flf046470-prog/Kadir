@@ -6,6 +6,7 @@ import { terrainGeometry } from './Terrain.js';
 import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from './groundOcclusion.js';
 import { cliffGeometry } from './Cliffs.js';
 import { buildCageFence } from './Cage.js';
+import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
@@ -151,6 +152,8 @@ export class LevelRenderer {
   private logs: { mesh: THREE.InstancedMesh; colliders: BoxCollider[] } | null = null;
   /** The glacier's ice towers (`drawAs: 'serac'`): drawn as their boxes until the models arrive. */
   private seracs: { meshes: THREE.InstancedMesh[]; colliders: BoxCollider[] } | null = null;
+  /** The clock the tree leaves sway by (`Trees.ts`); null on a map with none. */
+  private leafWind: { value: number } | null = null;
   private disposed = false;
 
   constructor(
@@ -348,7 +351,11 @@ export class LevelRenderer {
     // a rock itself (`upgradeRockSpheres`), fitted to what a player collides with, so the prop
     // on top of it is skipped: 130 of the glacier's 144 boulders, ~900 triangles each.
     const boulders = this.assets ? rockSphereSites(this.level) : null;
+    // A crown on a trunk is drawn with it, by `buildTrees`, and so are the bushes of a map with trees.
+    const crowns = trunkSites(this.level);
     for (const prop of this.level.props) {
+      if (prop.kind === 'tree' && crowns.has(siteKey(prop.position.x, prop.position.z))) continue;
+      if (prop.kind === 'bush' && crowns.size > 0) continue;
       if (boulders && prop.kind === 'rock' && boulders.has(siteKey(prop.position.x, prop.position.z))) continue;
       const list = byKind.get(prop.kind) ?? [];
       list.push(prop);
@@ -393,7 +400,7 @@ export class LevelRenderer {
   private buildColliders(): void {
     const buckets = new Map<string, { collider: Collider; index: number }[]>();
     const logs: BoxCollider[] = [];
-    const branches: BoxCollider[] = [];
+    let trees = false;
     const fence: BoxCollider[] = [];
     const seracs: BoxCollider[] = [];
     const cliffs = new Map<SurfaceMaterial, BoxCollider[]>();
@@ -406,8 +413,8 @@ export class LevelRenderer {
         logs.push(collider);
         return;
       }
-      if (collider.kind === 'box' && collider.drawAs === 'branch') {
-        branches.push(collider);
+      if (isTrunk(collider) || isBough(collider)) {
+        trees = true;
         return;
       }
       if (collider.kind === 'box' && collider.drawAs === 'serac') {
@@ -467,7 +474,7 @@ export class LevelRenderer {
     }
     if (logs.length > 0) this.buildLogs(logs);
     if (seracs.length > 0) this.buildSeracs(seracs);
-    if (branches.length > 0) this.buildBranches(branches);
+    if (trees) this.buildTrees();
     for (const [material, walls] of cliffs) this.buildCliffs(material, walls);
     if (fence.length > 0) {
       const cage = buildCageFence(fence, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
@@ -489,26 +496,34 @@ export class LevelRenderer {
   }
 
   /**
-   * Tree branches, as boughs rather than the planks that collide.
-   *
-   * Drawn as square boxes, every tree in the jungle was a post with planks nailed round it. A
-   * branch is an oval inscribed in its box — top on the box's top, sides on its sides, so a player
-   * standing on one stands on what they see — tapering towards the tip by `BRANCH_TAPER` (the top
-   * there sits a couple of centimetres under the box's), and carried `BRANCH_ROOT` metres back into
-   * the trunk, because a flat end against a round trunk left a gap either side of every branch.
+   * Every tree on the map: one mesh of bark and one of leaves, built from the trunks and branches
+   * that collide (`Trees.ts`). Whole at once and with nothing to download, so there is no stand-in
+   * to replace and no art missing from it.
    */
-  private buildBranches(colliders: BoxCollider[]): void {
-    const geometry = branchGeometry();
-    this.disposables.push(geometry);
-    const mesh = new THREE.InstancedMesh(geometry, this.material('wood'), colliders.length);
+  private buildTrees(): void {
+    const species = treeSpeciesFor(this.level.id);
+    const detail = treeDetailFor(this.profile.foliageBudget);
+    const { wood, leaves } = buildTrees(this.level, species, detail, this.profile.foliageBudget);
+    const bark = createSurfaceMaterial('wood', surfaceQualityFor(this.profile), {
+      color: MATERIAL_COLORS.wood,
+      vertexColors: true,
+      flatShading: false,
+    });
+    this.addTreeMesh('wood', wood, barkMaterial(bark, species));
+    if (!leaves) return;
+    const foliage = leafMaterial(species, detail, this.profile.antialias);
+    if (foliage.map) this.disposables.push(foliage.map);
+    this.leafWind = foliage.userData.wind as { value: number };
+    this.addTreeMesh('leaves', leaves, foliage);
+  }
+
+  private addTreeMesh(kind: 'wood' | 'leaves', geometry: THREE.BufferGeometry, material: THREE.Material): void {
+    this.disposables.push(geometry, material);
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = this.profile.shadows;
     mesh.receiveShadow = true;
-    mesh.userData.kind = 'branch';
-    const matrix = new THREE.Matrix4();
-    colliders.forEach((c, i) => mesh.setMatrixAt(i, branchMatrix(c, matrix)));
-    mesh.instanceMatrix.needsUpdate = true;
+    mesh.userData.kind = `tree-${kind}`;
     this.group.add(mesh);
-    this.instanced.push(mesh);
   }
 
   /**
@@ -966,6 +981,7 @@ export class LevelRenderer {
       const flow = mat.userData.flowOffset as { value: THREE.Vector2 } | undefined;
       if (flow) flow.value.set(time * 0.035, time * 0.05);
     }
+    if (this.leafWind) this.leafWind.value = time;
   }
 
   /** How far a camera must see to show the land beyond the map from anywhere on it. */
@@ -1047,6 +1063,11 @@ const ROCK_BALL_VARIANTS = 4;
 
 function siteKey(x: number, z: number): string {
   return `${x.toFixed(3)},${z.toFixed(3)}`;
+}
+
+/** Where the level has a tree trunk, keyed by its ground position. */
+function trunkSites(level: LevelDef): Set<string> {
+  return new Set(level.colliders.filter(isTrunk).map((c) => siteKey(c.center.x, c.center.z)));
 }
 
 /** Where the level has a boulder collider, keyed by its ground position. */
@@ -1169,32 +1190,6 @@ export function fillUnitCube(source: THREE.BufferGeometry): THREE.BufferGeometry
  * drawn against the physics, rather than a copy of it that could drift the way the two once had:
  * physics applied the mirror of this rotation, and 222 boxes collided somewhere else.
  */
-/** How much thinner a branch is at its tip than where it leaves the trunk. */
-export const BRANCH_TAPER = 0.85;
-/** How far a branch is drawn back into its trunk, so its root meets the bark all round. */
-export const BRANCH_ROOT = 0.25;
-
-/**
- * A unit bough: an oval of radius 1 at local z = -0.5, `BRANCH_TAPER` at z = +0.5, capped. Scaled
- * by `branchMatrix` to a branch box's half width and half height, and to its length.
- */
-export function branchGeometry(): THREE.BufferGeometry {
-  const geometry = new THREE.CylinderGeometry(BRANCH_TAPER, 1, 1, 10, 1);
-  // A cylinder stands along +Y with its top at +0.5; laid down along +Z, so the tip points out.
-  geometry.rotateX(Math.PI / 2);
-  return geometry;
-}
-
-/** Where `branchGeometry` goes for one branch box: its yaw, its cross-section, its length and root. */
-export function branchMatrix(collider: BoxCollider, out = new THREE.Matrix4()): THREE.Matrix4 {
-  const quaternion = new THREE.Quaternion().setFromAxisAngle(UP, collider.yaw);
-  const length = collider.half.z * 2 + BRANCH_ROOT;
-  // Local +Z points out of the trunk (`LevelBuilder.tree`), so the root is extended towards -Z.
-  const back = new THREE.Vector3(0, 0, -BRANCH_ROOT / 2).applyQuaternion(quaternion);
-  const position = new THREE.Vector3(collider.center.x + back.x, collider.center.y, collider.center.z + back.z);
-  return out.compose(position, quaternion, new THREE.Vector3(collider.half.x, collider.half.y, length));
-}
-
 export function colliderMatrix(
   collider: Collider,
   out = new THREE.Matrix4(),

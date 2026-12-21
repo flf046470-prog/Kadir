@@ -354,7 +354,7 @@ function buildJungleDistrict(b: LevelBuilder, rand: Rand): void {
     // nothing placed after the village moves.
     const out = 2.5 + VILLAGE_TRUNK_RADIUS;
     const top = y + 1;
-    b.cylinder(vec3(x + Math.sin(angle) * out, top / 2, z + Math.cos(angle) * out), VILLAGE_TRUNK_RADIUS, top / 2, 'wood', 'jungle');
+    b.trunk(x + Math.sin(angle) * out, z + Math.cos(angle) * out, VILLAGE_TRUNK_RADIUS, top, 'jungle');
   }
 
   b.spawn(vec3(0, 0.5, -14), 0, 'jungle', 'runner');
