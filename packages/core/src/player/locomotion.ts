@@ -9,8 +9,10 @@ import type { SurfaceQueryResult } from '../physics/types.js';
 import type { InputIntent } from '../input/intent.js';
 import { Buttons, hasButton } from '../input/intent.js';
 import type { SimEventQueue } from '../sim/events.js';
+import type { PoolDef } from '../world/level.js';
 import type { HandState, PlayerState } from './state.js';
 import { LEFT, PULL_WINDOW, RIGHT } from './state.js';
+import { atPoolEdge, handStep, headOffset, isSwimming, splash, swim } from './swim.js';
 
 export interface LocomotionContext {
   world: PhysicsWorld;
@@ -18,6 +20,8 @@ export interface LocomotionContext {
   tick: number;
   /** Y below which a player is considered to have fallen out of the level. */
   killPlaneY: number;
+  /** Water deep enough to swim in (`LevelDef.pools`). */
+  pools?: readonly PoolDef[];
 }
 
 /** Below this speed a grounded player is treated as stationary. */
@@ -54,6 +58,7 @@ export function stepPlayer(player: PlayerState, intent: InputIntent, ctx: Locomo
   player.headHeight = intent.headHeight || player.headHeight;
 
   directionsFromYaw(player.yaw);
+  player.swimming = isSwimming(ctx.pools, player.position);
 
   // Freezing takes away every way of moving under your own power, and there are three of them:
   // the assisted climb (gated here), the VR hand grip (gated in `updateHandPoses`, where both
@@ -89,7 +94,8 @@ export function stepPlayer(player: PlayerState, intent: InputIntent, ctx: Locomo
   if (wantsJump) player.jumpBufferTimer = cfg.jumpBufferTime;
 
   if (!handDriven && !climbing) {
-    applyGroundAndAir(player, intent, ctx, dt, wantsJump);
+    if (player.swimming) swim(player, intent, ctx, prevYaw, _forward, _right, dt);
+    else applyGroundAndAir(player, intent, ctx, dt, wantsJump);
   } else if (jumpPressed) {
     // A press, not a hold (`PlayerState.jumpHeld`): a held grab re-grips the wall next tick, and
     // a held jump would launch off it again, every tick, straight up the wall.
@@ -100,6 +106,8 @@ export function stepPlayer(player: PlayerState, intent: InputIntent, ctx: Locomo
 
   const wasGrounded = player.grounded;
   player.wasGrounded = wasGrounded;
+  const fromY = player.position.y;
+  const fallSpeed = -player.velocity.y;
   moveCapsule(
     ctx.world,
     player.position,
@@ -112,6 +120,7 @@ export function stepPlayer(player: PlayerState, intent: InputIntent, ctx: Locomo
   );
 
   applyCollisionResults(player, ctx, _moveResult, wasGrounded);
+  splash(player, ctx, fromY, fallSpeed);
   updateDerived(player, ctx);
 }
 
@@ -383,25 +392,9 @@ function isPoseJump(step: number, snapped: boolean, limit: number): boolean {
   return step > limit || (snapped && step > 0.01);
 }
 
-/**
- * How far a hand moved relative to the body this tick, in world axes. Not `localVelocity`: that is
- * in the body's own frame, which turns with it, so a snap turn swinging a held hand 0.4 m through
- * the world reads there as no motion at all. Body yaw is the headset's yaw plus the comfort turn,
- * and a hand is sent relative to it, so turning your head moves no hand here; only the snap does.
- */
+/** How far a hand moved against the body this tick (`handStep`). */
 function stepAgainstBody(hand: HandState, prevYaw: number, yaw: number): number {
-  const c0 = Math.cos(prevYaw);
-  const s0 = Math.sin(prevYaw);
-  const c1 = Math.cos(yaw);
-  const s1 = Math.sin(yaw);
-  const l0 = hand.prevLocal;
-  const l1 = hand.local;
-  // `localToWorld`'s axes at each yaw: right (-cos, 0, sin), forward (sin, 0, cos).
-  return Math.hypot(
-    -c1 * l1.x + s1 * l1.z - (-c0 * l0.x + s0 * l0.z),
-    l1.y - l0.y,
-    s1 * l1.x + c1 * l1.z - (s0 * l0.x + c0 * l0.z),
-  );
+  return v3length(handStep(_tmp, hand, prevYaw, yaw));
 }
 
 /**
@@ -1023,7 +1016,7 @@ function applyGroundAndAir(
     doJump(player, ctx, nx, nz);
   } else if (canJump && wantsJump && player.charge >= 1) {
     doJump(player, ctx, nx, nz); // full charge auto-releases
-  } else if (!player.grounded && player.touchingWall && wantsJump && player.jumpBufferTimer > 0) {
+  } else if (!player.grounded && player.touchingWall && wantsJump && player.jumpBufferTimer > 0 && !atPoolEdge(ctx.pools, player.position)) {
     doWallJump(player, ctx);
   }
 
@@ -1121,7 +1114,7 @@ function applyCollisionResults(
     }
   }
 
-  if (result.grounded && !wasGrounded) {
+  if (result.grounded && !wasGrounded && !player.swimming) {
     const impact = result.landImpactSpeed;
     ctx.events.emit('land', player.id, player.position, ctx.tick, impact, {
       material: result.groundSurface.material,
@@ -1143,10 +1136,8 @@ function applyCollisionResults(
 }
 
 function updateDerived(player: PlayerState, ctx: LocomotionContext): void {
-  const cfg = player.config;
   if (player.grounded && player.velocity.y < 0 && player.velocity.y > -REST_SPEED) player.velocity.y = 0;
-  const headY = player.hands[0].tracked || player.hands[1].tracked ? player.headHeight : player.height * cfg.headHeightRatio;
-  v3set(player.head, player.position.x, player.position.y + headY, player.position.z);
+  v3set(player.head, player.position.x, player.position.y + headOffset(player), player.position.z);
   if (player.position.y < ctx.killPlaneY) {
     player.alive = false;
   }

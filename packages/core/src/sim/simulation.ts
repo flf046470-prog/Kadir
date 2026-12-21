@@ -124,6 +124,7 @@ export class Simulation {
       events: this.events,
       tick: 0,
       killPlaneY: options.level.killPlaneY,
+      ...(options.level.pools ? { pools: options.level.pools } : {}),
     };
 
     this.gadgetCtx = {

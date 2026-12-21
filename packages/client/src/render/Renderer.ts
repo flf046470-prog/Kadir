@@ -5,6 +5,7 @@ import type { PerformanceProfile, PlatformKind } from '../platform/Platform.js';
 import { isDemotion, nextTier } from './governor.js';
 import { buildPostChain, disposePostChain, resizePostChain, type PostChain } from './postChain.js';
 import { buildSkyEnvironment } from './sky.js';
+import { underwaterLook } from './underwater.js';
 import { SKY_PHOTOS, loadSkyPhoto, skyRotation } from './hdriSky.js';
 
 export interface RendererOptions {
@@ -397,6 +398,21 @@ export class Renderer {
     // a cave is simply a room with thicker fog. Missing this is how the first build with IBL threw
     // away the whole darkness feature without changing a line of it.
     this.scene.environmentIntensity = values.envIntensity;
+  }
+
+  /**
+   * How far the eye is under a pool's surface, over whatever `setDarkness` just set: call it after,
+   * every frame. The sky goes with the fog, or it would show through the water in full colour.
+   */
+  setUnderwater(depth: number): void {
+    const fog = this.scene.fog;
+    if (!(fog instanceof THREE.FogExp2)) return;
+    const look = underwaterLook(depth, this.darkness, fog.density);
+    if (look.amount <= 0) return;
+    fog.density = look.fogDensity;
+    fog.color.lerp(new THREE.Color(look.color), look.amount);
+    this.scene.background = fog.color;
+    this.scene.backgroundIntensity = 1;
   }
 
   /**

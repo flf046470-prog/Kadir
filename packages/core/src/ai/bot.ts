@@ -6,6 +6,7 @@ import { isGrabbable } from '../physics/types.js';
 import { Buttons, createIntent } from '../input/intent.js';
 import type { InputIntent } from '../input/intent.js';
 import type { PlayerState } from '../player/state.js';
+import { poolAt } from '../player/swim.js';
 import type { LevelDef } from '../world/level.js';
 import type { Vec3 } from '../math/vec3.js';
 
@@ -126,6 +127,8 @@ export class Bot {
   private wallZ = 0;
   private sinceWall = Infinity;
   private slideSide = 0;
+  /** The heading to the bank a bot with nothing to swim to is making for, while it swims. */
+  private bankYaw: number | null = null;
   private readonly pitSky: Vec3 = { x: 0, y: 1e3, z: 0 };
   private exitLeg: { foot: Vec3; top: Vec3; climbing: boolean; best: number } | null = null;
   private readonly carrot: Vec3 = { x: 0, y: 0, z: 0 };
@@ -254,6 +257,11 @@ export class Bot {
     // After the leash: the leash points at the middle of the map, which from the gorge floor is
     // through the gorge wall, and it was what pinned the prey there in the first place.
     if (!chasing) desiredYaw = this.escapePit(self, level, desiredYaw, dt);
+    // In deep water with nothing to swim to, get out of it, by the bank chosen on the way in: chosen
+    // again as the chaser ran round the pool, it sent the swimmer back and forth in the middle.
+    if (!self.swimming || objective || (chasing && target)) this.bankYaw = null;
+    else this.bankYaw ??= bankAwayFrom(self, level, target?.position ?? null);
+    desiredYaw = this.bankYaw ?? desiredYaw;
 
     intent.lookYaw = approachAngle(self.yaw, desiredYaw, dt * (2.5 + this.options.skill * 4));
     intent.lookPitch = 0;
@@ -751,6 +759,29 @@ export class Bot {
     if (!chasing && best && bestDistance > awareness * 0.6) return null;
     return best;
   }
+}
+
+/**
+ * The way to the bank a swimmer reaches furthest ahead of whoever is after them — the nearest, with
+ * nobody after them — or null out of a pool.
+ *
+ * Straight away from the chaser is often straight down the length of the pool, at half a run, with
+ * the chaser on the bank, and a bot with nobody near wandered about in the water: measured over 48
+ * rounds, prey stayed in the jungle's river pool for up to 27 seconds at a time.
+ */
+export function bankAwayFrom(self: PlayerState, level: LevelDef, threat: Vec3 | null): number | null {
+  const p = self.position;
+  const pool = poolAt(level.pools, p.x, p.y, p.z);
+  if (!pool) return null;
+  let yaw = 0;
+  let best = -Infinity;
+  for (const [x, z] of [[pool.minX, p.z], [pool.maxX, p.z], [p.x, pool.minZ], [p.x, pool.maxZ]] as const) {
+    const lead = (threat ? Math.hypot(threat.x - x, threat.z - z) : 0) - Math.hypot(x - p.x, z - p.z);
+    if (lead <= best) continue;
+    best = lead;
+    yaw = Math.atan2(x - p.x, z - p.z);
+  }
+  return yaw;
 }
 
 /** The signed angle between two headings, in (-PI, PI]. */

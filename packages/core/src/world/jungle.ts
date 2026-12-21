@@ -25,7 +25,7 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
   const rand = new Rand(seed);
   const b = new LevelBuilder(rand);
 
-  const ground = buildTerrain(b);
+  const { ground, river } = buildTerrain(b);
   buildJungleDistrict(b, rand);
   buildCaveDistrict(b, rand);
   buildCanyonDistrict(b, rand);
@@ -50,6 +50,11 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
   // undergrowth is scattered after, onto the ground as it finally is.
   b.sculpt(ground, (x, z, free) => jungleFloorHeight(x, z, free, seed));
   dressWorld(b, rand);
+  // The river's southern reach is deep enough to swim in, behind a bar of ground; north of it, where
+  // the way to the canyon crosses, it is the wade it always was. Dug last of all: see
+  // `LevelBuilder.pool`. All 88 m of it deep was tried first, and took bot tags in a round of
+  // Kangaroo Chase from 494 to 289 (48 seeds): every crossing was a swim, and a swim ended the chase.
+  b.pool(ground, river, { minZ: 20, bar: 2, depth: 2.8, slope: 6, drop: 0.15 });
 
   b.zone('jungle', vec3(0, 0, 0), 72, 'jungle', 0.05);
   b.zone('cave', vec3(-72, 0, 0), 34, 'cave', 0.75);
@@ -77,7 +82,8 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
     // 8: boundary walls stop where their run ends instead of padding onto the floor beside it.
     //    It had closed the gap round the north end of the canyon's west wall to 0.5 m.
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
-    version: 11,
+    // 12: the river's southern reach is a pool 2.65 m deep, and swum.
+    version: 12,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every
@@ -101,12 +107,13 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
  * to the cave floor has room. `bottom` is the cave and canyon floors' own bottom, so where the two
  * meet the ground is solid all the way down.
  */
-function buildTerrain(b: LevelBuilder): HeightfieldCollider {
+function buildTerrain(b: LevelBuilder): { ground: HeightfieldCollider; river: BoxCollider } {
   const ground = b.terrain({ minX: -66, maxX: 62, minZ: -62, maxZ: 62, cellSize: 2, base: 0, bottom: -8, surface: 'dirt', zone: 'jungle' });
   // Sand shoreline strip to the south — open ground where chasers can catch runners.
   b.box(vec3(0, -1.8, 70), vec3(62, 2, 12), 'sand', 0, 'jungle');
-  // River between jungle and canyon: slows you down, so bridges and vines matter.
-  b.box(vec3(46, -1.6, 10), vec3(10, 1.6, 44), 'water', 0, 'jungle');
+  // River between jungle and canyon: slows you down, so bridges and vines matter. Laid as a box of
+  // water, so everything placed after it keeps out of it, and its deep end dug at the last (`LevelBuilder.pool`).
+  const river = b.box(vec3(46, -1.6, 10), vec3(10, 1.6, 44), 'water', 0, 'jungle');
   // Canyon floor.
   b.box(vec3(84, -6, 6), vec3(30, 2, 40), 'rock', 0, 'canyon');
   // Cave floor (lower, wet).
@@ -126,7 +133,7 @@ function buildTerrain(b: LevelBuilder): HeightfieldCollider {
   // was ever above ground — from the slab's edge at x = 62 down to the canyon floor — and that is
   // the half kept; the terrain comes down to meet its top.
   b.ramp(68.5, 6, 14, 13, -2, -4, Math.PI / 2, 'canyon');
-  return ground;
+  return { ground, river };
 }
 
 const smooth = (edge0: number, edge1: number, x: number): number => {
@@ -153,7 +160,8 @@ const VILLAGE_TRUNK_RADIUS = 0.6;
  * - **The cave mouth**: from the entrance pillars (x = -53) down to the cave floor at x = -66,
  *   between the cave's side walls. A slope instead of a 4 m drop.
  * - **The river bed** under the water, which used to sit exactly on the slab's top: two surfaces
- *   at the same depth, and the transparent one flickered over the dirt.
+ *   at the same depth, and the transparent one flickered over the dirt. The
+ *   deep southern reach is dug out of it afterwards (`LevelBuilder.pool`).
  * - **The canyon notch**: from the river's bank down to the canyon ramp's top at the old edge,
  *   across the ramp's width.
  */

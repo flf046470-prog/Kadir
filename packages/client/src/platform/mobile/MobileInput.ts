@@ -49,7 +49,7 @@ export class MobileInput implements PlatformInput {
     { action: 'Move', hint: 'Left stick' },
     { action: 'Look', hint: 'Swipe right side' },
     { action: 'Hop (hold to charge)', hint: 'Jump button' },
-    { action: 'Crouch', hint: 'Crouch button' },
+    { action: 'Crouch / dive', hint: 'Crouch button' },
     { action: 'Grab / climb', hint: 'Grab button' },
     { action: 'Punch', hint: 'Punch button' },
     { action: 'Guard (hold)', hint: 'Guard button' },

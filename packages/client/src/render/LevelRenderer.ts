@@ -1,6 +1,6 @@
 import { DistantLand } from './DistantLand.js';
 import * as THREE from 'three';
-import { PhysicsWorld, colliderBottom, heightfieldMaxX, heightfieldMaxZ } from '@kc/core';
+import { PhysicsWorld, SURFACES, colliderBottom, heightfieldMaxX, heightfieldMaxZ, vec3 } from '@kc/core';
 import type { BoxCollider, Collider, HeightfieldCollider, LevelDef, PropInstance, SurfaceMaterial } from '@kc/core';
 import { terrainGeometry } from './Terrain.js';
 import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from './groundOcclusion.js';
@@ -54,6 +54,9 @@ export const MATERIAL_COLORS: Record<SurfaceMaterial, number> = {
   redEarth: 0xb06437,
   redRock: 0x8a5539,
 };
+
+/** Thickness of the sheet a pool's surface is drawn as, in metres. */
+const POOL_SHEET = 0.02;
 
 const PROP_TINTS = [0x3f8f4a, 0x2f7a3c, 0x57a05a, 0x76b06a];
 
@@ -438,6 +441,22 @@ export class LevelRenderer {
       list.push({ collider, index });
       buckets.set(key, list);
     });
+
+    // A pool's surface: drawn with the shallow water, as the same thing, though nothing collides with
+    // it (`LevelDef.pools`). A sheet with an underside, so a diver looking up sees it too.
+    for (const pool of this.level.pools ?? []) {
+      const collider: Collider = {
+        kind: 'box',
+        id: -1,
+        center: vec3((pool.minX + pool.maxX) / 2, pool.surfaceY - POOL_SHEET / 2, (pool.minZ + pool.maxZ) / 2),
+        half: vec3((pool.maxX - pool.minX) / 2, POOL_SHEET / 2, (pool.maxZ - pool.minZ) / 2),
+        yaw: 0,
+        surface: { ...SURFACES.water },
+      };
+      const list = buckets.get('box:water') ?? [];
+      list.push({ collider, index: -1 });
+      buckets.set('box:water', list);
+    }
 
     const box = new THREE.BoxGeometry(1, 1, 1);
     const sphere = new THREE.IcosahedronGeometry(1, 1);
