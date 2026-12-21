@@ -38,6 +38,21 @@ export interface ArenaDef {
   fenceHeight: number;
 }
 
+/**
+ * Water deep enough to swim in: a volume, not a surface to stand on. Its surface is drawn like any
+ * other water and collides with nothing; the bed under it is ordinary solid ground. See
+ * `player/swim.ts` and `LevelBuilder.pool`.
+ */
+export interface PoolDef {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  surfaceY: number;
+  /** The deepest point of the bed. */
+  bottomY: number;
+}
+
 export type GripKind = 'branch' | 'ledge' | 'vine' | 'rock' | 'root';
 
 /** Explicit, authored grab points. Surfaces are also grabbable, but grips are highlighted. */
@@ -170,6 +185,8 @@ export interface LevelDef {
   portals: PortalDef[];
   /** Fight cages. Every shipped map has one; a map without one plays Cage Fight in a ring. */
   arenas?: ArenaDef[];
+  /** Water to swim in. Absent on a map with nothing deeper than a wade. */
+  pools?: PoolDef[];
   /** Golden boomerangs, three a map. Absent on a level built before they existed. */
   secrets?: SecretDef[];
   killPlaneY: number;
@@ -239,6 +256,7 @@ export function levelFingerprint(level: LevelDef): string {
     // Terrain's shape is its heights, not its centre: two floors with different hills share one.
     if (collider.kind === 'heightfield') for (const h of collider.heights) mix(h);
   }
+  for (const pool of level.pools ?? []) mix(pool.surfaceY);
   return `${level.id}:${(hash >>> 0).toString(36)}`;
 }
 

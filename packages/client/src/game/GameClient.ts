@@ -9,6 +9,7 @@ import {
   buildJungleWorld,
   buildLevel,
   createIntent,
+  depthAt,
   getAnimal,
   listLevels,
   makeRaycastResult,
@@ -1510,6 +1511,9 @@ export class GameClient {
     this.darkness += (target - this.darkness) * Math.min(1, dt * 2.2);
     this.renderer.setDarkness(this.darkness);
     this.effects.setDarkness(this.darkness);
+    // The eye that sees, not the player's head: a third-person camera dips under on its own.
+    const eye = this.input.kind === 'vr' ? this.eyeWorld : this.renderer.camera.getWorldPosition(this.tmpVec);
+    this.renderer.setUnderwater(depthAt(this.level.pools, eye));
   }
 
   /**
@@ -1555,7 +1559,7 @@ export class GameClient {
       this.vignette.update(dt, {
         speed: Math.hypot(local.velocity.x, local.velocity.z),
         turning,
-        airborne: !local.grounded,
+        airborne: !local.grounded && !local.swimming,
         strength: this.settings.comfort.vignette,
       });
       // A real head leans wherever the player leans it, past where the capsule stops: the view goes

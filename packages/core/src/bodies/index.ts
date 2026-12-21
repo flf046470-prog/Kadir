@@ -6,8 +6,9 @@ import { closestPointOnCollider } from '../physics/geometry.js';
 import type { PlayerState } from '../player/state.js';
 import type { SimEventQueue as EventQueue } from '../sim/events.js';
 import type { EntitySnapshot } from '../sim/snapshot.js';
-import type { BodyKind, LevelDef } from '../world/level.js';
+import type { BodyKind, LevelDef, PoolDef } from '../world/level.js';
 export type { BodyKind, BodySpawn } from '../world/level.js';
+import { submergedShare } from '../player/swim.js';
 import { aimFrom } from '../gadgets/runtime.js';
 
 /**
@@ -93,6 +94,10 @@ const CARRY_BLEND = 0.45;
 const SLEEP_TICKS = 45;
 const MIN_EVENT_SPEED = 2.2;
 const LOST_DISTANCE = 160;
+/** Every ball is mostly air: water lifts one wholly under this many times as hard as it weighs. */
+const BODY_FLOAT = 2.5;
+/** What water takes off a ball wholly under, per second. */
+const BODY_WATER_DRAG = 4;
 
 const _closest = vec3();
 const _normal = vec3();
@@ -102,6 +107,7 @@ const _box: Aabb = { minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 };
 
 export class BodySystem {
   readonly bodies: Body[];
+  private readonly pools: readonly PoolDef[] | undefined;
   /** Last tick's grip per player per hand, so a grab is a press rather than a hold. */
   private readonly grips = new Map<string, [boolean, boolean]>();
 
@@ -109,6 +115,7 @@ export class BodySystem {
     level: LevelDef,
     private readonly world: PhysicsWorld,
   ) {
+    this.pools = level.pools;
     this.bodies = (level.bodies ?? []).map((spawn, i) => ({
       id: BODY_ID_BASE + i,
       kind: spawn.kind,
@@ -373,13 +380,14 @@ export class BodySystem {
 
   private integrate(body: Body, dt: number, tick: number, events: EventQueue): void {
     const def = BODY_DEFS[body.kind];
-    const keep = Math.exp(-def.drag * dt);
+    const wet = submergedShare(this.pools, body.position, def.radius);
+    const keep = Math.exp(-(def.drag + BODY_WATER_DRAG * wet) * dt);
     body.velocity.x *= keep;
     body.velocity.z *= keep;
-    body.velocity.y = body.velocity.y * keep - BODY_GRAVITY * dt;
+    body.velocity.y = body.velocity.y * keep - BODY_GRAVITY * (1 - BODY_FLOAT * wet) * dt;
     // Two substeps: a thrown football covers 30 cm a tick, nearly three of its own radii.
     const steps = 2;
-    let supported = false;
+    let supported = wet > 0; // floating is lying on something: a still ball on a pool sleeps too
     for (let s = 0; s < steps; s++) {
       body.position.x += (body.velocity.x * dt) / steps;
       body.position.y += (body.velocity.y * dt) / steps;

@@ -1,12 +1,12 @@
 import type { Rand } from '../math/rand.js';
 import type { Vec3 } from '../math/vec3.js';
 import { vec3 } from '../math/vec3.js';
-import type { Collider, HeightfieldCollider, RaycastResult, SurfaceMaterial, SurfaceProps } from '../physics/types.js';
+import type { BoxCollider, Collider, HeightfieldCollider, RaycastResult, SurfaceMaterial, SurfaceProps } from '../physics/types.js';
 import { SurfaceFlags, makeRaycastResult } from '../physics/types.js';
 import { PhysicsWorld } from '../physics/world.js';
 import { colliderAabb, colliderBottom, colliderReach, colliderTop, makeAabb } from '../physics/geometry.js';
 import { heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '../physics/heightfield.js';
-import type { ArenaDef, BodyKind, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PortalDef, PropInstance, PropKind, SecretDef, SpawnPoint, ZoneDef } from './level.js';
+import type { ArenaDef, BodyKind, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PoolDef, PortalDef, PropInstance, PropKind, SecretDef, SpawnPoint, ZoneDef } from './level.js';
 
 /** A boomerang is a climb, not a hop: its top at least this far over the ground beside it… */
 const SECRET_MIN_HEIGHT = 3;
@@ -209,6 +209,7 @@ export class LevelBuilder {
   readonly portals: PortalDef[] = [];
   readonly arenas: ArenaDef[] = [];
   readonly secrets: SecretDef[] = [];
+  readonly pools: PoolDef[] = [];
   private nextId = 0;
   /** Raycasts against what is built so far, rebuilt when something is added. */
   private probe: { world: PhysicsWorld; count: number } | null = null;
@@ -234,8 +235,8 @@ export class LevelBuilder {
     surface: SurfaceName = 'dirt',
     yaw = 0,
     zone?: string,
-  ): Collider {
-    const collider: Collider = {
+  ): BoxCollider {
+    const collider: BoxCollider = {
       kind: 'box',
       id: this.nextId++,
       center,
@@ -747,6 +748,48 @@ export class LevelBuilder {
   }
 
   /**
+   * Turn the far end of a box of shallow water lying in terrain, from `minZ` on, into water to swim
+   * in (`LevelDef.pools`). The box is something to stand on, so it is cut back to `minZ - bar`, and a
+   * bar of ground at the water's level closes it off: without one a swimmer met its end as a wall of
+   * solid water. The bed is dug `depth` under the banks, over `slope` metres on every side, and the
+   * surface lies `drop` under the box's top, so it meets the bank in a shoreline rather than sharing
+   * its plane.
+   *
+   * Sloped banks, because the way out has to work for everyone — somebody with no jump left, a
+   * headset player's arms, a bot steering straight at what it wants — and ground a player can walk
+   * up from under water is that from anywhere in the pool.
+   *
+   * Call it once everything has been scattered. Dug earlier, the scatter would have seen a different
+   * floor, drawn different random numbers and moved everything placed after it. Nothing solid may
+   * stand in the footprint: it would hang over the bed (`levels.test.ts`).
+   */
+  pool(ground: HeightfieldCollider, water: BoxCollider, opts: { minZ: number; bar: number; depth: number; slope: number; drop: number }): PoolDef {
+    const { minX, maxX, maxY, maxZ, minZ: farZ } = colliderAabb(makeAabb(), water);
+    const { minZ, depth } = opts;
+    const nearZ = minZ - opts.bar;
+    water.center = vec3(water.center.x, water.center.y, (farZ + nearZ) / 2);
+    water.half = vec3(water.half.x, water.half.y, (nearZ - farZ) / 2);
+    for (let j = 0; j < ground.rows; j++) {
+      for (let i = 0; i < ground.cols; i++) {
+        const x = ground.minX + i * ground.cellSize;
+        const z = ground.minZ + j * ground.cellSize;
+        if (x <= minX || x >= maxX || z < nearZ || z >= maxZ) continue;
+        const edge = Math.max(0, Math.min(x - minX, maxX - x, z - minZ, maxZ - z));
+        ground.heights[j * ground.cols + i] = maxY - depth * Math.min(1, edge / opts.slope);
+      }
+    }
+    // Undergrowth on the bank stood on the ground as it was: down onto it as it is.
+    for (const prop of this.props) {
+      const { x, y, z } = prop.position;
+      if (x > minX && x < maxX && z > nearZ && z < maxZ && Math.abs(y - maxY) < 1) prop.position = vec3(x, heightfieldHeight(ground, x, z), z);
+    }
+    this.probe = null;
+    const pool: PoolDef = { minX, maxX, minZ, maxZ, surfaceY: maxY - opts.drop, bottomY: maxY - depth };
+    this.pools.push(pool);
+    return pool;
+  }
+
+  /**
    * Ring the lobby with a doorway per mode.
    *
    * Laid out in a circle around the lobby spawn and facing inwards, so a player who spawns in
@@ -1069,6 +1112,7 @@ export class LevelBuilder {
       portals: this.portals,
       arenas: this.arenas,
       secrets: this.secrets,
+      ...(this.pools.length > 0 ? { pools: this.pools } : {}),
     };
   }
 }

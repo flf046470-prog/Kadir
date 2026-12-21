@@ -26,7 +26,7 @@ const LOOK_STICK: StickValue = { x: 0, y: 0 };
 const PC_CONTROL_HINTS = [
   { action: 'Hop (hold to charge)', hint: 'Space' },
   { action: 'Sprint', hint: 'Shift' },
-  { action: 'Crouch', hint: 'Ctrl' },
+  { action: 'Crouch / dive', hint: 'Ctrl' },
   { action: 'Grab / climb', hint: 'Right mouse' },
   { action: 'Punch', hint: 'Left mouse' },
   { action: 'Guard (hold)', hint: 'E' },
@@ -59,7 +59,7 @@ const PC_CONTROL_HINTS = [
 export const PAD_BINDINGS: readonly { index: number; button: number; action: string; hint: string }[] = [
   { index: 0, button: Buttons.Jump, action: 'Hop (hold to charge)', hint: 'A / Cross' },
   { index: 10, button: Buttons.Sprint, action: 'Sprint', hint: 'Left stick click (L3)' },
-  { index: 1, button: Buttons.Crouch, action: 'Crouch', hint: 'B / Circle' },
+  { index: 1, button: Buttons.Crouch, action: 'Crouch / dive', hint: 'B / Circle' },
   { index: 4, button: Buttons.GrabLeft, action: 'Grab / climb, left hand', hint: 'LB / L1' },
   { index: 5, button: Buttons.GrabRight, action: 'Grab / climb, right hand', hint: 'RB / R1' },
   { index: 7, button: Buttons.PunchRight, action: 'Punch', hint: 'RT / R2' },

@@ -89,6 +89,7 @@ export class VRInput implements PlatformInput {
       { action: 'Move', hint: 'Grab a surface and pull — or swing your arms' },
       { action: 'Climb', hint: 'Grip with either hand and haul yourself up' },
       { action: 'Push off', hint: 'Shove a wall with an open palm' },
+      { action: 'Swim', hint: 'Open hands: push the water behind you, bring them back slowly' },
     ];
     const physical = [
       { action: 'Turn', hint: 'Right thumbstick' },

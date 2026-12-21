@@ -8,6 +8,10 @@ import { heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '../physics/
 import { vec3 } from '../math/vec3.js';
 import type { Vec3 } from '../math/vec3.js';
 import { Rand } from '../math/rand.js';
+import { createIntent } from '../input/intent.js';
+import { respawnPlayer } from '../player/state.js';
+import { Simulation } from '../sim/simulation.js';
+import '../modes/index.js';
 import { LevelBuilder, SURFACES } from './builder.js';
 import { buildLevel, listLevels } from './registry.js';
 import { buildOutbackWorld } from './outback.js';
@@ -215,6 +219,61 @@ describe('water', () => {
         }
       }
       expect(coplanar.slice(0, 5), `${entry.id}: ${coplanar.length} points where water and ground share a plane`).toEqual([]);
+    }
+  });
+});
+
+describe('pools', () => {
+  const pooled = listLevels()
+    .map((entry) => buildLevel(entry.id))
+    .filter((level) => (level.pools ?? []).length > 0);
+  const ray = (): RaycastResult => ({
+    hit: false, distance: 0, point: vec3(), normal: vec3(), colliderIndex: -1, surface: SURFACES.rock,
+  });
+
+  it('are deep, empty of solid water, and have a bed under every metre', () => {
+    expect(pooled.map((l) => l.id)).toContain('jungle-world');
+    for (const level of pooled) {
+      const world = new PhysicsWorld(level.colliders);
+      for (const pool of level.pools ?? []) {
+        let deepest = 0;
+        for (let x = pool.minX + 0.25; x < pool.maxX; x += 0.5) {
+          for (let z = pool.minZ + 0.25; z < pool.maxZ; z += 0.5) {
+            const hit = world.raycast(ray(), vec3(x, pool.surfaceY + 0.5, z), vec3(0, -1, 0), 10);
+            const at = `${level.id} (${x}, ${z})`;
+            expect(hit.hit, `${at}: no bed`).toBe(true);
+            expect(hit.surface.flags & SurfaceFlags.Water, `${at}: water to stand on`).toBe(0);
+            expect(hit.point.y, at).toBeGreaterThanOrEqual(pool.bottomY - 1e-6);
+            // Nothing hangs over the bed: what a ray up from it meets first is the open air.
+            expect(world.raycast(ray(), vec3(x, hit.point.y + 0.01, z), vec3(0, 1, 0), pool.surfaceY - hit.point.y).hit, `${at}: something in the water`).toBe(false);
+            deepest = Math.max(deepest, pool.surfaceY - hit.point.y);
+          }
+        }
+        expect(deepest, level.id).toBeGreaterThan(2.5);
+      }
+    }
+  });
+
+  it('let somebody with nothing but a stick walk out in any direction, from the bed up', () => {
+    for (const level of pooled) {
+      for (const pool of level.pools ?? []) {
+        for (let k = 0; k < 16; k++) {
+          const sim = new Simulation({ level, modeId: 'training', seed: 1 });
+          const player = sim.addPlayer({ id: 'a' });
+          sim.step();
+          respawnPlayer(player, vec3((pool.minX + pool.maxX) / 2, pool.bottomY + 0.05, (pool.minZ + pool.maxZ) / 2), sim.tick);
+          const intent = createIntent();
+          intent.moveZ = 1;
+          intent.lookYaw = (k / 16) * Math.PI * 2;
+          let ticks = 0;
+          const out = (): boolean => player.grounded && player.position.y > pool.surfaceY;
+          for (; ticks < 600 && !out(); ticks++) {
+            sim.setIntent('a', intent);
+            sim.step();
+          }
+          expect(out(), `${level.id}: still in the water after 10 s heading ${((k / 16) * 360).toFixed(0)} degrees`).toBe(true);
+        }
+      }
     }
   });
 });

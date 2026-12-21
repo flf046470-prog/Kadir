@@ -57,7 +57,8 @@ describe('fallen logs', () => {
     renderer.group.traverse((obj) => {
       if (obj instanceof THREE.InstancedMesh && obj.geometry instanceof THREE.BoxGeometry) boxes += obj.count;
     });
-    expect(boxes).toBe(level.colliders.filter((c) => c.kind === 'box' && !c.drawAs).length);
+    // And one sheet for each pool's surface, which no collider stands for.
+    expect(boxes).toBe(level.colliders.filter((c) => c.kind === 'box' && !c.drawAs).length + (level.pools?.length ?? 0));
     renderer.dispose();
   });
 

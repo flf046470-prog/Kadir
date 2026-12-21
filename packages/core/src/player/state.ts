@@ -158,6 +158,8 @@ export interface PlayerState {
 
   crouching: boolean;
   sprinting: boolean;
+  /** In deep water this tick (`swim.ts`). A function of `position`, so never sent or restored. */
+  swimming: boolean;
   /**
    * Out of breath: stamina reached the floor while sprinting, and sprinting waits until it is back
    * to `SPRINT_RECOVERY`. Without the gap a held sprint key chattered at the floor — it drains
@@ -299,6 +301,7 @@ export function createPlayerState(options: CreatePlayerOptions): PlayerState {
 
     crouching: false,
     sprinting: false,
+    swimming: false,
     winded: false,
     charge: 0,
     chargeHeld: false,
