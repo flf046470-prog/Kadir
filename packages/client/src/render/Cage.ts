@@ -193,7 +193,7 @@ export function canvasTexture(radius: number, half: number): THREE.DataTexture {
       // Distance to the nearest fence panel: the octagon's flats face 0, 45, 90… degrees.
       let edge = Infinity;
       for (let i = 0; i < 8; i++) edge = Math.min(edge, radius - (x * Math.sin((i * Math.PI) / 4) + z * Math.cos((i * Math.PI) / 4)));
-      const stain = fbm(u, v, { octaves: 4, frequency: 6, lacunarity: 2, gain: 0.55 }, 5);
+      const stain = fbm(u, v, { octaves: 4, frequency: 8, lacunarity: 2, gain: 0.55 }, 5);
       if (edge < 0) {
         c.set(BLACK).multiplyScalar(0.85 + stain * 0.4);
       } else {
@@ -209,7 +209,7 @@ export function canvasTexture(radius: number, half: number): THREE.DataTexture {
         // The corners stand where the red and the blue team do, on Z.
         if (Math.abs(z) > radius * 0.72) paint(z > 0 ? BLUE : RED, 0.85);
         // Scuffed dark by feet, most of all round the middle.
-        c.multiplyScalar(1 - 0.5 * Math.max(0, fbm(u, v, { octaves: 5, frequency: 11, lacunarity: 2, gain: 0.55 }, 9) - 0.45) * (r < 4.5 ? 3 : 1.4));
+        c.multiplyScalar(1 - 0.5 * Math.max(0, stain - 0.45) * (r < 4.5 ? 3 : 1.4));
         if (edge < 0.3) c.set(BLACK);
       }
       c.convertLinearToSRGB();

@@ -20,5 +20,8 @@ export default defineConfig({
     environment: 'node',
     globals: false,
     reporters: ['default'],
+    // The first map a test file builds pays for every texture on it: 2–3 s here, and over the default
+    // 5 s on a CI runner with its other cores busy, which failed a test that had nothing wrong.
+    testTimeout: 20_000,
   },
 });

@@ -4114,7 +4114,11 @@ client's own vite; `.probe/level.mjs` shoots fixed cameras through the real `Ren
   `shadowFocusFor` covers 90 m, led 22 m ahead, moving in whole texels as the light sees them so edges
   do not crawl. `PCFSoftShadowMap` is deprecated in three 0.182 and falls back with a warning.
 
-Built on load (container CPU): canvas 237 ms, fur 155, leather 81, water 50, scales 9.
+Built on load (container CPU): canvas 205 ms, fur 155, leather 81, water 50, scales 9.
+
+**A surface whose photograph is coming is generated at 128², not 512²** (`STAND_IN_SIZE`): it shows for a
+second or two, and full size cost a quarter of the first map build (2.13 → 1.62 s). That build is also
+why the test timeout is 20 s: it passed 5 on a busy CI runner and failed a test with nothing wrong.
 
 ## Trees are built from their colliders, in code
 

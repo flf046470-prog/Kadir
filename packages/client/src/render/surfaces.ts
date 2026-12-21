@@ -143,7 +143,15 @@ function adoptPhotoSet(material: SurfaceMaterial, photo: PhotoSet): void {
   }
 }
 
-function texturesFor(material: SurfaceMaterial, size: number): TextureSet {
+/**
+ * How finely a surface is generated while its photograph is on the way. It is on screen for the
+ * second or two that takes, and nine surfaces at full size were two thirds of the time a map took to
+ * appear. If the file never comes this is the look that stays: softer, and complete.
+ */
+const STAND_IN_SIZE = 128;
+
+function texturesFor(material: SurfaceMaterial, wanted: number): TextureSet {
+  const size = photoLoader && PHOTO_SURFACES[material] ? Math.min(wanted, STAND_IN_SIZE) : wanted;
   const key = `${material}:${size}`;
   const hit = cache.get(key);
   if (hit) return hit;

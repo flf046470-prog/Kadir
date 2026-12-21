@@ -45,6 +45,14 @@ describe('photographed surfaces', () => {
     expect(dirt.map?.wrapS).toBe(THREE.RepeatWrapping);
   });
 
+  it('generates a small stand-in where a photograph is coming, and the full size where none is', () => {
+    setPhotoLoader(fakeLoader([]));
+    const wide = (material: 'dirt' | 'ice') =>
+      (createSurfaceMaterial(material, { ...FULL, size: 256 }, { color: 0xffffff }).map as THREE.DataTexture).image.width;
+    expect(wide('dirt')).toBe(128);
+    expect(wide('ice')).toBe(256);
+  });
+
   it('fetches a surface once, however many materials and tiers use it', async () => {
     const requested: string[] = [];
     setPhotoLoader(fakeLoader(requested));
