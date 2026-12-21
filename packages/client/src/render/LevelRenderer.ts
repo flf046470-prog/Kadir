@@ -9,6 +9,7 @@ import { buildCageDressing, buildCageFence } from './Cage.js';
 import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
 import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
 import type { PlantKind } from './Plants.js';
+import { grainTextures, isTimber, timberGeometry } from './Timber.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
 import { createWaterMaterial } from './Water.js';
 import { RippleField } from './WaterSurface.js';
@@ -107,6 +108,7 @@ const PORTAL_COLORS: Record<string, number> = {
   parkour: 0x9b5de5,
   'roo-ball': 0x2fae5a,
   'cage-fight': 0xb8c1cc,
+  cannonball: 0x2ec4d6,
 };
 
 /**
@@ -129,6 +131,7 @@ const PORTAL_LABELS: Record<string, string> = {
   parkour: 'Parkour Race',
   'roo-ball': 'Roo Ball',
   'cage-fight': 'Cage Fight',
+  cannonball: 'Cannonball',
 };
 
 export class LevelRenderer {
@@ -424,6 +427,7 @@ export class LevelRenderer {
     const mounds: CylinderCollider[] = [];
     const fence: BoxCollider[] = [];
     const seracs: BoxCollider[] = [];
+    const timber: BoxCollider[] = [];
     const cliffs = new Map<SurfaceMaterial, BoxCollider[]>();
     this.level.colliders.forEach((collider, index) => {
       if (collider.kind === 'heightfield') {
@@ -436,6 +440,10 @@ export class LevelRenderer {
       }
       if (isTrunk(collider) || isBough(collider)) {
         trees = true;
+        return;
+      }
+      if (isTimber(collider)) {
+        timber.push(collider);
         return;
       }
       if (isMound(collider)) {
@@ -521,6 +529,7 @@ export class LevelRenderer {
     if (seracs.length > 0) this.buildSeracs(seracs);
     if (trees) this.buildTrees();
     if (pads.length > 0) this.buildPads(pads);
+    if (timber.length > 0) this.buildTimber(timber);
     if (mounds.length > 0) this.buildMounds(mounds);
     for (const [material, walls] of cliffs) this.buildCliffs(material, walls);
     if (fence.length > 0) {
@@ -839,6 +848,27 @@ export class LevelRenderer {
       this.instanced.push(mesh);
       this.proceduralProps.push(mesh);
     }
+  }
+
+  /** Everything sawn and nailed, as one mesh of boards. See `Timber.ts`. */
+  private buildTimber(boxes: readonly BoxCollider[]): void {
+    const geometry = timberGeometry(boxes, this.level.seed);
+    const quality = surfaceQualityFor(this.profile);
+    // The lowest tier has no textures: the mean of the grain's own colour instead.
+    const textures = quality.textures ? grainTextures() : null;
+    const material = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.86,
+      metalness: 0,
+      ...(textures ? { map: textures.map, ...(quality.normalMap ? { normalMap: textures.normalMap } : {}) } : { color: 0x8a6a48 }),
+    });
+    this.disposables.push(geometry, material);
+    if (textures) this.disposables.push(textures.map, textures.normalMap);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = this.profile.shadows;
+    mesh.receiveShadow = true;
+    mesh.userData.kind = 'timber';
+    this.group.add(mesh);
   }
 
   /** The rock this map is made of. */

@@ -551,7 +551,8 @@ export function createSurfaceMaterial(
     // and never shows its tile twice, and the second read of every map is a cost a headset at the
     // basic tier does not pay.
     const full = quality.normalMap && !options.detailOnly;
-    applyTriplanar(standard, TILE_METRES[material] ?? 3, full, full, material === 'ice');
+    // Ribs run one way: the turned second read that hides other tiles would weave them.
+    applyTriplanar(standard, TILE_METRES[material] ?? 3, full, full && material !== 'metal', material === 'ice');
   }
   textures.users.add(standard);
   standard.addEventListener('dispose', () => textures.users.delete(standard));

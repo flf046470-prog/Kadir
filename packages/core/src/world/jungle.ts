@@ -43,6 +43,8 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
   b.spawn(vec3(0, 0.5, 3), 0, 'jungle', 'lobby');
   b.addModePortals(LOBBY_MODE_IDS, vec3(0, 0.5, 0));
   b.lobbyToys(vec3(0, 0.5, 0), 0);
+  // Three boards on the river's west bank, over its deep southern reach.
+  for (const [z, height] of [[33, 3], [40, 6], [47, 9]] as const) b.board(34.6, z, 0, -0.15, height, Math.PI / 2, 7.4, 'jungle');
   // The fight cage, south-west of the doors on open ground (measured: the nearest clear 16 m disc).
   b.cage(-18, 0, -19, 'jungle');
 
@@ -85,7 +87,8 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
     // 12: the river's southern reach is a pool 2.65 m deep, and swum.
     // 12: vines to swing on, over the river and between tree-village platforms, and their four trees.
-    version: 13,
+    // 14: diving boards over the pool, and an eleventh door (Cannonball).
+    version: 14,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every

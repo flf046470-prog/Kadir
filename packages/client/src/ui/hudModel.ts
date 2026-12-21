@@ -44,6 +44,8 @@ export interface HudModel {
   scores: ScoreRow[];
   /** 0..1, or null when there is no local player. */
   charge: number | null;
+  /** 0..1 of a breath while there is less than a full one in the water, else null. */
+  breath: number | null;
   cash: number;
   armour: number;
   slots: HudSlot[];
@@ -96,6 +98,7 @@ export function buildHudModel({ state, local, localId, nameOf, scoreLimit, conne
     bout: boutOf(state, localId),
     scores: scoreRows(state.scores, localId, (id) => nameOf?.(id), scoreLimit),
     charge: local ? local.charge : null,
+    breath: local && local.swimming && local.stamina < 99 ? local.stamina / 100 : null,
     cash: g?.cash ?? 0,
     armour: g?.armour ?? 0,
     slots,

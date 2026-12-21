@@ -44,6 +44,9 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
   // rink: one of two places where the floor is clear and there is room to stand round the fence
   // without a pressure ridge or the rim in the way; the other is the top of the crevasse's way out.
   b.cage(-2, 0, -27, 'shelf');
+  // A hot spring walled with stone, and boards to jump into it off.
+  const spring = b.tank(20, 20, 5, 0, 3, 'rock', 'shelf');
+  for (const [x, height] of [[16.6, 3], [20, 6], [23.4, 9]] as const) b.board(x, 27.2, 0, spring.surfaceY, height, Math.PI, 5, 'shelf');
 
   b.zone('shelf', vec3(0, 0, 0), 50, 'canyon', 0.04);
   // Below the ice and genuinely dark — the same role the jungle's cave plays, and the reason the
@@ -76,7 +79,8 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
     //    ledges, which climbed to nowhere under the roof, are gone.
     // 8: boundary walls stop where their run ends instead of padding onto the floor beside it.
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
-    version: 9,
+    // 10: a hot spring with diving boards, and an eleventh door (Cannonball).
+    version: 10,
     seed,
     killPlaneY,
     // Scales with the map: 54 puts the turn-back at 40.5 m, which is this rink's far rim, and

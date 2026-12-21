@@ -169,14 +169,25 @@ const RECIPES: Record<SurfaceMaterial, Recipe> = {
     bump: 1.1,
     height: (u, v, s) => fbm(u * 2, v, { octaves: 3, frequency: 6, lacunarity: 2, gain: 0.5 }, s),
   },
-  /** Brushed metal: fine directional scratches over a smooth base. */
+  /**
+   * Corrugated iron, which is all the metal a map has: ribs 77 mm apart running up the wall, dulled
+   * zinc, and rust that starts in the valleys where the water sits. Smooth scratched sheet was a
+   * mirror for the sky, and the outback's sheds and tanks came out bright blue.
+   */
   metal: {
-    color: [0.58, 0.61, 0.65],
+    color: [0.62, 0.56, 0.48],
     contrast: 0.2,
-    roughness: [0.55, 0.28],
-    metalness: 0.92,
-    bump: 0.9,
-    height: (u, v, s) => fbm(u, v * 8, FINE, s) * 0.7 + fbm(u, v, BROAD, s + 5) * 0.3,
+    roughness: [0.72, 0.5],
+    metalness: 0.85,
+    bump: 5,
+    height: (u, v, s) => (0.5 + 0.5 * Math.sin(u * Math.PI * 2 * 26)) * 0.85 + fbm(u, v, FINE, s) * 0.15,
+    shade: (u, v, s, h) => {
+      const patch = 0.32 * smoothstep(0.4, 0.8, fbm(u, v, { octaves: 5, frequency: 4, lacunarity: 2, gain: 0.55 }, s + 31) + (1 - h) * 0.12);
+      const spangle = 0.88 + worley(u, v, 30, s + 7) * 0.22;
+      const zinc: [number, number, number] = [0.64 * spangle, 0.58 * spangle, 0.49 * spangle];
+      const rust = mix3([0.4, 0.2, 0.1], [0.55, 0.3, 0.15], fbm(u, v, FINE, s + 41));
+      return { rgb: mix3(zinc, rust, patch), roughness: 0.56 + patch * 0.4 + (1 - h) * 0.08 };
+    },
   },
   /** Grain, fine and even. */
   sand: {

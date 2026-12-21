@@ -51,6 +51,20 @@ export interface PoolDef {
   surfaceY: number;
   /** The deepest point of the bed. */
   bottomY: number;
+  /** Sheer sides to climb out over (`LevelBuilder.tank`), not banks to walk up. */
+  walled?: true;
+}
+
+/** A diving board over deep water: a post to climb and a plank to jump off (`LevelBuilder.board`). */
+export interface BoardDef {
+  /** Where the post is climbed from: the ground behind it. */
+  foot: Vec3;
+  /** The middle of the post's top, on the plank. */
+  deck: Vec3;
+  /** The end of the plank, over the water. */
+  tip: Vec3;
+  /** Metres from the plank to the water. */
+  height: number;
 }
 
 export type GripKind = 'branch' | 'ledge' | 'vine' | 'rock' | 'root';
@@ -111,6 +125,7 @@ export const LOBBY_MODE_IDS = [
   'parkour',
   'roo-ball',
   'cage-fight',
+  'cannonball',
 ] as const;
 
 export interface ZoneDef {
@@ -195,6 +210,8 @@ export interface LevelDef {
   portals: PortalDef[];
   /** Fight cages. Every shipped map has one; a map without one plays Cage Fight in a ring. */
   arenas?: ArenaDef[];
+  /** Diving boards, all over the same pool. Cannonball is played off them. */
+  boards?: BoardDef[];
   /** Water to swim in. Absent on a map with nothing deeper than a wade. */
   pools?: PoolDef[];
   /** Golden boomerangs, three a map. Absent on a level built before they existed. */

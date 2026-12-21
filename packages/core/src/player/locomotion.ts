@@ -12,7 +12,7 @@ import type { SimEventQueue } from '../sim/events.js';
 import type { PoolDef, VineDef } from '../world/level.js';
 import type { HandState, PlayerState } from './state.js';
 import { LEFT, PULL_WINDOW, RIGHT } from './state.js';
-import { atPoolEdge, handStep, headOffset, isSwimming, splash, swim } from './swim.js';
+import { atPoolEdge, handStep, headOffset, isSwimming, splash, swim, throwWater } from './swim.js';
 import { dropVine, onVine, resumeVine, stepVine } from './vine.js';
 
 export interface LocomotionContext {
@@ -80,6 +80,7 @@ export function stepPlayer(player: PlayerState, intent: InputIntent, ctx: Locomo
   const handsAnchored = updateHandGrips(player, ctx, prevYaw);
   const handDriven = handsAnchored > 0;
   detectHandTaps(player, ctx);
+  throwWater(player, ctx);
 
   if (handDriven) {
     applyHandCorrection(player, handsAnchored, dt);
@@ -136,6 +137,7 @@ function advanceTimers(player: PlayerState, dt: number): void {
   player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
   player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
   player.regripTimer = Math.max(0, player.regripTimer - dt);
+  player.splashTimer = Math.max(0, player.splashTimer - dt);
   player.staggerTimer = Math.max(0, player.staggerTimer - dt);
   player.invulnTimer = Math.max(0, player.invulnTimer - dt);
   player.tagCooldown = Math.max(0, player.tagCooldown - dt);

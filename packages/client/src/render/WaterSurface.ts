@@ -261,6 +261,13 @@ export class WaterContacts {
     for (const [id, c] of this.contacts) if (!c.seen) this.contacts.delete(id);
   }
 
+  /** Somebody who was splashed: they drip like anyone who has been in. */
+  soak(b: Swimmer): void {
+    const c = this.contacts.get(b.id);
+    if (c) c.wet = WET_SECONDS;
+    else this.contacts.set(b.id, { x: b.x, y: b.y, z: b.z, swum: 0, since: 0, breath: 0, drip: 0, wet: WET_SECONDS, seen: true, inside: false });
+  }
+
   clear(): void {
     this.contacts.clear();
   }
@@ -315,6 +322,49 @@ export class WaterContacts {
       sinks.particle({ ...DROP, x: b.x + Math.sin(a) * 0.24, y, z: b.z + Math.cos(a) * 0.24, vx: 0, vy: -0.2, vz: 0, life: Math.sqrt((2 * Math.max(0.05, y - b.y)) / G), size: range(this.rand, 0.025, 0.05), color: spray(this.rand) });
     }
   }
+}
+
+/** How far and how wide water thrown by a hand goes. */
+export const THROW_RANGE = 3.2;
+
+/** A sheet of water off the front of a hand, along `yaw`, faster and wider the harder it was driven. */
+export function throwRecipe(at: Vec3, yaw: number, speed: number, rand: Rand): Recipe {
+  const e = Math.min(1.4, Math.max(0.4, speed / 6));
+  const out: Recipe = { soft: [], glow: [] };
+  const drops = Math.round(18 + 22 * e);
+  for (let i = 0; i < drops; i++) {
+    const a = yaw + range(rand, -0.42, 0.42);
+    const v = range(rand, 1.6, 5.2) * Math.sqrt(e);
+    const vy = range(rand, 1.2, 3.4) * Math.sqrt(e);
+    out.soft.push({ ...DROP, x: at.x + Math.sin(a) * 0.15, y: at.y + 0.03, z: at.z + Math.cos(a) * 0.15, vx: Math.sin(a) * v, vy, vz: Math.cos(a) * v, life: airTime(vy), size: 0.03 + 0.09 * rand() ** 2, color: spray(rand) });
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = yaw + range(rand, -0.35, 0.35);
+    const v = range(rand, 1.5, 3.4) * Math.sqrt(e);
+    out.soft.push({ x: at.x, y: at.y + 0.1, z: at.z, vx: Math.sin(a) * v, vy: 1.4, vz: Math.cos(a) * v, life: range(rand, 0.3, 0.5), size: 0.25, grow: 1.2, alpha: 0.22, color: 0xf2f8f8, gravity: 4, drag: 2 });
+  }
+  return out;
+}
+
+/** Whether somebody whose face is at `eye` gets it: in front of the hand, near, and not over it. */
+export function isDrenched(eye: Vec3, at: Vec3, yaw: number): boolean {
+  const dx = eye.x - at.x;
+  const dz = eye.z - at.z;
+  const d = Math.hypot(dx, dz);
+  if (d > THROW_RANGE || Math.abs(eye.y - at.y) > 1.6) return false;
+  return d < 0.5 || (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d > 0.86;
+}
+
+/** Drops running down in front of a face that has just been splashed. */
+export function faceRecipe(eye: Vec3, forward: Vec3, rand: Rand): Recipe {
+  const out: Recipe = { soft: [], glow: [] };
+  const rx = -forward.z;
+  const rz = forward.x;
+  for (let i = 0; i < 14; i++) {
+    const side = range(rand, -0.3, 0.3);
+    out.soft.push({ x: eye.x + forward.x * 0.45 + rx * side, y: eye.y + range(rand, -0.05, 0.25), z: eye.z + forward.z * 0.45 + rz * side, vx: 0, vy: -range(rand, 0.05, 0.5), vz: 0, life: range(rand, 0.25, 0.6), size: range(rand, 0.008, 0.022), grow: 0, alpha: 0.75, color: 0xe3f0f0, gravity: 2.5, drag: 0.5 });
+  }
+  return out;
 }
 
 /** Whether there is a pool here deep enough for a body to take air down into. */

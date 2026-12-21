@@ -40,7 +40,7 @@ import type { NetStatus } from '../net/NetClient.js';
 import { Avatar } from '../render/Avatar.js';
 import { GadgetEntityView } from '../render/GadgetEntities.js';
 import { WorldEffects } from '../render/Effects.js';
-import { WaterContacts, isDeep, splashRipples } from '../render/WaterSurface.js';
+import { WaterContacts, faceRecipe, isDeep, isDrenched, splashRipples, throwRecipe } from '../render/WaterSurface.js';
 import type { Swimmer } from '../render/WaterSurface.js';
 import { ModeMarkers } from '../render/ModeMarkers.js';
 import { SecretsView } from '../render/Secrets.js';
@@ -972,6 +972,7 @@ export class GameClient {
       this.audio.handleEvent(event, isLocal);
       this.effects.handleEvent(event, this.renderer.camera.getWorldPosition(this.tmpVec2));
       if (event.type === 'land' && event.material === 'water') this.splash(event.position, typeof event.data === 'number' ? event.data : event.magnitude);
+      if (event.type === 'splash') this.throwWater(event);
       if (isLocal && event.type === 'portal') this.enterPortal(String(event.data ?? ''));
       if (isLocal && event.type === 'land') this.applyLandingKick(event.magnitude);
       if (isLocal && event.type === 'secret') this.findSecret(String(event.data ?? ''));
@@ -1023,6 +1024,9 @@ export class GameClient {
         break;
       case 'grab':
         feedback('grab');
+        break;
+      case 'splash':
+        feedback('land', 'both', Math.min(1, event.magnitude / 9));
         break;
       case 'handTap':
         feedback('tap', event.data === 'left' ? 'left' : 'right', handTapLevel(event.magnitude));
@@ -1352,6 +1356,24 @@ export class GameClient {
   private splash(at: { x: number; y: number; z: number }, speed: number): void {
     this.effects.splash(at, speed, isDeep(this.level.pools, at), this.renderer.camera.getWorldPosition(this.tmpVec2));
     splashRipples(this.levelRenderer.ripples, at, speed, Math.random);
+  }
+
+  /** Water off somebody's hand: seen by all, worn by whoever is in the way of it. */
+  private throwWater(event: SimEvent): void {
+    const yaw = Number(event.data);
+    if (!Number.isFinite(yaw)) return;
+    this.effects.burst(throwRecipe(event.position, yaw, event.magnitude, Math.random), event.position, this.renderer.camera.getWorldPosition(this.tmpVec2));
+    this.levelRenderer.ripples.add(event.position.x, event.position.z, 0.35);
+    const local = this.localPlayer;
+    for (const p of this.sim.players.values()) {
+      if (p.id === event.playerId || !p.active) continue;
+      const eye = p === local ? p.head : { x: p.position.x, y: p.position.y + 1.4, z: p.position.z };
+      if (!isDrenched(eye, event.position, yaw)) continue;
+      this.waterContacts.soak({ id: p.id, x: p.position.x, y: p.position.y, z: p.position.z, head: 1.4 });
+      if (p !== local) continue;
+      this.effects.burst(faceRecipe(eye, { x: Math.sin(p.yaw), y: 0, z: Math.cos(p.yaw) }, Math.random), eye);
+      this.input.feedback?.('land', 'both', 0.5);
+    }
   }
 
   /** Wakes, breath and drips, for everybody drawn and every ball. See `WaterSurface.ts`. */

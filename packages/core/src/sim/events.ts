@@ -15,6 +15,11 @@ export type SimEventType =
    * `data` is 'left' or 'right', `material` the surface, `magnitude` the speed into it (m/s).
    */
   | 'handTap'
+  /**
+   * A hand driven through the surface of deep water, throwing it: `data` is the yaw it went,
+   * `magnitude` the hand's speed (m/s).
+   */
+  | 'splash'
   | 'release'
   | 'climbLaunch'
   | 'tag'

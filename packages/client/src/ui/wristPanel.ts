@@ -19,6 +19,7 @@ export const WRIST_FIELDS = [
   'bout',
   'scores',
   'charge',
+  'breath',
   'cash',
   'armour',
   'slots',
@@ -51,6 +52,7 @@ export function wristLines(m: HudModel): WristLine[] {
   if (m.tally?.length) lines.push({ text: m.tally.map((t) => t.text).join(' · '), tone: 'dim' });
   if (m.bout) lines.push({ text: `${m.bout.label}  ${m.bout.clock}`, tone: 'warn' });
   if (m.status) lines.push({ text: m.status, tone: 'warn' });
+  if (m.breath !== null) lines.push({ text: `Breath ${chargeBar(m.breath)}`, tone: m.breath < 0.3 ? 'warn' : 'normal' });
   if (m.charge !== null) lines.push({ text: `Charge ${chargeBar(m.charge)}`, tone: 'normal' });
   if (m.gadgetsVisible) {
     if (m.cash > 0 || m.armour > 0) lines.push({ text: `$${m.cash}  Armour ${m.armour}`, tone: 'dim' });

@@ -314,7 +314,12 @@ export class Hud {
       this.scores.append(el('div', {}, el('span', {}, row.label), el('span', {}, String(row.score))));
     }
 
-    if (local && model.charge !== null) {
+    // Nothing charges a hop in the water, so the same bar is the breath there.
+    this.chargeFill.classList.toggle('kc-breath', model.breath !== null);
+    if (model.breath !== null) {
+      this.chargeFill.style.width = `${Math.round(model.breath * 100)}%`;
+      this.chargeFill.style.opacity = '1';
+    } else if (local && model.charge !== null) {
       this.chargeFill.style.width = `${Math.round(model.charge * 100)}%`;
       this.chargeFill.style.opacity = model.charge > 0.02 ? '1' : '0.15';
       this.cash = model.cash;
@@ -646,6 +651,11 @@ export class Hud {
         this.showToast(event.data === 'hill' ? 'The hill has moved' : `Checkpoint ${Number(event.data) + 1}`, 1200);
         break;
       case 'goal': {
+        // Cannonball reports each dive the same way, and it is the diver's own news.
+        if (event.data === 'splash') {
+          if (event.playerId === localId) this.showToast(`Splash! ${Math.round(event.magnitude)} points`, 1800);
+          break;
+        }
         const mine = this.localRole === event.data;
         this.showToast(`${String(event.data).toUpperCase()} SCORES${mine ? '!' : ''}`, 2000);
         break;

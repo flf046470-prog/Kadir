@@ -637,6 +637,12 @@ export class WorldEffects {
     if (this.jets.length < 8) this.jets.push({ at: { x: at.x, y: at.y, z: at.z }, speed, in: jetDelay(splashSize(speed)) });
   }
 
+  /** Any burst already worked out: thrown water, a splashed face. */
+  burst(recipe: Recipe, at: Vec3, camera?: Vec3): void {
+    if (camera && Math.hypot(at.x - camera.x, at.y - camera.y, at.z - camera.z) > FX_RANGE) return;
+    this.play(recipe);
+  }
+
   /** One soft particle: a bubble, a drip. */
   particle(p: ParticleSpec): void {
     if (this.scale >= 1 || this.rand() < this.scale) this.soft.spawn(p);

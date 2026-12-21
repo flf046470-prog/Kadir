@@ -6,7 +6,7 @@ import { SurfaceFlags, makeRaycastResult, makeSurfaceQueryResult } from '../phys
 import { PhysicsWorld } from '../physics/world.js';
 import { colliderAabb, colliderBottom, colliderReach, colliderTop, makeAabb } from '../physics/geometry.js';
 import { heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '../physics/heightfield.js';
-import type { ArenaDef, BodyKind, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PoolDef, PortalDef, PropInstance, PropKind, SecretDef, SpawnPoint, VineDef, ZoneDef } from './level.js';
+import type { ArenaDef, BoardDef, BodyKind, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PoolDef, PortalDef, PropInstance, PropKind, SecretDef, SpawnPoint, VineDef, ZoneDef } from './level.js';
 
 /** A boomerang is a climb, not a hop: its top at least this far over the ground beside it… */
 const SECRET_MIN_HEIGHT = 3;
@@ -45,6 +45,10 @@ export interface SurfacePreset {
 export const CAGE_RADIUS = 6;
 export const CAGE_FENCE = 3.2;
 export const CAGE_FLOOR = 0.5;
+/** A tank's wall, and a diving board's post and plank, in metres. */
+const TANK_WALL = 0.6;
+const BOARD_POST = 1.8;
+const BOARD_THICK = 0.24;
 export const CAGE_APRON = 1.2;
 /** A fence panel's thickness. */
 const CAGE_PANEL = 0.08;
@@ -212,6 +216,7 @@ export class LevelBuilder {
   readonly zones: ZoneDef[] = [];
   readonly portals: PortalDef[] = [];
   readonly arenas: ArenaDef[] = [];
+  readonly boards: BoardDef[] = [];
   readonly secrets: SecretDef[] = [];
   readonly pools: PoolDef[] = [];
   readonly vines: VineDef[] = [];
@@ -761,6 +766,15 @@ export class LevelBuilder {
     }
 
     // So are the loose rock spheres a map strews about: one at a corner stood 10 cm proud of the floor.
+    this.clearLoose(x, z, half, top, top + CAGE_FENCE);
+
+    const arena: ArenaDef = { center: vec3(x, top, z), radius, fenceHeight: CAGE_FENCE };
+    this.arenas.push(arena);
+    return arena;
+  }
+
+  /** Take the loose boulders and props out of a square something is about to stand in. */
+  private clearLoose(x: number, z: number, half: number, top: number, propTop: number): void {
     const cleared: Vec3[] = [];
     for (let i = this.colliders.length - 1; i >= 0; i--) {
       const c = this.colliders[i] as Collider;
@@ -778,15 +792,52 @@ export class LevelBuilder {
       prop.kind === 'rock' && cleared.some((c) => Math.abs(c.x - prop.position.x) < 0.01 && Math.abs(c.z - prop.position.z) < 0.01);
     for (let i = this.props.length - 1; i >= 0; i--) {
       const prop = this.props[i] as PropInstance;
-      const inside = Math.abs(prop.position.x - x) <= half + 0.5 && Math.abs(prop.position.z - z) <= half + 0.5 && prop.position.y < top + CAGE_FENCE;
+      const inside = Math.abs(prop.position.x - x) <= half + 0.5 && Math.abs(prop.position.z - z) <= half + 0.5 && prop.position.y < propTop;
       if (inside || onCleared(prop)) this.props.splice(i, 1);
     }
     // Colliders were taken out as well as added, so a count no longer says the probe is current.
     this.probe = null;
+  }
 
-    const arena: ArenaDef = { center: vec3(x, top, z), radius, fenceHeight: CAGE_FENCE };
-    this.arenas.push(arena);
-    return arena;
+  /**
+   * A walled pool standing on level ground: water to dive into on a map whose floor is not terrain
+   * and cannot be dug. The walls are low enough to climb over and high enough to swim behind.
+   */
+  tank(x: number, z: number, half: number, groundY: number, height: number, surface: keyof typeof SURFACES, zone: string): PoolDef {
+    const wall = TANK_WALL / 2;
+    this.clearLoose(x, z, half + TANK_WALL, groundY + height, groundY + height);
+    for (const side of [-1, 1]) {
+      this.box(vec3(x + side * (half + wall), groundY + height / 2, z), vec3(wall, height / 2, half + TANK_WALL), surface, 0, zone);
+      this.box(vec3(x, groundY + height / 2, z + side * (half + wall)), vec3(half, height / 2, wall), surface, 0, zone);
+    }
+    const pool: PoolDef = { minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half, surfaceY: groundY + height - 0.25, bottomY: groundY, walled: true };
+    this.pools.push(pool);
+    return pool;
+  }
+
+  /**
+   * A diving board: a wooden post standing at (x, z), climbed like anything else, and a plank from
+   * its top reaching `reach` metres along `yaw`, `height` over the water at `surfaceY`.
+   */
+  board(x: number, z: number, groundY: number, surfaceY: number, height: number, yaw: number, reach: number, zone: string): BoardDef {
+    const top = surfaceY + height;
+    const sx = Math.sin(yaw);
+    const cz = Math.cos(yaw);
+    const post = BOARD_POST / 2;
+    this.clearLoose(x, z, BOARD_POST, groundY + 2, top);
+    const foot = groundY - 0.5;
+    const under = top - BOARD_THICK;
+    this.box(vec3(x, (under + foot) / 2, z), vec3(post, (under - foot) / 2, post), 'wood', yaw, zone);
+    const mid = (reach - post) / 2;
+    this.box(vec3(x + sx * mid, top - BOARD_THICK / 2, z + cz * mid), vec3(post, BOARD_THICK / 2, (reach + post) / 2), 'wood', yaw, zone);
+    const def: BoardDef = {
+      foot: vec3(x - sx * (post + 1.6), groundY, z - cz * (post + 1.6)),
+      deck: vec3(x, top, z),
+      tip: vec3(x + sx * reach, top, z + cz * reach),
+      height,
+    };
+    this.boards.push(def);
+    return def;
   }
 
   /**
@@ -1153,6 +1204,7 @@ export class LevelBuilder {
       zones: this.zones,
       portals: this.portals,
       arenas: this.arenas,
+      ...(this.boards.length > 0 ? { boards: this.boards } : {}),
       secrets: this.secrets,
       ...(this.pools.length > 0 ? { pools: this.pools } : {}),
       ...(this.vines.length > 0 ? { vines: this.vines } : {}),

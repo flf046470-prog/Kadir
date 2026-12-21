@@ -57,6 +57,9 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
   buildSpawns(b);
   // The fight cage, out on the flat south-west of the doors (measured: the nearest clear 16 m disc).
   b.cage(-22, 0, -16, 'flat');
+  // The station's stock tank, south of the road, with boards to jump off: the one deep water out here.
+  const tank = b.tank(12, -46, 5, 0, 3, 'corrugatedIron', 'flat');
+  for (const [x, height] of [[8.6, 3], [12, 6], [15.4, 9]] as const) b.board(x, -53.2, 0, tank.surfaceY, height, 0, 5, 'flat');
 
   b.zone('flat', vec3(0, 0, 0), 72, 'jungle', 0);
   b.zone('gorge', vec3(-74, -8, 0), 34, 'canyon', 0.25);
@@ -88,7 +91,8 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
     // 7: the creek runs in a channel cut 0.3 m into the bed, so the water is the ground in it.
     // 8: boundary walls stop where their run ends instead of padding onto the floor beside it.
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
-    version: 10,
+    // 11: a stock tank with diving boards, and an eleventh door (Cannonball).
+    version: 11,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every

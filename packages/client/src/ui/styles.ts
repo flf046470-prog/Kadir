@@ -170,6 +170,7 @@ export const UI_CSS = `
 /* The selected slot is the one the fire button uses, so it is the one that must be unmistakable. */
 .kc-slot--on { border-color: #ffd166; background: rgba(255,209,102,.18); }
 .kc-slot--cooling { opacity: .55; }
+.kc-breath { background: #5cc8ff !important; }
 .kc-pill--warn { background: rgba(239,71,111,.85); }
 
 /* In-round shop. Anchored right so it never covers the headline or the player. */

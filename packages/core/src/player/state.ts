@@ -192,6 +192,8 @@ export interface PlayerState {
    * stopped the launch dead: off a wall, grab held, a launch moved nobody.
    */
   regripTimer: number;
+  /** Seconds until a hand can throw water again (`throwWater`). Not on the wire: it paces an event. */
+  splashTimer: number;
 
   coyoteTimer: number;
   jumpBufferTimer: number;
@@ -321,6 +323,7 @@ export function createPlayerState(options: CreatePlayerOptions): PlayerState {
     chargeHeld: false,
     jumpHeld: false,
     regripTimer: 0,
+    splashTimer: 0,
 
     coyoteTimer: 0,
     jumpBufferTimer: 0,

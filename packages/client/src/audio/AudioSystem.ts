@@ -227,6 +227,9 @@ export class AudioSystem {
       case 'handTap':
         this.handTap(at, event.magnitude, event.material);
         break;
+      case 'splash':
+        this.splash(at, Math.min(5, event.magnitude * 0.6));
+        break;
       case 'release':
         this.click(at, 240, 0.05);
         break;

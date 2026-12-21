@@ -154,7 +154,7 @@ export class Bot {
     others: Iterable<PlayerState>,
     level: LevelDef,
     dt: number,
-    objective: { x: number; y: number; z: number; arrive?: boolean; brawl?: boolean } | null = null,
+    objective: { x: number; y: number; z: number; arrive?: boolean; brawl?: boolean; tuck?: boolean } | null = null,
   ): InputIntent {
     const precise = objective?.arrive === true;
     const intent = this.intent;
@@ -356,6 +356,10 @@ export class Bot {
      * within ten metres. Being blocked means go *round*, which is entirely a steering problem, and
      * the rhythmic hop already in `think` clears anything low enough to be worth clearing.
      */
+
+    // Up, and out over the edge when there is one: `swim` reads the button as nothing else.
+    if (self.swimming && objective && !target) intent.buttons |= Buttons.Jump;
+    if (objective?.tuck && !self.grounded && self.velocity.y < -3) intent.buttons |= Buttons.Crouch;
 
     intent.tick = 0;
     return intent;

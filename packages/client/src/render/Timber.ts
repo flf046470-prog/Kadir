@@ -1,0 +1,217 @@
+import * as THREE from 'three';
+import { Rand } from '@kc/core';
+import type { BoxCollider, Collider } from '@kc/core';
+import { fbm, heightToNormal } from './noise.js';
+
+/**
+ * Things built out of wood: diving boards, tree-village platforms, sheds, crates.
+ *
+ * They were drawn as their boxes in the `wood` surface, which is bark, so a plank was a slab of tree
+ * and a shed was a block of it. Somebody sawed these: they are drawn as boards laid side by side with
+ * a gap between them, each its own length of grain, its own colour and very slightly its own height.
+ *
+ * **Inside the box, always**, and flush with its top and sides to within `SINK`: these are stood on,
+ * climbed and hidden behind, so what is drawn is what is there.
+ */
+
+/** A deal board's width, the gap to the next, and how far one may sit below its neighbour. */
+const BOARD = 0.19;
+const GAP = 0.008;
+export const SINK = 0.012;
+/** Thickness of a board nailed to a frame. */
+const SIDING = 0.045;
+/** Below this height a box is a deck of planks; above it, a frame with boards nailed round it. */
+const DECK_HEIGHT = 0.35;
+/** Metres of grain in one tile of the texture. */
+const GRAIN = 1.6;
+
+/** Any wooden box nothing else draws: a branch and a log have their own shapes. */
+export const isTimber = (c: Collider): c is BoxCollider & { drawAs?: undefined } => c.kind === 'box' && c.surface.material === 'wood' && c.drawAs === undefined;
+
+class Joinery {
+  readonly positions: number[] = [];
+  readonly normals: number[] = [];
+  readonly uvs: number[] = [];
+  readonly colors: number[] = [];
+
+  constructor(
+    private readonly rand: Rand,
+    private readonly place: (x: number, y: number, z: number) => THREE.Vector3,
+    private readonly turn: (x: number, y: number, z: number) => THREE.Vector3,
+  ) {}
+
+  /** One sawn board, its grain along `along` (0 x, 1 y, 2 z). */
+  board(lo: [number, number, number], hi: [number, number, number], along: 0 | 1 | 2): void {
+    const u0 = this.rand.range(0, 1);
+    const v0 = this.rand.range(0, 1);
+    const tone = this.rand.range(0.72, 1.06);
+    const warm = this.rand.range(0.96, 1.05);
+    for (let axis = 0; axis < 3; axis++) {
+      const a = (axis + 1) % 3;
+      const b = (axis + 2) % 3;
+      // A sawn end is darker than a face, and shows none of its length.
+      const end = axis === along ? 0.62 : 1;
+      for (const side of [0, 1]) {
+        const corner = (i: number, j: number): [number, number, number] => {
+          const p: [number, number, number] = [0, 0, 0];
+          p[axis] = (side ? hi : lo)[axis] as number;
+          p[a] = (i ? hi : lo)[a] as number;
+          p[b] = (j ? hi : lo)[b] as number;
+          return p;
+        };
+        const quad = side ? [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)] : [corner(0, 0), corner(0, 1), corner(1, 1), corner(1, 0)];
+        const n = this.turn(axis === 0 ? (side ? 1 : -1) : 0, axis === 1 ? (side ? 1 : -1) : 0, axis === 2 ? (side ? 1 : -1) : 0);
+        const across = axis === along ? a : a === along ? b : a;
+        for (const k of [0, 1, 2, 0, 2, 3]) {
+          const p = quad[k] as [number, number, number];
+          const w = this.place(p[0], p[1], p[2]);
+          this.positions.push(w.x, w.y, w.z);
+          this.normals.push(n.x, n.y, n.z);
+          this.uvs.push(u0 + (axis === along ? (p[b] as number) : (p[along] as number)) / GRAIN, v0 + (p[across] as number) / GRAIN);
+          this.colors.push(tone * end * warm, tone * end, (tone * end) / warm);
+        }
+      }
+    }
+  }
+}
+
+/** Boards across [lo, hi] at the board's width, as near as a whole number of them comes. */
+function courses(lo: number, hi: number): [number, number][] {
+  const n = Math.max(1, Math.round((hi - lo) / BOARD));
+  const w = (hi - lo) / n;
+  return Array.from({ length: n }, (_, i) => [lo + i * w + (i === 0 ? 0 : GAP / 2), lo + (i + 1) * w - (i === n - 1 ? 0 : GAP / 2)]);
+}
+
+/** Every timber box as one mesh of boards, in world coordinates. */
+export function timberGeometry(boxes: readonly BoxCollider[], seed: number): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  boxes.forEach((box, index) => {
+    const rand = new Rand((seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0);
+    const s = Math.sin(box.yaw);
+    const c = Math.cos(box.yaw);
+    const turn = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x * c + z * s, y, -x * s + z * c);
+    const j = new Joinery(rand, (x, y, z) => turn(x, y, z).add(new THREE.Vector3(box.center.x, box.center.y, box.center.z)), turn);
+    const { x: hx, y: hy, z: hz } = box.half;
+    if (hy * 2 <= DECK_HEIGHT) {
+      // Boards the long way, on bearers across under them.
+      const thick = Math.min(hy * 2, 0.06 + hy * 0.3);
+      const long: 0 | 2 = hx >= hz ? 0 : 2;
+      const wide = long === 0 ? hz : hx;
+      const length = long === 0 ? hx : hz;
+      for (const [a, b] of courses(-wide, wide)) {
+        const drop = rand.range(0, SINK);
+        const lo: [number, number, number] = [-hx, hy - thick, -hz];
+        const hi: [number, number, number] = [hx, hy - drop, hz];
+        lo[2 - long] = a;
+        hi[2 - long] = b;
+        j.board(lo, hi, long);
+      }
+      if (hy * 2 - thick > 0.03) {
+        const bearers = Math.max(2, Math.round((length * 2) / 1.4) + 1);
+        for (let i = 0; i < bearers; i++) {
+          const at = -length + 0.09 + ((length * 2 - 0.18) * i) / (bearers - 1);
+          const lo: [number, number, number] = [-hx * 0.97, -hy, -hz * 0.97];
+          const hi: [number, number, number] = [hx * 0.97, hy - thick, hz * 0.97];
+          lo[long] = at - 0.055;
+          hi[long] = at + 0.055;
+          j.board(lo, hi, (2 - long) as 0 | 2);
+        }
+      }
+    } else {
+      // A post at each corner, boards nailed between them, and a deck on top.
+      const post = Math.min(0.13, hx * 0.4, hz * 0.4);
+      const cap = 0.05;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          j.board([sx > 0 ? hx - post : -hx, -hy, sz > 0 ? hz - post : -hz], [sx > 0 ? hx : -hx + post, hy - cap, sz > 0 ? hz : -hz + post], 1);
+        }
+      }
+      for (const [a, b] of courses(-hy, hy - cap)) {
+        const inset = 0.008 + rand.range(0, SINK * 0.6);
+        for (const side of [-1, 1]) {
+          const x0 = side > 0 ? hx - SIDING : -hx + inset;
+          const z0 = side > 0 ? hz - SIDING : -hz + inset;
+          j.board([-hx + post, a, z0], [hx - post, b, side > 0 ? hz - inset : -hz + SIDING], 0);
+          j.board([x0, a, -hz + post], [side > 0 ? hx - inset : -hx + SIDING, b, hz - post], 2);
+        }
+      }
+      for (const [a, b] of courses(-hz, hz)) j.board([-hx, hy - cap, a], [hx, hy - rand.range(0, SINK * 0.5), b], 0);
+    }
+    for (const [from, to] of [[j.positions, positions], [j.normals, normals], [j.uvs, uvs], [j.colors, colors]] as const) for (const v of from) to.push(v);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** Sawn, weathered softwood: grain along u, a knot or two, tileable both ways. */
+export function grainTextures(size = 256): { map: THREE.DataTexture; normalMap: THREE.DataTexture } {
+  const height = new Float32Array(size * size);
+  const data = new Uint8Array(size * size * 4);
+  const knots = [[0.23, 0.31, 0.03], [0.71, 0.78, 0.024], [0.55, 0.12, 0.018]] as const;
+  const wrap = (d: number): number => d - Math.round(d);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const v = y / size;
+      // Grain bends round a knot rather than running through it.
+      let bend = 0;
+      let knot = 0;
+      for (const [ku, kv, r] of knots) {
+        const du = wrap(u - ku) / 3;
+        const dv = wrap(v - kv);
+        const d = Math.hypot(du, dv);
+        bend += Math.sign(dv) * r * 0.9 * Math.exp(-((d / (r * 2.2)) ** 2));
+        knot = Math.max(knot, 1 - Math.min(1, d / r));
+      }
+      const wander = (fbm(u, v, { frequency: 2, octaves: 3, lacunarity: 2, gain: 0.5 }, 11) - 0.5) * 0.05;
+      const across = v + wander - bend;
+      const ring = 0.5 + 0.5 * Math.sin(across * Math.PI * 2 * 9 + fbm(u, v, { frequency: 3, octaves: 2, lacunarity: 2, gain: 0.5 }, 5) * 5);
+      const fibre = fbm(u, v * 1, { frequency: 4, octaves: 2, lacunarity: 2, gain: 0.5 }, 23) * 0.4 + fibreAt(u, across, size) * 0.6;
+      const h = 0.3 * ring ** 0.7 + 0.25 + 0.45 * fibre - knot * 0.35;
+      height[y * size + x] = h;
+      // Weathered: silver where it stands proud, brown in the grooves.
+      const t = Math.min(1, Math.max(0, h));
+      const i = (y * size + x) * 4;
+      data[i] = 92 + 88 * t - knot * 60;
+      data[i + 1] = 66 + 80 * t - knot * 50;
+      data[i + 2] = 44 + 66 * t - knot * 36;
+      data[i + 3] = 255;
+    }
+  }
+  const make = (pixels: Uint8Array | Uint8ClampedArray, srgb: boolean): THREE.DataTexture => {
+    const texture = new THREE.DataTexture(new Uint8Array(pixels), size, size, THREE.RGBAFormat);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = 8;
+    if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    return texture;
+  };
+  return { map: make(data, true), normalMap: make(heightToNormal(height, size, 1.3), false) };
+}
+
+/** Fibres: noise a hair wide and a hand long. Whole numbers of them each way, so the tile closes. */
+function fibreAt(u: number, v: number, size: number): number {
+  const row = Math.floor((((v % 1) + 1) % 1) * size * 0.5);
+  const hash = (n: number): number => {
+    const s = Math.sin(n * 127.1) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const cells = 6;
+  const at = u * cells + hash(row) * cells;
+  const i = Math.floor(at);
+  const f = at - i;
+  const mix = f * f * (3 - 2 * f);
+  return hash(row * 31.7 + (i % cells)) * (1 - mix) + hash(row * 31.7 + ((i + 1) % cells)) * mix;
+}

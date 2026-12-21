@@ -8,7 +8,7 @@ import { heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '../physics/
 import { vec3 } from '../math/vec3.js';
 import type { Vec3 } from '../math/vec3.js';
 import { Rand } from '../math/rand.js';
-import { createIntent } from '../input/intent.js';
+import { Buttons, createIntent } from '../input/intent.js';
 import { respawnPlayer } from '../player/state.js';
 import { Simulation } from '../sim/simulation.js';
 import '../modes/index.js';
@@ -264,9 +264,11 @@ describe('pools', () => {
           respawnPlayer(player, vec3((pool.minX + pool.maxX) / 2, pool.bottomY + 0.05, (pool.minZ + pool.maxZ) / 2), sim.tick);
           const intent = createIntent();
           intent.moveZ = 1;
+          // A tank's side is climbed, by the same grab as any wall.
+          if (pool.walled) intent.buttons = Buttons.GrabLeft | Buttons.GrabRight;
           intent.lookYaw = (k / 16) * Math.PI * 2;
           let ticks = 0;
-          const out = (): boolean => player.grounded && player.position.y > pool.surfaceY;
+          const out = (): boolean => (player.grounded || (pool.walled === true && player.climbing)) && player.position.y > pool.surfaceY;
           for (; ticks < 600 && !out(); ticks++) {
             sim.setIntent('a', intent);
             sim.step();

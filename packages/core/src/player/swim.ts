@@ -54,6 +54,34 @@ const _step = vec3();
 const _at = vec3();
 const _wall = makeSurfaceQueryResult();
 
+/** Seconds of breath in a full bar, how fast it comes back at the surface (per second), and how much is enough to dive on. */
+export const BREATH_SECONDS = 20;
+const BREATH_BACK = 30;
+const BREATH_ENOUGH = 30;
+/** How fast a hand has to go through the surface to throw it, m/s, how near the surface it has to be, and how often. */
+const THROW_SPEED = 2.6;
+const THROW_REACH = 0.35;
+const THROW_EVERY = 0.35;
+
+/**
+ * A palm or a fist driven along the surface throws water ahead of it — at a friend, which is the
+ * whole use of it. A tracked hand is judged by its own speed against the body, so swimming past is
+ * not splashing; a button player's punch in the water is the same gesture.
+ */
+export function throwWater(player: PlayerState, ctx: { pools?: readonly PoolDef[]; events: SimEventQueue; tick: number }): void {
+  if (!ctx.pools || player.splashTimer > 0) return;
+  for (const hand of player.hands) {
+    if (!(hand.tracked || hand.striking) || hand.anchored || hand.jumped) continue;
+    if (v3length(hand.localVelocity) < THROW_SPEED || Math.hypot(hand.velocity.x, hand.velocity.z) < THROW_SPEED) continue;
+    const pool = poolAt(ctx.pools, hand.world.x, hand.world.y, hand.world.z);
+    if (!pool || Math.abs(pool.surfaceY - hand.world.y) > (hand.tracked ? THROW_REACH : 0.9)) continue;
+    player.splashTimer = THROW_EVERY;
+    v3set(_at, hand.world.x, pool.surfaceY, hand.world.z);
+    ctx.events.emit('splash', player.id, _at, ctx.tick, v3length(hand.velocity), { data: Math.atan2(hand.velocity.x, hand.velocity.z) });
+    return;
+  }
+}
+
 /** The pool whose footprint holds this point, down to its bed. */
 export function poolAt(pools: readonly PoolDef[] | undefined, x: number, y: number, z: number): PoolDef | null {
   if (!pools) return null;
@@ -134,7 +162,13 @@ export function swim(
   player.sprinting = false;
   player.charge = 0;
   player.chargeHeld = false;
-  player.stamina = Math.min(100, player.stamina + 9 * dt);
+  // Breath is stamina: already on the wire, already predicted, and already the thing that runs out.
+  // Spent, a swimmer is `winded` and comes up — nobody drowns, but nobody can sit on the bed for a
+  // whole round either, which is what a hiding place with no price was.
+  player.stamina = Math.max(0, Math.min(100, player.stamina + (under ? -100 / BREATH_SECONDS : BREATH_BACK) * dt));
+  if (player.stamina <= 0) player.winded = true;
+  else if (player.stamina >= BREATH_ENOUGH) player.winded = false;
+  const gasping = player.winded && under;
   player.height += (cfg.standHeight - player.height) * Math.min(1, dt * 12);
 
   // Implicit, so no speed and no tick length can make the drag overshoot into pushing back.
@@ -158,11 +192,11 @@ export function swim(
   const control = (player.staggerTimer > 0 ? cfg.staggerControl : 1) * snare;
 
   const jump = hasButton(intent.buttons, Buttons.Jump);
-  const dive = hasButton(intent.buttons, Buttons.Crouch);
-  const rise = jump && under && !dive;
+  const dive = hasButton(intent.buttons, Buttons.Crouch) && !player.winded;
+  const rise = (jump || gasping) && under && !dive;
   // Under the surface forward is where the player looks; on it, along it, or looking down at
   // somebody below would put the swimmer's own face in the water.
-  const pitch = under ? player.pitch : 0;
+  const pitch = under && !gasping ? player.pitch : 0;
   let wx = right.x * intent.moveX + forward.x * Math.cos(pitch) * intent.moveZ;
   let wy = dive ? -1 : rise ? 1 : Math.sin(pitch) * intent.moveZ;
   let wz = right.z * intent.moveX + forward.z * Math.cos(pitch) * intent.moveZ;

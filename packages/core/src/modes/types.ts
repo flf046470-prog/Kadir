@@ -215,5 +215,7 @@ export type GameModeFactory = (def: GameModeDef) => GameMode;
  * `arrive`: slow down and stop on the point rather than run through it (Roo Ball, a fighter's
  * corner). `brawl`: the objective is not a place but a fight — box the nearest player of another
  * team (`red`/`blue`) who is still in it; the point is only where the fight is.
+ * `tuck`: jumping off something on purpose — run off the edge without stopping and curl up on the
+ * way down (Cannonball).
  */
-export type Objective = Vec3 & { arrive?: boolean; brawl?: boolean };
+export type Objective = Vec3 & { arrive?: boolean; brawl?: boolean; tuck?: boolean };

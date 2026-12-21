@@ -4200,6 +4200,26 @@ frame to frame for wakes, breath, drips (4 s after climbing out) and balls.
   under, everything but voices goes through a 520 Hz low-pass (`setUnderwater`).
 - Drops live exactly as long as their arc (`airTime`), so none is seen falling through the surface.
 
+## Cannonball, breath and thrown water
+
+- **Cannonball** (`modes/cannonball.ts`, twelfth mode, eleventh door): the best single dive of the round
+  wins. Metres fallen × 8, tuck (crouch in the air) ×1.25, inside the floating ring ×1.2, +6 for each
+  player within 4 m. It is played off `LevelDef.boards` (3, 6 and 9 m, `LevelBuilder.board`) over the
+  jungle's pool and, on the two maps whose floor is a box and cannot be dug, a walled `tank`.
+- **Breath is `stamina`**: 20 s under, back in about 3 at the surface, and at nothing the swimmer is
+  `winded` and floats up whatever they hold. Nobody drowns; it ends sitting on the bed for a round. Both
+  were already on the wire, so nothing was added to it. The HUD's charge bar shows it, the wrist too.
+- **`splash`**: a tracked hand, or a button player's punch, driven through the surface at 2.6 m/s throws
+  water along its own direction. Whoever is in the way drips, and gets it in the face.
+- A bot swimming to an objective holds jump: `swim` reads that as up, and out over an edge.
+
+## Timber
+
+Every wooden box nothing else draws (`isTimber`) is boards now (`render/Timber.ts`): decks on bearers,
+or siding nailed between corner posts, inside the box and flush with its top. They were drawn in the
+`wood` surface, which is bark. `metal` is corrugated iron, ribs up the wall, and opts out of
+`TRI_VARIED`, whose turned second read would weave them.
+
 ## Swinging vines
 
 `LevelDef.vines` are ropes with no collider, hung by `LevelBuilder.vine`, which refuses one with
