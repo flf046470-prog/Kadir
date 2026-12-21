@@ -36,6 +36,7 @@ function standing(id = 'kangaroo'): PlayerSnapshot {
     vz: 0,
     yaw: 0,
     pitch: 0,
+    headY: 1.5,
     flags: SnapFlags.Grounded,
     voice: 0,
     hands: null,

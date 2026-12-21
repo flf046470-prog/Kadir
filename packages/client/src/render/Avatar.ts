@@ -7,6 +7,9 @@ import { measureFootprint } from './ContactShadows.js';
 import type { Footprint } from './ContactShadows.js';
 import { buildCosmetic, disposeCosmetic } from './cosmetics.js';
 import type { CosmeticBuild, CosmeticFrame } from './cosmetics.js';
+import { HandRig, handQuaternion, reachQuaternion } from './HandRig.js';
+import type { ArmPose } from './HandRig.js';
+import type { HandPose } from '../platform/handPose.js';
 
 /**
  * Clip names the renderer asks a model for.
@@ -52,7 +55,38 @@ const JAW_SWING = new THREE.Quaternion();
  * rest of the chain with it. Naming both halves of a pair that the generator always writes
  * together keeps this readable against the rig rather than clever.
  */
-const LEG_BONES = ['thigh.L', 'thigh.R'] as const;
+const LEG_BONES = ['thigh.L', 'thigh.R', 'backupper.L', 'backupper.R'] as const;
+
+/** The top bone of each forelimb, left then right: an animal's arms, or a quadruped's front legs. */
+const ARM_BONES = [['arm.L', 'frontupper.L'], ['arm.R', 'frontupper.R']] as const;
+
+/** What the local client knows about a hand beyond where it is. See `Avatar.handHold`. */
+export interface HandHold {
+  pose: HandPose | null;
+  /** 0 open, 1 a fist; null to read it from the snapshot. */
+  closed: number | null;
+}
+
+/** Where an arm starts with no model to say: below the eyes, a kangaroo's narrow shoulders apart. */
+const SHOULDER_DROP = 0.3;
+const SHOULDER_WIDTH = 0.17;
+const FIST = [1, 1, 1, 1, 1] as const;
+/** Scratch, so posing hands allocates nothing per frame per avatar. */
+const CURL = [0, 0, 0, 0, 0];
+const FACING = new THREE.Vector3();
+const OUTWARDS = new THREE.Vector3();
+const ALONG = new THREE.Vector3();
+const ARM: ArmPose = { shoulder: new THREE.Vector3(), elbowTowards: new THREE.Vector3() };
+
+/**
+ * A rig's bone by the name the generator gave it. three.js strips the dots from glTF node names, so
+ * `thigh.L` loads as `thighL`: looked up as written it matched nothing on any shipped animal, and
+ * every body that was meant to end at the waist kept its legs. The test that said otherwise built
+ * its own skeleton, with the dots in.
+ */
+function boneNamed(root: THREE.Object3D, name: string): THREE.Object3D | undefined {
+  return root.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name)) ?? root.getObjectByName(name);
+}
 
 /**
  * Small, not zero.
@@ -727,6 +761,18 @@ export class Avatar {
    */
   private footprint: Footprint = { across: 0.3, along: 0.3, centre: 0 };
   private handsTracked = false;
+  /** The drawn hands and arms, left then right. Built when a hand is first shown: most avatars never do. */
+  private rigs: [HandRig, HandRig] | null = null;
+  private readonly castShadow: boolean;
+  /**
+   * How the local player's hands are held, left then right: the tracked pose where there is one, and
+   * how closed the hand is where there is not. Remote players leave these alone; their hands cross
+   * the wire as positions, and hold is read from the snapshot's anchored flags.
+   */
+  readonly handHold: [HandHold, HandHold] = [{ pose: null, closed: null }, { pose: null, closed: null }];
+  /** The loaded model's own limbs that this avatar hides, found once when it is attached. */
+  private legBones: THREE.Object3D[] = [];
+  private armBones: (THREE.Object3D | undefined)[] = [];
   private readonly cosmeticFrame: CosmeticFrame = {
     time: 0, dt: 0, origin: new THREE.Vector3(), speed: 0, grounded: true,
   };
@@ -819,6 +865,7 @@ export class Avatar {
   constructor(animalId: string, castShadow: boolean) {
     this.animal = getAnimal(animalId) ?? (getAnimal('kangaroo') as AnimalDef);
     this.hands = [new THREE.Group(), new THREE.Group()];
+    this.castShadow = castShadow;
     this.build(castShadow);
     this.footprint = measureFootprint(this.body, this.body) ?? this.footprint;
   }
@@ -905,6 +952,8 @@ export class Avatar {
     }
 
     this.modelJaw = loaded.scene.getObjectByName('jaw') ?? null;
+    this.legBones = LEG_BONES.flatMap((name) => boneNamed(loaded.scene, name) ?? []);
+    this.armBones = ARM_BONES.map((names) => names.map((name) => boneNamed(loaded.scene, name)).find(Boolean));
     this.applyLegless();
 
     // Captured before a single frame runs, so it is the rig's pose rather than one the mixer has
@@ -1088,14 +1137,21 @@ export class Avatar {
    */
   private applyLegless(): void {
     for (const leg of this.legs) leg.hip.visible = !this.legless;
+    this.hideLimbs();
+  }
 
-    const root = this.modelRoot;
-    if (!root) return;
-    const scale = this.legless ? LEGLESS_BONE_SCALE : 1;
-    for (const name of LEG_BONES) {
-      const bone = root.getObjectByName(name);
-      if (bone) bone.scale.setScalar(scale);
-    }
+  /**
+   * Collapse the model's limbs that are not to be drawn: its legs, and its own arms where the
+   * tracked hands have arms of their own (`HandRig`) and a second pair would hang beside them.
+   *
+   * After every mixer update, not once: each shipped clip keys the scale of every bone, so a bone
+   * collapsed when the model loaded was back at full size on the next frame.
+   */
+  private hideLimbs(): void {
+    const leg = this.legless ? LEGLESS_BONE_SCALE : 1;
+    for (const bone of this.legBones) bone.scale.setScalar(leg);
+    const arm = this.handsTracked ? LEGLESS_BONE_SCALE : 1;
+    for (const bone of this.armBones) bone?.scale.setScalar(arm);
   }
 
   /**
@@ -1407,14 +1463,9 @@ export class Avatar {
     // capsule pointing backwards is the thing that made the old avatar look like a toy.
     this.buildTail(visual.tail, bodyMat, accentMat, castShadow);
 
-    // Hands: visible for everyone, but only VR players drive them from real tracking.
-    const handGeo = this.geo(new THREE.SphereGeometry(0.09, 7, 6));
-    for (const hand of this.hands) {
-      const mesh = new THREE.Mesh(handGeo, accentMat);
-      mesh.castShadow = castShadow;
-      hand.add(mesh);
-      this.group.add(hand);
-    }
+    // Hands: visible for everyone, but only VR players drive them from real tracking. What is in
+    // them is built by `poseHands`.
+    for (const hand of this.hands) this.group.add(hand);
 
     this.sockets.head = new THREE.Group();
     this.sockets.head.position.y = 0.2;
@@ -1850,7 +1901,58 @@ export class Avatar {
       }
     }
 
+    this.poseHands(snapshot);
+
     this.updateNameplate(cameraPosition);
+  }
+
+  /**
+   * Turn each drawn hand the way it is held, bend its fingers and join it to the body.
+   */
+  private poseHands(snapshot: PlayerSnapshot): void {
+    if (!this.hands.some((hand) => hand.visible)) return;
+    if (!this.rigs) {
+      const { body: arm, accent, belly: pad } = this.animal.visual;
+      // Paws are the accent colour, as on the models. A person's hands are their skin, not a sleeve.
+      const hand = this.animal.id === 'human' ? pad : accent;
+      this.rigs = [
+        new HandRig(0, { arm, hand, pad }, this.castShadow),
+        new HandRig(1, { arm, hand, pad }, this.castShadow),
+      ];
+      this.rigs.forEach((rig, i) => this.hands[i]!.add(rig.mesh));
+    }
+    // A glove is modelled round a closed fist, and straight fingers would stick out of it.
+    const gloved = this.cosmetics.some((build) => build.handNodes.length > 0);
+    const facing = FACING.set(Math.sin(snapshot.yaw), 0, Math.cos(snapshot.yaw));
+    for (let i = 0; i < 2; i++) {
+      const hand = this.hands[i] as THREE.Group;
+      const rig = this.rigs[i] as HandRig;
+      const hold = this.handHold[i] as HandHold;
+      // The body's right is (-cos yaw, 0, sin yaw), as in `locomotion.ts`.
+      const outwards = OUTWARDS.set(-facing.z, 0, facing.x).multiplyScalar(i === 0 ? -1 : 1);
+      const { shoulder, elbowTowards } = ARM;
+      const bone = this.body.visible ? this.armBones[i] : undefined;
+      if (bone) {
+        // The model's own shoulder, wherever its clip has carried it.
+        bone.getWorldPosition(shoulder).sub(this.group.position);
+      } else {
+        shoulder.set(0, snapshot.headY - SHOULDER_DROP, 0).addScaledVector(outwards, SHOULDER_WIDTH).addScaledVector(facing, -0.04);
+      }
+      elbowTowards.set(0, -1, 0).addScaledVector(outwards, 0.55).addScaledVector(facing, -0.25);
+
+      if (hold.pose) handQuaternion(hand.quaternion, hold.pose.palm);
+      else reachQuaternion(hand.quaternion, ALONG.subVectors(hand.position, shoulder), outwards, facing);
+
+      const anchored = (snapshot.flags & (i === 0 ? SnapFlags.AnchoredLeft : SnapFlags.AnchoredRight)) !== 0;
+      if (gloved) rig.curl(FIST);
+      else if (hold.pose?.jointed) rig.setJoints(hold.pose);
+      else if (hold.pose) rig.curl(hold.pose.curl);
+      else {
+        const closed = hold.closed ?? (anchored ? 0.8 : 0.25);
+        rig.curl(CURL.fill(closed));
+      }
+      rig.poseArm(hand, ARM);
+    }
   }
 
   /**
@@ -1874,6 +1976,7 @@ export class Avatar {
     // A real jump lands on its own; the bound picks up from a fresh stance after it.
     if (!grounded) this.boundPhase = 0;
     (this.mixer as THREE.AnimationMixer).update(dt);
+    this.hideLimbs();
 
     // Crouch is a state the clips do not cover, and it changes the player's actual capsule
     // height, so it stays a scale — the one piece of procedural posing the model path keeps.
@@ -1914,7 +2017,9 @@ export class Avatar {
     if (this.handsTracked !== Boolean(hands)) {
       this.handsTracked = Boolean(hands);
       this.placeHandCosmetics();
+      this.hideLimbs();
     }
+    this.poseHands(snapshot);
   }
 
   private updateNameplate(cameraPosition: THREE.Vector3): void {
@@ -2020,6 +2125,7 @@ export class Avatar {
     this.clearCosmetics();
     for (const material of this.materials) disposeMaterial(material);
     for (const geometry of this.geometries) geometry.dispose();
+    for (const rig of this.rigs ?? []) rig.dispose();
     this.group.removeFromParent();
     this.group.clear();
   }

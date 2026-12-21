@@ -4055,6 +4055,36 @@ The terrain material gets its own program key: surface materials share `triplana
 handed the terrain's program reads the missing attribute as 0 and goes black. Seven mutations, each
 failing `groundOcclusion.test.ts`. Not yet checked in a rendered frame.
 
+## Hands with fingers, arms, and legs that had never come off
+
+What anyone saw of a hand was a 9 cm ball: in a headset, in first person, on every VR player.
+`render/HandRig.ts` is an arm and a five-fingered hand as **one skinned mesh** (18 bones, every part
+rigid to one bone, one draw call an arm), built the first time a hand is shown, in the animal's
+colours. Rendered and looked at for seven animals, open, pointing, in a fist and gloved.
+
+- **Bare hands draw the runtime's own joints**; a controller draws its trigger as the index finger,
+  its squeeze as the other three and a thumb touch as the thumb (`platform/handPose.ts`,
+  `VRInput.handPose`). Presentation only: nothing of it is sent, and a remote player's hand is turned
+  along their arm (`reachQuaternion`), closed when the snapshot says anchored.
+- **Frames.** The hand is +Z to the fingers, +Y out of its back (the gloves' frame); WebXR joints are
+  -Z along the bone, half a turn away. A *grip* space is neither: -Z towards the thumb, +X out of the
+  back of the right hand and -X of the left's, fingers along -Y. The palm is -Y, so a finger closes
+  about +X.
+- **Tracked arms replace the model's own** (`ARM_BONES`), starting at the model's shoulder bone. The
+  frog has no arm bones; its forearms are moulded on.
+- **First person rests the hands in the corners of the view** (`ViewHands`) and takes them to where
+  the simulation has them within 0.05 s of a throw, guard or grab (a throw extends in 0.09 s).
+- **The legs had never come off a real animal.** `setLegless` looked up `thigh.L`; three.js loads it
+  as `thighL` — the trap this file already names. And fixing the name was not enough: every shipped
+  clip keys the *scale* of every bone, so a bone collapsed once is back next frame; `hideLimbs` runs
+  after each mixer update. The old test built its own skeleton, dots in, no clips. `HandRig.test.ts`
+  loads all sixteen files with their clips playing. Quadrupeds lose their back legs and keep the
+  front pair, which are their arms. Found by looking at a store screenshot.
+- **Left was whichever controller connected first.** three.js numbers controllers by connection and
+  the trackers' order was read as left and right; `VRInput.handAt` goes by `handedness`.
+
+Eleven mutations, each failing its own test (one more survived until the single-hand case was asked).
+
 ## Contact shadows where there is no shadow map
 
 Every headset below the high tier and the low tier on every flat screen draw no shadow map

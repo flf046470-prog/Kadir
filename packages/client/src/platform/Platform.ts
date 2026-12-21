@@ -1,4 +1,5 @@
 import type { InputIntent, Settings, QualityTier } from '@kc/core';
+import type { HandPose } from './handPose.js';
 import type { HapticEvent } from './vr/comfort.js';
 import { TARGET_FPS } from '../render/governor.js';
 
@@ -122,6 +123,8 @@ export interface PlatformInput {
   readonly focused?: boolean;
   /** False for a tracked hand that must not be drawn this frame (a bare hand the runtime lost). VR only. */
   handVisible?(index: number): boolean;
+  /** How a tracked hand (0 left, 1 right) is held this frame, for drawing it; null if it is not tracked. VR only. */
+  handPose?(index: number): HandPose | null;
   feedback?(event: HapticEvent, hand?: 'left' | 'right' | 'both', scale?: number): void;
   /**
    * Point the view where the simulation just turned the player (a `placed` event).

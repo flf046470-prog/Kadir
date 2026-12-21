@@ -3,6 +3,7 @@ import { Buttons, createHandIntent } from '@kc/core';
 import type { InputIntent, Settings } from '@kc/core';
 import type { PlatformInput } from '../Platform.js';
 import type { Renderer } from '../../render/Renderer.js';
+import { HAND_JOINTS, type HandPose } from '../handPose.js';
 import { fistStrength, grabThresholdFor, handScaleFrom, hapticFor, pinchStrength, shapeGrip } from './comfort.js';
 import { FrameRateMeter, displayRateOf } from './displayRate.js';
 import { shapeStick } from '../stick.js';
@@ -24,6 +25,8 @@ interface HandTracker {
   palm: THREE.Vector3 | null;
   /** A bare hand the runtime has lost (its joints have no pose): held where it was, and not drawn. */
   lost: boolean;
+  /** How the hand is held, for drawing it. */
+  pose: HandPose;
 }
 
 const HAND_LOCAL = new THREE.Vector3();
@@ -146,7 +149,30 @@ export class VRInput implements PlatformInput {
 
   /** Whether hand `i` should be drawn: false for a bare hand the runtime has lost (VRC.Quest.Input.6). */
   handVisible(i: number): boolean {
-    return !this.hands[i]?.lost;
+    return !this.handAt(i).lost;
+  }
+
+  /** How hand `i` (0 left, 1 right) is held this frame, for drawing it. */
+  handPose(i: number): HandPose | null {
+    const hand = this.handAt(i);
+    return hand.tracked ? hand.pose : null;
+  }
+
+  /**
+   * The tracker holding the left (0) or the right (1) hand.
+   *
+   * three.js numbers controllers in the order they connect, and nothing in WebXR says the left one
+   * connects first. The trackers' own order was read as left and right, so a headset whose right
+   * controller woke first played with its hands swapped: the simulation's left hand was the right
+   * one, and every buzz meant for a hand (chosen by handedness) went to the other.
+   */
+  private handAt(i: number): HandTracker {
+    const side = i === 0 ? 'left' : 'right';
+    const named = this.hands.find((hand) => hand.source?.handedness === side);
+    if (named) return named;
+    const own = this.hands[i] as HandTracker;
+    const other = this.hands[1 - i] as HandTracker;
+    return own.source?.handedness === (i === 0 ? 'right' : 'left') ? other : own;
   }
 
   /** Fired when the XR session starts/ends so the app can switch UI hosts. */
@@ -177,6 +203,12 @@ export class VRInput implements PlatformInput {
       gripValue: 0,
       palm: null,
       lost: false,
+      pose: {
+        palm: new THREE.Quaternion(),
+        joints: HAND_JOINTS.map(() => new THREE.Quaternion()),
+        jointed: false,
+        curl: [0, 0, 0, 0, 0],
+      },
     };
 
     controller.addEventListener('connected', (event) => {
@@ -290,6 +322,7 @@ export class VRInput implements PlatformInput {
         // pinch is what the Quest trains players to use; a fist is what holding a branch is.
         hand.gripValue = Math.max(readPinch(hand.hand), readFist(hand.hand));
       }
+      readPose(hand);
     }
 
     this.updateTurn(dt, settings);
@@ -400,7 +433,7 @@ export class VRInput implements PlatformInput {
     const threshold = grabThresholdFor(settings.comfort.grabSensitivity);
 
     for (let i = 0; i < 2; i++) {
-      const hand = this.hands[i] as HandTracker;
+      const hand = this.handAt(i);
       const intentHand = out.hands[i];
       if (!intentHand) continue;
 
@@ -534,6 +567,57 @@ function readPalm(hand: THREE.XRHandSpace, out: THREE.Vector3): THREE.Vector3 | 
   base.getWorldPosition(out);
   return out.add(knuckle.getWorldPosition(PALM_TMP)).multiplyScalar(0.5);
 }
+
+/**
+ * How a hand is held, for `HandRig` to draw: the joints themselves for a bare hand, or a
+ * controller's grip space and how far its buttons are pressed.
+ */
+function readPose(hand: HandTracker): void {
+  const { pose } = hand;
+  if (hand.source?.hand) {
+    // A lost hand keeps its last pose, as it keeps its last palm; it is not drawn.
+    if (hand.lost) return;
+    const joints = hand.hand.joints as Record<string, THREE.XRJointSpace | undefined>;
+    const wrist = joints['wrist'];
+    pose.jointed = wrist !== undefined && HAND_JOINTS.every((name) => joints[name]);
+    if (pose.jointed) {
+      wrist!.getWorldQuaternion(pose.palm);
+      HAND_JOINTS.forEach((name, i) => joints[name]!.getWorldQuaternion(pose.joints[i]!));
+      return;
+    }
+  } else {
+    pose.jointed = false;
+  }
+  const buttons = hand.source?.gamepad?.buttons;
+  const grip = hand.gripValue;
+  const trigger = hand.source?.hand ? grip : (buttons?.[0]?.value ?? 0);
+  // A thumb resting on the stick or a face button is down; lifted off them, it is up.
+  const thumb = buttons?.slice(3).some((b) => b.touched || b.pressed) ? 0.7 : 0.15;
+  hand.grip.getWorldQuaternion(pose.palm).multiply(hand.source?.handedness === 'left' ? GRIP_TO_LEFT_PALM : GRIP_TO_RIGHT_PALM);
+  // A hand holding a controller is never quite open.
+  pose.curl[0] = Math.max(thumb, grip * 0.8);
+  pose.curl[1] = 0.2 + 0.8 * trigger;
+  pose.curl[2] = 0.25 + 0.75 * grip;
+  pose.curl[3] = 0.3 + 0.7 * grip;
+  pose.curl[4] = 0.35 + 0.65 * grip;
+}
+
+/**
+ * A grip space's axes to a palm's, in WebXR's joint convention. The specification gives the grip:
+ * -Z along a held rod towards the thumb, +X out of the back of the right hand (-X the left's), so
+ * +Y runs back along the arm and the fingers point along -Y.
+ */
+const GRIP_TO_RIGHT_PALM = gripToPalm(1);
+const GRIP_TO_LEFT_PALM = gripToPalm(-1);
+function gripToPalm(side: 1 | -1): THREE.Quaternion {
+  const m = new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(0, 0, side),
+    new THREE.Vector3(side, 0, 0),
+    new THREE.Vector3(0, 1, 0),
+  );
+  return new THREE.Quaternion().setFromRotationMatrix(m);
+}
+
 const PALM_TMP = new THREE.Vector3();
 const PALM_OUT = new THREE.Vector3();
 

@@ -50,7 +50,7 @@ import type { RigHeightState } from '../platform/vr/comfort.js';
 import { LevelRenderer } from '../render/LevelRenderer.js';
 import { practiceLevelFor } from './practice.js';
 import { drawsFrame } from './backdrop.js';
-import { placedHands } from './firstPerson.js';
+import { ViewHands, placedHandClosed } from './firstPerson.js';
 import { easeCameraTo, thirdPersonCameraTarget } from './thirdPersonCamera.js';
 import { captureFocusOf, captureViewOf } from './captureView.js';
 import type { CaptureView } from './captureView.js';
@@ -259,6 +259,7 @@ export class GameClient {
   private raycastResult = makeRaycastResult();
   private footfallRay = makeRaycastResult();
   private tmpVec = new THREE.Vector3();
+  private readonly viewHands = new ViewHands();
   private tmpVec2 = new THREE.Vector3();
   private bots: Bot[] = [];
   /** Live movement tuning. Only ever applied in solo practice — see `applyTuning`. */
@@ -1331,8 +1332,15 @@ export class GameClient {
       const snapshot = snapshotPlayer(local);
       // In first person the body is hidden, and an authored model's own arms go with it. The
       // simulation's placed hands are what a punch and a guard move (`HandState.world`), so they
-      // are drawn instead: two fists that come into view when they are thrown or raised.
-      if (this.firstPerson && !snapshot.hands) snapshot.hands = placedHands(local);
+      // are drawn instead, and rest in the corners of the view while they do nothing.
+      const tracked = snapshot.hands !== null;
+      if (this.firstPerson && !tracked) {
+        snapshot.hands = this.viewHands.update(local, this.intent.lookYaw, this.intent.lookPitch, dt);
+      }
+      this.localAvatar.handHold.forEach((hold, i) => {
+        hold.pose = tracked ? (this.input.handPose?.(i) ?? null) : null;
+        hold.closed = tracked ? null : placedHandClosed(local, i as 0 | 1);
+      });
       snapshot.x += this.prediction.smoothingOffset.x;
       snapshot.y += this.prediction.smoothingOffset.y;
       snapshot.z += this.prediction.smoothingOffset.z;

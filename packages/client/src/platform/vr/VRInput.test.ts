@@ -268,6 +268,25 @@ describe('a VR grab', () => {
  * The assisted-mode stick, read whole (`platform/stick.ts`). Per axis, a stick pushed within 6.9°
  * of an axis ran along it, and the first speed past the dead zone was an eighth of full.
  */
+describe('a hand holding a controller', () => {
+  it('is drawn the way the grip space says it is held', () => {
+    // The WebXR specification: -Z runs along a held rod towards the thumb, +X comes out of the back
+    // of the right hand and -X of the left's, +Y runs back along the arm.
+    const set = headset();
+    const player = createPlayerState({ id: 'vr', position: vec3(0, 0, 0) });
+    frame(set, player, 0, [[0.2, 1.2, 0.3], [-0.2, 1.2, 0.3]], DEFAULT_SETTINGS);
+    [0, 1].forEach((i) => {
+      const pose = set.input.handPose(i)!;
+      expect(pose.jointed).toBe(false);
+      const grip = set.grips[i]!.getWorldQuaternion(new THREE.Quaternion());
+      const fingers = new THREE.Vector3(0, 0, -1).applyQuaternion(pose.palm);
+      const back = new THREE.Vector3(0, 1, 0).applyQuaternion(pose.palm);
+      expect(fingers.dot(new THREE.Vector3(0, -1, 0).applyQuaternion(grip))).toBeCloseTo(1, 5);
+      expect(back.dot(new THREE.Vector3(i === 1 ? 1 : -1, 0, 0).applyQuaternion(grip))).toBeCloseTo(1, 5);
+    });
+  });
+});
+
 /**
  * A bare hand as the Quest Browser and IWER report it: an input source *with* a `hand` and a
  * one-button gamepad (the pinch, on the trigger's index). three.js poses its joints and leaves the
@@ -321,6 +340,26 @@ describe('bare hands', () => {
     expect(right.pos.x).toBeCloseTo(0.3, 2);
     expect(right.pos.y).toBeCloseTo(1.2, 2);
     expect(right.pos.z).toBeCloseTo(0.4, 2);
+  });
+
+  it('are left and right by what they are, not by which connected first', () => {
+    const { set } = bareHands();
+    const player = createPlayerState({ id: 'vr', position: vec3(0, 0, 0) });
+    // The right hand was seen first, so three.js made it number 0.
+    const trackers = (set.input as unknown as { hands: { source: { handedness: string } }[] }).hands;
+    trackers[0]!.source.handedness = 'right';
+    trackers[1]!.source.handedness = 'left';
+    poseHand(set, 0, new THREE.Vector3(-0.3, 1.2, 0.4), true);
+    poseHand(set, 1, new THREE.Vector3(0.3, 1.2, 0.4), false);
+    const intent = frame(set, player, 0, [[0, 0, 0], [0, 0, 0]], DEFAULT_SETTINGS);
+    // Body-local x is positive to the player's right, whose fist is the closed one.
+    expect(intent.hands![1]!.pos.x).toBeCloseTo(0.3, 2);
+    expect(intent.hands![0]!.pos.x).toBeCloseTo(-0.3, 2);
+    expect(intent.hands![1]!.grip).toBeGreaterThan(intent.hands![0]!.grip);
+    // One hand alone is still the hand it is.
+    Object.assign(trackers[1]!, { source: null, tracked: false });
+    expect(set.input.handPose(1)).not.toBeNull();
+    expect(set.input.handPose(0)).toBeNull();
   });
 
   it('close on a fist as well as on a pinch', () => {
