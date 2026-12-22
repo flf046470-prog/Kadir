@@ -237,7 +237,7 @@ function assertNeverAction(value: never): never {
  */
 /** What the wardrobe calls each slot. */
 const SLOT_NAMES: Record<CosmeticSlot, string> = {
-  skin: 'Coat', pouch: 'Pouch', hat: 'Hat', mask: 'Mask', glasses: 'Glasses', backpack: 'Back', tail: 'Tail', hands: 'Hands', effect: 'Effect', trail: 'Trail', emote: 'Emote',
+  skin: 'Coat', pouch: 'Pouch', hat: 'Hat', mask: 'Mask', glasses: 'Glasses', backpack: 'Backpack', tail: 'Tail', hands: 'Hands', effect: 'Effect', trail: 'Trail', emote: 'Emote',
 };
 
 export class Shell {
