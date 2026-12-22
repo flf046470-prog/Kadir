@@ -4408,7 +4408,7 @@ The human was removed (owner, 2026-12-22): 15 animals. The Hunt's survivors and 
 - `render/refine.ts` welds the sculpt's four parts into one mesh and, at `full` detail, cuts each triangle in four
   on the curve of its corners. A headset and the low tier get `lite`: same colours and eyes, the file's triangles.
 - Hair is 14 instanced layers (`fur` mesh), half of them past 3.5 m, none past 10; `furLayers`. Never in VR.
-- The tiger's head is turned in its sculpt, so faces are measured along the head and not along the body.
+- The tiger's head is turned in its sculpt (`TURNED`), so its eyes and face are laid out in the head's frame.
 - **A shrunk leg bone leaves threads**: a vertex only partly on a shin or a foot hung between the two. It goes wholly
   to the leg now. Snapping the thighs as well opened a hole at the kangaroo's tail.
 - **The yowie never got its sculpt in the game**: `upgradeToModel` asked whether the avatar was a player's. It asks

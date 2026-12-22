@@ -129,7 +129,7 @@ export interface CoatOptions {
 
 /** Layers of hair, and hairs to the metre: about one to five millimetres, a tuft and not a strand. */
 export const SHELLS = 14;
-const HAIRS = 260;
+const HAIRS = 430;
 
 /**
  * Put a coat on a standard material. `coatPos` and `coatNormal` are the bind pose's, so it moves with
@@ -229,7 +229,7 @@ const SHELL_FRAGMENT = /* glsl */ `
   vec2 on = facing.x > facing.y && facing.x > facing.z ? vec2( vCoatPos.y * 0.84 - vCoatPos.z * 0.54, vCoatPos.z * 0.84 + vCoatPos.y * 0.54 ) : facing.y > facing.z ? vCoatPos.xz : vCoatPos.xy;
   // Longer the way it lies than it is wide, so it reads as strokes and not as a towel's loops.
   float lock = texture2D( uCoat, on * vec2( 1.6, 0.5 ) ).r - 0.5;
-  on = on * vec2( ${HAIRS.toFixed(1)}, ${(HAIRS * 0.36).toFixed(1)} ) + ( texture2D( uCoat, on * 2.3 ).rg - 0.5 ) * 2.2;
+  on = on * vec2( ${HAIRS.toFixed(1)}, ${(HAIRS * 0.24).toFixed(1)} ) + ( texture2D( uCoat, on * 2.3 ).rg - 0.5 ) * 2.2;
   vec2 cell = floor( on );
   float hair = furHash( cell );
   vec2 root = fract( on ) - 0.5 - ( vec2( furHash( cell + 7.1 ), furHash( cell + 3.7 ) ) - 0.5 ) * 0.4;

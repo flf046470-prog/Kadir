@@ -132,12 +132,7 @@ const MARKS: Readonly<Record<string, Paint>> = {
     c.over(white, head * (1 - ramp(eye, 0.03, 0.055)));
     c.over(white, head * ramp(eyes.y - 0.045 - p.y, 0, 0.05) * ramp(Math.abs(n.x) + ramp(p.z, nose.z - 0.05, nose.z), 0.2, 0.6));
     c.over(white, bone(...LIMBS) * ramp(p.y, 0.16, 0.05) * 0.5);
-    // The dark lines over each eye and back along the cheeks, and a brick-pink nose.
-    const lines = Math.sin((p.y - eyes.y) * 170 + Math.abs(p.x) * 26 + (mark(53, p, 0.05) - 0.5) * 2.4);
-    const brow = ramp(p.y, eyes.y + 0.06, eyes.y + 0.085);
-    const jowl = ramp(eyes.z - p.z, 0.0, 0.05) * ramp(p.y, eyes.y - 0.2, eyes.y - 0.14);
-    c.over(0x17120f, head * ramp(lines, 0.45, 0.75) * Math.max(brow * ramp(Math.abs(p.x), 0.01, 0.03), jowl) * 0.92);
-    c.over(0x9c6455, near(p, nose, 0.045));
+    c.over(0x9c6455, near(p, nose, 0.04));
     if (p.y > eyes.y + 0.09) c.over(0x17120f, head * ramp(-n.z, 0.1, 0.5));
     extra.fur *= 1 + head * ramp(eyes.z - p.z, 0.05, 0.15) * 1.2;
   },

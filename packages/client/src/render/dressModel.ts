@@ -45,7 +45,28 @@ const PLACED: Readonly<Record<string, { x: number; y: number; radius: number; ri
   panda: { x: 0.07, y: 1.3, radius: 0.021, ring: 0.062, nose: 1.232 },
   raccoon: { x: 0.062, y: 1.4, radius: 0.022 },
   dragon: { x: 0.07, y: 1.4, radius: 0.018 },
+  // The generator's two were on its cheeks; these are under its brow.
+  tiger: { x: 0.073, y: 1.347, radius: 0.023 },
 };
+
+/**
+ * Heads a sculpt has turned from the way its body faces: by how much, and how far its middle line
+ * passes from the body's. Found by folding the head on itself until its halves met. A face is laid
+ * out in this frame, or a tiger's nose is on its cheek.
+ */
+const TURNED: Readonly<Record<string, { yaw: number; off: number }>> = { tiger: { yaw: 0.42, off: -0.245 } };
+const STRAIGHT = { yaw: 0, off: 0 };
+
+/** A point (`w` 1) or a direction (`w` 0) as the head has it, and back. */
+function intoHead(v: THREE.Vector3, { yaw, off }: typeof STRAIGHT, w: 0 | 1): THREE.Vector3 {
+  const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
+  return v.set(v.x * cos - v.z * sin - off * w, v.y, v.x * sin + v.z * cos);
+}
+function outOfHead(v: THREE.Vector3, { yaw, off }: typeof STRAIGHT, w: 0 | 1): THREE.Vector3 {
+  const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
+  const x = v.x + off * w;
+  return v.set(x * cos + v.z * sin, v.y, v.z * cos - x * sin);
+}
 
 interface Triangle {
   part: number;
@@ -197,7 +218,9 @@ function paint(parts: THREE.Mesh[], animalId: string, detail: DressDetail): Dres
   const materials = parts.map((mesh) => mesh.material as THREE.MeshStandardMaterial);
   const kinds = materials.map((m) => m.name.split('_').at(-1) ?? 'body');
   const placed = PLACED[animalId];
-  const patches = placed ? [placeEye(1, placed, points, normals), placeEye(-1, placed, points, normals)] : eyePatches(triangles.filter((t) => kinds[t.part] === 'eye'), points, normals);
+  const turn = TURNED[animalId] ?? STRAIGHT;
+  const [ahead, facing] = [points.map((p) => intoHead(p.clone(), turn, 1)), normals.map((n) => intoHead(n.clone(), turn, 0))];
+  const patches = placed ? [placeEye(1, placed, ahead, facing), placeEye(-1, placed, ahead, facing)].map((e) => ({ ...e, at: outOfHead(e.at, turn, 1), out: outOfHead(e.out, turn, 0) })) : eyePatches(triangles.filter((t) => kinds[t.part] === 'eye'), points, normals);
 
   // How much of each paint meets at a place, which is where the sculpt says its belly and paws are.
   const PAINTS = ['belly', 'accent', 'eye'];
@@ -257,21 +280,18 @@ function finish(surface: Surface, eyes: Eye[], names: string[], animalId: string
     for (let k = 0; k < 4; k++) if (starts.some((s) => names[bones[i]![k]!]?.startsWith(s))) sum += weights[i]![k]!;
     return sum;
   };
-  const between = eyes.reduce((v, e) => v.add(e.at), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, eyes.length));
-  const face: Face = { eyes: between, nose: between.clone(), apart: Math.abs((eyes[0]?.at.x ?? 0.06) - (eyes[1]?.at.x ?? -0.06)) / 2 };
-  points.forEach((p, i) => {
-    if (Math.abs(p.x - between.x) < 0.2 && p.y < between.y && p.y > between.y - 0.24 && p.z > face.nose.z && held(i, ['head', 'jaw']) > 0.5) face.nose = p.clone();
-  });
-  // Everything on a head is measured from its own middle line. The tiger's looks over its shoulder.
+  const turn = TURNED[animalId] ?? STRAIGHT;
+  const sockets = eyes.map((e) => intoHead(e.at.clone(), turn, 1));
+  const between = sockets.reduce((v, e) => v.add(e), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, eyes.length));
+  // Everything on a head is measured from its own middle line, which is not always the body's.
   const middle = between.x;
-  const lean = (face.nose.x - middle) / Math.max(0.05, face.nose.z - between.z);
-  const turned = Math.abs(lean) > 0.3 ? lean : 0;
-  face.nose.x = between.x = 0;
-  if (turned) {
-    // Its eyes were placed for a head that looks ahead, and one of them looked away from the other.
-    const ahead = new THREE.Vector3(turned, 0, 1).normalize();
-    for (const eye of eyes) eye.out = ahead.clone().addScaledVector(new THREE.Vector3(ahead.z, 0, -ahead.x), Math.sign(eye.at.x - middle) * 0.4).normalize();
-  }
+  between.x = 0;
+  const heads = points.map((_, i) => held(i, ['head', 'jaw']));
+  const laid = points.map((p, i) => p.clone().lerp(intoHead(p.clone(), turn, 1).sub(new THREE.Vector3(middle, 0, 0)), heads[i]!));
+  const face: Face = { eyes: between, nose: between.clone(), apart: Math.abs((sockets[0]?.x ?? 0.06) - (sockets[1]?.x ?? -0.06)) / 2 };
+  laid.forEach((p, i) => {
+    if (heads[i]! > 0.5 && Math.abs(p.x) < 0.03 && p.y < between.y && p.y > between.y - 0.24 && p.z > face.nose.z) face.nose = p.clone().setX(0);
+  });
 
   const stripes = STRIPES[animalId];
   const count = points.length;
@@ -286,12 +306,12 @@ function finish(surface: Surface, eyes: Eye[], names: string[], animalId: string
     const p = points[i]!;
     const n = normals[i]!;
     const [belly, accent, dark] = extra[i]!;
-    const { colour, fur, bare } = hideAt(animalId, { p: p.clone().setX(p.x - (middle + turned * Math.max(0, p.z - between.z)) * held(i, ['head', 'jaw'])), n, belly: belly!, accent: accent!, dark: dark!, bone: (...starts) => held(i, starts) }, face);
+    const { colour, fur, bare } = hideAt(animalId, { p: laid[i]!, n: n.clone().lerp(intoHead(n.clone(), turn, 0), heads[i]!), belly: belly!, accent: accent!, dark: dark!, bone: (...starts) => held(i, starts) }, face);
     p.toArray(position, i * 3);
     n.toArray(normal, i * 3);
     colour.toArray(color, i * 3);
     // Stripes stop short of the muzzle and the eyes; what is there is `hides.ts`'s.
-    const front = held(i, ['head', 'jaw']) * THREE.MathUtils.smoothstep(p.z, between.z - 0.13, between.z - 0.05);
+    const front = heads[i]! * THREE.MathUtils.smoothstep(laid[i]!.z, between.z - 0.13, between.z - 0.05) * (1 - THREE.MathUtils.smoothstep(laid[i]!.y, between.y + 0.07, between.y + 0.11));
     hide.set([fur, bare, stripes ? 1 - front : 0], i * 3);
     // A leg is hidden by shrinking its bone to a point (`Avatar.hideLimbs`), and whatever only partly
     // hung on it was drawn out into a thread between the two.
@@ -395,7 +415,8 @@ function placeEye(side: 1 | -1, { x, y, radius, ring = radius * 1.25 }: (typeof 
   points.forEach((p, i) => {
     if (p.distanceTo(near) < 0.05) out.add(normals[i]!);
   });
-  out.normalize();
+  // Ahead and level, whichever way the cheek or the brow round it slopes.
+  out.normalize().multiply(new THREE.Vector3(0.7, 0.3, 1)).add(new THREE.Vector3(0, 0, 0.35)).normalize();
   const at = new THREE.Vector3(x * side, y, near.z);
   points.forEach((p, i) => {
     if (p.distanceTo(at) < ring) places.push(i);

@@ -36,7 +36,9 @@ describe('a dressed animal', () => {
     expect(eyes).toHaveLength(2);
     scene.updateWorldMatrix(true, true);
     const [a, b] = eyes.map((e) => e.getWorldPosition(new THREE.Vector3())) as [THREE.Vector3, THREE.Vector3];
-    expect(a.x * b.x, 'one either side').toBeLessThan(0);
+    // Of the head and not of the body: the tiger's looks aside.
+    if (id !== 'tiger') expect(a.x * b.x, 'one either side').toBeLessThan(0);
+    expect(a.distanceTo(b), 'one either side').toBeGreaterThan(0.08);
     expect(Math.abs(a.y - b.y)).toBeLessThan(0.06);
     const head = scene.getObjectByName('head')!.getWorldPosition(new THREE.Vector3());
     const body = skin(scene);
@@ -75,6 +77,20 @@ describe('a dressed animal', () => {
       }
     });
     expect(shades.size).toBeGreaterThan(200);
+  });
+
+  it('puts the tiger’s eyes either side of the muzzle it has turned aside', async () => {
+    const scene = await load('/models/tiger.glb');
+    const eyes = dressModel(scene, 'tiger');
+    scene.updateWorldMatrix(true, true);
+    const [a, b] = eyes.map((e) => e.getWorldPosition(new THREE.Vector3())) as [THREE.Vector3, THREE.Vector3];
+    // The tip of its nose, the furthest point of the sculpt.
+    const nose = skin(scene).reduce((far, p) => (p.y > 1.2 && p.z > far.z ? p : far), new THREE.Vector3());
+    // Mirrored across the body instead, one was half as far again from the nose as the other.
+    expect(Math.abs(a.distanceTo(nose) - b.distanceTo(nose))).toBeLessThan(0.035);
+    const gaze = eyes.map((e) => new THREE.Vector3(0, 0, 1).applyQuaternion(e.getWorldQuaternion(new THREE.Quaternion())));
+    expect(gaze[0]!.dot(gaze[1]!), 'both look ahead').toBeGreaterThan(0.6);
+    expect(gaze[0]!.x + gaze[1]!.x, 'and aside, with the head').toBeGreaterThan(0.4);
   });
 
   it('is one mesh with a coat over it, rounder than the file, and only the skin where hair is not drawn', async () => {
