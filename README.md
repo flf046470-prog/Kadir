@@ -20,10 +20,10 @@ starts: it drops into solo practice against bots.
 * **VR Boxing** — physics-driven punches with stamina and knockback.
 * **Parkour Race** — a checkpoint route through jungle, canopy, canyon and cave.
 
-Fourteen animals, all free from the start. Every animal moves
-identically within a ±3 % feel band that is clamped at load and enforced by a test.
+Everyone is a kangaroo, with the same speed, jump and hitbox. What differs is the coat, the joey in
+the pouch and what hangs on them, and all of that is looks only.
 
-**Everything in the game is free.** Every animal, every gadget and every launch outfit is
+**Everything in the game is free.** Every gadget and every launch outfit is
 unlocked from the moment an account is created. Nothing is sold for money — no currency to buy, no
 loot boxes, nothing to pay for — and `validateCatalog()` and `validateGadgets()` refuse to boot the
 server if anything acquires a price, so the rule is enforced rather than remembered. What is left

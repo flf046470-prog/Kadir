@@ -9,7 +9,7 @@ import type { GameModeDef, ModeContext, ModeStateView } from './types.js';
 export const DUEL_DEF: GameModeDef = {
   id: 'duel',
   name: 'Conversion Duel',
-  description: 'Kangaroos hunt raccoons. A catch starts a boxing match, and the winner converts the loser.',
+  description: 'Red kangaroos hunt greys. A catch starts a boxing match, and the winner converts the loser.',
   minPlayers: 2,
   maxPlayers: 16,
   roundSeconds: 300,
@@ -20,8 +20,8 @@ export const DUEL_DEF: GameModeDef = {
 };
 
 /** Which species a role belongs to, outside a bout. */
-const KANGAROO_ROLE = 'chaser';
-const PREY_ROLE = 'runner';
+const RED_ROLE = 'chaser';
+const GREY_ROLE = 'runner';
 
 /** Seconds a bout may last before it is decided on health. */
 const BOUT_SECONDS = 20;
@@ -35,8 +35,8 @@ const WIN_BOUT_SCORE = 30;
 const SURVIVE_TICK_SCORE = 1 / 60;
 
 interface Bout {
-  kangarooId: string;
-  raccoonId: string;
+  redId: string;
+  greyId: string;
   /** Seconds left on the bout clock. */
   remaining: number;
 }
@@ -44,7 +44,7 @@ interface Bout {
 /**
  * Conversion Duel.
  *
- * Kangaroos chase raccoons across the same map everything else is played on. A catch does not end
+ * Reds chase greys across the same map everything else is played on. A catch does not end
  * anything — it *starts* something: the two are pulled a metre and a half apart, everyone else is
  * locked out, and they box until one of them drops. The winner converts the loser to their own
  * species, so the population swings back and forth all round and the last thirty seconds are
@@ -57,7 +57,7 @@ interface Bout {
 export class DuelMode extends RoundMode {
   private bouts: Bout[] = [];
   /** Species to restore a fighter to if their bout is abandoned (opponent disconnected). */
-  private fighterSpecies = new Map<string, 'kangaroo' | 'raccoon'>();
+  private fighterSpecies = new Map<string, 'red' | 'grey'>();
 
   protected override onRoundStart(ctx: ModeContext): void {
     this.bouts = [];
@@ -69,28 +69,27 @@ export class DuelMode extends RoundMode {
      * Everywhere else a third of the room starts as chasers, because being caught there costs you
      * a few seconds and the population is roughly stable. Here losing a bout *moves* you to the
      * other side, so the population is a random walk with an absorbing barrier at each end — and
-     * starting at two-versus-four puts the kangaroos two losses from extinction while the raccoons
+     * starting at two-versus-four puts the reds two losses from extinction while the greys
      * are four from it. With evenly matched fighters that is gambler's ruin: measured across six
-     * rounds at the old ratio, the kangaroos won none of them, and five of the six rounds were
+     * rounds at the old ratio, the reds won none of them, and five of the six rounds were
      * over inside a hundred seconds of a three-hundred-second round.
      *
      * Three-versus-three makes the walk symmetric, so the round is decided by who fights and
      * catches better rather than by where it started. A player-authored config can still set any
      * ratio it likes.
      */
-    const kangarooCount = chaserCount(this.def, players.length, 1 / 2);
+    const redCount = chaserCount(this.def, players.length, 1 / 2);
 
     players.forEach((player, index) => {
-      this.setSpecies(ctx, player, index < kangarooCount ? 'kangaroo' : 'raccoon');
-      ctx.respawn(player, index < kangarooCount ? 'chaser' : 'runner');
+      this.setSpecies(ctx, player, index < redCount ? 'red' : 'grey');
+      ctx.respawn(player, index < redCount ? 'chaser' : 'runner');
     });
 
-    this.headline = `${kangarooCount} kangaroo${kangarooCount === 1 ? '' : 's'} on the hunt`;
+    this.headline = `${redCount} red${redCount === 1 ? '' : 's'} on the hunt`;
   }
 
-  private setSpecies(ctx: ModeContext, player: PlayerState, species: 'kangaroo' | 'raccoon'): void {
-    player.role = species === 'kangaroo' ? KANGAROO_ROLE : PREY_ROLE;
-    player.animalId = species;
+  private setSpecies(ctx: ModeContext, player: PlayerState, species: 'red' | 'grey'): void {
+    player.role = species === 'red' ? RED_ROLE : GREY_ROLE;
     player.roleTicks = 0;
     player.health = 100;
     player.stamina = 100;
@@ -103,7 +102,7 @@ export class DuelMode extends RoundMode {
       if (!player.active) continue;
       player.roleTicks++;
       regenerateStamina(player, ctx.dt);
-      if (player.role === PREY_ROLE) {
+      if (player.role === GREY_ROLE) {
         const entry = this.entry(player.id);
         entry.score += SURVIVE_TICK_SCORE;
         entry.survivalTicks++;
@@ -113,28 +112,28 @@ export class DuelMode extends RoundMode {
     this.stepBouts(ctx);
     this.startNewBouts(ctx);
 
-    const raccoons = this.countRole(ctx, PREY_ROLE);
-    const kangaroos = this.countRole(ctx, KANGAROO_ROLE);
+    const greys = this.countRole(ctx, GREY_ROLE);
+    const reds = this.countRole(ctx, RED_ROLE);
 
     /**
      * One species owning everybody ends the round — *either* species.
      *
-     * Only the raccoons-wiped-out half of this existed, and the missing half was not a cosmetic
-     * omission: with no kangaroo left alive there is nobody who can catch anyone, so no bout can
+     * Only the greys-wiped-out half of this existed, and the missing half was not a cosmetic
+     * omission: with no red left alive there is nobody who can catch anyone, so no bout can
      * start, so nothing can ever convert a player back. It is an absorbing state, and the round
      * sat in it running down a five-minute clock with literally no gameplay available to anyone.
      *
-     * Measured over six 300-second rounds before this: the kangaroos were wiped out in four of
+     * Measured over six 300-second rounds before this: the reds were wiped out in four of
      * them, and those rounds spent 92, 128, 187 and 217 seconds — an average of 104 seconds per
      * round across all six — in a state where nothing could happen.
      */
-    if (this.bouts.length === 0 && ctx.players.size > 1 && (raccoons === 0 || kangaroos === 0)) {
-      this.finish(ctx, raccoons === 0 ? 'converted' : 'survived');
+    if (this.bouts.length === 0 && ctx.players.size > 1 && (greys === 0 || reds === 0)) {
+      this.finish(ctx, greys === 0 ? 'converted' : 'survived');
       return;
     }
 
     if (this.roundTicks % 60 === 0 && this.bouts.length === 0) {
-      this.headline = `${raccoons} raccoon${raccoons === 1 ? '' : 's'} left`;
+      this.headline = `${greys} grey${greys === 1 ? '' : 's'} left`;
     }
   }
 
@@ -142,8 +141,8 @@ export class DuelMode extends RoundMode {
   private startNewBouts(ctx: ModeContext): void {
     const tags = findTags(
       ctx.players.values(),
-      (p) => p.role === KANGAROO_ROLE && p.invulnTimer <= 0,
-      (p) => p.role === PREY_ROLE && p.invulnTimer <= 0,
+      (p) => p.role === RED_ROLE && p.invulnTimer <= 0,
+      (p) => p.role === GREY_ROLE && p.invulnTimer <= 0,
       DEFAULT_TAG_RULES,
     );
 
@@ -155,11 +154,11 @@ export class DuelMode extends RoundMode {
     }
   }
 
-  private beginBout(ctx: ModeContext, kangaroo: PlayerState, raccoon: PlayerState): void {
-    this.fighterSpecies.set(kangaroo.id, 'kangaroo');
-    this.fighterSpecies.set(raccoon.id, 'raccoon');
+  private beginBout(ctx: ModeContext, red: PlayerState, grey: PlayerState): void {
+    this.fighterSpecies.set(red.id, 'red');
+    this.fighterSpecies.set(grey.id, 'grey');
 
-    for (const fighter of [kangaroo, raccoon]) {
+    for (const fighter of [red, grey]) {
       fighter.role = 'fighter';
       fighter.health = 100;
       fighter.stamina = 100;
@@ -174,11 +173,11 @@ export class DuelMode extends RoundMode {
       fighter.gadgets.snared = 0;
     }
 
-    this.faceOff(kangaroo, raccoon);
-    this.bouts.push({ kangarooId: kangaroo.id, raccoonId: raccoon.id, remaining: BOUT_SECONDS });
-    this.headline = `${kangaroo.name} caught ${raccoon.name}!`;
-    ctx.events.emit('roundState', kangaroo.id, raccoon.position, ctx.tick, 0, {
-      otherId: raccoon.id,
+    this.faceOff(red, grey);
+    this.bouts.push({ redId: red.id, greyId: grey.id, remaining: BOUT_SECONDS });
+    this.headline = `${red.name} caught ${grey.name}!`;
+    ctx.events.emit('roundState', red.id, grey.position, ctx.tick, 0, {
+      otherId: grey.id,
       data: 'bout',
     });
   }
@@ -215,13 +214,13 @@ export class DuelMode extends RoundMode {
   private stepBouts(ctx: ModeContext): void {
     for (let i = this.bouts.length - 1; i >= 0; i--) {
       const bout = this.bouts[i] as Bout;
-      const kangaroo = ctx.players.get(bout.kangarooId);
-      const raccoon = ctx.players.get(bout.raccoonId);
+      const red = ctx.players.get(bout.redId);
+      const grey = ctx.players.get(bout.greyId);
 
       // Someone left mid-bout: the one still here wins by default rather than being stranded
       // as a 'fighter' with nobody to fight.
-      if (!kangaroo || !raccoon) {
-        const survivor = kangaroo ?? raccoon;
+      if (!red || !grey) {
+        const survivor = red ?? grey;
         if (survivor) this.restore(ctx, survivor);
         this.bouts.splice(i, 1);
         continue;
@@ -229,9 +228,9 @@ export class DuelMode extends RoundMode {
 
       bout.remaining -= ctx.dt;
 
-      const knockedOut = kangaroo.health <= 0 ? kangaroo : raccoon.health <= 0 ? raccoon : null;
+      const knockedOut = red.health <= 0 ? red : grey.health <= 0 ? grey : null;
       if (knockedOut) {
-        this.resolveBout(ctx, bout, knockedOut === kangaroo ? raccoon : kangaroo, knockedOut);
+        this.resolveBout(ctx, bout, knockedOut === red ? grey : red, knockedOut);
         this.bouts.splice(i, 1);
         continue;
       }
@@ -240,24 +239,24 @@ export class DuelMode extends RoundMode {
         /**
          * Decided on health, and a genuinely level bout is a draw.
          *
-         * This used to hand every tie to the raccoon, on the reasoning that rewarding the aggressor
+         * This used to hand every tie to the grey, on the reasoning that rewarding the aggressor
          * for stalling would make catching-and-waiting a strategy. The reasoning is right and the
          * remedy was not: measured across six rounds, the clock decided eleven of forty-seven
-         * bouts and *all eleven* went to the raccoon, while the thirty-six knockouts split exactly
+         * bouts and *all eleven* went to the grey, while the thirty-six knockouts split exactly
          * eighteen-all. So the tiebreak was not settling rare dead heats, it was quietly awarding
          * a quarter of all bouts to one species.
          *
          * A draw settles it better than picking a side. Nobody is converted, so a stalemate cannot
-         * move the population, which is exactly what stalling deserves — the kangaroo gains
-         * nothing from catching and waiting, and the raccoon gains nothing from turtling. A raccoon
+         * move the population, which is exactly what stalling deserves — the red gains
+         * nothing from catching and waiting, and the grey gains nothing from turtling. A grey
          * cannot force a draw alone either: there is no blocking in this game, so a bout ends level
          * only when neither fighter landed anything.
          */
-        if (kangaroo.health === raccoon.health) {
-          this.drawBout(ctx, bout, kangaroo, raccoon);
+        if (red.health === grey.health) {
+          this.drawBout(ctx, bout, red, grey);
         } else {
-          const winner = kangaroo.health > raccoon.health ? kangaroo : raccoon;
-          const loser = winner === kangaroo ? raccoon : kangaroo;
+          const winner = red.health > grey.health ? red : grey;
+          const loser = winner === red ? grey : red;
           this.resolveBout(ctx, bout, winner, loser);
         }
         this.bouts.splice(i, 1);
@@ -267,7 +266,7 @@ export class DuelMode extends RoundMode {
 
   /** The winner's species claims the loser. */
   private resolveBout(ctx: ModeContext, bout: Bout, winner: PlayerState, loser: PlayerState): void {
-    const winnerSpecies = this.fighterSpecies.get(winner.id) ?? 'kangaroo';
+    const winnerSpecies = this.fighterSpecies.get(winner.id) ?? 'red';
     this.fighterSpecies.delete(winner.id);
     this.fighterSpecies.delete(loser.id);
 
@@ -276,7 +275,7 @@ export class DuelMode extends RoundMode {
 
     const entry = this.entry(winner.id);
     entry.score += WIN_BOUT_SCORE;
-    if (winner.id === bout.kangarooId) entry.tags++;
+    if (winner.id === bout.redId) entry.tags++;
     else this.entry(loser.id).escapes++;
 
     // Both walk away untouchable for a moment, so the loser is not immediately re-caught and the
@@ -294,18 +293,18 @@ export class DuelMode extends RoundMode {
   }
 
   /** Nobody went down: both walk out as whatever they walked in as, and the population is unmoved. */
-  private drawBout(ctx: ModeContext, bout: Bout, kangaroo: PlayerState, raccoon: PlayerState): void {
-    for (const fighter of [kangaroo, raccoon]) {
-      this.setSpecies(ctx, fighter, this.fighterSpecies.get(fighter.id) ?? 'raccoon');
+  private drawBout(ctx: ModeContext, bout: Bout, red: PlayerState, grey: PlayerState): void {
+    for (const fighter of [red, grey]) {
+      this.setSpecies(ctx, fighter, this.fighterSpecies.get(fighter.id) ?? 'grey');
       this.fighterSpecies.delete(fighter.id);
       fighter.invulnTimer = POST_BOUT_IMMUNITY;
       fighter.tagCooldown = POST_BOUT_IMMUNITY;
     }
-    // Credited to the raccoon as an escape: they were the one with something to lose.
-    this.entry(raccoon.id).escapes++;
-    this.headline = `${kangaroo.name} and ${raccoon.name} fight to a draw`;
-    ctx.events.emit('roundState', kangaroo.id, raccoon.position, ctx.tick, 0, {
-      otherId: raccoon.id,
+    // Credited to the grey as an escape: they were the one with something to lose.
+    this.entry(grey.id).escapes++;
+    this.headline = `${red.name} and ${grey.name} fight to a draw`;
+    ctx.events.emit('roundState', red.id, grey.position, ctx.tick, 0, {
+      otherId: grey.id,
       data: 'draw',
     });
     void bout;
@@ -313,7 +312,7 @@ export class DuelMode extends RoundMode {
 
   /** Put an abandoned fighter back to the species they entered the bout as. */
   private restore(ctx: ModeContext, fighter: PlayerState): void {
-    this.setSpecies(ctx, fighter, this.fighterSpecies.get(fighter.id) ?? 'raccoon');
+    this.setSpecies(ctx, fighter, this.fighterSpecies.get(fighter.id) ?? 'grey');
     this.fighterSpecies.delete(fighter.id);
     fighter.invulnTimer = POST_BOUT_IMMUNITY;
   }
@@ -321,7 +320,7 @@ export class DuelMode extends RoundMode {
   /**
    * Punches land inside the ring and nowhere else.
    *
-   * Without this a kangaroo could simply beat a raccoon to death in the open and never catch them,
+   * Without this a red could simply beat a grey to death in the open and never catch them,
    * and — more subtly — any two players brushing past each other would trade accidental punches,
    * each one granting a quarter-second of hit-immunity that the catch check reads as "untouchable".
    * Catches would silently fail for reasons no player could see.
@@ -329,8 +328,8 @@ export class DuelMode extends RoundMode {
   canDamage(attacker: PlayerState, victim: PlayerState): boolean {
     return this.bouts.some(
       (bout) =>
-        (bout.kangarooId === attacker.id && bout.raccoonId === victim.id) ||
-        (bout.raccoonId === attacker.id && bout.kangarooId === victim.id),
+        (bout.redId === attacker.id && bout.greyId === victim.id) ||
+        (bout.greyId === attacker.id && bout.redId === victim.id),
     );
   }
 
@@ -359,10 +358,10 @@ export class DuelMode extends RoundMode {
     return {
       tally,
       bouts: this.bouts.map((bout) => ({
-        a: bout.kangarooId,
-        b: bout.raccoonId,
-        aName: this.roster.get(bout.kangarooId)?.name ?? 'Kangaroo',
-        bName: this.roster.get(bout.raccoonId)?.name ?? 'Raccoon',
+        a: bout.redId,
+        b: bout.greyId,
+        aName: this.roster.get(bout.redId)?.name ?? 'Red',
+        bName: this.roster.get(bout.greyId)?.name ?? 'Grey',
         remaining: Math.max(0, bout.remaining),
       })),
     };
@@ -381,25 +380,25 @@ export class DuelMode extends RoundMode {
   }
 
   protected override computeWinners(ctx: ModeContext): string[] {
-    // Whoever is a kangaroo at the final bell won the round; if the raccoons held out, they did.
-    const kangaroos = [...ctx.players.values()].filter((p) => p.active && p.role === KANGAROO_ROLE);
-    const raccoons = [...ctx.players.values()].filter((p) => p.active && p.role === PREY_ROLE);
-    const winners = kangaroos.length > raccoons.length ? kangaroos : raccoons;
+    // Whoever is a red at the final bell won the round; if the greys held out, they did.
+    const reds = [...ctx.players.values()].filter((p) => p.active && p.role === RED_ROLE);
+    const greys = [...ctx.players.values()].filter((p) => p.active && p.role === GREY_ROLE);
+    const winners = reds.length > greys.length ? reds : greys;
     return winners.map((p) => p.id);
   }
 
   protected override winnerHeadline(ctx: ModeContext): string {
     if (this.winnerIds.length === 0) return 'Round over';
     const first = ctx.players.get(this.winnerIds[0] as string);
-    return first?.role === KANGAROO_ROLE ? 'The kangaroos take the valley' : 'The raccoons held out';
+    return first?.role === RED_ROLE ? 'The reds take the valley' : 'The greys held out';
   }
 
   protected override onLateJoin(ctx: ModeContext, player: PlayerState): void {
     // Join the smaller side, so arriving never decides the round.
-    const kangaroos = this.countRole(ctx, KANGAROO_ROLE);
-    const raccoons = this.countRole(ctx, PREY_ROLE);
-    this.setSpecies(ctx, player, kangaroos <= raccoons ? 'kangaroo' : 'raccoon');
-    ctx.respawn(player, kangaroos <= raccoons ? 'chaser' : 'runner');
+    const reds = this.countRole(ctx, RED_ROLE);
+    const greys = this.countRole(ctx, GREY_ROLE);
+    this.setSpecies(ctx, player, reds <= greys ? 'red' : 'grey');
+    ctx.respawn(player, reds <= greys ? 'chaser' : 'runner');
     player.invulnTimer = POST_BOUT_IMMUNITY;
   }
 
@@ -410,8 +409,8 @@ export class DuelMode extends RoundMode {
 
   /** Distance between the two fighters of a bout — used by tests and the spectator camera. */
   static boutDistance(ctx: ModeContext, bout: Bout): number {
-    const a = ctx.players.get(bout.kangarooId);
-    const b = ctx.players.get(bout.raccoonId);
+    const a = ctx.players.get(bout.redId);
+    const b = ctx.players.get(bout.greyId);
     return a && b ? v3distance(a.position, b.position) : Infinity;
   }
 }

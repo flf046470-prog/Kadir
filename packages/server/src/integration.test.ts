@@ -4,7 +4,7 @@ import {
   buildJungleWorld,
   createIntent,
   Bot,
-  equipAnimal,
+  equipCosmetic,
   equipGadgets,
   getStoreItem,
 } from '@kc/core';
@@ -141,26 +141,25 @@ describe('store → inventory → match', () => {
    * The path a new player actually takes now that the game is free: open the game, pick anything,
    * play as it. No purchase, no unlock, no receipt — the roster is simply theirs.
    */
-  it('a brand-new account can equip any animal and the room spawns them as it', async () => {
+  it('a brand-new account can wear any starter coat and the room shows them in it', async () => {
     const { accounts, rooms, store } = harness();
     const profile = await accounts.loadOrCreate('newbie', 'Newbie');
 
-    expect(getStoreItem('animal_tiger'), 'nothing is sold any more').toBeUndefined();
-    expect(profile.ownedAnimals).toContain('tiger');
+    expect(getStoreItem('skin_tiger'), 'nothing is sold any more').toBeUndefined();
+    expect(profile.ownedCosmetics).toContain('skin_tiger');
     expect(profile.ownedCosmetics).toContain('hat_crown');
 
-    expect(equipAnimal(profile, 'tiger').ok).toBe(true);
+    expect(equipCosmetic(profile, 'skin', 'skin_tiger').ok).toBe(true);
     await accounts.save(profile);
 
-    // The equipped animal is what the room spawns the player as.
     const room = rooms.matchmake({ modeId: 'kangaroo-chase' }).room as Room;
     const reloaded = await accounts.loadOrCreate('newbie');
-    room.join(new FakeSocket(), reloaded, 'mobile', { hat: 'hat_crown' }, true);
-    expect(room.playerState('newbie')?.animalId).toBe('tiger');
+    const joined = room.join(new FakeSocket(), reloaded, 'mobile', { skin: 'skin_tiger' }, true);
+    expect(joined.cosmetics).toEqual({ skin: 'skin_tiger' });
 
     // And it survives a round trip through storage without a purchase record.
     const persisted = await store.load('newbie');
-    expect(persisted?.equipped.animalId).toBe('tiger');
+    expect(persisted?.equipped.cosmetics.skin).toBe('skin_tiger');
     expect(persisted?.purchases).toHaveLength(0);
   });
 

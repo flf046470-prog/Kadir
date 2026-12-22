@@ -25,6 +25,8 @@ export interface ProfileBundle {
     premiumOwned: boolean;
     claimable: { level: number; track: 'free' | 'premium'; reward: Reward }[];
   };
+  /** This account moderates: the wardrobe shows it the moderators' coats. */
+  moderator?: boolean;
   achievements: { def: AchievementDef; value: number; done: boolean }[];
   /**
    * The running events (or the next one), with this player's progress — `eventProgress` on the
@@ -118,10 +120,6 @@ export class Api {
 
   getContent(): Promise<ContentBundle> {
     return this.request('/api/content');
-  }
-
-  equipAnimal(animalId: string): Promise<{ equipped: PlayerProfile['equipped'] }> {
-    return this.request('/api/equip', { method: 'POST', body: JSON.stringify({ animalId }) });
   }
 
   equipCosmetic(slot: string, cosmeticId: string | null): Promise<{ equipped: PlayerProfile['equipped'] }> {

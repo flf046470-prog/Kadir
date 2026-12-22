@@ -20,8 +20,8 @@ describe('the role badge', () => {
   });
 
   it("calls Conversion Duel's sides what the mode calls them, and keeps their colours", () => {
-    expect(roleBadge('runner', 'duel')).toEqual({ label: 'RACCOON', tone: 'prey' });
-    expect(roleBadge('chaser', 'duel')).toEqual({ label: 'KANGAROO', tone: 'threat' });
+    expect(roleBadge('runner', 'duel')).toEqual({ label: 'GREY', tone: 'prey' });
+    expect(roleBadge('chaser', 'duel')).toEqual({ label: 'RED', tone: 'threat' });
     // Every other mode, and a role the duel does not rename, keeps the role's own name.
     expect(roleBadge('runner', 'kangaroo-chase').label).toBe('RUNNER');
     expect(roleBadge('fighter', 'duel').label).toBe('FIGHTER');
@@ -29,6 +29,6 @@ describe('the role badge', () => {
   });
 
   it('falls back to WARM-UP only for a string that is not a role', () => {
-    expect(roleBadge('converted:raccoon').label).toBe('WARM-UP');
+    expect(roleBadge('converted:grey').label).toBe('WARM-UP');
   });
 });

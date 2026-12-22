@@ -34,14 +34,6 @@ describe('the content the client can serve itself', () => {
     expect(content.modes.map((m) => m.id).sort()).toEqual(listModes().map((m) => m.id).sort());
   });
 
-  it('includes the two animals every mode needs', () => {
-    // Hunt and Conversion Duel are kangaroos versus raccoons. If either is missing offline, those
-    // modes cannot be previewed at all.
-    const ids = localContent().animals.map((a) => a.id);
-    expect(ids).toContain('kangaroo');
-    expect(ids).toContain('raccoon');
-  });
-
   it('offers a mode a single player can actually start alone', () => {
     // The offline player has no one else. At least one mode has to accept one player, or the
     // menu lists modes that all refuse to start.

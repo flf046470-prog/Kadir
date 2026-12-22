@@ -207,7 +207,6 @@ async function main(): Promise<void> {
             ...(modeConfig === undefined ? {} : { modeConfig }),
             ...(levelId ? { levelId } : {}),
           }),
-        onAnimalChanged: (animalId) => game?.setAnimal(animalId),
         onCosmeticsChanged: (cosmetics) => game?.setCosmetics(cosmetics),
         onSettingsChanged: (next) => {
           store.saveSettings(next);

@@ -1,8 +1,8 @@
-import { LAUNCH_ANIMALS } from '@kc/core';
+import { listCosmetics } from '@kc/core';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { hideAt, type Face, type Place } from './hides.js';
+import { FURS, furOf, hideAt, teamCoat, type Face, type Place } from './hides.js';
 import { blendSkin, refine, type Surface } from './refine.js';
 
 const face: Face = { eyes: new THREE.Vector3(0, 1.4, 0.2), nose: new THREE.Vector3(0, 1.28, 0.36), apart: 0.062 };
@@ -15,38 +15,53 @@ const on = (x: number, y: number, z: number, n: [number, number, number], bone =
   bone: (...names) => (names.some((s) => bone.startsWith(s)) ? 1 : 0),
   ...paint,
 });
-const light = (animal: string, at: Place): number => {
-  const { r, g, b } = hideAt(animal, at, face).colour;
+const light = (coat: string, at: Place): number => {
+  const { r, g, b } = hideAt(furOf(coat), at, face).colour;
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
+const COATS = listCosmetics().filter((c) => c.slot === 'skin');
 
-describe('a real coat', () => {
-  it.each(LAUNCH_ANIMALS.map((a) => a.id).filter((id) => id !== 'bear' && id !== 'panda'))('%s is darker along its back than under its belly', (id) => {
-    expect(light(id, on(0, 0.9, 0, [0, 1, 0]))).toBeLessThan(light(id, on(0, 0.6, 0, [0, -1, 0], 'spine', { belly: 1 })) * 0.7);
-    // And than its flank, at the same place, where only the way it faces differs.
+describe('a coat', () => {
+  it('is painted for every skin in the catalog, and no two are the same', () => {
+    expect(COATS.map((c) => c.visual.shape).toSorted()).toEqual(Object.keys(FURS).toSorted());
+    const seen = COATS.map((c) => {
+      const fur = furOf(c.visual.shape);
+      const at = [on(0.05, 0.9, 0, [0, 1, 0]), on(0.1, 0.9, 0, [1, 0, 0]), on(0, 0.4, -0.3, [0, 0, -1], 'tail2')];
+      return at.map((p) => hideAt(fur, p, face).colour.getHexString()).join();
+    });
+    expect(new Set(seen).size).toBe(COATS.length);
+  });
+
+  it.each(['red', 'grey', 'western', 'blue', 'wallaby', 'black'])('%s is darker along its back than its flank, and than its belly', (id) => {
     expect(light(id, on(0.05, 0.9, 0, [0, 1, 0]))).toBeLessThan(light(id, on(0.05, 0.9, 0, [1, 0, 0])) * 0.95);
+    expect(light(id, on(0, 0.9, 0, [0, 1, 0]))).toBeLessThan(light(id, on(0, 0.6, 0, [0, -1, 0], 'spine', { belly: 1 })) * 0.8);
   });
 
-  it('wears the marks its species is known by', () => {
-    const cheek: [number, number, number] = [0.3, 0, 1];
-    // A raccoon's mask between a pale brow and a pale muzzle.
-    const mask = light('raccoon', on(0.112, 1.365, 0.2, cheek, 'head'));
-    expect(mask).toBeLessThan(light('raccoon', on(0.062, 1.455, 0.2, cheek, 'head')) * 0.2);
-    // A fox's stockings, a panda's sleeves, a raccoon's rings.
-    expect(light('fox', on(0.1, 0.2, 0.4, [1, 0, 0], 'frontlower'))).toBeLessThan(light('fox', on(0.1, 0.7, 0.4, [1, 0, 0], 'spine')) * 0.2);
-    expect(light('panda', on(0.3, 0.9, 0, [1, 0, 0], 'arm', { accent: 1 }))).toBeLessThan(light('panda', on(0.1, 0.8, 0.1, [0, 0, 1])) * 0.05);
-    const tail = Array.from({ length: 12 }, (_, i) => light('raccoon', on(0, 0.5 + i * 0.02, -0.3, [0, 0, -1], 'tail2')));
-    expect(Math.max(...tail)).toBeGreaterThan(Math.min(...tail) * 3);
-  });
-
-  it('has bare skin on its nose, and hair on its back only if it is a beast with hair', () => {
-    for (const { id } of LAUNCH_ANIMALS) {
-      const back = hideAt(id, on(0, 0.9, 0, [0, 1, 0]), face);
-      expect(back.fur > 0, id).toBe(!['frog', 'penguin', 'raptor', 'dragon'].includes(id));
+  it('wears the marks its kind is known by', () => {
+    // A grey's tail ends black where a red's is pale; a rock wallaby's and a tree kangaroo's are ringed.
+    const tip = on(0, 0.05, -0.6, [0, 1, 0], 'tail4');
+    expect(light('grey', tip)).toBeLessThan(light('red', tip) * 0.2);
+    for (const id of ['wallaby', 'tree']) {
+      const rings = Array.from({ length: 16 }, (_, i) => light(id, on(0, 0.3 + i * 0.02, -0.3, [0, 0, -1], 'tail2')));
+      expect(Math.max(...rings), id).toBeGreaterThan(Math.min(...rings) * 1.8);
     }
-    const nose = hideAt('wolf', on(0, 1.28, 0.36, [0, 0, 1], 'head'), face);
-    expect(nose.bare).toBeGreaterThan(0.9);
-    expect(nose.fur).toBeLessThan(0.001);
+  });
+
+  it('has bare skin on its nose, and hair on its back', () => {
+    for (const c of COATS) {
+      expect(hideAt(furOf(c.visual.shape), on(0, 0.9, 0, [0, 1, 0]), face).fur, c.id).toBeGreaterThan(0.008);
+      expect(hideAt(furOf(c.visual.shape), on(0, 1.28, 0.36, [0, 0, 1], 'head'), face).bare, c.id).toBeGreaterThan(0.9);
+    }
+  });
+
+  it('has light in it for moderators and for nobody else', () => {
+    for (const c of COATS) expect(furOf(c.visual.shape).glow !== undefined, c.id).toBe(c.unlock === 'moderator');
+  });
+
+  it('is a red for a name it does not know, and the side’s in Conversion Duel', () => {
+    expect(furOf('__proto__')).toBe(FURS.red);
+    expect(teamCoat('duel', 'chaser')).not.toBe(teamCoat('duel', 'runner'));
+    expect(teamCoat('hunt', 'hunter')).toBeNull();
   });
 });
 

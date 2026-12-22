@@ -7,9 +7,9 @@ import { measureFootprint } from './ContactShadows.js';
 import type { Footprint } from './ContactShadows.js';
 import { buildCosmetic, disposeCosmetic } from './cosmetics.js';
 import type { CosmeticBuild, CosmeticFrame } from './cosmetics.js';
-import { coatOf } from './coat.js';
+import { DEFAULT_FUR, furOf } from './hides.js';
 import { dressAsBunyip } from './bunyipDress.js';
-import { dressModel, type DressDetail } from './dressModel.js';
+import { dressModel, type DressDetail, type Dressing } from './dressModel.js';
 import { HandRig, handQuaternion, reachQuaternion } from './HandRig.js';
 import type { ArmPose } from './HandRig.js';
 import type { HandPose } from '../platform/handPose.js';
@@ -770,6 +770,14 @@ export class Avatar {
   private rigs: [HandRig, HandRig] | null = null;
   private readonly castShadow: boolean;
   private fur: THREE.Mesh | undefined;
+  private dressing: Dressing | null = null;
+  /** The coat this player chose, and the one their team puts on them instead. */
+  private ownCoat: string = DEFAULT_FUR;
+  private teamCoat: string | null = null;
+  private wearing: string = DEFAULT_FUR;
+  private joeys = 0;
+  /** The stand-in body's back, paws and belly. */
+  private standIn: THREE.MeshStandardMaterial[] = [];
   /**
    * How the local player's hands are held, left then right: the tracked pose where there is one, and
    * how closed the hand is where there is not. Remote players leave these alone; their hands cross
@@ -923,7 +931,8 @@ export class Avatar {
     });
 
     this.modelRoot = loaded.scene;
-    dressModel(loaded.scene, this.animal.id, detail);
+    this.dressing = dressModel(loaded.scene, this.wearing, detail);
+    this.dressing?.pouch(this.joeys);
     this.fur = loaded.scene.getObjectByName('fur') as THREE.Mesh | undefined;
     this.body.add(loaded.scene);
     this.moveSocketsOntoModel(loaded.scene);
@@ -1385,6 +1394,8 @@ export class Avatar {
     const bodyMat = this.mat(visual.body);
     const accentMat = this.mat(visual.accent);
     const bellyMat = this.mat(visual.belly);
+    this.standIn = [bodyMat, accentMat, bellyMat];
+    this.colourStandIn();
 
     // `?? PLANS.upright` stays as a runtime guard only: `build` is required by the type, but an
     // animal can arrive from a CDN JSON or a future editor, and an unknown plan must draw
@@ -1694,9 +1705,13 @@ export class Avatar {
    */
   setCosmetics(cosmetics: Record<string, string>): void {
     this.clearCosmetics();
+    this.ownCoat = DEFAULT_FUR;
+    this.joeys = 0;
     for (const [slot, id] of Object.entries(cosmetics)) {
       const def = getCosmetic(id);
       if (!def) continue;
+      if (slot === 'skin') this.ownCoat = def.visual.shape;
+      if (slot === 'pouch') this.joeys = def.visual.shape === 'twins' ? 2 : 1;
       const parent = this.sockets[socketForSlot(slot)];
       if (!parent) continue;
       const build = buildCosmetic(def, this.hands.length);
@@ -1705,6 +1720,36 @@ export class Avatar {
       this.cosmetics.push(build);
     }
     this.placeHandCosmetics();
+    this.putOnCoat();
+    this.dressing?.pouch(this.joeys);
+  }
+
+  /** A side's coat over the player's own, or null for their own. Called every frame, as the role is. */
+  setTeamCoat(coat: string | null): void {
+    if (coat === this.teamCoat) return;
+    this.teamCoat = coat;
+    this.putOnCoat();
+  }
+
+  private putOnCoat(): void {
+    const coat = this.teamCoat ?? this.ownCoat;
+    if (coat === this.wearing) return;
+    this.wearing = coat;
+    // The bunyip's hide is over the coat's own materials and puts back what it found.
+    this.setBunyip(false);
+    this.dressing?.wear(coat);
+    this.colourStandIn();
+    // Hands are modelled in the coat's colours, and are made again when next shown.
+    for (const rig of this.rigs ?? []) {
+      rig.mesh.removeFromParent();
+      rig.dispose();
+    }
+    this.rigs = null;
+  }
+
+  private colourStandIn(): void {
+    const [back, flank, belly] = furOf(this.wearing).ground;
+    [flank, back, belly].forEach((c, i) => this.standIn[i]?.color.set(c));
   }
 
   private clearCosmetics(): void {
@@ -1930,9 +1975,8 @@ export class Avatar {
   private poseHands(snapshot: PlayerSnapshot): void {
     if (!this.hands.some((hand) => hand.visible)) return;
     if (!this.rigs) {
-      const { body: arm, accent, belly: pad } = this.animal.visual;
-      // Paws are the accent colour, as on the models.
-      const coat = coatOf(this.animal.id);
+      const coat = furOf(this.wearing);
+      const [accent, arm, pad] = coat.ground;
       this.rigs = [
         new HandRig(0, { arm, hand: accent, pad }, this.castShadow, coat),
         new HandRig(1, { arm, hand: accent, pad }, this.castShadow, coat),

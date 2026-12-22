@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import type { HandPose } from '../platform/handPose.js';
 import { wearCoat } from './coat.js';
-import type { Coat } from './coat.js';
+import type { Fur } from './hides.js';
 
 /**
  * A hand with five jointed fingers and the arm behind it, as one skinned mesh.
@@ -77,7 +77,7 @@ export class HandRig {
   /** +1 where the thumb is on the hand's +X side (the right hand), -1 for the left. */
   private readonly thumbSide: 1 | -1;
 
-  constructor(index: 0 | 1, colors: HandColors, castShadow: boolean, coat: Coat = 'fur') {
+  constructor(index: 0 | 1, colors: HandColors, castShadow: boolean, coat?: Pick<Fur, 'glow' | 'metal'>) {
     this.thumbSide = index === 1 ? 1 : -1;
     const side = this.thumbSide;
     const parts: THREE.BufferGeometry[] = [];
@@ -126,7 +126,7 @@ export class HandRig {
     const geometry = mergeGeometries(parts)!;
     for (const p of parts) p.dispose();
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 });
-    wearCoat(this.material, coat, { limb: true });
+    wearCoat(this.material, 'fur', { limb: true, glow: coat?.glow, metal: coat?.metal ?? 0 });
     this.mesh = new THREE.SkinnedMesh(geometry, this.material);
     this.mesh.castShadow = castShadow;
     // Its bounds are the bind pose's, a hand at the origin; the bones carry it a metre away.

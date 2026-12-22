@@ -19,19 +19,19 @@ config (`packaging/meta-quest/twa-manifest.template.json`) and every store packa
 
 ## Short description
 
-423 of a maximum 500 characters.
+431 of a maximum 500 characters.
 
 ```
 A social tag game built on real movement, not a stick: your hands and body drive locomotion in
 VR, no separate control scheme bolted on. Hop, climb and vault across a jungle in Kangaroo Chase,
 earn cash for traps and armour in The Hunt, or settle it with fists in Conversion Duel. Cross-play
-with friends on PC and mobile. Every animal and every gadget is free — nothing purchasable is
+with friends on PC and mobile. Every coat and every gadget is earned or free — nothing purchasable is
 faster, jumps higher, or hits harder.
 ```
 
 ## Long description
 
-1491 of a maximum 1500 characters (line breaks counted as two — see `scripts/lib/copy.mjs`).
+1480 of a maximum 1500 characters (line breaks counted as two — see `scripts/lib/copy.mjs`).
 
 ```
 Kangaroo Chase is a physical-movement social game: in VR your hands and body are the controller,
@@ -56,7 +56,7 @@ Fifteen modes across three worlds:
 Up to 32 people per room, with voice chat that fades with distance so you hear who is near
 you. Cross-play with phone and PC.
 
-Fairness is a hard rule: every animal and gadget is free, season cosmetics are earned by playing,
+Fairness is a hard rule: every gadget is free, season cosmetics are earned by playing,
 and nothing for sale moves faster, jumps higher or hits harder. The server checks every purchase,
 win and round result — never the client.
 
@@ -70,7 +70,7 @@ under `packages/core/src/modes/` (`chase`, `hunt`, `duel`, `freezetag`, `hill`, 
 `KC_MAX_PLAYERS` defaults to 32 (`docs/DEPLOY.md`), capped lower per mode by its `maxPlayers`; voice falloff is `proximityGainAt` in
 `packages/core/src/modes/social.ts`, applied by `packages/client/src/audio/VoiceChat.ts`; the
 free-item and no-pay-to-win claims are
-`validateCatalog` refusing any priced item at boot and the ±3% animal "feel" band clamp; the
+`validateCatalog` refusing any priced item at boot and one animal with one set of movement numbers; the
 comfort list is `packages/core/src/settings/index.ts`'s `ComfortSettings` (`snapTurn`,
 `smoothTurnSpeed`, `vignette`, `seated`, `heightCalibration`), all of it actually read by
 `platform/vr/VRInput.ts` and `platform/vr/comfort.ts` — not merely declared, per the standing

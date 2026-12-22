@@ -2,6 +2,9 @@ import type { Rarity, UnlockKind } from './animals.js';
 
 /** Slots are fixed; new cosmetics are data, not code. */
 export const COSMETIC_SLOTS = [
+  /** The kangaroo's own coat (`render/hides.ts`). The rest hang on it. */
+  'skin',
+  'pouch',
   'hat',
   'mask',
   'glasses',
@@ -85,6 +88,17 @@ function cosmetic(
 }
 
 export const LAUNCH_COSMETICS: CosmeticDef[] = [
+  // Kangaroos as they are: the red and the two greys, a red's blue-grey doe, and three cousins.
+  cosmetic('skin_red', 'Red Kangaroo', 'skin', 'common', 'red', 0xa8714a),
+  cosmetic('skin_grey', 'Eastern Grey', 'skin', 'common', 'grey', 0x8b8379),
+  cosmetic('skin_western', 'Western Grey', 'skin', 'common', 'western', 0x5d4a3a),
+  cosmetic('skin_blue', 'Blue Flier', 'skin', 'rare', 'blue', 0x7a8794),
+  cosmetic('skin_wallaby', 'Yellow-footed Rock Wallaby', 'skin', 'rare', 'wallaby', 0xb5702f),
+  cosmetic('skin_tree', 'Tree Kangaroo', 'skin', 'rare', 'tree', 0x7a3d1e),
+  cosmetic('skin_white', 'White Kangaroo', 'skin', 'epic', 'white', 0xe9e2d6),
+  cosmetic('skin_black', 'Black Kangaroo', 'skin', 'epic', 'black', 0x1d1a18),
+  cosmetic('skin_tiger', 'Tiger Stripe', 'skin', 'epic', 'tiger', 0xba7f42),
+  cosmetic('pouch_joey', 'Joey', 'pouch', 'rare', 'joey', 0xc3a88a),
   cosmetic('hat_leaf', 'Leaf Cap', 'hat', 'common', 'leaf', 0x4ade80),
   cosmetic('hat_explorer', 'Explorer Hat', 'hat', 'common', 'brim', 0xb45309),
   cosmetic('hat_crown', 'Jungle Crown', 'hat', 'epic', 'crown', 0xfbbf24),
@@ -154,8 +168,24 @@ export const SEASON_ONE_COSMETICS: CosmeticDef[] = [
   seasonal('backpack_boomerang', 'Boomerang', 'backpack', 'rare', 'boomerang', 0xb45309, 0xfde68a),
   seasonal('mask_snorkel', 'Reef Snorkel', 'mask', 'common', 'snorkel', 0xf97316, 0x0ea5e9),
   seasonal('hat_propeller', 'Propeller Beanie', 'hat', 'rare', 'propeller', 0xef4444, 0xfacc15),
+  seasonal('skin_thylacine', 'Thylacine Stripe', 'skin', 'rare', 'thylacine', 0xb08a55, 0x2a1c12),
+  seasonal('skin_frost', 'Frost Coat', 'skin', 'epic', 'frost', 0xa9c7dc, 0xf2f8fc),
+  seasonal('skin_gold', 'Golden Boomer', 'skin', 'epic', 'gold', 0xc8922e, 0xf3d27a),
+  seasonal('pouch_twins', 'Twins', 'pouch', 'epic', 'twins', 0xc3a88a, 0x8b8379),
   seasonal('hat_flower', 'Hibiscus Crown', 'hat', 'epic', 'flowers', 0xf43f5e, 0xfde047),
 ];
 
+/**
+ * Worn by moderators and by nobody else, so that one is known on sight. Never owned, granted, sold or
+ * earned: whether somebody may wear one is asked of the server's list each time (`mayWear`), and a
+ * moderator who is one no longer is out of it at the next door.
+ */
+export const MODERATOR_COSMETICS: CosmeticDef[] = [
+  cosmetic('skin_aurora', 'Aurora', 'skin', 'epic', 'aurora', 0x35e0a8, { unlock: 'moderator' }),
+  cosmetic('skin_magma', 'Magma', 'skin', 'epic', 'magma', 0xff5a1c, { unlock: 'moderator' }),
+  cosmetic('skin_nebula', 'Nebula', 'skin', 'epic', 'nebula', 0x8a5cff, { unlock: 'moderator' }),
+];
+
 registerCosmetics(LAUNCH_COSMETICS);
+registerCosmetics(MODERATOR_COSMETICS);
 registerCosmetics(SEASON_ONE_COSMETICS);

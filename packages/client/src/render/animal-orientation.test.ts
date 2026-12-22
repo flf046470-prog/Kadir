@@ -42,7 +42,7 @@ const generated = LAUNCH_ANIMALS.filter((a) => a.model?.credit?.startsWith('Gene
 describe('every generated animal', () => {
   it('is checked at all', () => {
     // Vacuously true on an empty roster is the failure mode every scan-style guard here has had.
-    expect(generated.length).toBeGreaterThanOrEqual(14);
+    expect(generated.length).toBeGreaterThanOrEqual(1);
   });
 
   it('faces +Z, the way it runs', async () => {

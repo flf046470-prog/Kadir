@@ -1,6 +1,6 @@
 import { getAnimal } from '../content/animals.js';
 import { getCosmetic } from '../content/cosmetics.js';
-import type { CosmeticSlot } from '../content/cosmetics.js';
+import type { CosmeticDef, CosmeticSlot } from '../content/cosmetics.js';
 import { getGadget } from '../gadgets/catalog.js';
 import { resolveLoadout } from '../gadgets/loadout.js';
 import type { LoadoutOutcome, LoadoutRequest } from '../gadgets/loadout.js';
@@ -43,8 +43,9 @@ export function grantContent(profile: PlayerProfile, ids: string[]): string[] {
       }
       continue;
     }
-    if (getCosmetic(id)) {
-      if (!profile.ownedCosmetics.includes(id)) {
+    const cosmetic = getCosmetic(id);
+    if (cosmetic) {
+      if (cosmetic.unlock !== 'moderator' && !profile.ownedCosmetics.includes(id)) {
         profile.ownedCosmetics.push(id);
         granted.push(id);
       }
@@ -147,6 +148,14 @@ export function equipAnimal(profile: PlayerProfile, animalId: string): EquipOutc
 }
 
 /**
+ * Whether this player may wear this. A moderator's coat goes by the server's list of moderators and
+ * never by the profile: a profile is written by many hands, and an id slipped into it is still not one.
+ */
+export function mayWear(def: CosmeticDef, profile: PlayerProfile, moderator: boolean): boolean {
+  return def.unlock === 'moderator' ? moderator : profile.ownedCosmetics.includes(def.id);
+}
+
+/**
  * The cosmetics a player may be shown wearing: what they claimed, cut down to what they own, each in
  * its own slot.
  *
@@ -155,17 +164,17 @@ export function equipAnimal(profile: PlayerProfile, animalId: string): EquipOutc
  * earned, an unchecked claim is a client dressing itself in a reward it never earned — the same
  * "never trust the client" rule the server already applies to the emote a cosmetic plays.
  */
-export function verifiedCosmetics(claimed: Record<string, string>, profile: PlayerProfile): Record<string, string> {
+export function verifiedCosmetics(claimed: Record<string, string>, profile: PlayerProfile, moderator = false): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [slot, id] of Object.entries(claimed)) {
     const def = getCosmetic(id);
-    if (!def || def.slot !== slot || !profile.ownedCosmetics.includes(id)) continue;
+    if (!def || def.slot !== slot || !mayWear(def, profile, moderator)) continue;
     out[slot] = id;
   }
   return out;
 }
 
-export function equipCosmetic(profile: PlayerProfile, slot: CosmeticSlot, cosmeticId: string | null): EquipOutcome {
+export function equipCosmetic(profile: PlayerProfile, slot: CosmeticSlot, cosmeticId: string | null, moderator = false): EquipOutcome {
   if (cosmeticId === null) {
     delete profile.equipped.cosmetics[slot];
     profile.updatedAt = Date.now();
@@ -174,7 +183,7 @@ export function equipCosmetic(profile: PlayerProfile, slot: CosmeticSlot, cosmet
   const def = getCosmetic(cosmeticId);
   if (!def) return { ok: false, error: 'unknown' };
   if (def.slot !== slot) return { ok: false, error: 'wrong-slot' };
-  if (!profile.ownedCosmetics.includes(cosmeticId)) return { ok: false, error: 'not-owned' };
+  if (!mayWear(def, profile, moderator)) return { ok: false, error: 'not-owned' };
   profile.equipped.cosmetics[slot] = cosmeticId;
   profile.updatedAt = Date.now();
   return { ok: true };

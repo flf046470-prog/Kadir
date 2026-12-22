@@ -55,16 +55,16 @@ export const SEASONS: SeasonDef[] = [
     premiumPriceCents: 199,
     xpPerLevel: 1000,
     // Every cosmetic here is one of the season's own (`SEASON_ONE_COSMETICS`), which no account
-    // owns until it earns it. The track used to name nine launch items and the tiger, all owned by
+    // owns until it earns it. The track used to name nine launch items and an animal, all owned by
     // every account from creation — claiming them granted nothing.
     track: [
       { level: 1, free: { kind: 'coins', amount: 200 }, premium: { kind: 'cosmetic', contentId: 'glasses_goggles' } },
       { level: 2, free: { kind: 'cosmetic', contentId: 'tail_bow' }, premium: { kind: 'coins', amount: 400 } },
-      { level: 3, free: { kind: 'coins', amount: 300 }, premium: { kind: 'cosmetic', contentId: 'backpack_boomerang' } },
+      { level: 3, free: { kind: 'cosmetic', contentId: 'skin_thylacine' }, premium: { kind: 'cosmetic', contentId: 'backpack_boomerang' } },
       { level: 4, free: { kind: 'cosmetic', contentId: 'mask_snorkel' }, premium: { kind: 'coins', amount: 500 } },
-      { level: 5, free: { kind: 'coins', amount: 400 }, premium: { kind: 'cosmetic', contentId: 'hat_propeller' } },
-      { level: 6, free: { kind: 'coins', amount: 500 }, premium: { kind: 'coins', amount: 600 } },
-      { level: 7, free: { kind: 'cosmetic', contentId: 'hat_flower' }, premium: { kind: 'coins', amount: 800 } },
+      { level: 5, free: { kind: 'cosmetic', contentId: 'pouch_twins' }, premium: { kind: 'cosmetic', contentId: 'hat_propeller' } },
+      { level: 6, free: { kind: 'coins', amount: 500 }, premium: { kind: 'cosmetic', contentId: 'skin_frost' } },
+      { level: 7, free: { kind: 'cosmetic', contentId: 'hat_flower' }, premium: { kind: 'cosmetic', contentId: 'skin_gold' } },
     ],
   },
 ];

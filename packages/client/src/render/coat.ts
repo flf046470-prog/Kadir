@@ -1,36 +1,22 @@
 import * as THREE from 'three';
 
+import type { Glow } from './hides.js';
 import { fbm, valueNoise } from './noise.js';
 
 /**
- * What an animal is covered in: fur, scales, feathers, smooth skin or cloth.
+ * What a body is covered in: fur, or the crocodile's scales.
  *
- * The sculpts carry a handful of flat colours and nothing else, so a kangaroo and a frog were both
- * painted plastic, and close to — which is where tag is played — plastic is all they looked like.
- * The sculpts have no texture coordinates to paint into, and need none: a coat is the same stuff all
- * over, so it is laid on by where a point is on the body *at rest* (the bind pose, before the bones
+ * The sculpts carry a handful of flat colours and nothing else, so a kangaroo was painted plastic,
+ * and close to — which is where tag is played — plastic is all it looked like. They have no texture
+ * coordinates to paint into, and need none: a coat is the same stuff all over, so it is laid on by where a point is on the body *at rest* (the bind pose, before the bones
  * move it), which carries it along with the skin through every stride.
  */
-export type Coat = 'fur' | 'scales' | 'feathers' | 'skin' | 'cloth';
-
-const COATS: Readonly<Record<string, Coat>> = {
-  frog: 'skin',
-  penguin: 'feathers',
-  raptor: 'scales',
-  dragon: 'scales',
-};
-
-export function coatOf(animalId: string): Coat {
-  return COATS[animalId] ?? 'fur';
-}
+export type Coat = 'fur' | 'scales';
 
 /** How each coat is laid: metres a tile covers, how deep its shading and relief are, and its fuzz. */
 const LAY: Readonly<Record<Coat, { tile: number; shade: number; relief: number; fuzz: number; roughness: number }>> = {
   fur: { tile: 0.3, shade: 0.4, relief: 0.0016, fuzz: 0.55, roughness: 0.92 },
   scales: { tile: 0.2, shade: 0.2, relief: 0.0014, fuzz: 0.08, roughness: 0.55 },
-  feathers: { tile: 0.17, shade: 0.16, relief: 0.0008, fuzz: 0.25, roughness: 0.66 },
-  skin: { tile: 0.42, shade: 0.24, relief: 0.0012, fuzz: 0.05, roughness: 0.32 },
-  cloth: { tile: 0.12, shade: 0.2, relief: 0.0012, fuzz: 0.2, roughness: 0.95 },
 };
 
 export const COAT_SIZE = 256;
@@ -49,14 +35,6 @@ export function coatHeight(coat: Coat, u: number, v: number): number {
     }
     case 'scales':
       return overlapping(u, v, 14, 0.62);
-    case 'feathers':
-      return overlapping(u, v, 12, 1) * 0.8 + lattice(u, v, 96, 12, 4) * 0.2;
-    case 'cloth': {
-      const weave = Math.sin(u * Math.PI * 2 * 32) * Math.sin(v * Math.PI * 2 * 32);
-      return 0.5 + weave * 0.3 + (valueNoise(u * 64, v * 64, 64, 5) - 0.5) * 0.4;
-    }
-    case 'skin':
-      return fbm(u, v, { octaves: 5, frequency: 9, lacunarity: 2, gain: 0.55 }, 6);
   }
 }
 
@@ -122,9 +100,60 @@ export interface CoatOptions {
   stripe?: { every: number; colour: THREE.Color } | undefined;
   /** The geometry says a point's own: `aHide` is hair in metres, bareness and how striped it is. */
   hide?: boolean;
+  /** Light moving in the coat, on its own clock (`COAT_TIME`). */
+  glow?: Glow | undefined;
+  /** 0..1: how much of the coat is metal. */
+  metal?: number;
   /** Hair standing off the skin: the same surface drawn `SHELLS` times, each further out and thinner. */
   shell?: boolean;
 }
+
+/** Seconds, one clock for every coat with light in it. `GameClient` moves it. */
+export const COAT_TIME = { value: 0 };
+
+const GLOW_NOISE = /* glsl */ `
+  uniform float uCoatTime;
+  float glowHash( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
+  float glowNoise( vec3 p ) {
+    vec3 i = floor( p ); vec3 f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+    return mix( mix( mix( glowHash( i ), glowHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( glowHash( i + vec3( 0, 1, 0 ) ), glowHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+      mix( mix( glowHash( i + vec3( 0, 0, 1 ) ), glowHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( glowHash( i + vec3( 0, 1, 1 ) ), glowHash( i + 1.0 ), f.x ), f.y ), f.z );
+  }`;
+
+/** Curtains climbing the body; rock with fire in its cracks; cloud and stars that twinkle. */
+const GLOW: Readonly<Record<Glow, string>> = {
+  aurora: /* glsl */ `
+  {
+    vec3 q = vCoatPos;
+    float fold = glowNoise( vec3( q.x * 3.0, q.y * 1.2 - uCoatTime * 0.16, q.z * 3.0 ) );
+    float curtain = pow( 0.5 + 0.5 * sin( q.z * 9.0 + q.x * 6.0 + fold * 7.0 + uCoatTime * 0.5 ), 3.0 );
+    float reach = 0.35 + 0.65 * glowNoise( vec3( q.z * 5.0 + uCoatTime * 0.25, q.y * 2.0, 3.0 ) );
+    vec3 sky = mix( vec3( 0.05, 0.95, 0.55 ), vec3( 0.12, 0.45, 1.0 ), smoothstep( 0.5, 1.1, q.y + fold * 0.3 ) );
+    sky = mix( sky, vec3( 0.75, 0.2, 0.95 ), smoothstep( 1.1, 1.65, q.y + fold * 0.25 ) );
+    totalEmissiveRadiance += sky * curtain * reach * ( 0.45 + 0.75 * coatHeight );
+  }`,
+  magma: /* glsl */ `
+  {
+    vec3 q = vCoatPos * 9.0;
+    float warp = glowNoise( q * 0.6 );
+    float vein = 1.0 - abs( glowNoise( q + warp * 2.0 ) - 0.5 ) * 2.0;
+    vein = max( pow( vein, 12.0 ), 0.7 * pow( 1.0 - abs( glowNoise( q * 2.1 + 7.0 ) - 0.5 ) * 2.0, 16.0 ) );
+    float beat = 0.65 + 0.35 * sin( uCoatTime * 1.7 + glowNoise( vCoatPos * 2.0 ) * 8.0 );
+    float heat = vein * beat;
+    totalEmissiveRadiance += mix( vec3( 1.0, 0.13, 0.01 ), vec3( 1.0, 0.72, 0.22 ), heat * heat ) * heat * 1.9;
+  }`,
+  nebula: /* glsl */ `
+  {
+    vec3 q = vCoatPos * 3.2 + vec3( 0.0, uCoatTime * 0.05, uCoatTime * 0.03 );
+    float cloud = glowNoise( q ) * 0.6 + glowNoise( q * 2.3 + 4.0 ) * 0.4;
+    float dust = glowNoise( q * 1.4 + 11.0 );
+    vec3 gas = mix( vec3( 0.1, 0.16, 0.85 ), vec3( 0.95, 0.16, 0.62 ), smoothstep( 0.35, 0.7, dust ) );
+    totalEmissiveRadiance += gas * smoothstep( 0.42, 0.8, cloud ) * 0.75;
+    vec3 grid = vCoatPos * 42.0;
+    float star = step( 0.965, glowHash( floor( grid ) ) ) * smoothstep( 0.42, 0.08, length( fract( grid ) - 0.5 ) );
+    totalEmissiveRadiance += vec3( 0.85, 0.92, 1.0 ) * star * ( 1.2 + 1.1 * sin( uCoatTime * 3.0 + glowHash( floor( grid ) + 5.0 ) * 40.0 ) );
+  }`,
+};
 
 /** Layers of hair, and hairs to the metre: about one to five millimetres, a tuft and not a strand. */
 export const SHELLS = 14;
@@ -135,14 +164,16 @@ const HAIRS = 430;
  * the skin; relief comes from the height's own screen derivatives, which needs no tangents. A `limb`
  * is modelled along Z, and its hair lies along it rather than down it.
  */
-export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { limb = false, stripe, hide = false, shell = false }: CoatOptions = {}): void {
+export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { limb = false, stripe, hide = false, shell = false, glow, metal = 0 }: CoatOptions = {}): void {
   const lay = LAY[coat];
-  material.roughness = lay.roughness;
+  material.metalness = metal;
+  material.roughness = metal > 0 ? 0.42 : lay.roughness;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uCoat: { value: coatTexture(coat) },
       uCoatLay: { value: new THREE.Vector4(1 / lay.tile, lay.shade, lay.relief, lay.fuzz) },
     });
+    if (glow) shader.uniforms.uCoatTime = COAT_TIME;
     if (stripe) {
       shader.uniforms.uStripe = { value: new THREE.Vector4(...stripe.colour.toArray(), (Math.PI * 2) / stripe.every) };
     }
@@ -160,6 +191,7 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
         ${hide ? 'varying vec3 vHide;' : ''}
         ${shell ? 'varying float vShell;\nfloat furHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }' : ''}
         ${stripe ? 'uniform vec4 uStripe;' : ''}
+        ${glow ? GLOW_NOISE : ''}
         float coatHeight;`,
       )
       .replace(
@@ -181,6 +213,7 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
           ${shell ? SHELL_FRAGMENT : ''}
         }`,
       )
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? GLOW[glow] : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${hide ? '\nroughnessFactor = mix( roughnessFactor, 0.36, vHide.y );' : ''}`)
       .replace(
         '#include <normal_fragment_maps>',
@@ -206,7 +239,7 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
         #include <opaque_fragment>`,
       );
   };
-  material.customProgramCacheKey = () => `coat${limb ? '-limb' : ''}${stripe ? '-striped' : ''}${hide ? '-hide' : ''}${shell ? '-shell' : ''}`;
+  material.customProgramCacheKey = () => `coat${limb ? '-limb' : ''}${stripe ? '-striped' : ''}${hide ? '-hide' : ''}${shell ? '-shell' : ''}${glow ? `-${glow}` : ''}`;
 }
 
 /** Out along the skin's own normal, and laid over: back along the body and down with its weight. */

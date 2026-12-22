@@ -3,19 +3,19 @@ import { SnapFlags, createPlayerState, snapshotPlayer } from '@kc/core';
 import type { EntitySnapshot, PlayerSnapshot } from '@kc/core';
 import { Avatar } from './Avatar.js';
 
-/** How much bigger than the bear it is built on. */
+/** How much bigger than the kangaroo it is built on. */
 const YOWIE_SCALE = 1.45;
 /** The simulation's point over its feet (`YOWIE_MIDDLE` in the mode). */
 const MIDDLE = 0.6;
 
 /**
- * Night Haul's yowie: the bear's sculpt and its walk, half as big again, in the bunyip's black coat.
+ * Night Haul's yowie: an old-man black kangaroo half as big again, on its legs, in the bunyip's weed.
  * The simulation says where it is; the way it faces and how it moves come from that.
  */
 export class YowieView {
   readonly group = new THREE.Group();
   private avatar: Avatar | null = null;
-  private readonly snapshot: PlayerSnapshot = snapshotPlayer(createPlayerState({ id: 'yowie', animalId: 'bear' }));
+  private readonly snapshot: PlayerSnapshot = snapshotPlayer(createPlayerState({ id: 'yowie', animalId: 'kangaroo' }));
   private last: THREE.Vector3 | null = null;
   private readonly here = new THREE.Vector3();
   private yaw = 0;
@@ -48,7 +48,8 @@ export class YowieView {
       return;
     }
     if (!this.avatar) {
-      this.avatar = new Avatar('bear', this.shadows);
+      this.avatar = new Avatar('kangaroo', this.shadows);
+      this.avatar.setTeamCoat('black');
       this.avatar.setName('', '#ffffff', false);
       this.group.add(this.avatar.group);
       this.upgrade(this.avatar);

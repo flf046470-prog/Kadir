@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { LAUNCH_ANIMALS, SnapFlags, listAnimals, registerAnimals } from '@kc/core';
-import type { PlayerSnapshot } from '@kc/core';
+import type { AnimalDef, PlayerSnapshot } from '@kc/core';
 import { Avatar, animalScaleFor } from './Avatar.js';
 
 /**
@@ -369,6 +369,15 @@ describe('an avatar frees what it allocated', () => {
  * was wired. A player picking Wolf over Fox got a recoloured fox.
  */
 describe('an animal’s visual scale', () => {
+  const sized = (id: string, scale: number): AnimalDef => {
+    const roo = LAUNCH_ANIMALS[0]!;
+    const def = { ...roo, id, visual: { ...roo.visual, scale } };
+    registerAnimals([def]);
+    return def;
+  };
+  const small = sized('test_small', 0.9);
+  const large = sized('test_large', 1.1);
+
   /** World scale of the rendered body, which is what a viewer actually sees. */
   function bodyScaleOf(avatar: Avatar): number {
     avatar.group.updateMatrixWorld(true);
@@ -376,11 +385,6 @@ describe('an animal’s visual scale', () => {
   }
 
   it('reaches the rendered body', () => {
-    const animals = listAnimals();
-    const small = animals.reduce((a, b) => (a.visual.scale <= b.visual.scale ? a : b));
-    const large = animals.reduce((a, b) => (a.visual.scale >= b.visual.scale ? a : b));
-    // Identified by rank, never by a literal copied from today's roster.
-    expect(large.visual.scale).toBeGreaterThan(small.visual.scale);
     expect(bodyScaleOf(build(large.id))).toBeGreaterThan(bodyScaleOf(build(small.id)));
   });
 
@@ -388,8 +392,6 @@ describe('an animal’s visual scale', () => {
     // `applySquash` writes all three axes of `body.scale` absolutely and the breath loop resets
     // x and z to 1, so an animal size assigned there is gone on the next tick. This is the
     // regression that the wrapper group exists to prevent.
-    const animals = listAnimals();
-    const large = animals.reduce((a, b) => (a.visual.scale >= b.visual.scale ? a : b));
     const avatar = build(large.id);
     const before = bodyScaleOf(avatar);
     const eye = new THREE.Vector3(0, 1.5, 4);
@@ -400,9 +402,6 @@ describe('an animal’s visual scale', () => {
   it('leaves the role ring alone, because ring size means role and not animal', () => {
     // Chaser 1.5x, fighter 1.25x, runner 1x — and it is the colourblind-safe channel, so a big
     // animal reading as a more urgent role would be worse than the bug this fixes.
-    const animals = listAnimals();
-    const small = animals.reduce((a, b) => (a.visual.scale <= b.visual.scale ? a : b));
-    const large = animals.reduce((a, b) => (a.visual.scale >= b.visual.scale ? a : b));
     const ringOf = (id: string): number => {
       const avatar = build(id);
       avatar.group.updateMatrixWorld(true);

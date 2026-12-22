@@ -219,7 +219,7 @@ export class Room {
       platform,
       // Shown to everyone in the room, so only what this account owns: a season's cosmetics are
       // earned, and a client naming one it has not earned must not wear it.
-      cosmetics: verifiedCosmetics(cosmetics, profile),
+      cosmetics: verifiedCosmetics(cosmetics, profile, this.moderationService?.isModerator(profile.playerId) ?? false),
       crossPlay,
       moderation: createModerationState(profile.mutedPlayerIds, profile.blockedPlayerIds),
       baseline: null,
@@ -269,6 +269,14 @@ export class Room {
     this.broadcast({ t: 'joined', player: this.rosterEntry(client) }, profile.playerId);
     this.broadcastRoomState();
     return client;
+  }
+
+  /** A player changed what they wear while they are here: everybody in the room sees it now, not next time. */
+  redress(playerId: string): void {
+    const client = this.clients.get(playerId);
+    if (!client) return;
+    client.cosmetics = verifiedCosmetics(client.profile.equipped.cosmetics, client.profile, this.moderationService?.isModerator(playerId) ?? false);
+    this.broadcast({ t: 'joined', player: this.rosterEntry(client) }, playerId);
   }
 
   leave(playerId: string): void {

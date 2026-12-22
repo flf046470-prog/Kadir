@@ -352,11 +352,11 @@ describe('HTTP', () => {
     const guest = await s.accounts.createGuest('Ann');
     const room = s.rooms.matchmake({ playerId: guest.playerId }).room!;
     room.join(socket(), await s.accounts.loadOrCreate(guest.playerId), 'pc', {}, true);
-    expect((await s.call(guest.token, '/api/equip', { animalId: 'wolf' })).status).toBe(200);
+    expect((await s.call(guest.token, '/api/equip', { slot: 'skin', cosmeticId: 'skin_grey' })).status).toBe(200);
     room.leave(guest.playerId);
     await new Promise((resolve) => setTimeout(resolve, 10));
     // Before the fix: the equip was saved, then the room saved its own stale copy over it.
-    expect((await s.accounts.find(guest.playerId))?.equipped.animalId).toBe('wolf');
+    expect((await s.accounts.find(guest.playerId))?.equipped.cosmetics.skin).toBe('skin_grey');
     s.close();
   });
 

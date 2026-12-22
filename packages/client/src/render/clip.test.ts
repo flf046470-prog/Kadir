@@ -194,7 +194,7 @@ describe('the clip contract with tools/blender/characters.py', () => {
  * is treated as an error — that is the state that would ship one animal unable to wave.
  */
 describe('the built models', () => {
-  const MODELS = ['kangaroo', 'raccoon', 'wolf', 'fox', 'tiger', 'frog', 'penguin'];
+  const MODELS = ['kangaroo'];
   const dir = new URL('../../public/models/', import.meta.url).pathname;
   const present = MODELS.filter((name) => existsSync(`${dir}${name}.glb`));
 

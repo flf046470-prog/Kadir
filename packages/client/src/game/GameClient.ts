@@ -38,7 +38,9 @@ import { VoiceChat } from '../audio/VoiceChat.js';
 import { NetClient } from '../net/NetClient.js';
 import type { NetStatus } from '../net/NetClient.js';
 import { Avatar } from '../render/Avatar.js';
+import { COAT_TIME } from '../render/coat.js';
 import { furLayers } from '../render/dressModel.js';
+import { teamCoat } from '../render/hides.js';
 import { treeDetailFor } from '../render/Trees.js';
 import { GadgetEntityView } from '../render/GadgetEntities.js';
 import { WorldEffects } from '../render/Effects.js';
@@ -883,13 +885,13 @@ export class GameClient {
 
     for (let i = 0; i < botCount; i++) {
       const id = `bot${i}`;
-      this.sim.addPlayer({ id, name: botName(i), animalId: BOT_ANIMALS[i % BOT_ANIMALS.length] as string });
+      this.sim.addPlayer({ id, name: botName(i) });
       this.bots.push(new Bot(id, { skill: 0.45 + (i % 4) * 0.15, seed: seed - 334 + i * 17 }));
       this.addRemote({
         id,
         name: botName(i),
-        animalId: BOT_ANIMALS[i % BOT_ANIMALS.length] as string,
-        cosmetics: {},
+        animalId: 'kangaroo',
+        cosmetics: BOT_LOOKS[i % BOT_LOOKS.length] ?? {},
         platform: 'pc',
         slot: i + 1,
       });
@@ -1261,7 +1263,14 @@ export class GameClient {
   }
 
   private addRemote(entry: RosterEntry): void {
-    if (entry.id === this.localId || this.remotes.has(entry.id)) return;
+    if (entry.id === this.localId) return;
+    // Somebody already here changed what they wear.
+    const known = this.remotes.get(entry.id);
+    if (known) {
+      known.entry = entry;
+      known.avatar.setCosmetics(entry.cosmetics);
+      return;
+    }
     const avatar = new Avatar(entry.animalId, this.options.profileForQuality.shadows);
     // The same for everyone, whatever their platform; see `ensureLocalAvatar`.
     avatar.setLegless(true);
@@ -1537,6 +1546,8 @@ export class GameClient {
   }
 
   private updateAvatars(dt: number): void {
+    // Wrapped, for a shader's floats; every movement in a coat is slower than the seam is seldom.
+    COAT_TIME.value = (COAT_TIME.value + dt) % 3600;
     const cameraPosition = this.renderer.camera.getWorldPosition(this.tmpVec2);
     const local = this.localPlayer;
     this.vineGrips.length = 0;
@@ -1569,6 +1580,7 @@ export class GameClient {
       // A headset player's body is not drawn and they are not hopping: no thump under them.
       if (this.localAvatar.takeFootfalls() > 0 && this.input.kind !== 'vr') this.footfall(snapshot, cameraPosition);
       this.localAvatar.setRole(local.role, this.settings.colorblindSafe);
+      this.teamUp(this.localAvatar, local.role);
       // In VR the player *is* the avatar, so the body is hidden — but only the body. Hiding the
       // whole group took the tracked hands and the role ring with it, and in a headset those are
       // the only two things about yourself you can see at all.
@@ -1598,6 +1610,7 @@ export class GameClient {
         this.noteVineGrip(sample);
         if (remote.avatar.takeFootfalls() > 0) this.footfall(sample, cameraPosition);
         remote.avatar.setRole(sample.role, this.settings.colorblindSafe);
+        this.teamUp(remote.avatar, sample.role);
         remote.avatar.setBunyip(this.modeId === 'bunyip' && sample.role === 'hunter');
         remote.avatar.setDetailed(rendered++ < detailBudget);
         remote.avatar.setFur(this.furAt(remote.avatar.group.position, cameraPosition));
@@ -1613,6 +1626,7 @@ export class GameClient {
         this.noteVineGrip(snapshot);
         if (remote.avatar.takeFootfalls() > 0) this.footfall(snapshot, cameraPosition);
         remote.avatar.setRole(player.role, this.settings.colorblindSafe);
+        this.teamUp(remote.avatar, player.role);
         remote.avatar.setBunyip(this.modeId === 'bunyip' && player.role === 'hunter');
         remote.avatar.setDetailed(rendered++ < detailBudget);
         remote.avatar.setFur(this.furAt(remote.avatar.group.position, cameraPosition));
@@ -1623,6 +1637,12 @@ export class GameClient {
     const listener = local ? { x: local.position.x, y: local.position.y + 1.6, z: local.position.z } : undefined;
     if (this.online) this.voice.updatePeers(voicePositions, listener);
     this.voice.updatePositions(voicePositions, listener);
+  }
+
+  /** Conversion Duel's sides are two kinds of kangaroo. Through a bout a fighter stays what they were. */
+  private teamUp(avatar: Avatar, role: string): void {
+    if (this.modeId === 'duel' && role === 'fighter') return;
+    avatar.setTeamCoat(teamCoat(this.modeId, role));
   }
 
   /** Hair only where a hair can be seen, and only while the machine is keeping up. */
@@ -1958,15 +1978,6 @@ export class GameClient {
     }
   }
 
-  /** Change the local player's animal without a round trip; the server validates ownership. */
-  setAnimal(animalId: string): void {
-    this.options.profile.animalId = animalId;
-    const local = this.localPlayer;
-    if (local) local.animalId = animalId;
-    this.ensureLocalAvatar();
-    this.net.sendJson({ t: 'equip', animalId });
-  }
-
   setCosmetics(cosmetics: Record<string, string>): void {
     this.options.profile.cosmetics = cosmetics;
     this.localAvatar?.setCosmetics(cosmetics);
@@ -2020,4 +2031,12 @@ export class GameClient {
   }
 }
 
-const BOT_ANIMALS = ['kangaroo', 'fox', 'wolf', 'frog', 'penguin', 'tiger'];
+/** What the practice bots wear, so that five kangaroos can be told apart. */
+const BOT_LOOKS: Record<string, string>[] = [
+  { skin: 'skin_grey' },
+  { skin: 'skin_wallaby', pouch: 'pouch_joey' },
+  { skin: 'skin_tree', hat: 'hat_explorer' },
+  { skin: 'skin_white' },
+  { skin: 'skin_black', glasses: 'glasses_round' },
+  { skin: 'skin_blue', backpack: 'backpack_vine' },
+];

@@ -2,18 +2,9 @@ import type { FeelProfile } from '../player/config.js';
 import { clampFeelProfile } from '../player/config.js';
 
 export type Rarity = 'free' | 'common' | 'rare' | 'epic';
-export type UnlockKind = 'free' | 'purchase' | 'achievement' | 'season' | 'event';
+export type UnlockKind = 'free' | 'purchase' | 'achievement' | 'season' | 'event' | 'moderator';
 
 /** Purely visual description — the renderer builds a stylised low-poly body from these. */
-/**
- * Every signature mark an animal can declare (see `AnimalVisual.feature`). A runtime list rather
- * than a bare union so `animals.shape.test.ts` can hold it against the set the Blender generator
- * actually builds — a declared vocabulary wider than the built one is how `thin` and `fin` tails
- * once shipped as `thick`.
- */
-export const ANIMAL_FEATURES = ['mane', 'patches', 'mask', 'antlers', 'longneck'] as const;
-export type AnimalFeature = (typeof ANIMAL_FEATURES)[number];
-
 export interface AnimalVisual {
   /** Hex colours; the art direction is flat-shaded with two accents per animal. */
   body: number;
@@ -50,17 +41,6 @@ export interface AnimalVisual {
    * the panda a penguin's flippers. Read by `tools/blender/characters.py`; absent means `arms`.
    */
   forelimbs?: 'arms' | 'flippers';
-  /**
-   * The one mark an animal is recognised by at a distance, when ears, tail and snout are not it.
-   *
-   * These exist because the descriptions promised them and the geometry did not: the lion's copy
-   * is "a mane you can see from the far ridge" and it had no mane, the dragon is "long-necked"
-   * and its head sat on its shoulders, and the panda's "flat face reads at any distance" on a
-   * body that was plain white — a polar bear. Read by `tools/blender/characters.py`, which
-   * refuses a value it has no geometry for; absent means none. Cosmetic only, like everything
-   * else in `AnimalVisual`: the capsule is the same for every animal.
-   */
-  feature?: AnimalFeature;
   /** Optional trailing particle effect id. */
   trail?: string;
 }
@@ -165,143 +145,6 @@ export const LAUNCH_ANIMALS: AnimalDef[] = [
     model: { url: '/models/kangaroo.glb', scale: 1, offsetY: 0, credit: SCULPTED },
     emotes: ['wave', 'dance', 'taunt', 'sit'],
   },
-  {
-    id: 'wolf',
-    name: 'Wolf',
-    description: 'Lean and low. Looks fast, sounds fierce — plays exactly as fair as everyone else.',
-    rarity: 'common',
-    unlock: 'free',
-    priceCents: 0,
-    // `tail: 'thick'`, not `bushy`. It was bushy, which is every trait the fox declares, and the
-    // shape is *generated* from these — so the two shipped as byte-identical geometry in different
-    // colours (measured: POSITION differed by 0.000 across 8,448 values). The brush belongs to the
-    // fox; a wolf's tail is heavy and straight, so this is both the fix and the truer animal.
-    visual: { body: 0x857a6b, accent: 0x3f3a35, belly: 0xc9beac, scale: 1.02, ears: 'pointed', tail: 'thick', snout: 'long', build: 'quadruped' },
-    audio: { jump: 'wolf_jump', land: 'wolf_land', voice: 'wolf_voice', emote: 'wolf_emote' },
-    feel: { acceleration: 0.02, maxSpeed: 0.01 },
-    model: { url: '/models/wolf.glb', scale: 1, offsetY: 0, credit: SCULPTED },
-    emotes: ['howl', 'wave', 'dance', 'taunt'],
-  },
-  {
-    id: 'fox',
-    name: 'Fox',
-    description: 'Small, bright and quick-footed. A crowd favourite in the tree village.',
-    rarity: 'common',
-    unlock: 'free',
-    priceCents: 0,
-    visual: { body: 0xad6628, accent: 0x3a221a, belly: 0xe4ddd2, scale: 0.95, ears: 'pointed', tail: 'bushy', snout: 'long', build: 'quadruped' },
-    audio: { jump: 'fox_jump', land: 'fox_land', voice: 'fox_voice', emote: 'fox_emote' },
-    feel: { maxSpeed: 0.02, jumpForce: -0.01 },
-    model: { url: '/models/fox.glb', scale: 1, offsetY: 0, credit: SCULPTED },
-    emotes: ['yip', 'wave', 'dance', 'spin'],
-  },
-  {
-    id: 'tiger',
-    name: 'Tiger',
-    description: 'Striped, heavy-footed and loud. The one everybody spots across the canyon.',
-    rarity: 'rare',
-    unlock: 'free',
-    priceCents: 0,
-    visual: { body: 0xba7f42, accent: 0x17120f, belly: 0xeae2d4, scale: 1.06, ears: 'round', tail: 'thick', snout: 'short', build: 'quadruped' },
-    audio: { jump: 'tiger_jump', land: 'tiger_land', voice: 'tiger_voice', emote: 'tiger_emote' },
-    feel: { acceleration: 0.03, friction: 0.02 },
-    model: { url: '/models/tiger.glb', scale: 1, offsetY: 0, credit: SCULPTED },
-    emotes: ['roar', 'wave', 'dance', 'taunt', 'flex'],
-  },
-  {
-    id: 'frog',
-    name: 'Frog',
-    description: 'Wide stance, wet landings, comedy timing built in.',
-    rarity: 'common',
-    unlock: 'free',
-    priceCents: 0,
-    visual: { body: 0x66702f, accent: 0x3a4020, belly: 0xbdb890, scale: 0.9, ears: 'none', tail: 'stub', snout: 'flat', build: 'hopper' },
-    audio: { jump: 'frog_jump', land: 'frog_land', voice: 'frog_voice', emote: 'frog_emote' },
-    feel: { jumpForce: 0.03, maxSpeed: -0.02 },
-    model: { url: '/models/frog.glb', scale: 1, offsetY: 0, credit: SCULPTED },
-    emotes: ['croak', 'wave', 'dance', 'puff'],
-  },
-  {
-    id: 'penguin',
-    name: 'Penguin',
-    description: 'Slides on landing, waddles on the flat, absolutely commits to every hop.',
-    rarity: 'rare',
-    unlock: 'free',
-    priceCents: 0,
-    visual: { body: 0x2f3238, accent: 0xc58c86, belly: 0xe2e1da, scale: 0.94, ears: 'none', tail: 'stub', snout: 'beak', build: 'waddler', forelimbs: 'flippers' },
-    audio: { jump: 'penguin_jump', land: 'penguin_land', voice: 'penguin_voice', emote: 'penguin_emote' },
-    feel: { friction: -0.03, tailBalance: -0.01 },
-    model: { url: '/models/penguin.glb', scale: 1, offsetY: 0, credit: SCULPTED },
-    emotes: ['slide', 'wave', 'dance', 'flap'],
-  },
 ];
-
-/**
- * The nine that were roadmap data and are now on the roster.
- *
- * They were already valid `AnimalDef`s under a comment saying shipping one "is a matter of
- * flipping it into the store catalog". Flipping them needed one thing first: **distinct shape
- * traits.** The renderer generates a body from `ears`/`tail`/`snout`/`build`, so the old roster
- * would have shipped three more clone pairs the moment it was registered — bear and panda both
- * `round/stub/short`, raptor and dragon both `pointed/thin/long`, and raccoon sharing
- * `pointed/bushy/long` with the fox and the wolf. That is exactly the defect that made the wolf a
- * recoloured fox, three times over, and `animals.shape.test.ts` now refuses it outright.
- *
- * Every one carries an empty `feel`: they are cosmetic, and the game's fairness rule is not a
- * band to spend but a promise that the animal you pick changes nothing. `scale` varies because it
- * is the one visual difference that costs no geometry — it is applied to the avatar's body group
- * and never to a hitbox.
- */
-const ROADMAP_ANIMALS: AnimalDef[] = [
-  roadmap('lion', 'Lion', 'rare', 'A mane you can see from the far ridge, and a tail that gives you away.',
-    0xad8149, 0x4a2a16, 0xcdb38a, 1.04, 'round', 'thin', 'short', 'upright', ['roar', 'wave', 'dance', 'flex'], 'mane'),
-  roadmap('bear', 'Bear', 'rare', 'Heavy, unhurried, and somehow always already in the tunnel with you.',
-    0x6a4527, 0x2b1b11, 0x8a6843, 1.06, 'round', 'stub', 'short', 'waddler', ['wave', 'dance', 'taunt', 'flex']),
-  roadmap('panda', 'Panda', 'epic', 'Rolls more than it runs. The flat face reads at any distance.',
-    0xd8d2c2, 0x16130f, 0xd8d2c2, 1.02, 'round', 'stub', 'flat', 'waddler', ['wave', 'dance', 'sit', 'roll'], 'patches'),
-  roadmap('raccoon', 'Raccoon', 'common', 'Short muzzle, long opinions. Built for the cave and the gantry.',
-    0x6b6256, 0x1d1916, 0x8f8574, 0.92, 'pointed', 'bushy', 'short', 'upright', ['wave', 'dance', 'taunt', 'spin'], 'mask'),
-  roadmap('deer', 'Deer', 'common', 'All legs and nerves. The easiest silhouette to lose in the trees.',
-    0x925a35, 0x4b3423, 0xbda483, 1.0, 'tall', 'thin', 'long', 'upright', ['wave', 'dance', 'taunt', 'bow'], 'antlers'),
-  roadmap('koala', 'Koala', 'rare', 'Stands where a panda would sit. Climbs like it was the plan all along.',
-    0x837d77, 0x5a524c, 0xcfc9be, 0.94, 'round', 'stub', 'flat', 'upright', ['wave', 'dance', 'sit', 'cling']),
-  roadmap('raptor', 'Raptor', 'epic', 'Hops on two legs with the tail out flat behind it, and means it.',
-    0x6b6240, 0x2b2718, 0xaa9b72, 1.0, 'pointed', 'thin', 'long', 'hopper', ['screech', 'wave', 'dance', 'taunt']),
-  roadmap('dragon', 'Dragon', 'epic', 'Upright, long-necked and entirely unbothered by the drop.',
-    0x432622, 0x5e2620, 0x8c7050, 1.04, 'pointed', 'thin', 'long', 'upright', ['roar', 'wave', 'dance', 'flex'], 'longneck'),
-];
-
-function roadmap(
-  id: string,
-  name: string,
-  rarity: Rarity,
-  description: string,
-  body: number,
-  accent: number,
-  belly: number,
-  scale: number,
-  ears: AnimalVisual['ears'],
-  tail: AnimalVisual['tail'],
-  snout: AnimalVisual['snout'],
-  build: NonNullable<AnimalVisual['build']>,
-  emotes: string[],
-  feature?: AnimalVisual['feature'],
-): AnimalDef {
-  return {
-    id,
-    name,
-    description,
-    rarity,
-    unlock: 'free',
-    priceCents: 0,
-    visual: { body, accent, belly, scale, ears, tail, snout, build, ...(feature ? { feature } : {}) },
-    audio: { jump: `${id}_jump`, land: `${id}_land`, voice: `${id}_voice`, emote: `${id}_emote` },
-    feel: {},
-    model: { url: `/models/${id}.glb`, scale: 1, offsetY: 0, credit: SCULPTED },
-    emotes,
-  };
-}
-
-LAUNCH_ANIMALS.push(...ROADMAP_ANIMALS);
 
 registerAnimals(LAUNCH_ANIMALS);

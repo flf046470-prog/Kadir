@@ -16,7 +16,7 @@ import type { CosmeticBuild } from './cosmetics.js';
 
 // Every visual item in the catalog, launch and season alike: a season cosmetic someone earned is
 // held to the same "its own object" rule as the ones everybody starts with.
-const VISUAL = [...LAUNCH_COSMETICS, ...SEASON_ONE_COSMETICS].filter((c) => c.slot !== 'emote');
+const VISUAL = [...LAUNCH_COSMETICS, ...SEASON_ONE_COSMETICS].filter((c) => !['emote', 'skin', 'pouch'].includes(c.slot));
 
 function standing(id: string, speed = 0): PlayerSnapshot {
   return {

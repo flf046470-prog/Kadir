@@ -28,12 +28,12 @@ export const ROLE_BADGES: Record<PlayerRole, { label: string; tone: 'threat' | '
  * What a mode calls a role, where that is not the role's own name.
  *
  * Conversion Duel runs its two species on `chaser` and `runner`. The badge said RUNNER beside a
- * tally reading KANGAROO 3 · RACCOON 3, under a headline counting "raccoons left": three names for
+ * tally reading KANGAROO 3 · HUMAN 3, under a headline counting "humans left": three names for
  * one thing on one screen, in a store screenshot. The tally reads its labels from here too, so the
  * two cannot drift apart again.
  */
 export const MODE_ROLE_NAMES: Readonly<Record<string, Partial<Record<PlayerRole, string>>>> = {
-  duel: { chaser: 'KANGAROO', runner: 'RACCOON' },
+  duel: { chaser: 'RED', runner: 'GREY' },
   // Cage Fight: you are in a corner, or cageside waiting for your fight.
   'cage-fight': { red: 'RED CORNER', blue: 'BLUE CORNER', spectator: 'CAGESIDE' },
   // Croc Crossing: in it, or beside the pool.

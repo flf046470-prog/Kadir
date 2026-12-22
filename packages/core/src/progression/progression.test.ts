@@ -71,29 +71,11 @@ describe('animal fairness', () => {
     expect(config.wallJumpForce).toBe(DEFAULT_MOVEMENT.wallJumpForce);
   });
 
-  it('ships the whole roster free, with the nine roadmap animals now on it', () => {
-    // This used to assert seven launch animals and a separate `FUTURE_ANIMALS` array that was
-    // never registered, so nine valid animals sat in the file and could not be picked. They are
-    // on the roster now, which makes the old "roadmap stays valid data" claim into the stronger
-    // one: every animal a player can actually choose is free and costs nothing.
-    const ids = LAUNCH_ANIMALS.map((a) => a.id);
-    expect(ids).toContain('kangaroo');
-    expect(ids).toContain('raccoon');
-    expect(ids.length).toBeGreaterThanOrEqual(14);
-    expect(new Set(ids).size, 'duplicate animal id').toBe(ids.length);
+  it('is one kangaroo, and it is free', () => {
+    expect(LAUNCH_ANIMALS.map((a) => a.id)).toEqual(['kangaroo']);
     for (const animal of LAUNCH_ANIMALS) {
       expect(animal.priceCents, animal.id).toBe(0);
       expect(animal.unlock, animal.id).toBe('free');
-    }
-  });
-
-  it('keeps both sides of the hunt free to play', () => {
-    // Hunt and Conversion Duel are kangaroo-versus-raccoon. If either body cost money, half of
-    // two whole modes would sit behind a paywall.
-    for (const id of ['kangaroo', 'raccoon']) {
-      const animal = LAUNCH_ANIMALS.find((a) => a.id === id);
-      expect(animal?.priceCents, id).toBe(0);
-      expect(animal?.unlock, id).toBe('free');
     }
   });
 });
@@ -116,7 +98,7 @@ describe('store', () => {
         description: '',
         priceCents: 499,
         priceCoins: -1,
-        grants: ['wolf', 'fox'],
+        grants: ['hat_crown'],
       },
     ]);
     expect(problems.map((p) => p.problem).join(' ')).toMatch(/nothing in this game is sold/);
@@ -178,11 +160,10 @@ describe('store', () => {
 });
 
 describe('inventory equip validation', () => {
-  it('lets a player equip anything, because they own everything', () => {
+  it('lets a new player wear every starter coat and hat', () => {
     const profile = createProfile('p1', 'Roo');
-    for (const id of ['kangaroo', 'raccoon', 'tiger', 'penguin']) {
-      expect(equipAnimal(profile, id).ok, id).toBe(true);
-    }
+    expect(equipAnimal(profile, 'kangaroo').ok).toBe(true);
+    for (const coat of listCosmetics().filter((c) => c.slot === 'skin' && isStarterCosmetic(c))) expect(equipCosmetic(profile, 'skin', coat.id).ok, coat.id).toBe(true);
     expect(equipCosmetic(profile, 'hat', 'hat_crown').ok).toBe(true);
   });
 
@@ -193,10 +174,10 @@ describe('inventory equip validation', () => {
    */
   it('still refuses to equip something the profile does not list', () => {
     const profile = createProfile('p1', 'Roo');
-    profile.ownedAnimals = profile.ownedAnimals.filter((id) => id !== 'tiger');
+    profile.ownedAnimals = [];
     profile.ownedCosmetics = profile.ownedCosmetics.filter((id) => id !== 'hat_crown');
 
-    expect(equipAnimal(profile, 'tiger').error).toBe('not-owned');
+    expect(equipAnimal(profile, 'kangaroo').error).toBe('not-owned');
     expect(equipCosmetic(profile, 'hat', 'hat_crown').error).toBe('not-owned');
   });
 
@@ -382,12 +363,11 @@ describe('save system', () => {
   });
 
   it('gives an account written before gadgets existed the whole set', () => {
-    const v1 = { version: 1, coins: 100, ownedAnimals: ['kangaroo', 'fox'] };
+    const v1 = { version: 1, coins: 100, ownedAnimals: ['kangaroo'] };
     const profile = migrateProfile(v1, 'p1');
 
     expect(profile.ownedGadgets.toSorted()).toEqual(freeGadgetIds().toSorted());
     expect(profile.equipped.gadgets.primary).toBe('freeze_gun');
-    expect(profile.ownedAnimals).toContain('fox');
   });
 
   /**
@@ -412,7 +392,7 @@ describe('save system', () => {
    * reward became something every account already owned.
    */
   it('never grants a season cosmetic on creation, migration or load', () => {
-    const season = listCosmetics().filter((c) => !isStarterCosmetic(c));
+    const season = listCosmetics().filter((c) => !isStarterCosmetic(c) && c.unlock !== 'moderator');
     expect(season.length).toBeGreaterThan(0);
     for (const profile of [
       createProfile('fresh', 'Fresh'),
@@ -427,8 +407,8 @@ describe('save system', () => {
   });
 
   it('gives a player who wore an animal the game no longer has one it does', () => {
-    const profile = migrateProfile({ version: 3, ownedAnimals: ['kangaroo', 'human'], equipped: { animalId: 'human' } }, 'p1');
-    expect(profile.ownedAnimals).not.toContain('human');
+    const profile = migrateProfile({ version: 3, ownedAnimals: ['kangaroo', 'wolf'], equipped: { animalId: 'wolf' } }, 'p1');
+    expect(profile.ownedAnimals).not.toContain('wolf');
     expect(profile.equipped.animalId).toBe('kangaroo');
   });
 

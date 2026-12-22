@@ -1,5 +1,5 @@
 import { getAnimal } from './animals.js';
-import { SEASON_ONE_COSMETICS, getCosmetic, isStarterCosmetic } from './cosmetics.js';
+import { SEASON_ONE_COSMETICS, getCosmetic } from './cosmetics.js';
 import { getGadget } from '../gadgets/catalog.js';
 
 /**
@@ -76,7 +76,7 @@ export function validateCatalog(items: StoreItem[] = listStoreItems()): CatalogP
       // price on play.
       if (item.priceCoins > 0) {
         const cosmetic = getCosmetic(grant);
-        if (!cosmetic || isStarterCosmetic(cosmetic)) {
+        if (!cosmetic || cosmetic.unlock !== 'season') {
           problems.push({ itemId: item.id, problem: `sells "${grant}" for coins, and only a season cosmetic may be` });
         }
       }

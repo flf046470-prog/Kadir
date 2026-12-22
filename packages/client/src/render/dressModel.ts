@@ -1,72 +1,21 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import { SHELLS, coatOf, wearCoat } from './coat.js';
-import { hideAt, type Face } from './hides.js';
+import { SHELLS, wearCoat } from './coat.js';
+import { DEFAULT_FUR, furOf, hideAt, type Face, type Fur } from './hides.js';
 import { refine, type Surface } from './refine.js';
 
 /**
- * Finish a sculpted animal: paint that blends, a coat, and eyes.
+ * Finish the sculpted kangaroo: paint that blends, a coat, and eyes.
  *
  * The generator paints whole triangles (`characters._paint_source`), one material a colour, so every
  * edge between two colours was a saw blade five centimetres deep and every eye was a flat black
  * polygon. The parts are welded into one surface here (`refine.ts`), coloured a point at a time from
- * the real animal (`hides.ts`) and given its hair, and a pair of eye patches becomes a pair of eyes:
+ * the coat it wears (`hides.ts`) and given its hair, and a pair of eye patches becomes a pair of eyes:
  * wet, round, lidded, set into the head.
  */
 
-/** Irises worth seeing; everything else has the near-black eye most animals show at a distance. */
-const IRIS: Readonly<Record<string, number>> = {
-  wolf: 0x9a6a22,
-  fox: 0x8a5418,
-  tiger: 0x9c7c2c,
-  lion: 0x8c6122,
-  raptor: 0xa8801c,
-  dragon: 0xb06a12,
-  frog: 0x8f7428,
-  penguin: 0x5a2c18,
-  raccoon: 0x2a170b,
-};
-/**
- * Stripes, in metres from one to the next. The generator's were one jagged triangle wide, which
- * blending rubbed out; these are drawn by the coat, and the accent paint under them is the body's.
- */
-const STRIPES: Readonly<Record<string, number>> = { tiger: 0.15, raptor: 0.19 };
-const STRIPE_COLOUR = 0x14100c;
 const DARK_IRIS = 0x1c0f07;
-
-/**
- * Eyes for the sculpts the generator painted none on: how far to the side, how high, and the ball's
- * radius, in the model's own metres. How far forward is read off the face. `ring` is a dark patch
- * round it, a panda's; `nose` paints one at that height, in place of a dark speck on its brow.
- */
-const PLACED: Readonly<Record<string, { x: number; y: number; radius: number; ring?: number; nose?: number }>> = {
-  bear: { x: 0.062, y: 1.305, radius: 0.024 },
-  panda: { x: 0.07, y: 1.3, radius: 0.021, ring: 0.062, nose: 1.232 },
-  raccoon: { x: 0.062, y: 1.4, radius: 0.022 },
-  dragon: { x: 0.07, y: 1.4, radius: 0.018 },
-  // The generator's two were on its cheeks; these are under its brow.
-  tiger: { x: 0.073, y: 1.347, radius: 0.023 },
-};
-
-/**
- * Heads a sculpt has turned from the way its body faces: by how much, and how far its middle line
- * passes from the body's. Found by folding the head on itself until its halves met. A face is laid
- * out in this frame, or a tiger's nose is on its cheek.
- */
-const TURNED: Readonly<Record<string, { yaw: number; off: number }>> = { tiger: { yaw: 0.42, off: -0.245 } };
-const STRAIGHT = { yaw: 0, off: 0 };
-
-/** A point (`w` 1) or a direction (`w` 0) as the head has it, and back. */
-function intoHead(v: THREE.Vector3, { yaw, off }: typeof STRAIGHT, w: 0 | 1): THREE.Vector3 {
-  const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
-  return v.set(v.x * cos - v.z * sin - off * w, v.y, v.x * sin + v.z * cos);
-}
-function outOfHead(v: THREE.Vector3, { yaw, off }: typeof STRAIGHT, w: 0 | 1): THREE.Vector3 {
-  const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
-  const x = v.x + off * w;
-  return v.set(x * cos + v.z * sin, v.y, v.z * cos - x * sin);
-}
 
 interface Triangle {
   part: number;
@@ -78,57 +27,64 @@ interface Eye {
   at: THREE.Vector3;
   out: THREE.Vector3;
   radius: number;
-  /** The skin above it, which is what its lids are. */
-  lid?: THREE.Color;
-  ball?: THREE.BufferGeometry;
-}
-
-/** What is made once for an animal and shared by everybody who wears it. */
-interface Dressed {
-  geometry: THREE.BufferGeometry;
-  /** The same surface again for its hair, and what draws it; null for an animal without any. */
-  fur: { geometry: THREE.InstancedBufferGeometry; material: THREE.MeshStandardMaterial } | null;
-  material: THREE.MeshStandardMaterial;
-  eyes: Eye[];
 }
 
 export type DressDetail = 'full' | 'lite';
 
+/** The sculpt as one surface, worked out once whatever coats it will wear. */
+interface Sculpt {
+  geometry: THREE.BufferGeometry;
+  surface: Surface;
+  eyes: Eye[];
+  names: string[];
+  coats: Map<string, Dressed>;
+}
+
+/** One coat of it, made once and shared by everybody who wears it. */
+interface Dressed {
+  geometry: THREE.BufferGeometry;
+  material: THREE.MeshStandardMaterial;
+  hair: THREE.MeshStandardMaterial | null;
+  lids: THREE.BufferGeometry[];
+}
+
+/** A dressed model, and how to change its coat. */
+export interface Dressing {
+  eyes: THREE.Mesh[];
+  wear(fur: string): void;
+  /** Put this many joeys in its pouch, in the coat it has on. */
+  pouch(joeys: number): void;
+}
+
 /**
- * Dress a model that has just been loaded, standing as it was exported.
+ * Dress a kangaroo that has just been loaded, standing as it was exported.
  *
  * `full` rounds the sculpt off and stands hair on it. `lite` is what a headset and a weak machine
  * draw: the same colours, eyes and shading on the triangles the file has.
  */
-export function dressModel(scene: THREE.Object3D, animalId: string, detail: DressDetail = 'lite'): THREE.Object3D[] {
+export function dressModel(scene: THREE.Object3D, fur: string = DEFAULT_FUR, detail: DressDetail = 'lite'): Dressing | null {
   const parts: THREE.Mesh[] = [];
   scene.traverse((node) => {
     const mesh = node as THREE.Mesh;
     if (mesh.isMesh && (mesh.material as THREE.Material as THREE.MeshStandardMaterial).isMeshStandardMaterial) parts.push(mesh);
   });
   const first = parts[0];
-  if (!first) return [];
-  // Clones share geometry and materials, so the paint is done for the first avatar and found by the
-  // rest; the eyes hang on each avatar's own head.
-  const key = `dressed-${detail}`;
-  const shared = first.geometry.userData as Record<string, Dressed | undefined>;
-  const { geometry, material, fur, eyes } = (shared[key] ??= paint(parts, animalId, detail));
-
   const head = scene.getObjectByName('head');
-  if (!head) return [];
-  // Where the head bone carries a point of the sculpt: through the skin's own bind, not the mesh's
-  // node, which skinning ignores.
-  const { skeleton, bindMatrix } = first as THREE.SkinnedMesh;
-  const bone = skeleton?.bones.indexOf(head as THREE.Bone) ?? -1;
-  if (bone < 0) return [];
-  const toHead = skeleton.boneInverses[bone]!.clone().multiply(bindMatrix);
+  const hips = scene.getObjectByName('hips');
+  const { skeleton, bindMatrix } = (first ?? {}) as THREE.SkinnedMesh;
+  if (!first || !head || !hips || !skeleton) return null;
+  // Clones share geometry and materials, so the work is done for the first avatar and found by the
+  // rest; the eyes and the joeys hang on each avatar's own bones.
+  const shared = first.geometry.userData as Record<string, Sculpt | undefined>;
+  const sculpt = (shared[`sculpt-${detail}`] ??= measure(parts, detail));
+  /** Where a bone carries a point of the sculpt: through the skin's own bind, not the mesh's node, which skinning ignores. */
+  const into = (bone: THREE.Object3D): THREE.Matrix4 => skeleton.boneInverses[skeleton.bones.indexOf(bone as THREE.Bone)]!.clone().multiply(bindMatrix);
+
   // One mesh where there were four: the colours are on the vertices now.
-  first.geometry = geometry;
-  first.material = material;
   for (const part of parts.slice(1)) part.removeFromParent();
-  if (fur) {
-    // Everybody shares the attributes; how many layers are drawn is each one's own.
-    const coat = new THREE.SkinnedMesh(layered(fur.geometry), fur.material);
+  let coat: THREE.SkinnedMesh | null = null;
+  if (detail === 'full') {
+    coat = new THREE.SkinnedMesh(layered(sculpt.geometry), first.material);
     coat.name = 'fur';
     coat.receiveShadow = true;
     // Its bounds are the skin's; hair stands a few centimetres outside them.
@@ -139,18 +95,106 @@ export function dressModel(scene: THREE.Object3D, animalId: string, detail: Dres
     coat.scale.copy(first.scale);
     coat.bind(skeleton, bindMatrix);
   }
-  return eyes.map((eye) => {
-    const ball = new THREE.Mesh((eye.ball ??= eyeGeometry(eye.lid ?? new THREE.Color(0x15100d))), eyeMaterial(IRIS[animalId] ?? DARK_IRIS));
+  const toHead = into(head);
+  const eyes = sculpt.eyes.map((eye) => {
+    const ball = new THREE.Mesh();
     ball.name = 'eyeball';
-    ball.position.copy(eye.at).applyMatrix4(toHead);
-    // Upright on the animal, whichever way its head bone lies, or its lids close from the side.
-    const forward = eye.out.clone().normalize();
-    const right = UP.clone().cross(forward).normalize();
-    ball.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, forward.clone().cross(right), forward).premultiply(new THREE.Matrix4().extractRotation(toHead)));
-    ball.scale.setScalar(eye.radius);
+    setEye(ball, eye, toHead);
     head.add(ball);
     return ball;
   });
+
+  const young: THREE.Group[] = [];
+  let wearing = furOf(fur);
+  let dressed: Dressed;
+  const joeysWear = (): void => {
+    for (const joey of young) {
+      joey.children.forEach((child, i) => {
+        const mesh = child as THREE.Mesh;
+        mesh.material = i === 0 ? dressed.material : eyeMaterial(wearing.iris ?? DARK_IRIS);
+        mesh.geometry = i === 0 ? joeyGeometry(sculpt, dressed) : dressed.lids[i - 1]!;
+      });
+    }
+  };
+  const wear = (id: string): void => {
+    wearing = furOf(id);
+    dressed = sculpt.coats.get(id) ?? paint(sculpt, wearing, detail);
+    sculpt.coats.set(id, dressed);
+    first.geometry = dressed.geometry;
+    first.material = dressed.material;
+    if (coat && dressed.hair) {
+      const { instanceCount } = coat.geometry as THREE.InstancedBufferGeometry;
+      const hair = layered(dressed.geometry);
+      hair.instanceCount = instanceCount;
+      coat.geometry = hair;
+      coat.material = dressed.hair;
+    }
+    eyes.forEach((ball, i) => {
+      ball.geometry = dressed.lids[i]!;
+      ball.material = eyeMaterial(wearing.iris ?? DARK_IRIS);
+    });
+    joeysWear();
+  };
+  wear(fur);
+  return {
+    eyes,
+    wear,
+    pouch(joeys) {
+      for (const joey of young.splice(0)) joey.removeFromParent();
+      const toHips = into(hips);
+      for (let i = 0; i < joeys; i++) {
+        const joey = new THREE.Group();
+        joey.name = 'joey';
+        joey.add(new THREE.Mesh(), ...sculpt.eyes.map(() => new THREE.Mesh()));
+        sculpt.eyes.forEach((eye, k) => setEye(joey.children[k + 1] as THREE.Mesh, eye, new THREE.Matrix4()));
+        // Its head out of the pouch, a third of the size, looking up and a little aside.
+        const side = joeys === 1 ? 0.02 : i === 0 ? -0.06 : 0.06;
+        const at = pouchOf(sculpt.surface, side);
+        const place = new THREE.Matrix4()
+          .makeTranslation(at)
+          .multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.35, joeys === 1 ? 0.35 : side * 6, 0, 'YXZ')))
+          .multiply(new THREE.Matrix4().makeScale(JOEY, JOEY, JOEY))
+          .multiply(new THREE.Matrix4().makeTranslation(-NECK.x, -NECK.y, -NECK.z));
+        joey.applyMatrix4(toHips.clone().multiply(place));
+        hips.add(joey);
+        young.push(joey);
+      }
+      joeysWear();
+    },
+  };
+}
+
+function setEye(ball: THREE.Mesh, eye: Eye, into: THREE.Matrix4): void {
+  ball.position.copy(eye.at).applyMatrix4(into);
+  // Upright on the animal, whichever way its head bone lies, or its lids close from the side.
+  const forward = eye.out.clone().normalize();
+  const right = UP.clone().cross(forward).normalize();
+  ball.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, forward.clone().cross(right), forward).premultiply(new THREE.Matrix4().extractRotation(into)));
+  ball.scale.setScalar(eye.radius);
+}
+
+/** A joey is a third of its mother, and its neck sits in the pouch's mouth. */
+const JOEY = 0.44;
+const NECK = new THREE.Vector3(0, 1.36, 0.38);
+
+/** On the skin of the belly, where the pouch opens. */
+function pouchOf({ points }: Surface, x: number): THREE.Vector3 {
+  const at = new THREE.Vector3(x, 1.0, 0);
+  for (const p of points) if (Math.abs(p.x - x) < 0.05 && Math.abs(p.y - at.y) < 0.05 && p.z > at.z) at.z = p.z;
+  at.z -= 0.02;
+  return at;
+}
+
+/** The head off the same sculpt in the same coat: a joey is a small kangaroo. */
+function joeyGeometry({ surface, names }: Sculpt, dressed: Dressed): THREE.BufferGeometry {
+  const cached = dressed.geometry.userData as { joey?: THREE.BufferGeometry };
+  if (cached.joey) return cached.joey;
+  const held = holder(surface, names);
+  const isHead = surface.points.map((p, i) => held(i, ['head', 'jaw']) > 0.35 && p.y > 1.3);
+  const g = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'color', 'aHide']) g.setAttribute(name, dressed.geometry.getAttribute(name));
+  g.setIndex(surface.triangles.filter((t) => t.every((i) => isHead[i])).flat());
+  return (cached.joey = g);
 }
 
 /** The patches of paint are wider than the eyes they stand for. */
@@ -164,6 +208,8 @@ function layered(from: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
   const g = new THREE.InstancedBufferGeometry();
   for (const name of Object.keys(from.attributes)) g.setAttribute(name, from.getAttribute(name));
   g.setIndex(from.getIndex());
+  // Every second layer first, so half of them are the whole depth of the coat drawn coarser.
+  g.setAttribute('aShell', new THREE.InstancedBufferAttribute(Float32Array.from({ length: SHELLS }, (_, i) => (i < SHELLS / 2 ? i * 2 + 2 : (i - SHELLS / 2) * 2 + 1) / SHELLS), 1));
   g.instanceCount = SHELLS;
   return g;
 }
@@ -177,7 +223,8 @@ export function furLayers(distance: number, rich: boolean): number {
   return distance < (rich ? 10 : 6) ? SHELLS / 2 : 0;
 }
 
-function paint(parts: THREE.Mesh[], animalId: string, detail: DressDetail): Dressed {
+/** Weld the file's parts into one surface and find its eyes. */
+function measure(parts: THREE.Mesh[], detail: DressDetail): Sculpt {
   // One index a place, whichever part it is in: parts share no vertices across a colour boundary.
   const places = new Map<string, number>();
   const points: THREE.Vector3[] = [];
@@ -217,10 +264,7 @@ function paint(parts: THREE.Mesh[], animalId: string, detail: DressDetail): Dres
 
   const materials = parts.map((mesh) => mesh.material as THREE.MeshStandardMaterial);
   const kinds = materials.map((m) => m.name.split('_').at(-1) ?? 'body');
-  const placed = PLACED[animalId];
-  const turn = TURNED[animalId] ?? STRAIGHT;
-  const [ahead, facing] = [points.map((p) => intoHead(p.clone(), turn, 1)), normals.map((n) => intoHead(n.clone(), turn, 0))];
-  const patches = placed ? [placeEye(1, placed, ahead, facing), placeEye(-1, placed, ahead, facing)].map((e) => ({ ...e, at: outOfHead(e.at, turn, 1), out: outOfHead(e.out, turn, 0) })) : eyePatches(triangles.filter((t) => kinds[t.part] === 'eye'), points, normals);
+  const patches = eyePatches(triangles.filter((t) => kinds[t.part] === 'eye'), points, normals);
 
   // How much of each paint meets at a place, which is where the sculpt says its belly and paws are.
   const PAINTS = ['belly', 'accent', 'eye'];
@@ -266,98 +310,95 @@ function paint(parts: THREE.Mesh[], animalId: string, detail: DressDetail): Dres
     });
   });
   const surface = refine({ points, normals, triangles: triangles.filter((t) => t.area > 0).map((t) => t.corners), bones, weights, extra: shares }, detail === 'full' ? 1 : 0);
-  return finish(surface, eyes, skeleton?.bones.map((b) => b.name) ?? [], animalId, detail);
+  holdLegs(surface, skeleton?.bones.map((b) => b.name) ?? []);
+  return { geometry: bare(surface), surface, eyes, names: skeleton?.bones.map((b) => b.name) ?? [], coats: new Map() };
 }
 
-const LOWER_LEGS = ['shin', 'foot', 'backlower', 'backpaw'];
-const isLeg = (name = ''): boolean => [...LOWER_LEGS, 'thigh', 'backupper'].some((l) => name.startsWith(l));
+/** What every coat of a sculpt shares: its shape and its bones. */
+function bare({ points, normals, bones, weights, triangles }: Surface): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const flat = (from: THREE.Vector3[]): THREE.BufferAttribute => new THREE.BufferAttribute(Float32Array.from(from.flatMap((v) => v.toArray())), 3);
+  g.setAttribute('position', flat(points));
+  g.setAttribute('normal', flat(normals));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(bones.flatMap((b) => [...b])), 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(weights.flatMap((w) => [...w])), 4));
+  g.setIndex(triangles.flat());
+  return g;
+}
 
-/** Colour a surface by `hideAt`, and make what draws it. */
-function finish(surface: Surface, eyes: Eye[], names: string[], animalId: string, detail: DressDetail): Dressed {
-  const { points, normals, bones, weights, extra } = surface;
-  const held = (i: number, starts: readonly string[]): number => {
+const LOWER_LEGS = ['shin', 'foot'];
+const isLeg = (name = ''): boolean => [...LOWER_LEGS, 'thigh'].some((l) => name.startsWith(l));
+
+/** How far bones whose names start so hold a point. */
+function holder({ bones, weights }: Surface, names: string[]): (i: number, starts: readonly string[]) => number {
+  return (i, starts) => {
     let sum = 0;
     for (let k = 0; k < 4; k++) if (starts.some((s) => names[bones[i]![k]!]?.startsWith(s))) sum += weights[i]![k]!;
     return sum;
   };
-  const turn = TURNED[animalId] ?? STRAIGHT;
-  const sockets = eyes.map((e) => intoHead(e.at.clone(), turn, 1));
-  const between = sockets.reduce((v, e) => v.add(e), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, eyes.length));
-  // Everything on a head is measured from its own middle line, which is not always the body's.
-  const middle = between.x;
-  between.x = 0;
-  const heads = points.map((_, i) => held(i, ['head', 'jaw']));
-  const laid = points.map((p, i) => p.clone().lerp(intoHead(p.clone(), turn, 1).sub(new THREE.Vector3(middle, 0, 0)), heads[i]!));
-  const face: Face = { eyes: between, nose: between.clone(), apart: Math.abs((sockets[0]?.x ?? 0.06) - (sockets[1]?.x ?? -0.06)) / 2 };
-  laid.forEach((p, i) => {
-    if (heads[i]! > 0.5 && Math.abs(p.x) < 0.03 && p.y < between.y && p.y > between.y - 0.24 && p.z > face.nose.z) face.nose = p.clone().setX(0);
-  });
+}
 
-  const stripes = STRIPES[animalId];
-  const count = points.length;
-  const position = new Float32Array(count * 3);
-  const normal = new Float32Array(count * 3);
-  const color = new Float32Array(count * 3);
-  const hide = new Float32Array(count * 3);
-  const skinIndex = new Uint16Array(count * 4);
-  const skinWeight = new Float32Array(count * 4);
-  let longest = 0;
-  for (let i = 0; i < count; i++) {
-    const p = points[i]!;
-    const n = normals[i]!;
+/**
+ * A leg is hidden by shrinking its bone to a point (`Avatar.hideLimbs`), and whatever only partly hung
+ * on it was drawn out into a thread between the two: it goes wholly to the leg.
+ */
+function holdLegs(surface: Surface, names: string[]): void {
+  const held = holder(surface, names);
+  surface.points.forEach((_, i) => {
+    const [bones, weights] = [surface.bones[i]!, surface.weights[i]!];
+    if (held(i, LOWER_LEGS) <= 0.3) return;
+    const leg = [0, 1, 2, 3].reduce((most, k) => (isLeg(names[bones[k]!]) && weights[k]! > (most < 0 ? 0 : weights[most]!) ? k : most), -1);
+    surface.bones[i] = Uint16Array.of(bones[leg]!, 0, 0, 0);
+    surface.weights[i] = Float32Array.of(1, 0, 0, 0);
+  });
+}
+
+/** Colour a sculpt by `hideAt`, and make what draws it. */
+function paint({ geometry: shape, surface, eyes, names }: Sculpt, fur: Fur, detail: DressDetail): Dressed {
+  const { points, normals, extra } = surface;
+  const held = holder(surface, names);
+  const between = eyes.reduce((v, e) => v.add(e.at), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, eyes.length));
+  const face: Face = { eyes: between, nose: between.clone(), apart: Math.abs((eyes[0]?.at.x ?? 0.06) - (eyes[1]?.at.x ?? -0.06)) / 2 };
+  points.forEach((p, i) => {
+    if (Math.abs(p.x) < 0.03 && p.y < between.y && p.y > between.y - 0.24 && p.z > face.nose.z && held(i, ['head', 'jaw']) > 0.5) face.nose = p.clone();
+  });
+  // A sculpt's nose is on its middle line, whichever vertex reached furthest.
+  face.nose.x = 0;
+  const color = new Float32Array(points.length * 3);
+  const hide = new Float32Array(points.length * 3);
+  points.forEach((p, i) => {
     const [belly, accent, dark] = extra[i]!;
-    const { colour, fur, bare } = hideAt(animalId, { p: laid[i]!, n: n.clone().lerp(intoHead(n.clone(), turn, 0), heads[i]!), belly: belly!, accent: accent!, dark: dark!, bone: (...starts) => held(i, starts) }, face);
-    p.toArray(position, i * 3);
-    n.toArray(normal, i * 3);
+    const { colour, fur: hair, bare: naked } = hideAt(fur, { p, n: normals[i]!, belly: belly!, accent: accent!, dark: dark!, bone: (...starts) => held(i, starts) }, face);
     colour.toArray(color, i * 3);
-    // Stripes stop short of the muzzle and the eyes; what is there is `hides.ts`'s.
-    const front = heads[i]! * THREE.MathUtils.smoothstep(laid[i]!.z, between.z - 0.13, between.z - 0.05) * (1 - THREE.MathUtils.smoothstep(laid[i]!.y, between.y + 0.07, between.y + 0.11));
-    hide.set([fur, bare, stripes ? 1 - front : 0], i * 3);
-    // A leg is hidden by shrinking its bone to a point (`Avatar.hideLimbs`), and whatever only partly
-    // hung on it was drawn out into a thread between the two.
-    const leg = [0, 1, 2, 3].reduce((most, k) => (isLeg(names[bones[i]![k]!]) && weights[i]![k]! > (most < 0 ? 0 : weights[i]![most]!) ? k : most), -1);
-    if (leg >= 0 && held(i, LOWER_LEGS) > 0.3) {
-      skinIndex[i * 4] = bones[i]![leg]!;
-      skinWeight[i * 4] = 1;
-    } else {
-      skinIndex.set(bones[i]!, i * 4);
-      skinWeight.set(weights[i]!, i * 4);
-    }
-    longest = Math.max(longest, fur);
-  }
-  for (const eye of eyes) {
+    // Stripes stop short of the muzzle and the eyes, whose marks are the coat's own.
+    const front = held(i, ['head', 'jaw']) * THREE.MathUtils.smoothstep(p.z, between.z - 0.13, between.z - 0.05);
+    hide.set([hair, naked, fur.stripe ? 1 - front : 0], i * 3);
+  });
+  const lids = eyes.map((eye) => {
     const above = eye.at.clone().addScaledVector(eye.out, eye.radius * SINK).setY(eye.at.y + eye.radius * 1.9);
     let best = 0;
     points.forEach((p, i) => (best = p.distanceToSquared(above) < points[best]!.distanceToSquared(above) ? i : best));
-    eye.lid = new THREE.Color().fromArray(color, best * 3).multiplyScalar(0.5);
-    // The edge of a lid is dark on a panda as on a bear.
-    const { r, g, b } = eye.lid;
-    eye.lid.multiplyScalar(Math.min(1, LID_BRIGHTEST / Math.max(r, g, b, 1e-4)));
-  }
+    const lid = new THREE.Color().fromArray(color, best * 3).multiplyScalar(0.5);
+    // The edge of a lid is dark on a white coat as on a black one.
+    return eyeGeometry(lid.multiplyScalar(Math.min(1, LID_BRIGHTEST / Math.max(lid.r, lid.g, lid.b, 1e-4))));
+  });
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  for (const name of Object.keys(shape.attributes)) geometry.setAttribute(name, shape.getAttribute(name));
   geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
   geometry.setAttribute('aHide', new THREE.BufferAttribute(hide, 3));
-  geometry.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndex, 4));
-  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
-  geometry.setIndex(surface.triangles.flat());
-  const stripe = stripes ? { every: stripes, colour: new THREE.Color(STRIPE_COLOUR) } : undefined;
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0 });
-  wearCoat(material, coatOf(animalId), { stripe, hide: true });
-  let fur: Dressed['fur'] = null;
-  if (detail === 'full' && longest > 0) {
-    const shells = layered(geometry);
-    // Every second layer first, so half of them are the whole depth of the coat drawn coarser.
-    shells.setAttribute('aShell', new THREE.InstancedBufferAttribute(Float32Array.from({ length: SHELLS }, (_, i) => (i < SHELLS / 2 ? i * 2 + 2 : (i - SHELLS / 2) * 2 + 1) / SHELLS), 1));
-    const hair = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0 });
+  geometry.setIndex(shape.getIndex());
+  const options = { hide: true, glow: fur.glow, metal: fur.metal ?? 0, stripe: fur.stripe && { every: fur.stripe.every, colour: new THREE.Color(fur.stripe.colour) } };
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true });
+  wearCoat(material, 'fur', options);
+  let hair: Dressed['hair'] = null;
+  if (detail === 'full') {
+    hair = new THREE.MeshStandardMaterial({ vertexColors: true });
     // Never tested against, since nothing here is see-through: it tells the occlusion pass, which
     // would draw every layer as a solid skin, to leave this out (`skipInNormalPass`).
     hair.alphaTest = 0.01;
-    wearCoat(hair, 'fur', { stripe, hide: true, shell: true });
-    fur = { geometry: shells, material: hair };
+    wearCoat(hair, 'fur', { ...options, shell: true });
   }
-  return { geometry, material, fur, eyes };
+  return { geometry, material, hair, lids };
 }
 
 /** The connected patches of eye colour that come in a mirrored pair: eyes, and not a nose or hair. */
@@ -396,32 +437,6 @@ function eyePatches(triangles: Triangle[], points: THREE.Vector3[], normals: THR
     a,
     { ...a, places: [], at: a.at.clone().setX(-a.at.x), out: a.out.clone().setX(-a.out.x) },
   ]);
-}
-
-/** The vertex furthest forward near a place on the face, given as across and up. */
-function frontOf(points: THREE.Vector3[], x: number, y: number): number {
-  let front = 0;
-  points.forEach((p, i) => {
-    if (Math.hypot(p.x - x, p.y - y) < 0.04 && (front === 0 || p.z > points[front]!.z)) front = i;
-  });
-  return front;
-}
-
-/** An eye put where `PLACED` says, on the front of the face there. */
-function placeEye(side: 1 | -1, { x, y, radius, ring = radius * 1.25 }: (typeof PLACED)[string], points: THREE.Vector3[], normals: THREE.Vector3[]): Eye & { places: number[] } {
-  const out = new THREE.Vector3();
-  const places: number[] = [];
-  const near = points[frontOf(points, x * side, y)]!;
-  points.forEach((p, i) => {
-    if (p.distanceTo(near) < 0.05) out.add(normals[i]!);
-  });
-  // Ahead and level, whichever way the cheek or the brow round it slopes.
-  out.normalize().multiply(new THREE.Vector3(0.7, 0.3, 1)).add(new THREE.Vector3(0, 0, 0.35)).normalize();
-  const at = new THREE.Vector3(x * side, y, near.z);
-  points.forEach((p, i) => {
-    if (p.distanceTo(at) < ring) places.push(i);
-  });
-  return { at, out, radius, places };
 }
 
 /**

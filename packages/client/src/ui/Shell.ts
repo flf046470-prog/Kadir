@@ -1,14 +1,12 @@
 import { ACHIEVEMENTS, COSMETIC_SLOTS, CUSTOM_BASES, DEFAULT_MODE_CONFIG, EVENTS, listCredits } from '@kc/core';
 import type {
   ModeConfig,
-  AnimalDef,
   CosmeticDef,
   CosmeticSlot,
   Credit,
   GameModeDef,
   LicenceId,
   MatchResult,
-  PlayerProfile,
   ReportReason,
   Reward,
   Settings,
@@ -48,7 +46,6 @@ export interface ShellCallbacks {
    * sanitises it, so the shape sent here is a suggestion rather than a contract.
    */
   onCreatePrivate(modeConfig?: unknown, levelId?: string, modeId?: string): void;
-  onAnimalChanged(animalId: string): void;
   onCosmeticsChanged(cosmetics: Record<string, string>): void;
   onSettingsChanged(settings: Settings): void;
   onNameChanged(name: string): void;
@@ -238,6 +235,11 @@ function assertNeverAction(value: never): never {
  * One responsive layout serves both: the same markup, sized by CSS, with 44 px minimum touch
  * targets everywhere so nothing needs a mouse.
  */
+/** What the wardrobe calls each slot. */
+const SLOT_NAMES: Record<CosmeticSlot, string> = {
+  skin: 'Coat', pouch: 'Pouch', hat: 'Hat', mask: 'Mask', glasses: 'Glasses', backpack: 'Back', tail: 'Tail', hands: 'Hands', effect: 'Effect', trail: 'Trail', emote: 'Emote',
+};
+
 export class Shell {
   readonly element: HTMLElement;
   private screen: ScreenId = 'none';
@@ -751,53 +753,20 @@ export class Shell {
   }
 
   private customizeScreen(): HTMLElement {
-    const profile = this.profile?.profile;
-    const animals = this.content?.animals ?? [];
-    const grid = el('div', { class: 'kc-grid' });
-
-    for (const animal of animals) {
-      grid.append(this.animalCard(animal, profile));
-    }
-
     const slotRow = el('div', { class: 'kc-row' });
     for (const slot of COSMETIC_SLOTS) {
-      slotRow.append(button(slot, () => this.showCosmeticSlot(slot)));
+      slotRow.append(button(SLOT_NAMES[slot], () => this.showCosmeticSlot(slot)));
     }
+    queueMicrotask(() => this.showCosmeticSlot('skin'));
 
     return el(
       'div',
       { class: 'kc-screen' },
       this.header('Customise'),
-      el('p', { class: 'kc-subtitle' }, 'Animals and cosmetics are looks only — they never change how you move.'),
-      grid,
-      el('h3', {}, 'Cosmetics'),
+      el('p', { class: 'kc-subtitle' }, 'Coats and cosmetics are looks only — they never change how you move.'),
       slotRow,
       el('div', { id: 'kc-cosmetic-list', class: 'kc-grid' }),
       button('Back', () => this.show('menu')),
-    );
-  }
-
-  private animalCard(animal: AnimalDef, profile: PlayerProfile | undefined): HTMLElement {
-    const owned = profile?.ownedAnimals.includes(animal.id) ?? animal.unlock === 'free';
-    const equipped = profile?.equipped.animalId === animal.id;
-    const swatch = el('div', { class: 'kc-swatch' });
-    swatch.style.background = `linear-gradient(135deg, #${animal.visual.body.toString(16).padStart(6, '0')}, #${animal.visual.accent
-      .toString(16)
-      .padStart(6, '0')})`;
-
-    return el(
-      'div',
-      { class: `kc-card${equipped ? ' kc-card--selected' : ''}` },
-      swatch,
-      el('h3', {}, animal.name),
-      el('p', {}, animal.description),
-      // Everything is owned, so there is no third state. `owned` is still consulted rather than
-      // assumed: a save that predates a newly added animal is repaired on load, not here.
-      button(
-        equipped ? 'Equipped' : owned ? 'Equip' : 'Unavailable',
-        () => void this.equipAnimal(animal.id),
-        equipped ? 'primary' : 'ghost',
-      ),
     );
   }
 
@@ -808,13 +777,14 @@ export class Shell {
 
     const owned = this.profile?.profile.ownedCosmetics ?? [];
     const equipped = this.profile?.profile.equipped.cosmetics ?? {};
-    const items = (this.content?.cosmetics ?? []).filter((c) => c.slot === slot);
+    const moderator = this.profile?.moderator === true;
+    const items = (this.content?.cosmetics ?? []).filter((c) => c.slot === slot && (c.unlock !== 'moderator' || moderator));
 
-    list.append(
-      el('div', { class: 'kc-card' }, el('h3', {}, 'None'), button('Clear slot', () => void this.equipCosmetic(slot, null))),
-    );
+    // A kangaroo always has a coat on: with none chosen it is a red.
+    if (slot !== 'skin') list.append(el('div', { class: 'kc-card' }, el('h3', {}, 'None'), button('Clear slot', () => void this.equipCosmetic(slot, null))));
+    const worn = equipped[slot] ?? (slot === 'skin' ? 'skin_red' : undefined);
     for (const cosmetic of items) {
-      list.append(this.cosmeticCard(cosmetic, owned.includes(cosmetic.id), equipped[slot] === cosmetic.id));
+      list.append(this.cosmeticCard(cosmetic, cosmetic.unlock === 'moderator' || owned.includes(cosmetic.id), worn === cosmetic.id));
     }
   }
 
@@ -830,7 +800,7 @@ export class Shell {
       { class: `kc-card${equipped ? ' kc-card--selected' : ''}` },
       swatch,
       el('h3', {}, cosmetic.name),
-      el('span', { class: 'kc-tag' }, cosmetic.seasonId && !owned ? `${cosmetic.rarity} · season` : cosmetic.rarity),
+      el('span', { class: 'kc-tag' }, cosmetic.unlock === 'moderator' ? 'moderators only' : cosmetic.seasonId && !owned ? `${cosmetic.rarity} · season` : cosmetic.rarity),
       !owned && level !== null ? el('p', {}, `Season level ${level}${shelf ? `, or 🪙 ${shelf.priceCoins}` : ''}`) : null,
       owned || !shelf
         ? button(
@@ -1516,7 +1486,6 @@ export class Shell {
         { class: 'kc-safety-row' },
         el('strong', {}, this.who(player.id, player.name)),
         player.moderator ? el('span', { class: 'kc-tag kc-tag--mod' }, 'MOD') : null,
-        el('span', { class: 'kc-note' }, ` ${player.animalId}`),
         el(
           'div',
           { class: 'kc-row' },
@@ -1895,18 +1864,6 @@ export class Shell {
   hide(): void {
     this.screen = 'none';
     clear(this.element);
-  }
-
-  private async equipAnimal(animalId: string): Promise<void> {
-    try {
-      await this.options.api.equipAnimal(animalId);
-      if (this.profile) this.profile.profile.equipped.animalId = animalId;
-      this.options.callbacks.onAnimalChanged(animalId);
-      this.notice = '';
-    } catch (error) {
-      this.notice = `Could not equip: ${(error as Error).message}`;
-    }
-    this.render();
   }
 
   private async equipCosmetic(slot: CosmeticSlot, cosmeticId: string | null): Promise<void> {

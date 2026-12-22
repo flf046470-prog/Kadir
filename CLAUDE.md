@@ -4396,21 +4396,25 @@ player stands still. The controls are sampled into `photoIntent`, which never re
 handed back on leaving. `Renderer.photograph` draws one frame 2560 px long and calls `toBlob` in the same turn:
 the canvas keeps nothing after a frame is shown. Names and role rings are left out. `check:pad` takes a photo.
 
-## No person on the roster, and animals that look like animals
+## Everyone is a kangaroo, and the coat is what differs
 
-The human and the shark were removed (owner, 2026-12-22): 14 animals. The Hunt's survivors and Conversion Duel's prey are raccoons
-(`SURVIVOR_ANIMAL`, `setSpecies`); a profile that wore the human loads as a kangaroo. Older sections still say human.
+The owner removed every other animal (2026-12-22): `LAUNCH_ANIMALS` is the kangaroo alone, and only its
+sculpt, provenance and `.glb` are left. Older sections still name sixteen animals. `characters.py` keeps
+its other body plans; nothing builds them.
 
-"Gerçek hali gibi olsun" (owner, same day): the coats are the animals' own, from photographs.
-
-- `render/hides.ts` colours every vertex by where it is on the body: back, flank and belly, then each species'
-  marks. `AnimalVisual`'s colours are the same ones, since the hands, menus and stand-in body use them.
-- `render/refine.ts` welds the sculpt's four parts into one mesh and, at `full` detail, cuts each triangle in four
-  on the curve of its corners. A headset and the low tier get `lite`: same colours and eyes, the file's triangles.
+- Looks are the `skin` and `pouch` cosmetic slots. `render/hides.ts` paints a coat vertex by vertex from
+  where a point is on the body; the first eight are real kangaroos, from photographs. `teamCoat` puts
+  Conversion Duel's sides in red and grey, whatever the player wears. A pouch joey is the kangaroo's own
+  head, scaled. The yowie is a black kangaroo at 1.45x.
+- `dressModel(...).wear(fur)` repaints the model that is on: the refined sculpt is made once and cached, and
+  each coat is one painted copy. `Room.redress` tells the room at once (a `joined` for a player already there).
+- **Aurora, Magma and Nebula are moderators' only** (`unlock: 'moderator'`). `mayWear` asks the server's
+  `KC_MODERATORS` list, never the profile: nothing grants or sells them, an id written into a save is
+  dropped, and one is off a demoted moderator at the next room. Their light is GLSL in `coat.ts`, on `COAT_TIME`.
+- `render/refine.ts` welds the sculpt's four parts and, at `full` detail, cuts each triangle in four on the
+  curve of its corners. A headset and the low tier get `lite`: same colours and eyes, the file's triangles.
 - Hair is 14 instanced layers (`fur` mesh), half of them past 3.5 m, none past 10; `furLayers`. Never in VR.
-- The tiger's head is turned in its sculpt (`TURNED`), so its eyes and face are laid out in the head's frame.
-- **A shrunk leg bone leaves threads**: a vertex only partly on a shin or a foot hung between the two. It goes wholly
-  to the leg now. Snapping the thighs as well opened a hole at the kangaroo's tail.
-- **The yowie never got its sculpt in the game**: `upgradeToModel` asked whether the avatar was a player's. It asks
-  whether it is still in the scene.
-- What is left is the sculpts' shapes (a bear, a panda and a lion standing upright); new ones need a Meshy key.
+- **A shrunk leg bone leaves threads**: a vertex only partly on a shin or a foot hung between the two. It goes
+  wholly to the leg now. Snapping the thighs as well opened a hole at the tail.
+- **The yowie never got its sculpt in the game**: `upgradeToModel` asked whether the avatar was a player's. It
+  asks whether it is still in the scene.

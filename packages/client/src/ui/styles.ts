@@ -194,7 +194,6 @@ export const UI_CSS = `
 .kc-lobby-row--ready { background: rgba(76,175,80,.22); }
 .kc-lobby-tick { width: 14px; flex: none; text-align: center; opacity: .8; }
 .kc-lobby-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kc-lobby-animal { font-size: 12px; opacity: .6; text-transform: capitalize; }
 .kc-xpbar { position: relative; height: 22px; border-radius: 11px; background: rgba(255,255,255,.1); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .kc-xpbar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg,#4caf50,#8bc34a); }
 .kc-xpbar span { position: relative; font-size: 12px; font-weight: 700; }

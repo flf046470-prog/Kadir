@@ -49,10 +49,10 @@ official subtitle" on a capsule and nothing else, and there is no official subti
 
 ## Short description
 
-280 of a maximum 300 characters.
+279 of a maximum 300 characters.
 
 ```
-Hop, climb and wall-bounce as a kangaroo, or any of 14 animals, through jungle, glacier and
+Hop, climb and wall-bounce as a kangaroo in a coat of your own through jungle, glacier and
 outback. Tag, hunt, fight in a cage and play Roo Ball across 15 game modes with up to 32 players and
 proximity voice chat. No loot boxes, and nothing for sale makes you faster or stronger.
 ```
@@ -64,16 +64,16 @@ so the same 300 keeps one text for both.
 
 ## About this game
 
-2577 of a maximum 10,000 characters.
+2607 of a maximum 10,000 characters.
 
 ```
 Kangaroo Chase is a physical tag game for up to 32 players. You do not press a button to move
 like a kangaroo: you build up a hop, lean into it, kick off walls and grab ledges, and the same
 rules decide every chase whether you play with a keyboard and mouse or a gamepad.
 
-Pick from 14 animals: a kangaroo, a wolf, a penguin, a tiger, a dragon and more. They look
-nothing alike and play alike. Every animal is tuned within 3% of a common baseline, and a bigger
-animal never gets a bigger hitbox.
+You are a kangaroo, and it is yours to dress: real coats from red to rock wallaby, coats no
+kangaroo ever had, a joey for the pouch, hats, packs, trails and emotes. They are looks and
+nothing else. Every player has the same speed, the same jump and the same hitbox.
 
 GAME MODES
 
@@ -88,7 +88,7 @@ goes to the corner with somebody still standing.
 - Croc Crossing: hop the lily pads to the far bank before they sink. The water has a crocodile in it.
 - Bunyip: one player is the monster and hunts by ear. Hide, move softly and keep your voice down.
 - Night Haul: all of you against the dark. Carry gold back to camp while the yowie listens for you.
-- Conversion Duel: a fistfight for keeps. Lose, and you become the winner's species.
+- Conversion Duel: a fistfight for keeps. Lose, and you join the winner's side.
 - Freeze Tag, King of the Hill, Infection, Parkour Race and VR Boxing, plus a Training Room to
 learn the moves against bots. That makes 15 game modes, and private rooms take house rules.
 
@@ -106,7 +106,7 @@ leader into a match. Practise offline against bots any time.
 
 FAIR BY DESIGN
 
-No loot boxes. No pay-to-win. Every animal, gadget and game mode is yours from the start.
+No loot boxes. No pay-to-win. Every gadget and game mode is yours from the start.
 Season cosmetics are earned by playing, never bought, and the server, not your PC, decides
 every round result.
 
@@ -121,9 +121,9 @@ that is the limit held. No links, no other games, no imitation of the store's ow
 all three are refused by Steam's description rules. No other storefront is named, which keeps the
 same text clear of Epic's rule on media that references other platforms.
 
-Every claim was checked against the code, not written to sound right: 14 animals and 15 modes are
-`listAnimals()` and `listModes()`; 32 players is `KC_MAX_PLAYERS`; 3% is `FEEL_BAND` and the
-hitbox is unchanged by `visual.scale` (`AnimalVisual`); mute/block/report is the Players & safety
+Every claim was checked against the code, not written to sound right: 15 modes are
+`listModes()` and the coats are the `skin` slot in `cosmetics.ts`; 32 players is `KC_MAX_PLAYERS`; there is one animal, so one
+set of movement numbers; mute/block/report is the Players & safety
 menu; party-follow is `SocialService`; earned season cosmetics are `SEASON_SHELF` and the season
 track, with `validateCatalog` refusing a money price at boot; the walls are `enclose`'s cliffs.
 **VR is said to be planned, not supported**: the PC build hands VR to Chrome or Edge through the
@@ -235,7 +235,7 @@ against the game.
 Hop, climb and wall-bounce
 3 worlds to chase across
 15 game modes
-14 animals, one set of rules
+One kangaroo, every coat
 Up to 32 players
 Coming soon. No loot boxes, no pay-to-win.
 ```

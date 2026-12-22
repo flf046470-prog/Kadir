@@ -89,10 +89,9 @@ describe('the bound in the shipped models', () => {
     const kangaroo = await stride('kangaroo');
     expect(kangaroo).toBeGreaterThanOrEqual(0.45);
     expect(kangaroo).toBeLessThanOrEqual(0.6 + 1e-6);
-    expect(await stride('frog')).toBeGreaterThan(0.2);
-    // The raptor stands mid-stride with one foot off the ground and cannot bound; nor can a wolf.
-    expect(await stride('raptor')).toBeNull();
-    expect(await stride('wolf')).toBeNull();
+    const model = await load('kangaroo');
+    const walk = model.clips.find((c) => c.name.toLowerCase().endsWith('walk'));
+    expect(measureBound(model.scene, walk as THREE.AnimationClip)).toBeNull();
   });
 
   it("keeps the kangaroo's feet where they land, at every running speed, and lifts them clear between", async () => {

@@ -1,6 +1,6 @@
 import { DEFAULT_LOADOUT, freeGadgetIds, getGadget } from '../gadgets/catalog.js';
 import { getAnimal, listAnimals } from '../content/animals.js';
-import { isStarterCosmetic, listCosmetics } from '../content/cosmetics.js';
+import { COSMETIC_SLOTS, getCosmetic, isStarterCosmetic, listCosmetics } from '../content/cosmetics.js';
 import type { PlayerProfile } from '../progression/profile.js';
 import { SAVE_VERSION, createProfile, emptyStats, levelForXp } from '../progression/profile.js';
 
@@ -103,6 +103,13 @@ export function migrateProfile(input: unknown, playerId: string, name = 'Roo'): 
   // An animal the game no longer has is owned by nobody: a player wearing one was a stand-in body.
   profile.ownedAnimals = profile.ownedAnimals.filter((id) => getAnimal(id) !== undefined);
   if (!profile.ownedAnimals.includes(profile.equipped.animalId)) profile.equipped.animalId = 'kangaroo';
+  // A moderator's coat is worn by leave of the server's list and is never anybody's; a cosmetic the game
+  // no longer has is nobody's either, and neither is left on.
+  profile.ownedCosmetics = profile.ownedCosmetics.filter((id) => (getCosmetic(id)?.unlock ?? 'moderator') !== 'moderator');
+  for (const slot of COSMETIC_SLOTS) {
+    const id = profile.equipped.cosmetics[slot];
+    if (id && !getCosmetic(id)) delete profile.equipped.cosmetics[slot];
+  }
   // Content removed from the catalog since this save was written would otherwise sit in the
   // inventory forever, silently occupying a slot the player cannot fill.
   profile.ownedGadgets = profile.ownedGadgets.filter((id) => getGadget(id) !== undefined);

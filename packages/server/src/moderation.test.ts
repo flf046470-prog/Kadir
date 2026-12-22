@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_MUTE_MIN_REPORTERS, MemorySaveStore, autoMuteThreshold } from '@kc/core';
+import { AUTO_MUTE_MIN_REPORTERS, MODERATOR_COSMETICS, MemorySaveStore, autoMuteThreshold, equipCosmetic, grantContent, migrateProfile } from '@kc/core';
 import type { ServerMessage } from '@kc/net';
 import { AccountService } from './accounts.js';
 import { Leaderboard } from './leaderboard.js';
@@ -185,5 +185,55 @@ describe('reports', () => {
     expect(rooms.moderation.isMuted('target')).toBe(false);
     room.handleReport('e', 'target', 'harassment');
     expect(rooms.moderation.isMuted('target')).toBe(true);
+  });
+});
+
+describe('a moderator’s coat', () => {
+  const coats = MODERATOR_COSMETICS.map((c) => c.id);
+
+  it('is put on by a moderator, and is seen on them', async () => {
+    const { room, accounts, socket } = await setup(['ayse']);
+    const mod = await accounts.loadOrCreate('mod', 'mod');
+    for (const id of coats) expect(equipCosmetic(mod, 'skin', id, true).ok, id).toBe(true);
+    room.join(new FakeSocket(), mod, 'pc', mod.equipped.cosmetics as Record<string, string>, true);
+    expect(socket('ayse').all('joined').at(-1)?.player.cosmetics).toEqual({ skin: coats.at(-1) });
+  });
+
+  it('is refused to everybody else, however they ask', async () => {
+    const { room, accounts, socket } = await setup(['mod']);
+    const ayse = await accounts.loadOrCreate('ayse', 'ayse');
+    for (const id of coats) {
+      expect(equipCosmetic(ayse, 'skin', id).error, id).toBe('not-owned');
+      expect(grantContent(ayse, [id]), id).toEqual([]);
+      // An id written straight into the save is still not leave to wear it.
+      ayse.ownedCosmetics.push(id);
+      expect(equipCosmetic(ayse, 'skin', id).error, id).toBe('not-owned');
+      room.join(new FakeSocket(), ayse, 'pc', { skin: id }, true);
+      expect(socket('mod').all('joined').at(-1)?.player.cosmetics, id).toEqual({});
+      room.leave('ayse');
+    }
+    expect(migrateProfile({ ...ayse }, 'ayse').ownedCosmetics.filter((id) => coats.includes(id))).toEqual([]);
+  });
+
+  it('comes off at the next door when they are a moderator no longer', async () => {
+    const { rooms, room, accounts, socket } = await setup(['ayse']);
+    const kerem = await accounts.loadOrCreate('kerem', 'kerem');
+    equipCosmetic(kerem, 'skin', coats[0]!, true);
+    room.join(new FakeSocket(), kerem, 'pc', kerem.equipped.cosmetics as Record<string, string>, true);
+    expect(rooms.moderation.isModerator('kerem')).toBe(false);
+    expect(socket('ayse').all('joined').at(-1)?.player.cosmetics).toEqual({});
+  });
+});
+
+describe('a coat changed in the middle of a round', () => {
+  it('is seen by the others at once, and only if it may be worn', async () => {
+    const { room, socket } = await setup(['ayse', 'kerem']);
+    const kerem = room.playerProfile('kerem')!;
+    equipCosmetic(kerem, 'skin', 'skin_grey');
+    room.redress('kerem');
+    expect(socket('ayse').all('joined').at(-1)?.player).toMatchObject({ id: 'kerem', cosmetics: { skin: 'skin_grey' } });
+    kerem.equipped.cosmetics.skin = 'skin_gold';
+    room.redress('kerem');
+    expect(socket('ayse').all('joined').at(-1)?.player.cosmetics).toEqual({});
   });
 });

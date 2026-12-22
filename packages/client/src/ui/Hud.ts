@@ -461,7 +461,6 @@ export class Hud {
           { class: `kc-lobby-row${player.ready ? ' kc-lobby-row--ready' : ''}` },
           el('span', { class: 'kc-lobby-tick' }, player.ready ? '✓' : '·'),
           el('span', { class: 'kc-lobby-name' }, you ? `${player.name} (you)` : this.mask.name(player.id, player.name)),
-          el('span', { class: 'kc-lobby-animal' }, player.animalId),
         ),
       );
     }

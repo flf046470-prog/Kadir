@@ -31,12 +31,13 @@ describe('nothing in this game is sold', () => {
     }
   });
 
-  it('refuses a coin price on something every account already owns', () => {
+  it('refuses a coin price on what every account owns, and on a moderator’s coat', () => {
     const problems = validateCatalog([
       { id: 'coin_crown', kind: 'cosmetic', name: 'Crown', description: '', priceCents: 0, priceCoins: 500, grants: ['hat_crown'] },
-      { id: 'coin_tiger', kind: 'animal', name: 'Tiger', description: '', priceCents: 0, priceCoins: 500, grants: ['tiger'] },
+      { id: 'coin_aurora', kind: 'cosmetic', name: 'Aurora', description: '', priceCents: 0, priceCoins: 500, grants: ['skin_aurora'] },
+      { id: 'coin_roo', kind: 'animal', name: 'Kangaroo', description: '', priceCents: 0, priceCoins: 500, grants: ['kangaroo'] },
     ]);
-    expect(problems.map((p) => p.itemId).toSorted()).toEqual(['coin_crown', 'coin_tiger']);
+    expect(problems.map((p) => p.itemId).toSorted()).toEqual(['coin_aurora', 'coin_crown', 'coin_roo']);
   });
 
   it('passes catalog validation', () => {
@@ -52,7 +53,7 @@ describe('nothing in this game is sold', () => {
         description: 'Should never ship.',
         priceCents: 499,
         priceCoins: -1,
-        grants: ['wolf'],
+        grants: ['hat_crown'],
       },
     ]);
     expect(problems.map((p) => p.problem).join(' ')).toContain('nothing in this game is sold');
@@ -68,7 +69,7 @@ describe('nothing in this game is sold', () => {
   it('prices every cosmetic at nothing in money, and only a season cosmetic in coins', () => {
     for (const cosmetic of listCosmetics()) {
       expect(cosmetic.priceCents, cosmetic.id).toBe(0);
-      if (isStarterCosmetic(cosmetic)) expect(cosmetic.priceCoins, cosmetic.id).toBe(0);
+      if (isStarterCosmetic(cosmetic) || cosmetic.unlock === 'moderator') expect(cosmetic.priceCoins, cosmetic.id).toBe(0);
       else {
         expect(cosmetic.unlock, cosmetic.id).toBe('season');
         expect(cosmetic.seasonId, cosmetic.id).toBeDefined();
