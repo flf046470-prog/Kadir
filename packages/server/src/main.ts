@@ -60,6 +60,7 @@ async function main(): Promise<void> {
   flushTimer.unref?.();
 
   server.listen(config.port, config.host, () => {
+    rooms.warmUp();
     console.log(`Kangaroo Chase server listening on http://${config.host}:${config.port}`);
     console.log(`  websocket : ws://${config.host}:${config.port}/ws`);
     console.log(`  tick rate : ${config.tickRate} Hz, snapshots ${config.snapshotRate} Hz`);

@@ -36,6 +36,7 @@ const config = (overrides: Partial<ServerConfig>): ServerConfig =>
     snapshotRate: 20,
     maxRooms: 4,
     maxPlayersPerRoom: 4,
+    botFill: 0,
     dataDir: 'data-test',
     sessionSecret: 'test-secret',
     clientTimeoutSeconds: 30,
@@ -64,6 +65,10 @@ beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'kc-http-'));
   await mkdir(join(dir, 'public'), { recursive: true });
   await writeFile(join(dir, 'public', 'index.html'), '<!doctype html><title>app shell</title>');
+  await mkdir(join(dir, 'public', 'assets'));
+  await mkdir(join(dir, 'public', 'models'));
+  await writeFile(join(dir, 'public', 'assets', 'index-B1x9.js'), 'export {}');
+  await writeFile(join(dir, 'public', 'models', 'kangaroo.glb'), 'the first kangaroo');
   await writeFile(join(dir, 'quest.json'), JSON.stringify([quest]));
   await writeFile(join(dir, 'phone.json'), JSON.stringify([phone]));
   await writeFile(join(dir, 'broken.json'), '{ not json');
@@ -185,5 +190,34 @@ describe('the SPA fallback', () => {
     const response = await fetch(`${base}/index.html`);
     expect(response.status).toBe(200);
     await expect(response.text()).resolves.toContain('app shell');
+  });
+});
+
+describe('how long a browser keeps a file', () => {
+  const kangaroo = (tag?: string) => fetch(`${base}/models/kangaroo.glb`, { headers: tag ? { 'if-none-match': tag } : {} });
+
+  it('is for ever where the name changes with the content', async () => {
+    const response = await fetch(`${base}/assets/index-B1x9.js`);
+    expect(response.headers.get('cache-control')).toContain('immutable');
+  });
+
+  it('is until it asks again where the name stays, and asking costs nothing while nothing changed', async () => {
+    const first = await kangaroo();
+    const tag = first.headers.get('etag')!;
+    expect(first.headers.get('cache-control')).toBe('no-cache');
+    expect(await first.text()).toBe('the first kangaroo');
+    // A proxy that compresses on the way sends the tag back marked as weak.
+    for (const known of [tag, `W/${tag}`, `"other", ${tag}`]) {
+      const again = await kangaroo(known);
+      expect([again.status, await again.text()], known).toEqual([304, '']);
+    }
+  });
+
+  it('shows a redrawn kangaroo to somebody who has the old one', async () => {
+    const tag = (await kangaroo()).headers.get('etag')!;
+    await writeFile(join(dir, 'public', 'models', 'kangaroo.glb'), 'the second kangaroo');
+    const response = await kangaroo(tag);
+    expect([response.status, await response.text()]).toEqual([200, 'the second kangaroo']);
+    expect(response.headers.get('etag')).not.toBe(tag);
   });
 });

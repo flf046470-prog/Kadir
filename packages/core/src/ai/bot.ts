@@ -820,3 +820,22 @@ const NAMES = ['Skippy', 'Bounce', 'Joey', 'Hopper', 'Digger', 'Nibbles', 'Zoom'
 export function botName(index: number): string {
   return `${NAMES[index % NAMES.length]}${index >= NAMES.length ? index : ''}`;
 }
+
+const LOOKS: Record<string, string>[] = [
+  { skin: 'skin_grey' },
+  { skin: 'skin_wallaby', pouch: 'pouch_joey' },
+  { skin: 'skin_tree', hat: 'hat_explorer' },
+  { skin: 'skin_white' },
+  { skin: 'skin_black', glasses: 'glasses_round' },
+  { skin: 'skin_blue', backpack: 'backpack_vine' },
+];
+
+/** What a bot wears, so that five kangaroos can be told apart. */
+export function botLook(index: number): Record<string, string> {
+  return LOOKS[index % LOOKS.length] ?? {};
+}
+
+/** How well the bot with this index plays: 0.45 to 0.9, so a round has an easy one and a hard one in it. */
+export function botSkill(index: number): number {
+  return 0.45 + (index % 4) * 0.15;
+}

@@ -22,6 +22,7 @@ function testConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
     snapshotRate: 20,
     maxRooms: 10,
     maxPlayersPerRoom: 4,
+    botFill: 0,
     dataDir: 'data-test',
     sessionSecret: 'test-secret',
     clientTimeoutSeconds: 30,
@@ -79,6 +80,41 @@ async function joinPlayer(accounts: AccountService, room: Room, id: string, plat
   room.join(socket, profile, platform, {}, true);
   return { socket, profile };
 }
+
+describe('starting up', () => {
+  it('leaves the maps until the server is listening, and builds each of them once', async () => {
+    const builds = listLevels().map((entry) => vi.spyOn(entry, 'build'));
+    const total = () => builds.map((build) => build.mock.calls.length);
+    try {
+      const { rooms } = await makeHarness();
+      // A sleeping host answers nobody until this returns.
+      expect(total()).toEqual([0, 0, 0]);
+
+      rooms.warmUp(0);
+      // Somebody quicker than that has their map built for them, and it is the one kept.
+      const { room } = rooms.matchmake({ createPrivate: true, levelId: 'outback-station' });
+      expect(room?.level.id).toBe('outback-station');
+      await vi.waitFor(() => expect(total()).toEqual([1, 1, 1]));
+      expect(rooms.matchmake({ createPrivate: true, levelId: 'outback-station' }).room?.level).toBe(room?.level);
+      expect(total()).toEqual([1, 1, 1]);
+    } finally {
+      for (const build of builds) build.mockRestore();
+    }
+  });
+
+  it('builds nothing more once it is stopped', async () => {
+    const { rooms } = await makeHarness();
+    const build = vi.spyOn(listLevels()[0]!, 'build');
+    try {
+      rooms.warmUp(5);
+      rooms.stop();
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(build).not.toHaveBeenCalled();
+    } finally {
+      build.mockRestore();
+    }
+  });
+});
 
 describe('AccountService', () => {
   it('issues and verifies session tokens', async () => {

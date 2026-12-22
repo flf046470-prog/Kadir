@@ -16,6 +16,7 @@ const CONFIG: ServerConfig = {
   snapshotRate: 20,
   maxRooms: 20,
   maxPlayersPerRoom: 16,
+  botFill: 0,
   dataDir: 'data-test',
   sessionSecret: 'mod-secret',
   clientTimeoutSeconds: 30,

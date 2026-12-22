@@ -31,6 +31,7 @@ const config = (overrides: Partial<ServerConfig>): ServerConfig =>
     snapshotRate: 20,
     maxRooms: 4,
     maxPlayersPerRoom: 4,
+    botFill: 0,
     dataDir: 'data-test',
     sessionSecret: 'test-secret',
     clientTimeoutSeconds: 30,

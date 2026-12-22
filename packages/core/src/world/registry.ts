@@ -82,7 +82,10 @@ export function levelVersion(id: string): number {
 export function buildLevel(id: string, seed?: number): LevelDef {
   const entry = levels.get(id) ?? levels.get(DEFAULT_LEVEL_ID) ?? levels.values().next().value;
   if (!entry) throw new Error('no levels are registered');
-  return entry.build(seed);
+  const level = entry.build(seed);
+  // Whoever has one built has the version too, and a leaderboard need not build the map again to read it.
+  versions.set(entry.id, level.version);
+  return level;
 }
 
 export function defaultLevelId(): string {

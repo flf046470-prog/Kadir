@@ -162,6 +162,8 @@ export interface RosterEntry {
   slot: number;
   /** Shown as a badge, so players can tell a moderator from someone claiming to be one. */
   moderator?: boolean;
+  /** Nobody: the server is playing this one (`Room.bots`). Never called, muted, reported or befriended. */
+  bot?: boolean;
 }
 
 export interface ServerPlayerJoined {
@@ -273,7 +275,9 @@ export interface ServerRoomState {
   roomCode: string;
   isPrivate: boolean;
   modeId: string;
+  /** People. The bots making the round up are counted apart, and leave as people come. */
   playerCount: number;
+  bots?: number;
   maxPlayers: number;
   votes: Record<string, number>;
   /**

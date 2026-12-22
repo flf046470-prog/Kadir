@@ -5,7 +5,9 @@ import { asSkyMoment, skyAt,
   MicGate,
   Simulation,
   TICK_DT,
+  botLook,
   botName,
+  botSkill,
   buildJungleWorld,
   buildLevel,
   createIntent,
@@ -89,9 +91,10 @@ export interface GameCallbacks {
    * The room changed: someone joined, left, voted or pressed Ready.
    *
    * `lobby` is the whole list rather than a count, because a count cannot answer what a player
-   * sharing a room code actually wants to know — whether their friend arrived.
+   * sharing a room code actually wants to know — whether their friend arrived. It is people only;
+   * `bots` is how many kangaroos the server is making the round up with.
    */
-  onRoomState(code: string, isPrivate: boolean, lobby: LobbyPlayer[]): void;
+  onRoomState(code: string, isPrivate: boolean, lobby: LobbyPlayer[], bots: number): void;
   onLocalEvent(event: SimEvent): void;
   /** The shop button was pressed. Opening a panel is a local decision, not a simulated one. */
   onShopToggle(): void;
@@ -409,7 +412,7 @@ export class GameClient {
         // error that killed the frame loop — the whole game, for a field that is only decoration.
         // Caught for real: a stale server left running on the smoke test's port did exactly this.
         this.lobby = state.players ?? [];
-        this.callbacks.onRoomState(state.roomCode, state.isPrivate, this.lobby);
+        this.callbacks.onRoomState(state.roomCode, state.isPrivate, this.lobby, state.bots ?? 0);
       },
       onError: (code, message) =>
         this.callbacks.onNotice(code === 'banned' || code === 'kicked' ? message : `${code}: ${message}`),
@@ -634,10 +637,10 @@ export class GameClient {
    * the menu. Stopping it would freeze the whole screen, since the render loop and the fixed step
    * share a frame.
    */
-  /** Everyone else in the room, for the safety panel. Empty in solo practice: bots need no report. */
+  /** Every other person in the room, for the safety panel. Bots need no report, in practice or in a room. */
   safetyPlayers(): SafetyPlayer[] {
     if (!this.online) return [];
-    return [...this.remotes.entries()].map(([id, remote]) => ({
+    return [...this.remotes.entries()].filter(([, remote]) => !remote.entry.bot).map(([id, remote]) => ({
       id,
       name: remote.entry.name,
       animalId: remote.entry.animalId,
@@ -887,12 +890,12 @@ export class GameClient {
     for (let i = 0; i < botCount; i++) {
       const id = `bot${i}`;
       this.sim.addPlayer({ id, name: botName(i) });
-      this.bots.push(new Bot(id, { skill: 0.45 + (i % 4) * 0.15, seed: seed - 334 + i * 17 }));
+      this.bots.push(new Bot(id, { skill: botSkill(i), seed: seed - 334 + i * 17 }));
       this.addRemote({
         id,
         name: botName(i),
         animalId: 'kangaroo',
-        cosmetics: BOT_LOOKS[i % BOT_LOOKS.length] ?? {},
+        cosmetics: botLook(i),
         platform: 'pc',
         slot: i + 1,
       });
@@ -1024,8 +1027,9 @@ export class GameClient {
     this.voice.setLocalId(this.localId);
     // The welcome roster carries no ready flags — it is the match roster, not the lobby list —
     // so everyone starts shown as not ready and the next `room` broadcast corrects it.
-    this.lobby = message.players.map((p) => ({ id: p.id, name: p.name, animalId: p.animalId, ready: false }));
-    this.callbacks.onRoomState(message.roomCode, message.isPrivate, this.lobby);
+    const people = message.players.filter((p) => !p.bot);
+    this.lobby = people.map((p) => ({ id: p.id, name: p.name, animalId: p.animalId, ready: false }));
+    this.callbacks.onRoomState(message.roomCode, message.isPrivate, this.lobby, message.players.length - people.length);
   }
 
   private handleSnapshot(tick: number, players: PlayerSnapshot[], entities: EntitySnapshot[]): void {
@@ -1625,7 +1629,8 @@ export class GameClient {
         remote.avatar.setBunyip(this.modeId === 'bunyip' && sample.role === 'hunter');
         remote.avatar.setDetailed(rendered++ < detailBudget);
         remote.avatar.setFur(this.furAt(remote.avatar.group.position, cameraPosition));
-        voicePositions.set(id, { x: sample.x, y: sample.y + 1.2, z: sample.z });
+        // A bot answers no call, and would hold one of the few places in the voice mesh for ever.
+        if (!remote.entry.bot) voicePositions.set(id, { x: sample.x, y: sample.y + 1.2, z: sample.z });
       }
     } else {
       for (const [id, remote] of this.remotes) {
@@ -2041,13 +2046,3 @@ export class GameClient {
     this.voice.dispose();
   }
 }
-
-/** What the practice bots wear, so that five kangaroos can be told apart. */
-const BOT_LOOKS: Record<string, string>[] = [
-  { skin: 'skin_grey' },
-  { skin: 'skin_wallaby', pouch: 'pouch_joey' },
-  { skin: 'skin_tree', hat: 'hat_explorer' },
-  { skin: 'skin_white' },
-  { skin: 'skin_black', glasses: 'glasses_round' },
-  { skin: 'skin_blue', backpack: 'backpack_vine' },
-];

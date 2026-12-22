@@ -48,12 +48,17 @@ const TYPES = {
   '.json': 'application/json',
 };
 
+/** What a later version of the game would serve under a name this one uses already. */
+const redrawn = new Map();
+
 const server = createServer(async (req, res) => {
   let file = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (file === '/') file = '/index.html';
   try {
-    const body = await readFile(path.join(DIST, file));
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
+    const body = redrawn.get(file) ?? (await readFile(path.join(DIST, file)));
+    // As every version before this one was served: a browser that has a file is not to ask again.
+    const keep = file.startsWith('/models/') ? { 'cache-control': 'public, max-age=31536000, immutable' } : {};
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', ...keep });
     res.end(body);
   } catch {
     try {
@@ -108,6 +113,20 @@ console.log(`service worker registered=${sw.registered} state=${sw.state}`);
 const booted = ((await page.textContent('body')) ?? '').includes('Kangaroo Chase');
 console.log(`boot           firstScreenRendered=${booted}`);
 
+/**
+ * A new version's art, seen by somebody who has played the old one.
+ *
+ * Models keep their names from one version to the next, and the worker used to answer for them from
+ * its own copy without asking: whoever had opened the game once saw that day's kangaroo for ever.
+ */
+const model = (name) => page.evaluate(async (url) => (await fetch(url)).text(), `/models/${name}`);
+redrawn.set('/models/probe.glb', 'old');
+await page.reload({ waitUntil: 'load' });
+const before = await model('probe.glb');
+redrawn.set('/models/probe.glb', 'new');
+const after = await model('probe.glb');
+console.log(`redrawn model  before=${before} after=${after}`);
+
 // The real test: no server at all, exactly like a headset launch with no Wi-Fi.
 expectNetworkFailures = true;
 await new Promise((resolve) => server.close(resolve));
@@ -120,6 +139,11 @@ try {
   errors.push(`offline reload: ${error.message.split('\n')[0]}`);
 }
 console.log(`offline        shellServedFromCache=${offline}`);
+// Without a server the last one seen is better than none.
+const kept = offline ? await model('probe.glb').catch(() => 'nothing') : 'nothing';
+console.log(`offline model  kept=${kept}`);
+const art = before === 'old' && after === 'new' && kept === 'new';
+if (!art) errors.push('a redrawn model is not seen by somebody who has the old one, or is lost offline');
 
 /**
  * With no server, the menu must offer only what can actually work.
@@ -164,6 +188,6 @@ console.log(`console errors ${errors.length}${errors.length > 0 ? `\n  - ${error
 
 await browser.close();
 
-const ok = sw.registered && sw.state === 'activated' && booted && offline && menuHonest && errors.length === 0;
+const ok = sw.registered && sw.state === 'activated' && booted && offline && art && menuHonest && errors.length === 0;
 console.log(ok ? '\ncheck:pwa OK' : '\ncheck:pwa FAILED');
 process.exit(ok ? 0 : 1);

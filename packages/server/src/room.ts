@@ -1,6 +1,10 @@
 import {
+  Bot,
   Simulation,
   TICK_DT,
+  botLook,
+  botName,
+  botSkill,
   buildJungleWorld,
   createIntent,
   generateRoomCode,
@@ -106,7 +110,20 @@ export interface RoomOptions {
   moderation?: ModerationService;
   /** Told when players come and go and when one blocks another — the room manager's index and the party system listen. */
   hooks?: RoomHooks;
+  /** How many kangaroos a round is made up to with bots when fewer people than that are here. 0, the default, is none. */
+  botFill?: number;
 }
+
+/** A kangaroo the server plays while too few people are here. */
+interface RoomBot {
+  index: number;
+  /** A new one every round: what it was chasing belongs to the round before. */
+  brain: Bot;
+  entry: RosterEntry;
+}
+
+/** How long somebody waits for people to turn up before bots take the empty places. */
+export const BOT_WAIT_SECONDS = 5;
 
 export interface RoomHooks {
   joined(playerId: string, room: Room, profile: PlayerProfile): void;
@@ -148,10 +165,15 @@ export class Room {
   /** Non-null only in a room running player-authored house rules. */
   private modeConfig: ModeConfig | null;
   private emptySince: number | null = Date.now();
+  private readonly bots = new Map<string, RoomBot>();
+  private readonly botFill: number;
+  /** Ticks this round has spent waiting for players with somebody here. */
+  private waited = 0;
 
   constructor(options: RoomOptions) {
     this.code = options.code;
     this.round = hashString(options.code) % 5;
+    this.botFill = options.botFill ?? 0;
     this.isPrivate = options.isPrivate;
     this.maxPlayers = options.maxPlayers;
     this.snapshotIntervalTicks = options.snapshotIntervalTicks;
@@ -174,8 +196,13 @@ export class Room {
     });
   }
 
+  /** People. Bots are not counted: matchmaking, the friends list and the room list all ask who is here to play with. */
   get playerCount(): number {
     return this.clients.size;
+  }
+
+  get botCount(): number {
+    return this.bots.size;
   }
 
   /**
@@ -212,6 +239,8 @@ export class Room {
   }
 
   join(socket: ClientSocket, profile: PlayerProfile, platform: Platform, cosmetics: Record<string, string>, crossPlay: boolean): RoomClient {
+    // Whoever walks into an empty room starts a round, rather than the rest of one everybody left.
+    if (this.clients.size === 0 && this.sim.mode.def.roundSeconds > 0 && this.sim.mode.state().phase !== 'waiting') this.newRound(this.modeId);
     const slot = this.slots.assign(profile.playerId);
     const client: RoomClient = {
       playerId: profile.playerId,
@@ -233,6 +262,8 @@ export class Room {
     };
     this.clients.set(profile.playerId, client);
     this.emptySince = null;
+    // A bot keeps its place until the round is over, unless a person needs it.
+    while (this.bots.size > 0 && this.clients.size + this.bots.size > this.capacity) this.dropBot([...this.bots.keys()].at(-1)!);
 
     this.sim.addPlayer({
       id: profile.playerId,
@@ -260,7 +291,7 @@ export class Room {
       tickRate: 1 / TICK_DT,
       serverTick: this.sim.tick,
       slots: this.slots.entries(),
-      players: [...this.clients.values()].map((c) => this.rosterEntry(c)),
+      players: [...[...this.clients.values()].map((c) => this.rosterEntry(c)), ...[...this.bots.values()].map((b) => b.entry)],
       ...(this.iceServersFor ? { iceServers: this.iceServersFor(profile.playerId) } : {}),
       ...(this.moderationService?.isModerator(profile.playerId) ? { isModerator: true } : {}),
     });
@@ -291,8 +322,69 @@ export class Room {
     this.sim.removePlayer(playerId);
     this.hooks?.left(playerId, this);
     this.broadcast({ t: 'left', playerId });
+    if (this.clients.size === 0) {
+      this.emptySince = Date.now();
+      this.waited = 0;
+      for (const id of this.bots.keys()) this.dropBot(id);
+    }
     this.broadcastRoomState();
-    if (this.clients.size === 0) this.emptySince = Date.now();
+  }
+
+  /** How many bots this round is short of. None for an empty room, or a mode that has no round to fill. */
+  private get botsWanted(): number {
+    if (this.clients.size === 0 || this.sim.mode.def.roundSeconds <= 0) return 0;
+    return Math.max(0, Math.min(this.botFill, this.capacity) - this.clients.size);
+  }
+
+  /**
+   * Make a round up with bots, or send home the ones people have come for.
+   *
+   * Only before a round starts: a round that is running keeps who it has (`join` makes the one
+   * exception), and people get `BOT_WAIT_SECONDS` to turn up first. A person alone in a public room
+   * was told "Waiting for players (1/2)" for as long as they cared to look at it.
+   */
+  private seatBots(ticks: number): void {
+    if (this.botFill === 0 || this.clients.size === 0) return;
+    const { phase } = this.sim.mode.state();
+    if (phase === 'waiting') {
+      this.waited += ticks;
+      if (this.waited < BOT_WAIT_SECONDS / TICK_DT) return;
+    } else if (phase !== 'countdown') return;
+
+    const wanted = this.botsWanted;
+    if (wanted === this.bots.size) return;
+    for (const id of [...this.bots.keys()].slice(wanted)) this.dropBot(id);
+    for (let index = 0; this.bots.size < wanted; index++) {
+      const id = `bot:${index}`;
+      if (this.bots.has(id)) continue;
+      const entry: RosterEntry = {
+        id,
+        // Said in the name, which is all most of the game shows of anybody: nobody here is a person in disguise.
+        name: `${botName(index)} (bot)`,
+        animalId: 'kangaroo',
+        cosmetics: botLook(index),
+        platform: 'pc',
+        slot: this.slots.assign(id),
+        bot: true,
+      };
+      this.bots.set(id, this.seatBot(index, entry));
+      this.broadcast({ t: 'joined', player: entry });
+    }
+    this.broadcastRoomState();
+  }
+
+  /** Put a bot into the round being played, with a head that knows nothing of the last one. */
+  private seatBot(index: number, entry: RosterEntry): RoomBot {
+    this.sim.addPlayer({ id: entry.id, name: entry.name });
+    const seed = hashString(`${this.code}:${this.round}:${index}`);
+    return { index, entry, brain: new Bot(entry.id, { skill: botSkill(index), seed }) };
+  }
+
+  private dropBot(id: string): void {
+    if (!this.bots.delete(id)) return;
+    this.slots.release(id);
+    if (this.sim.players.has(id)) this.sim.removePlayer(id);
+    this.broadcast({ t: 'left', playerId: id });
   }
 
   handleIntent(playerId: string, data: Uint8Array, now = Date.now()): void {
@@ -487,6 +579,12 @@ export class Room {
 
   /** Advance the simulation by one tick and broadcast when due. */
   tick(now = Date.now()): void {
+    if (this.sim.tick % 30 === 0) this.seatBots(30);
+    for (const [id, bot] of this.bots) {
+      const self = this.sim.players.get(id);
+      if (!self) continue;
+      this.sim.setIntent(id, bot.brain.think(self, this.sim.players.values(), this.level, TICK_DT, this.sim.mode.objectiveFor?.(self) ?? null), false);
+    }
     this.sim.step();
 
     const events = this.sim.events.drain();
@@ -611,7 +709,11 @@ export class Room {
     }
 
     this.broadcast({ t: 'results', result, rewards });
-    setTimeout(() => this.startNextRound(), 8000).unref?.();
+    // Unless a round has started since: everybody left, and somebody new came in.
+    const { sim } = this;
+    setTimeout(() => {
+      if (this.sim === sim) this.startNextRound();
+    }, 8000).unref?.();
   }
 
   private submitLeaderboard(result: MatchResult, client: RoomClient): void {
@@ -641,13 +743,19 @@ export class Room {
   startNextRound(): void {
     // A room with house rules keeps them: a vote there would be a vote to leave the variant the
     // host set up, which is not what "next round" means in a private room.
-    const nextMode = this.modeConfig ? this.modeId : (this.winningVote() ?? this.modeId);
-    this.modeId = nextMode;
+    this.newRound(this.modeConfig ? this.modeId : (this.winningVote() ?? this.modeId));
+    this.broadcastRoomState();
+  }
+
+  /** A fresh simulation with everybody who is here in it. */
+  private newRound(modeId: string): void {
+    this.modeId = modeId;
     this.round++;
     this.resultsSent = false;
+    this.waited = 0;
     this.sim = new Simulation({
       level: this.level,
-      modeId: nextMode,
+      modeId,
       seed: new Rand(hashString(`${this.code}:${Date.now()}`)).int(0, 2 ** 30),
       ...(this.modeConfig ? { modeConfig: this.modeConfig } : {}),
     });
@@ -666,7 +774,9 @@ export class Room {
         ),
       });
     }
-    this.broadcastRoomState();
+    // Before anything is counted down: a vote may have taken the room somewhere bots have no business.
+    for (const id of [...this.bots.keys()].slice(this.botsWanted)) this.dropBot(id);
+    for (const [id, bot] of this.bots) this.bots.set(id, this.seatBot(bot.index, bot.entry));
   }
 
   private winningVote(): string | null {
@@ -726,6 +836,7 @@ export class Room {
       isPrivate: this.isPrivate,
       modeId: this.modeId,
       playerCount: this.clients.size,
+      bots: this.bots.size,
       maxPlayers: this.maxPlayers,
       votes,
       players,

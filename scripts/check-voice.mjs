@@ -46,6 +46,8 @@ const server = spawn(process.execPath, ['dist/server/main.js'], {
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
+// A run that fails part way leaves no server behind for the next one to test instead of its own.
+process.on('exit', () => server.kill());
 const serverLog = [];
 server.stdout.on('data', (d) => serverLog.push(String(d)));
 server.stderr.on('data', (d) => serverLog.push(String(d)));
@@ -91,20 +93,26 @@ async function player(name) {
     permissions: ['microphone'],
   });
   await context.addInitScript(WRAP);
+  // Nothing here is about pixels, and two games drawing in software at once starve each other: at the
+  // default quality the caller had still not taken in the answer to its call after thirty seconds.
+  await context.addInitScript(() => {
+    localStorage.setItem(
+      'kc.settings.v1',
+      JSON.stringify({ graphics: { quality: 'low', shadows: false, postProcessing: false, renderScale: 0.5, sceneryDetail: 0.25 } }),
+    );
+  });
   const page = await context.newPage();
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(`[${name}] ${m.text()}`);
   });
   page.on('pageerror', (e) => errors.push(`[${name}] pageerror: ${e.message}`));
   await page.goto(base, { waitUntil: 'load' });
-  await sleep(1400);
   await page.locator('input[type=text]').first().fill(name);
   await page.locator('button', { hasText: 'Start' }).first().click();
-  await sleep(2400);
-  if (await page.locator('button', { hasText: 'Got it' }).count()) {
-    await page.locator('button', { hasText: 'Got it' }).first().click();
-    await sleep(1000);
-  }
+  // Waited for, not slept through: the world is built between Start and this, and how long that
+  // takes is the machine's business. Two seconds was too few with another check running beside it.
+  await page.locator('button', { hasText: 'Got it' }).first().click({ timeout: 90_000 });
+  await page.locator('button', { hasText: 'Private room' }).first().waitFor({ timeout: 30_000 });
   return page;
 }
 
@@ -122,7 +130,8 @@ await host.locator('button', { hasText: 'Game modes' }).first().click();
 await sleep(400);
 await host.locator('.kc-card', { hasText: 'Training Room' }).locator('button').first().click();
 await sleep(300);
-await host.locator('button', { hasText: 'Back' }).first().click();
+// Exactly: `hasText` ignores case, and the first button with "back" in it is the Outback's.
+await host.getByRole('button', { name: 'Back', exact: true }).click();
 await sleep(400);
 await host.locator('button', { hasText: 'Private room' }).first().click();
 await sleep(500);

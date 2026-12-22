@@ -104,6 +104,7 @@ export class Hud {
   private lobbyPanel: HTMLElement;
   private lobbyOpen = false;
   private lobbyPlayers: { id: string; name: string; animalId: string; ready: boolean }[] = [];
+  private lobbyBots = 0;
   private lobbyCode = '';
   private lobbyPrivate = false;
   private lobbyReady = false;
@@ -210,6 +211,7 @@ export class Hud {
   /** Touch controls live inside the HUD so they share its layout and safe-area handling. */
   attachTouchControls(input: MobileInput): void {
     if (this.options.platform !== 'mobile') return;
+    this.element.classList.add('kc-hud--touch');
     this.stick = el('div', { class: 'kc-stick' }, el('i'));
 
     const makeButton = (label: string, key: keyof MobileButtonState, big = false): HTMLElement => {
@@ -392,7 +394,8 @@ export class Hud {
    * The Players button appears only once a room broadcast has arrived, so solo practice — which
    * has no room and no lobby — never shows a control that opens an empty box.
    */
-  setLobby(code: string, isPrivate: boolean, players: { id: string; name: string; animalId: string; ready: boolean }[]): void {
+  setLobby(code: string, isPrivate: boolean, players: { id: string; name: string; animalId: string; ready: boolean }[], bots = 0): void {
+    this.lobbyBots = bots;
     this.lobbyCode = code;
     this.lobbyPrivate = isPrivate;
     this.lobbyPlayers = players;
@@ -463,6 +466,11 @@ export class Hud {
           el('span', { class: 'kc-lobby-name' }, you ? `${player.name} (you)` : this.mask.name(player.id, player.name)),
         ),
       );
+    }
+
+    if (this.lobbyBots > 0) {
+      const who = this.lobbyBots === 1 ? '1 bot makes the round up, and gives' : `${this.lobbyBots} bots make the round up, and give`;
+      this.lobbyPanel.append(el('p', { class: 'kc-note' }, `${who} way to people who join.`));
     }
 
     if (this.options.onReady) {

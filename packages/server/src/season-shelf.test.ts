@@ -19,6 +19,7 @@ const CONFIG = {
   snapshotRate: 20,
   maxRooms: 20,
   maxPlayersPerRoom: 8,
+  botFill: 0,
   dataDir: 'data-test',
   sessionSecret: 'shelf-secret',
   clientTimeoutSeconds: 30,

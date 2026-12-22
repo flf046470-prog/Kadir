@@ -89,7 +89,8 @@ KC_SESSION_SECRET=... KC_PUBLIC_DIR=dist/client node dist/server/main.js
 
 The server hosts the client and the API, and accepts WebSocket connections on `/ws`.
 Environment: `PORT`, `HOST`, `KC_DATA_DIR`, `KC_SESSION_SECRET` (required in production),
-`KC_MAX_ROOMS`, `KC_MAX_PLAYERS`, `KC_ALLOWED_ORIGINS`.
+`KC_MAX_ROOMS`, `KC_MAX_PLAYERS`, `KC_BOT_FILL`, `KC_ALLOWED_ORIGINS`. The whole list, with what each one
+does, is in `docs/DEPLOY.md`.
 
 ### Static hosting (Vercel previews)
 

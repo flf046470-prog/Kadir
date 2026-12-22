@@ -1865,13 +1865,13 @@ export class Shell {
   }
 
   private tutorialScreen(): HTMLElement {
-    const list = el('div', { class: 'kc-panel' });
+    const list = el('div', { class: 'kc-panel kc-hints' });
     for (const hint of this.options.controlHints()) {
       list.append(el('div', { class: 'kc-field' }, el('span', {}, hint.action), el('strong', {}, hint.hint)));
     }
     return el(
       'div',
-      { class: 'kc-screen' },
+      { class: 'kc-screen kc-screen--hints' },
       this.header('How to play', 'Chasers tag runners. Get tagged and you become the chaser.'),
       list,
       el(

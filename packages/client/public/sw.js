@@ -14,15 +14,20 @@
  * requirement (Quest.Performance.3). Art packs are optional anyway — the game renders
  * procedurally without them — so they are fetched lazily and only cached once actually used.
  *
+ * Art keeps its file names from one version to the next, so it is asked for every time (the server
+ * answers "the one you have" where nothing changed) and the copy kept here is for having no network.
+ * It was served from here first: whoever had opened the game once saw that day's kangaroo for ever.
+ *
  * Nothing under /api or /ws is ever cached: match results, profiles, purchases and leaderboards
  * are server-authoritative, and a stale cached answer to any of them is a correctness bug.
  */
 
-const VERSION = 'kc-v1';
+const VERSION = 'kc-v2';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
-const MODEL_CACHE = `${VERSION}-models`;
-const CACHES = new Set([SHELL_CACHE, ASSET_CACHE, MODEL_CACHE]);
+const ART_CACHE = `${VERSION}-art`;
+const CACHES = new Set([SHELL_CACHE, ASSET_CACHE, ART_CACHE]);
+const ART = /^\/(models|textures|audio|sky)\//;
 
 /** Fallback list, used only when precache.json is unavailable (e.g. the dev server). */
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
@@ -81,6 +86,21 @@ async function cacheFirst(request, cacheName) {
   return response;
 }
 
+/** The server's copy where there is a server, and the last one seen where there is not. */
+async function freshFirst(request, cacheName) {
+  const cache = await caches.open(cacheName);
+  const kept = await cache.match(request);
+  try {
+    // `no-cache` asks the server even where an older build told the browser to keep the file for a year.
+    const response = await fetch(request, { cache: 'no-cache' });
+    const tag = response.headers.get('etag');
+    if (response.ok && (!kept || !tag || kept.headers.get('etag') !== tag)) cache.put(request, response.clone());
+    return response;
+  } catch {
+    return kept ?? Response.error();
+  }
+}
+
 /** Navigations go to the network first so a deploy is picked up, with the shell as the fallback. */
 async function navigate(request) {
   try {
@@ -113,8 +133,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(cacheFirst(request, ASSET_CACHE));
     return;
   }
-  if (url.pathname.startsWith('/models/')) {
-    event.respondWith(cacheFirst(request, MODEL_CACHE));
+  if (ART.test(url.pathname)) {
+    event.respondWith(freshFirst(request, ART_CACHE));
     return;
   }
   if (url.pathname.startsWith('/icons/') || url.pathname === '/manifest.webmanifest' || url.pathname === '/favicon.svg') {

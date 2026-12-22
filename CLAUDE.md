@@ -457,7 +457,9 @@ one. A path cannot start with `[`, so the two do not collide.
 **Live since 2026-12-22 on Render, free plan: `https://kangaroo-chase.onrender.com`** (service
 `srv-dcl5d5navr4c73ejtot0`, workspace `tea-dan3am3m8hqs739t1tbg`, Frankfurt, this branch's `Dockerfile`,
 health check `/api/health`). Measured with two real sockets: one room, 20.0 snapshots/s each, 125 ms round
-trip from this container. Every push to the branch redeploys it and drops whoever is playing.
+trip from this container. **A push does not redeploy it**, whatever `autoDeploy: yes` says (only the first
+commit was ever built that way): call the Render connector's `trigger_deploy`, then ask `/api/content` for
+something only the new commit has. A deploy drops whoever is playing.
 
 - **It is a trial, not a release host.** The free plan sleeps when idle, so the first visit waits for a boot,
   and it has no disk: profiles, coins and leaderboards are files in `/data` and go at every restart. A release
@@ -4435,3 +4437,23 @@ something the player lacks while there is any.
 - **Every hat, pack and wing vanished a few seconds after joining.** `attachModel` hid every mesh of the
   stand-in body, and the cosmetics already hung on it; the game always dresses first and loads second. Every
   test and probe did it the other way round. Test the order the game uses.
+
+## A test link one person can play
+
+The owner opens the live link alone, usually on a phone. Each of these made that useless, and none of them
+failed a test:
+
+- **Play alone was "Waiting for players (1/2)" for ever.** Public rooms seat bots now (`Room.seatBots`,
+  `KC_BOT_FILL`, 6 in all): five seconds after somebody arrives, only before a round starts, one fewer for each
+  person who joins, home with the last person to leave. Their ids are `bot:N` and their names end in "(bot)".
+  `playerCount` and `players` are people only; `RosterEntry.bot` keeps them out of voice and Players & safety.
+  Private rooms and modes with no clock have none. About 1.9 % of a core a room.
+- **The first visitor waited for maps nobody had asked for.** The server listens first and builds them after
+  (`RoomManager.warmUp`): at the free plan's 0.15 of a core they were about 16 of the 28 s a sleeping server
+  took to answer.
+- **Whoever had opened the game once saw that day's kangaroo for ever.** Models, textures, sounds and skies keep
+  their names, and were sent as `immutable` for a year and served from the worker's cache first. Only
+  `/assets/*` has a hash in its name. The rest go out `no-cache` with an ETag of their content, and the worker
+  asks the server first (`freshFirst`, held by `check:pwa`).
+- **A phone's HUD** (`kc-hud--touch`): scores on the left under Menu, the gear below the clock when it is held
+  upright. `.probe/phone.mjs` lists every pair of HUD parts that overlap, and any part off the screen.

@@ -1,10 +1,11 @@
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   buyCrate,
+  defaultLevelId,
   openCrate,
   claimDaily,
   claimSeasonRewards,
@@ -100,7 +101,7 @@ export function createHttpHandler(deps: HttpDeps) {
       return;
     }
 
-    await serveStatic(deps.config, path, res);
+    await serveStatic(deps.config, path, req, res);
   };
 }
 
@@ -207,7 +208,6 @@ async function handleApi(
       store: listStoreItems(),
       modes: listModes(),
       levels: listLevels().map((l) => ({ id: l.id, name: l.name, description: l.description })),
-      level: { id: deps.rooms.sharedLevel.id, seed: deps.rooms.sharedLevel.seed },
     });
     return;
   }
@@ -407,7 +407,7 @@ async function handleApi(
   }
 
   if (path === '/api/leaderboard/self' && method === 'GET') {
-    const levelId = url.searchParams.get('level') ?? deps.rooms.sharedLevel.id;
+    const levelId = url.searchParams.get('level') ?? defaultLevelId();
     json(res, 200, {
       personal: await deps.leaderboard.personalBest(levelId, playerId),
       world: await deps.leaderboard.best(levelId),
@@ -480,7 +480,20 @@ function json(res: ServerResponse, status: number, body: unknown): void {
   res.end(payload);
 }
 
-async function serveStatic(config: ServerConfig, path: string, res: ServerResponse): Promise<void> {
+/** Each file's tag, remembered until the file is another size or was written at another time. */
+const etags = new Map<string, { stamp: string; tag: string }>();
+
+/** What a file is, by its content: the date it was written changes with every image built, the content seldom does. */
+async function etagOf(file: string, info: { size: number; mtimeMs: number }): Promise<string> {
+  const stamp = `${info.size}:${info.mtimeMs}`;
+  const known = etags.get(file);
+  if (known?.stamp === stamp) return known.tag;
+  const tag = `"${createHash('sha256').update(await readFile(file)).digest('base64url').slice(0, 22)}"`;
+  etags.set(file, { stamp, tag });
+  return tag;
+}
+
+async function serveStatic(config: ServerConfig, path: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const root = resolve(config.publicDir);
   const requested = path === '/' ? '/index.html' : path;
   const target = resolve(join(root, normalize(requested)));
@@ -497,10 +510,25 @@ async function serveStatic(config: ServerConfig, path: string, res: ServerRespon
       await serveIndex(config, target, res);
       return;
     }
-    res.writeHead(200, {
-      'content-type': MIME[extname(target)] ?? 'application/octet-stream',
-      'cache-control': target.endsWith('index.html') ? 'no-cache' : 'public, max-age=31536000, immutable',
-    });
+    // Vite writes a hash of the content into every name under `/assets/`, so those never change. The
+    // models, textures, sounds and skies keep their names from one version to the next, and were sent
+    // out as `immutable` for a year too: whoever had opened the game once would have gone on seeing
+    // the old kangaroo however often it was redrawn. A browser asks about them now, and is told
+    // "the one you have" (304) without the file being sent again.
+    const type = MIME[extname(target)] ?? 'application/octet-stream';
+    if (requested.startsWith('/assets/')) {
+      res.writeHead(200, { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable' });
+    } else {
+      const etag = await etagOf(target, info);
+      const headers = { 'content-type': type, 'cache-control': 'no-cache', etag };
+      // Compared without the `W/` a proxy that compresses on the way puts in front of it.
+      const theirs = (req.headers['if-none-match'] ?? '').split(',').map((tag) => tag.trim().replace(/^W\//, ''));
+      if (theirs.includes(etag)) {
+        res.writeHead(304, headers).end();
+        return;
+      }
+      res.writeHead(200, headers);
+    }
     createReadStream(target).pipe(res);
   } catch {
     /**

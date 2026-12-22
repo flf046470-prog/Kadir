@@ -11,6 +11,11 @@ export interface ServerConfig {
   snapshotRate: number;
   maxRooms: number;
   maxPlayersPerRoom: number;
+  /**
+   * How many kangaroos a public round is made up to with bots while fewer people than that are here
+   * (`KC_BOT_FILL`). 0 turns them off. Private rooms never have any.
+   */
+  botFill: number;
   /** Where player profiles are persisted. */
   dataDir: string;
   /** Secret used to sign session tokens. MUST be set in production. */
@@ -81,6 +86,7 @@ export function loadConfig(): ServerConfig {
     // 3.3 KB/s per client, 32 cost 1.8 % and 6.4 KB/s, 48 cost 3.2 % and 9.9 KB/s. The server was
     // never the limit; the full voice mesh was, and it is bounded by distance now.
     maxPlayersPerRoom: int('KC_MAX_PLAYERS', 32),
+    botFill: Math.max(0, int('KC_BOT_FILL', 6)),
     dataDir: env.KC_DATA_DIR ?? 'data',
     sessionSecret: secret || 'dev-only-insecure-secret',
     clientTimeoutSeconds: int('KC_CLIENT_TIMEOUT', 30),

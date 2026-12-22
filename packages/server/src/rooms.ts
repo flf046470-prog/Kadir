@@ -58,6 +58,7 @@ export class RoomManager {
   private lastSweepAt = 0;
   private rand = new Rand(Date.now() >>> 0);
   private timer: NodeJS.Timeout | null = null;
+  private warming: NodeJS.Timeout | null = null;
   private accumulator = 0;
   private lastTickAt = 0;
   /**
@@ -99,14 +100,25 @@ export class RoomManager {
           : null;
       },
     });
-    // Built eagerly so the very first join does not pay for it, and so a level that throws on
-    // construction takes the server down at boot rather than under a player.
-    for (const entry of listLevels()) this.levels.set(entry.id, entry.build());
   }
 
-  /** The default map, for callers that just need a world to reason about. */
-  get sharedLevel(): LevelDef {
-    return this.levelFor(defaultLevelId());
+  /**
+   * Build the maps nobody has asked for yet, one at a time with a breath between them.
+   *
+   * After the server is listening, not before. They are nearly all of what starting costs (0.9 of 1.0
+   * CPU-seconds), which on the 0.15 of a core a free host gives was 16 of the 23 seconds somebody
+   * waited for a sleeping server to answer at all; the page can be on its way meanwhile. The first join
+   * still finds its map built, and one that throws still takes the server down while it is starting
+   * rather than under a player.
+   */
+  warmUp(pauseMs = 1500): void {
+    const next = listLevels().find((entry) => !this.levels.has(entry.id));
+    if (!next) return;
+    this.warming = setTimeout(() => {
+      this.levelFor(next.id);
+      this.warmUp(pauseMs);
+    }, pauseMs);
+    this.warming.unref?.();
   }
 
   private levelFor(id: string): LevelDef {
@@ -126,8 +138,8 @@ export class RoomManager {
    * unless a player knew to go and ask for it.
    */
   private pickLevelId(requested?: string): string {
-    if (requested && this.levels.has(requested)) return requested;
     const all = listLevels();
+    if (requested && all.some((entry) => entry.id === requested)) return requested;
     if (all.length === 0) return defaultLevelId();
     const entry = all[this.nextLevelIndex % all.length];
     this.nextLevelIndex = (this.nextLevelIndex + 1) % all.length;
@@ -219,6 +231,8 @@ export class RoomManager {
       modeId,
       isPrivate,
       maxPlayers: this.config.maxPlayersPerRoom,
+      // Friends who took a room of their own asked for each other.
+      botFill: isPrivate ? 0 : this.config.botFill,
       snapshotIntervalTicks: Math.max(1, Math.round(this.config.tickRate / this.config.snapshotRate)),
       accounts: this.accounts,
       leaderboard: this.leaderboard,
@@ -262,6 +276,8 @@ export class RoomManager {
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.warming) clearTimeout(this.warming);
+    this.warming = null;
   }
 
   /** Exposed so tests can drive the loop deterministically. */

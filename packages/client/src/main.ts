@@ -25,6 +25,7 @@ import { Shell } from './ui/Shell.js';
 import { TuningStore } from './game/TuningStore.js';
 import { SocialClient, parseSocialRow, vrSocialRows } from './social/SocialClient.js';
 import { VRMenu } from './ui/VRPanels.js';
+import { roomLine } from './ui/roomLine.js';
 import { vrResultsContent } from './ui/vrResults.js';
 import { VRWristHud } from './ui/VRWristHud.js';
 import { buildHudModel, connectionNotice } from './ui/hudModel.js';
@@ -268,8 +269,8 @@ async function main(): Promise<void> {
     settings,
   );
 
-  // On the bundled server the menu is the offline one. Its rooms are real but have no bots and
-  // nobody else can reach them, so Play and Friends would lead to a room nobody ever joins; the
+  // On the bundled server the menu is the offline one. Its rooms are real but nobody else can reach
+  // them, so Friends would lead nowhere and Play to a round that practice plays without a socket; the
   // profile, Customise and the pass still work, because that server keeps them.
   if (server.fallback) {
     shell.setOnline(false);
@@ -448,9 +449,9 @@ async function main(): Promise<void> {
         },
         onChat: (from, text, channel, own) => hud?.pushChat(from, text, channel, own),
         onNotice: (text) => shell.setNotice(streamer.text(text)),
-        onRoomState: (code, isPrivate, lobby) => {
-          hud?.setStatus(`${code}${isPrivate ? ' (private)' : ''} · ${lobby.length} players`);
-          hud?.setLobby(code, isPrivate, lobby);
+        onRoomState: (code, isPrivate, lobby, bots) => {
+          hud?.setStatus(roomLine(code, isPrivate, lobby.length, bots));
+          hud?.setLobby(code, isPrivate, lobby, bots);
         },
         onLocalEvent: (event) => hud?.handleEvent(event, session?.playerId ?? ''),
         onShopToggle: () => {

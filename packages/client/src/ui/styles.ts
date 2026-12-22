@@ -236,7 +236,7 @@ export const UI_CSS = `
 .kc-touchbtn:active, .kc-touchbtn[data-active="true"] { background: rgba(90,180,96,.9); transform: scale(.96); }
 
 .kc-topbar { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); display: flex; gap: 8px; }
-.kc-pill { background: rgba(0,0,0,.42); border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600; }
+.kc-pill { display: inline-flex; align-items: center; background: rgba(0,0,0,.42); border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600; }
 .kc-currency { display: flex; align-items: center; gap: 6px; }
 .kc-daily { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .kc-daily div { background: rgba(255,255,255,.08); border-radius: 8px; padding: 8px 4px; text-align: center; font-size: 12px; }
@@ -247,18 +247,46 @@ export const UI_CSS = `
 .kc-results tr.me { background: rgba(255,209,102,.16); }
 @media (max-width: 520px) { .kc-touchbtn { width: 66px; height: 66px; } .kc-touchbtn--big { width: 82px; height: 82px; } }
 
+/* Buttons run down the right of a thumb's HUD, so who is winning goes on the left, under Menu. */
+.kc-hud--touch .kc-scores { left: max(12px, env(safe-area-inset-left)); right: auto; top: calc(max(10px, env(safe-area-inset-top)) + 54px); }
+/* A phone held upright has no room beside anything, and plenty below: Menu, then the clock, then the
+   scores and the gear side by side, with what is carried in the corner no thumb is in. */
+@media (max-width: 520px) {
+  .kc-hud-centre { top: calc(max(10px, env(safe-area-inset-top)) + 54px); }
+  .kc-hud--touch .kc-scores { top: calc(max(10px, env(safe-area-inset-top)) + 140px); }
+  .kc-touchbtns--gear { top: calc(max(10px, env(safe-area-inset-top)) + 140px); grid-template-columns: 66px 82px; gap: 8px; justify-items: end; }
+  .kc-hud--touch .kc-gadgets { left: max(12px, env(safe-area-inset-left)); transform: none; flex-direction: column; align-items: flex-start; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 36px); }
+  .kc-hud--touch .kc-charge { left: max(12px, env(safe-area-inset-left)); transform: none; width: 38vw; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 20px); }
+  .kc-hud--touch .kc-status { bottom: max(8px, env(safe-area-inset-bottom)); }
+  .kc-hud--touch .kc-chat { bottom: 210px; }
+  /* A notice sits under the crosshair: beside the scores and the gear there is no room for one. */
+  .kc-hud--touch .kc-toast { position: absolute; top: calc(50vh - 30px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 80vw; }
+}
+
+/* The controls: never squeezed to a single row, and in two columns wherever one would push "Got it"
+   off the bottom of the window. */
+.kc-hints { min-height: 140px; }
+@media (max-height: 800px) and (min-width: 700px) {
+  .kc-hints { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 36px; width: min(860px, 94vw); }
+  .kc-hints .kc-field strong { text-align: right; }
+}
+
 /* Landscape phones are short: shrink the control cluster and the scoreboard so they never
    overlap. A control the player cannot reach is worse than a control they cannot read. */
 @media (max-height: 480px) {
   /* Four across, two rows: a third row (GUARD made six buttons) reached 16px into the gear
      cluster above it on an 844x390 phone. */
-  .kc-touchbtns { grid-template-columns: repeat(4, 60px); gap: 8px; }
-  .kc-touchbtns--gear { grid-template-columns: repeat(2, 52px); gap: 6px; }
+  .kc-touchbtns { grid-template-columns: repeat(3, 60px) 72px; gap: 8px; }
+  .kc-touchbtns--gear { grid-template-columns: repeat(2, 60px); gap: 6px; }
   .kc-touchbtn { width: 60px; height: 60px; font-size: 11px; }
   .kc-touchbtn--big { width: 72px; height: 72px; grid-column: 4; grid-row: 1 / span 2; align-self: end; }
   .kc-touchbtns--gear .kc-touchbtn--big { grid-column: 3; }
   .kc-scores { font-size: 11px; padding: 6px 9px; min-width: 108px; max-height: 34vh; overflow: hidden; }
   .kc-headline { font-size: 20px; }
+  .kc-screen--hints { gap: 10px; padding-top: max(14px, env(safe-area-inset-top)); padding-bottom: 12px; }
+  .kc-screen--hints .kc-title { font-size: 34px; }
+  .kc-screen--hints .kc-subtitle { max-width: none; margin: 0; }
+  .kc-hints { gap: 6px 32px; padding: 12px 18px; width: min(760px, 94vw); }
   .kc-chat { bottom: 96px; font-size: 11px; width: 62vw; }
   /* The shop moves off the right-hand side entirely. Right-anchored it covered both control
      clusters and ran off the top and bottom of a 360px-tall screen; here it sits bottom-left,
