@@ -1009,7 +1009,9 @@ export class LevelBuilder {
   addModePortals(modeIds: readonly string[], centre: Vec3, portalRadius = 2.2): void {
     if (modeIds.length === 0) return;
     const spacing = portalRadius * 3.2;
-    const ring = Math.max(9, (spacing * modeIds.length) / (Math.PI * 2));
+    // The cage, the trees and the crocodile's pool stand just outside this many metres: past eleven
+    // doors they draw together instead of the ring growing into them.
+    const ring = Math.min(12.4, Math.max(9, (spacing * modeIds.length) / (Math.PI * 2)));
     modeIds.forEach((modeId, index) => {
       const angle = (index / modeIds.length) * Math.PI * 2;
       const x = centre.x + Math.sin(angle) * ring;

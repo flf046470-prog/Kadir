@@ -8,6 +8,7 @@ import type { Footprint } from './ContactShadows.js';
 import { buildCosmetic, disposeCosmetic } from './cosmetics.js';
 import type { CosmeticBuild, CosmeticFrame } from './cosmetics.js';
 import { coatOf } from './coat.js';
+import { dressAsBunyip } from './bunyipDress.js';
 import { dressModel } from './dressModel.js';
 import { HandRig, handQuaternion, reachQuaternion } from './HandRig.js';
 import type { ArmPose } from './HandRig.js';
@@ -743,6 +744,8 @@ export class Avatar {
 
   private animal: AnimalDef;
   private materials: THREE.Material[] = [];
+  /** Takes the bunyip off this avatar, while it is on. */
+  private undress: (() => void) | null = null;
   private geometries: THREE.BufferGeometry[] = [];
   private sockets: Record<string, THREE.Group> = {};
   /** Equipped cosmetics, each owning its own geometry and materials — see `cosmetics.ts`. */
@@ -1810,6 +1813,16 @@ export class Avatar {
     this.roleRing.scale.set(scale, scale, 1);
   }
 
+  /** Whether this player is the bunyip. Called every frame, as the role is; dresses once the model is in. */
+  setBunyip(on: boolean): void {
+    if (on === (this.undress !== null) || (on && !this.modelRoot)) return;
+    if (this.modelRoot && on) this.undress = dressAsBunyip(this.modelRoot);
+    else {
+      this.undress?.();
+      this.undress = null;
+    }
+  }
+
   /**
    * Drive the avatar from a snapshot. Hops are animated procedurally from vertical velocity, so
    * remote players read correctly without shipping animation clips.
@@ -2104,6 +2117,7 @@ export class Avatar {
   }
 
   dispose(): void {
+    this.setBunyip(false);
     // The mixer holds a binding per animated node; without this the avatar's bones stay
     // reachable from it and the whole cloned skeleton outlives the player who left.
     if (this.mixer) {

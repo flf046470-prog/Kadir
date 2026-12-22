@@ -4301,3 +4301,15 @@ crossings of `LevelBuilder.crossing`'s pool, 26 s for the first and 14 for the l
   2.5 m/s for ever. Give it a fixed place.
 - `LevelDef.pools` keeps the crossing's pool last; tests and Cannonball read `pools[0]` as the map's own.
 - `PROTOCOL_VERSION` 5 (a body kind was added).
+
+## Bunyip, from Gilla's Be the Monster
+
+`modes/bunyip.ts`: one player hunts by ear for 140 s. Sprinting (> 7.6 m/s), a hard landing (> 9 m/s) or
+talking (`voiceLevel` > 0.25) leaves a `mark` where you were; every 20 s it calls and everybody's goes up.
+The marks are `ModeStateView.markers`, so everyone sees them and nothing new is on the wire; positions
+stay withheld by `conceals`. Bots, 8 rounds a map × 6: it caught 2–5 of 5, and all five in 2 of 24 rounds.
+
+- `render/bunyipDress.ts` is a coat over the player's own animal. **`Material.clone` drops
+  `onBeforeCompile`**: copy it, or the fur comes back as plastic.
+- `addModePortals` holds the ring of doors to 12.4 m: at thirteen it grew into the cage.
+- `voiceLevel` comes from the client, so a modified one can talk unheard. It is not a security boundary.

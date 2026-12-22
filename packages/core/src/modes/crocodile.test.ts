@@ -62,7 +62,8 @@ describe('Croc Crossing', () => {
     const { pool } = sim.level.crossing!;
     const p = sim.players.get('p0')!;
     const c = croc(sim);
-    respawnPlayer(p, vec3(c.position.x + 0.3, pool.surfaceY - 1.2, c.position.z), sim.tick);
+    respawnPlayer(p, vec3(c.position.x + 0.7, pool.surfaceY - 0.5, c.position.z), sim.tick);
+    p.velocity.x = -5;
     sim.events.drain();
     sim.stepMany(Math.round(HEARD_SECONDS * 60) - 10);
     // An animal and not a ball: swimming into it does not kick it.

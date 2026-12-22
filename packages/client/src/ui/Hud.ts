@@ -648,7 +648,7 @@ export class Hud {
       }
       case 'checkpoint':
         // King of the Hill moves its ring with the same event; its data is 'hill', not an index.
-        this.showToast(event.data === 'hill' ? 'The hill has moved' : `Checkpoint ${Number(event.data) + 1}`, 1200);
+        this.showToast(event.data === 'call' ? 'The bunyip calls. It has heard everyone' : event.data === 'hill' ? 'The hill has moved' : `Checkpoint ${Number(event.data) + 1}`, 1200);
         break;
       case 'goal': {
         // Cannonball reports each dive the same way, and it is the diver's own news.

@@ -260,6 +260,10 @@ export class AudioSystem {
         this.impact(at, 0.5, 90);
         break;
       case 'checkpoint':
+        if (event.data === 'call') {
+          this.bunyipCall(at);
+          break;
+        }
         this.chime(at, 660);
         break;
       case 'goal':
@@ -364,6 +368,58 @@ export class AudioSystem {
    * game having broken. Being frozen yourself drops a low pair; hearing it happen to someone else
    * is pitched up and stays quiet, because in a six-player room it happens often.
    */
+  /** The bunyip calling, from wherever it is, to everybody. */
+  private bunyipCall(at: { x: number; y: number; z: number }): void {
+    const ctx = this.ctx;
+    const bus = this.buses?.sfx;
+    if (!ctx || !bus || !this.noiseBuffer || this.muted) return;
+    // Heard all over the map: placed, but the falloff left at the bus so distance only turns it down a little.
+    const out = ctx.createGain();
+    out.gain.value = 0.55;
+    out.connect(bus);
+    const panner = this.panner(at);
+    if (panner) panner.connect(bus);
+    const now = ctx.currentTime;
+    // Two breaths of a bittern's boom, which is what the stories were made of: a low note that swells
+    // and sags, with air through it.
+    for (const [start, length] of [[0, 0.9], [1.05, 1.7]] as const) {
+      const t = now + start;
+      const envelope = ctx.createGain();
+      envelope.gain.setValueAtTime(0.0001, t);
+      envelope.gain.exponentialRampToValueAtTime(0.5, t + length * 0.35);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, t + length);
+      envelope.connect(out);
+      if (panner) envelope.connect(panner);
+      for (const [f, level] of [[62, 1], [93, 0.45], [126, 0.3]] as const) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f * 0.82, t);
+        osc.frequency.linearRampToValueAtTime(f * 1.12, t + length * 0.4);
+        osc.frequency.linearRampToValueAtTime(f * 0.7, t + length);
+        const low = ctx.createBiquadFilter();
+        low.type = 'lowpass';
+        low.frequency.value = 340;
+        const gain = ctx.createGain();
+        gain.gain.value = level * 0.5;
+        osc.connect(low).connect(gain).connect(envelope);
+        osc.start(t);
+        osc.stop(t + length + 0.05);
+      }
+      const air = ctx.createBufferSource();
+      air.buffer = this.noiseBuffer;
+      air.loop = true;
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 420;
+      band.Q.value = 1.4;
+      const breath = ctx.createGain();
+      breath.gain.value = 0.35;
+      air.connect(band).connect(breath).connect(envelope);
+      air.start(t);
+      air.stop(t + length + 0.05);
+    }
+  }
+
   /**
    * Being told what you now are.
    *

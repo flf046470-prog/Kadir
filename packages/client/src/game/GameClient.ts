@@ -1294,7 +1294,7 @@ export class GameClient {
     this.updateZone(dt);
     this.updateMood();
     this.levelRenderer.animate(time / 1000);
-    this.modeMarkers.animate(time / 1000);
+    this.modeMarkers.animate(time / 1000, this.renderer.camera.getWorldPosition(this.tmpVec2));
     this.secrets.animate(time / 1000);
 
     const local = this.localPlayer;
@@ -1470,6 +1470,7 @@ export class GameClient {
         this.noteVineGrip(sample);
         if (remote.avatar.takeFootfalls() > 0) this.footfall(sample, cameraPosition);
         remote.avatar.setRole(sample.role, this.settings.colorblindSafe);
+        remote.avatar.setBunyip(this.modeId === 'bunyip' && sample.role === 'hunter');
         remote.avatar.setDetailed(rendered++ < detailBudget);
         voicePositions.set(id, { x: sample.x, y: sample.y + 1.2, z: sample.z });
       }
@@ -1483,6 +1484,7 @@ export class GameClient {
         this.noteVineGrip(snapshot);
         if (remote.avatar.takeFootfalls() > 0) this.footfall(snapshot, cameraPosition);
         remote.avatar.setRole(player.role, this.settings.colorblindSafe);
+        remote.avatar.setBunyip(this.modeId === 'bunyip' && player.role === 'hunter');
         remote.avatar.setDetailed(rendered++ < detailBudget);
       }
     }

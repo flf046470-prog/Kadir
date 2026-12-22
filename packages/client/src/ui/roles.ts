@@ -37,6 +37,7 @@ export const MODE_ROLE_NAMES: Readonly<Record<string, Partial<Record<PlayerRole,
   // Cage Fight: you are in a corner, or cageside waiting for your fight.
   'cage-fight': { red: 'RED CORNER', blue: 'BLUE CORNER', spectator: 'CAGESIDE' },
   // Croc Crossing: in it, or beside the pool.
+  bunyip: { hunter: 'THE BUNYIP', survivor: 'HIDING', spectator: 'CAUGHT' },
   'croc-crossing': { racer: 'STILL DRY', spectator: 'OUT' },
 };
 

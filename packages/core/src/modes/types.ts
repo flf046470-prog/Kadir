@@ -127,7 +127,8 @@ export interface ModeStateView {
 }
 
 export interface ModeMarkerView {
-  kind: 'hill' | 'goal' | 'pitch';
+  /** `mark`: a noise somebody made, seen through walls. */
+  kind: 'hill' | 'goal' | 'pitch' | 'mark';
   x: number;
   y: number;
   z: number;

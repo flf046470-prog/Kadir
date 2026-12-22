@@ -162,6 +162,7 @@ export const LOBBY_MODE_IDS = [
   'cage-fight',
   'cannonball',
   'croc-crossing',
+  'bunyip',
 ] as const;
 
 export interface ZoneDef {

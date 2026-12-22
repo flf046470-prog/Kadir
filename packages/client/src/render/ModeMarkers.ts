@@ -16,6 +16,8 @@ const TEAM_COLOURS = { red: 0xff5a4f, blue: 0x3d8bff } as const;
 /** The colourblind-safe pair, the same one the role rings use. */
 const TEAM_COLOURS_SAFE = { red: 0xff8c1a, blue: 0x2b6cff } as const;
 const HILL_COLOUR = 0xffd166;
+/** A noise somebody made. */
+const MARK_COLOUR = 0xff8a5c;
 const BEAM_HEIGHT = 9;
 const POST_RADIUS = 0.07;
 const FLAG_HEIGHT = 1.5;
@@ -52,7 +54,7 @@ export class ModeMarkers {
       let slot = this.slots[i];
       if (!slot || slot.kind !== marker.kind) {
         if (slot) this.release(slot);
-        slot = marker.kind === 'hill' ? this.makeHill() : marker.kind === 'goal' ? this.makeGoal() : this.makePitch();
+        slot = marker.kind === 'mark' ? this.makeMark() : marker.kind === 'hill' ? this.makeHill() : marker.kind === 'goal' ? this.makeGoal() : this.makePitch();
         this.slots[i] = slot;
         this.group.add(slot.group);
       }
@@ -62,10 +64,21 @@ export class ModeMarkers {
   }
 
   /** A slow breath on the glow, so a marker reads as live rather than painted on. */
-  animate(time: number): void {
+  animate(time: number, eye?: THREE.Vector3): void {
     const pulse = 0.75 + 0.25 * Math.sin(time * 2.4);
     for (const slot of this.slots) {
       if (slot.kind === 'pitch') continue;
+      if (slot.kind === 'mark') {
+        if (eye) slot.group.lookAt(eye);
+        // The same size to the eye near and far, or one across the map would be a dot.
+        const far = eye ? Math.max(1, slot.group.position.distanceTo(eye) / 14) : 1;
+        const t = (time * 1.1) % 1;
+        slot.ring.scale.setScalar((0.25 + 0.5 * t) * far);
+        (slot.frame[0] as THREE.Mesh).scale.setScalar((0.25 + 0.95 * t) * far);
+        (slot.ring.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t * 0.6);
+        ((slot.frame[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.6 * (1 - t);
+        continue;
+      }
       (slot.ring.material as THREE.MeshBasicMaterial).opacity = 0.85 * pulse;
       if (slot.beam) (slot.beam.material as THREE.MeshBasicMaterial).opacity = 0.16 * pulse;
     }
@@ -75,6 +88,10 @@ export class ModeMarkers {
     slot.group.visible = true;
     slot.group.position.set(marker.x, marker.y, marker.z);
     slot.group.rotation.y = marker.yaw ?? 0;
+    if (marker.kind === 'mark') {
+      slot.group.position.y += 1;
+      return;
+    }
     const r = marker.radius;
     slot.ring.scale.set(r, r, 1);
     slot.ring.position.y = 0.06;
@@ -126,6 +143,21 @@ export class ModeMarkers {
     const beam = new THREE.Mesh(this.beamGeometry, beamMaterial);
     group.add(ring, beam);
     return { group, kind: 'hill', ring, beam, frame: [], materials: [ringMaterial, beamMaterial] };
+  }
+
+  /** Two rings spreading from a noise, seen through whatever is in the way: it is a sound, not a thing. */
+  private makeMark(): Slot {
+    const group = new THREE.Group();
+    const material = glow(MARK_COLOUR, 0.9);
+    material.depthTest = false;
+    const wide = glow(MARK_COLOUR, 0.5);
+    wide.depthTest = false;
+    for (const m of [material, wide]) m.side = THREE.DoubleSide;
+    const ring = new THREE.Mesh(this.ringGeometry, material);
+    const outer = new THREE.Mesh(this.ringGeometry, wide);
+    for (const r of [ring, outer]) r.renderOrder = 10;
+    group.add(ring, outer);
+    return { group, kind: 'mark', ring, beam: null, frame: [outer], materials: [material, wide] };
   }
 
   private makeGoal(): Slot {
