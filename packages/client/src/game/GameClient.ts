@@ -60,6 +60,7 @@ import { EYE_COVER_START, eyeCoverFor } from '../platform/vr/comfort.js';
 import { LevelRenderer } from '../render/LevelRenderer.js';
 import { practiceLevelFor } from './practice.js';
 import { drawsFrame } from './backdrop.js';
+import { PhotoCamera, photoFileName, photoPixelRatio } from './photoMode.js';
 import { ViewHands, placedHandClosed } from './firstPerson.js';
 import { easeCameraTo, thirdPersonCameraTarget } from './thirdPersonCamera.js';
 import { captureFocusOf, captureViewOf } from './captureView.js';
@@ -91,6 +92,10 @@ export interface GameCallbacks {
   onShopToggle(): void;
   /** The moderator report queue changed, or a moderator action came back. Optional. */
   onModeration?(): void;
+  /** Photo mode opened or closed, by the player or by a menu coming up over it. */
+  onPhotoMode?(open: boolean): void;
+  /** A photo was taken: the PNG, or null where the browser would not make one. */
+  onPhoto?(photo: Blob | null, fileName: string): void;
   /** True while a menu screen covers the world, which is then drawn one frame in `BACKDROP_EVERY`. */
   worldCovered(): boolean;
 }
@@ -261,6 +266,10 @@ export class GameClient {
   private focusPaused = false;
   /** Buttons held down as a menu closed, ignored until released. */
   private heldFromMenu = 0;
+  /** Set while photo mode is open; `photoIntent` is what the controls say then, and never reaches the game. */
+  private photo: PhotoCamera | null = null;
+  private readonly photoIntent = createIntent();
+  private photoWanted = false;
 
   private accumulator = 0;
   /** Headset poses read at each tick's own time rather than the frame's (`tickResample.ts`). */
@@ -441,6 +450,40 @@ export class GameClient {
    * frame too, from behind and blurred, the vertical capsule stood the hero in front of a brown
    * copy of itself. Changes what this tab draws and nothing the simulation knows.
    */
+  get photoOpen(): boolean {
+    return this.photo !== null;
+  }
+
+  /**
+   * Open or close photo mode (`photoMode.ts`). A flat screen only: a headset has its own capture,
+   * and a camera a player's head does not move is what the comfort rules forbid.
+   */
+  setPhotoMode(open: boolean): void {
+    if (open === this.photoOpen || (open && (this.input.kind === 'vr' || !this.localPlayer))) return;
+    if (open) {
+      this.photo = new PhotoCamera();
+      this.photo.open(~0);
+      // In front of the player and a little to the side, where their face is.
+      this.input.setLook?.(this.intent.lookYaw + Math.PI - 0.6, -0.12);
+    } else {
+      this.photo = null;
+      // The press that left is photo mode's, as a menu's is the menu's.
+      this.heldFromMenu = this.photoIntent.buttons;
+      this.input.setLook?.(this.intent.lookYaw, this.intent.lookPitch);
+      this.localAvatar?.setMarks(true);
+      for (const [, remote] of this.remotes) remote.avatar.setMarks(true);
+    }
+    this.callbacks.onPhotoMode?.(open);
+  }
+
+  private takePhoto(): void {
+    const { width, height } = this.renderer.pageSize;
+    const { renderer } = this.renderer;
+    const ratio = photoPixelRatio(width, height, renderer.getPixelRatio(), Math.min(renderer.capabilities.maxTextureSize, 4096));
+    const name = photoFileName(this.level.id, new Date());
+    void this.renderer.photograph(ratio).then((photo) => this.callbacks.onPhoto?.(photo, name));
+  }
+
   setSelfVisible(visible: boolean): void {
     this.selfVisible = visible;
   }
@@ -1007,7 +1050,13 @@ export class GameClient {
       if (isLocal && event.type === 'portal') this.enterPortal(String(event.data ?? ''));
       if (isLocal && event.type === 'land') this.applyLandingKick(event.magnitude);
       if (isLocal && event.type === 'secret') this.findSecret(String(event.data ?? ''));
-      if (isLocal && event.type === 'placed' && typeof event.data === 'number') this.input.setLook?.(event.data, 0);
+      if (isLocal && event.type === 'placed' && typeof event.data === 'number') {
+        // With photo mode open the look is the photo camera's; the player turns to it on leaving.
+        if (this.photo) {
+          this.intent.lookYaw = event.data;
+          this.intent.lookPitch = 0;
+        } else this.input.setLook?.(event.data, 0);
+      }
       if (isLocal || event.otherId === this.localId) {
         this.callbacks.onLocalEvent(event);
         this.playHaptics(event, isLocal);
@@ -1273,7 +1322,20 @@ export class GameClient {
     // (`ui/padNav.ts`), and read here as well it jumped the player behind the menu. A headset's
     // menus are panels in the world and its hands stay live.
     const menuOwnsInput = this.input.kind !== 'vr' && this.callbacks.worldCovered();
-    if (this.inputSuspended || menuOwnsInput) {
+    if (menuOwnsInput) this.setPhotoMode(false);
+    this.photoWanted = false;
+    if (this.photo) {
+      // The player stands where they were, looking where they looked, until it closes.
+      this.intent.tick = this.sim.tick;
+      this.intent.moveX = 0;
+      this.intent.moveZ = 0;
+      this.intent.buttons = 0;
+      this.intent.voice = 0;
+      this.input.sample(this.photoIntent, dt, this.settings);
+      const action = this.photo.control(this.photoIntent, dt);
+      if (action === 'leave') this.setPhotoMode(false);
+      this.photoWanted = action === 'take';
+    } else if (this.inputSuspended || menuOwnsInput) {
       // Look is still sampled so the camera does not lurch when the composer closes; movement
       // and buttons stay zeroed by `setInputSuspended`.
       this.intent.tick = this.sim.tick;
@@ -1313,7 +1375,8 @@ export class GameClient {
     // Fixed-step simulation with a bounded catch-up, so a hitch cannot spiral.
     // Paused, what is left of a tick stays, so the view does not step back to the last one; a slow
     // frame's backlog of whole ticks does not, or the paused round went on running through it.
-    this.accumulator = paused ? Math.min(this.accumulator, TICK_DT * 0.999) : this.accumulator + dt;
+    const frozen = paused || (this.photo !== null && this.soloPractice);
+    this.accumulator = frozen ? Math.min(this.accumulator, TICK_DT * 0.999) : this.accumulator + dt;
     let steps = 0;
     while (this.accumulator >= TICK_DT && steps < 5) {
       this.accumulator -= TICK_DT;
@@ -1326,13 +1389,15 @@ export class GameClient {
     if (!this.bodyMotion.ready && this.localPlayer) this.noteTick();
     this.bodyMotion.at(this.drawn, this.drawnAlpha);
 
-    this.updateAvatars(dt);
-    this.vines.update(this.vineGrips, dt, time / 1000);
+    // A solo round holds still for its photo, down to the dust in the air.
+    const sceneDt = this.photo && this.soloPractice ? 0 : dt;
+    this.updateAvatars(sceneDt);
+    this.vines.update(this.vineGrips, sceneDt, time / 1000);
     this.moversView.update(this.sim.world.colliders, this.sim.tick, 1 - this.drawnAlpha);
     this.updateGadgetEntities(dt);
     this.updateContactShadows();
-    this.updateWater(dt);
-    this.effects.update(dt);
+    this.updateWater(sceneDt);
+    this.effects.update(sceneDt);
     this.updateCamera(dt);
     this.updateZone(dt);
     this.updateMood();
@@ -1348,6 +1413,7 @@ export class GameClient {
     const draw = drawsFrame(this.coveredFrames, covered, this.renderer.renderer.xr.isPresenting);
     this.coveredFrames = covered ? this.coveredFrames + 1 : 0;
     if (draw) this.renderer.render();
+    if (this.photoWanted) this.takePhoto();
   }
 
   private stepSimulation(): void {
@@ -1752,6 +1818,10 @@ export class GameClient {
 
     const speed = Math.hypot(local.velocity.x, local.velocity.z);
     this.cameraSpeed += (speed - this.cameraSpeed) * Math.min(1, dt * 3);
+    if (this.photo) {
+      this.updatePhotoCamera(this.photo, px, py + local.height * 0.85, pz);
+      return;
+    }
     if (this.firstPerson) {
       this.updateFirstPersonCamera(px, py + (local.head.y - local.position.y), pz);
       return;
@@ -1816,7 +1886,7 @@ export class GameClient {
 
   /** A flat screen in first person: `controls.view`, which a headset ignores. */
   private get firstPerson(): boolean {
-    return this.input.kind !== 'vr' && this.settings.controls.view === 'first';
+    return this.input.kind !== 'vr' && !this.photo && this.settings.controls.view === 'first';
   }
 
   /**
@@ -1840,6 +1910,27 @@ export class GameClient {
     this.updateSpeedFov();
     this.renderer.rig.position.set(0, 0, 0);
     this.audio.updateListener({ x: camera.position.x, y: camera.position.y, z: camera.position.z }, { x: dirX, y: dirY, z: dirZ });
+  }
+
+  /** Photo mode's camera. Not eased: the player is standing still, and a photo is aimed. */
+  private updatePhotoCamera(photo: PhotoCamera, x: number, headY: number, z: number): void {
+    const camera = this.renderer.camera;
+    const head = { x, y: headY, z };
+    photo.place(this.tmpVec, this.sim.world, this.raycastResult, head);
+    camera.position.copy(this.tmpVec);
+    photo.aim(this.tmpVec, head);
+    camera.lookAt(this.tmpVec);
+    camera.rotateY(photo.shift);
+    if (camera.fov !== photo.fov) {
+      camera.fov = photo.fov;
+      camera.updateProjectionMatrix();
+    }
+    this.renderer.rig.position.set(0, 0, 0);
+    this.localAvatar?.setMarks(false);
+    for (const [, remote] of this.remotes) remote.avatar.setMarks(false);
+    camera.getWorldDirection(this.tmpVec);
+    const { position: at } = camera;
+    this.audio.updateListener({ x: at.x, y: at.y, z: at.z }, { x: this.tmpVec.x, y: this.tmpVec.y, z: this.tmpVec.z });
   }
 
   /** Widen the view with speed, so a sprint reads as one. Flat screens only. */

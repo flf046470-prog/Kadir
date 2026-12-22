@@ -158,6 +158,10 @@ export const UI_CSS = `
 .kc-chat-input { flex: 1; min-width: 0; background: rgba(0,0,0,.72); color: #f8fafc; border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 7px 10px; font: inherit; }
 .kc-chat-input:focus { outline: 2px solid #818cf8; outline-offset: 1px; }
 .kc-chat-channel { background: rgba(99,102,241,.85); color: #fff; border: 0; border-radius: 8px; padding: 0 10px; font: inherit; font-weight: 700; cursor: pointer; }
+.kc-photo { position: absolute; inset: auto 0 max(14px, env(safe-area-inset-bottom)) 0; display: grid; gap: 6px; justify-items: center; pointer-events: none; }
+.kc-photo.kc-hidden { display: none; }
+.kc-photo > div { background: rgba(0,0,0,.62); color: #f8fafc; padding: 6px 14px; border-radius: 10px; font-size: 14px; text-align: center; max-width: calc(100% - 32px); }
+.kc-photo-status { font-weight: 700; }
 .kc-toast { background: rgba(0,0,0,.6); padding: 10px 18px; border-radius: 12px; font-weight: 600; text-align: center; }
 .kc-charge { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(240px, 46vw); height: 8px; background: rgba(0,0,0,.45); border-radius: 999px; overflow: hidden; }
 .kc-charge i { display: block; height: 100%; width: 0; background: linear-gradient(90deg,#ffd166,#ef476f); }

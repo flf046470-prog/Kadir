@@ -50,6 +50,12 @@ describe('menuEntries', () => {
       expect(offending).toEqual([]);
     });
 
+    it('offers photo mode only where there is a flat camera to move', () => {
+      expect(menuEntries({ ...offline, photo: true }).map((e) => e.action)).toContain('photo');
+      expect(actions(offline)).not.toContain('photo');
+      expect(menuEntries({ inMatch: false, online: true, photo: true }).map((e) => e.action)).not.toContain('photo');
+    });
+
     it('marks leaving as destructive', () => {
       expect(menuEntries(online).find((e) => e.action === 'leave')?.variant).toBe('danger');
     });

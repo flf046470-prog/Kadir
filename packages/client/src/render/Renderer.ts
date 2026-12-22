@@ -568,6 +568,25 @@ export class Renderer {
     else this.renderer.render(this.scene, this.camera);
   }
 
+  /**
+   * This frame as a PNG, `ratio` pixels to a CSS pixel, and the screen left as it was.
+   *
+   * The canvas keeps nothing once a frame has been shown, so the copy is taken in the same turn as
+   * the draw: `toBlob` reads the pixels when it is called and only encodes later.
+   */
+  photograph(ratio: number): Promise<Blob | null> {
+    const before = this.renderer.getPixelRatio();
+    const fit = (value: number): void => {
+      this.renderer.setPixelRatio(value);
+      this.onResize();
+      this.render();
+    };
+    fit(ratio);
+    const photo = new Promise<Blob | null>((resolve) => this.renderer.domElement.toBlob(resolve, 'image/png'));
+    fit(before);
+    return photo;
+  }
+
   setAnimationLoop(loop: ((time: number, frame?: XRFrame) => void) | null): void {
     this.renderer.setAnimationLoop(loop);
   }
@@ -631,9 +650,13 @@ export class Renderer {
     this.renderer.domElement.remove();
   }
 
+  /** The page area the world is drawn in, in CSS pixels. */
+  get pageSize(): { width: number; height: number } {
+    return { width: this.container.clientWidth || globalThis.innerWidth, height: this.container.clientHeight || globalThis.innerHeight };
+  }
+
   private onResize = (): void => {
-    const width = this.container.clientWidth || globalThis.innerWidth;
-    const height = this.container.clientHeight || globalThis.innerHeight;
+    const { width, height } = this.pageSize;
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);

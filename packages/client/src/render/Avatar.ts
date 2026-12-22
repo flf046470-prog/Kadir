@@ -2039,6 +2039,12 @@ export class Avatar {
     this.poseHands(snapshot);
   }
 
+  /** Take the name and the role ring out of a photo. `update` and `setDetailed` decide them again each frame. */
+  setMarks(shown: boolean): void {
+    if (this.roleRing) this.roleRing.visible = shown;
+    if (!shown && this.nameSprite) this.nameSprite.visible = false;
+  }
+
   private updateNameplate(cameraPosition: THREE.Vector3): void {
     if (!this.nameSprite) return;
     const distance = this.group.position.distanceTo(cameraPosition);

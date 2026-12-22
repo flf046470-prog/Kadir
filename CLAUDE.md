@@ -4369,3 +4369,12 @@ Carved, never built out; tops are the box's tops. The edge walls take the same c
 - `DistantLand`'s `LAND_GLSL` puts treetops, snow and rock ribs, or strata on the ring, worked out in the shader
   round the ring and up the slope. Laid on the plan, each crown on a steep hill was drawn out into a scale.
 - `LevelBuilder.boulder` is what a map's loose rocks are made of: grey ones stood in the red gorge.
+
+## Photo mode
+
+`O`, or Photo mode in the pause menu (`game/photoMode.ts`, PC only). The camera goes round the player on the
+third-person camera's own line, at its distance or nearer, because the server sends whoever *that* camera could
+see (`concealment.ts`): a free camera would look over walls. Solo rounds freeze; online ones do not, and the
+player stands still. The controls are sampled into `photoIntent`, which never reaches the game, and the look is
+handed back on leaving. `Renderer.photograph` draws one frame 2560 px long and calls `toBlob` in the same turn:
+the canvas keeps nothing after a frame is shown. Names and role rings are left out. `check:pad` takes a photo.

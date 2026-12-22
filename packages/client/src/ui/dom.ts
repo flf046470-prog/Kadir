@@ -42,3 +42,11 @@ export function formatTime(seconds: number): string {
 export function formatPrice(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
+
+/** Hand the player a file, as a download. */
+export function saveFile(file: Blob, name: string): void {
+  const href = URL.createObjectURL(file);
+  el('a', { href, download: name }).click();
+  // Not at once: a browser that asks where to save reads the address after the click returns.
+  setTimeout(() => URL.revokeObjectURL(href), 60_000);
+}

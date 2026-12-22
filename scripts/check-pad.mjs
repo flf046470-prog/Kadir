@@ -18,7 +18,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 let chromium;
@@ -30,6 +30,7 @@ try {
 }
 
 const PORT = 8875;
+const PHOTO_PATH = '/tmp/kc-pad/photo.png';
 const PUBLIC_DIR = path.resolve('dist/client');
 const ART_INSTALLED =
   existsSync(path.join(PUBLIC_DIR, 'models')) &&
@@ -309,8 +310,48 @@ try {
   const jumpsAgain = await until(async () => (((await self())?.buttons ?? 0) & JUMP) !== 0, 8000);
   await setButton(PAD.A, false);
   check('the pad plays again after resuming', jumpsAgain);
-  fontReport.push({ screen: 'main menu', ...(await page.evaluate(() => null)) });
-  fontReport.pop();
+
+  // Photo mode, from the pause menu: the round holds still, A takes a picture that has a picture in
+  // it, B leaves with the player looking where they looked.
+  await page.evaluate(() => (window.__pad.axes = [0, 0, -0.8, 0]));
+  await until(async () => ((await self())?.yaw ?? 0) > 0.3, 8000);
+  await page.evaluate(() => (window.__pad.axes = [0, 0, 0, 0]));
+  await press(PAD.START);
+  await until(() => screenHas('Resume'), 8000);
+  const looked = (await self())?.yaw;
+  check('the D-pad reaches Photo mode', await goTo('Photo mode'), `focused "${await focusedText()}"`);
+  await press(PAD.A);
+  const overlay = page.locator('.kc-photo');
+  const photoOpen = await until(() => overlay.isVisible(), 8000);
+  const hudGone = await page.evaluate(() => getComputedStyle(document.querySelector('.kc-hud')).display === 'none');
+  check('photo mode opens with the HUD out of the way', photoOpen && hudGone);
+  await page.evaluate(() => (window.__pad.axes = [0, 0, 0.6, 0]));
+  await wait(2500);
+  await page.evaluate(() => (window.__pad.axes = [0, 0, 0, 0]));
+  const tickBefore = (await self())?.tick;
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), press(PAD.A)]);
+  await download.saveAs(PHOTO_PATH);
+  const picture = await page.evaluate(async (url) => {
+    const image = await createImageBitmap(await (await fetch(url)).blob());
+    const canvas = new OffscreenCanvas(64, 40);
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0, 64, 40);
+    const { data } = context.getImageData(0, 0, 64, 40);
+    const light = Array.from({ length: 64 * 40 }, (_, i) => (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3);
+    const mean = light.reduce((sum, v) => sum + v, 0) / light.length;
+    return { width: image.width, height: image.height, spread: Math.sqrt(light.reduce((sum, v) => sum + (v - mean) ** 2, 0) / light.length) };
+  }, `data:image/png;base64,${readFileSync(PHOTO_PATH).toString('base64')}`);
+  check('A/Cross saves a photo larger than the page', picture.width === 2560 && picture.height === 1600, `${picture.width}x${picture.height}, ${download.suggestedFilename()}`);
+  check('the photo is a picture, not a blank', picture.spread > 12, `brightness spread ${picture.spread.toFixed(1)}`);
+  const inPhoto = await self();
+  check('a practice round holds still for it', inPhoto?.tick === tickBefore && inPhoto?.buttons === 0, `tick ${tickBefore} → ${inPhoto?.tick}`);
+  fontReport.push({ screen: 'photo mode', ...(await smallestText()) });
+  await press(PAD.B);
+  const photoShut = await until(async () => !(await overlay.isVisible()), 8000);
+  const ticking = await until(async () => ((await self())?.tick ?? 0) > tickBefore, 8000);
+  const facing = (await self())?.yaw;
+  check('B/Circle leaves it, and the player still looks where they looked', photoShut && ticking && Math.abs(facing - looked) < 1e-6, `yaw ${looked?.toFixed(3)} → ${facing?.toFixed(3)}`);
+
   for (const f of fontReport) console.log(`  text ${String(f.min).padStart(5)} px  ${f.screen}  (${f.where})`);
   const worst = fontReport.reduce((a, b) => (b.min < a.min ? b : a), { min: Infinity });
   check('no text under 12 px at 1280x800 (Steam Deck: 9 required, 12 recommended)', worst.min >= 12, `${worst.min} px on ${worst.screen}: ${worst.where}`);

@@ -24,7 +24,8 @@ import { VRMenu } from './ui/VRPanels.js';
 import { vrResultsContent } from './ui/vrResults.js';
 import { VRWristHud } from './ui/VRWristHud.js';
 import { buildHudModel, connectionNotice } from './ui/hudModel.js';
-import { button, el } from './ui/dom.js';
+import { button, el, saveFile } from './ui/dom.js';
+import { PhotoOverlay } from './ui/PhotoOverlay.js';
 import { injectStyles } from './ui/styles.js';
 import { StreamerMask } from './ui/streamer.js';
 import { crashNotice, installCrashSurface, configuredRelease, setRoundContext, startErrorReporting } from './telemetry/errors.js';
@@ -218,6 +219,10 @@ async function main(): Promise<void> {
         onNameChanged: (name) => void createSession(name),
         onPlayAgain: () => playAgain(),
         onResume: () => closeMenu(),
+        onPhotoMode: () => {
+          closeMenu();
+          game?.setPhotoMode(true);
+        },
         onLeaveMatch: () => {
           game?.leaveMatch();
           setInMatch(false);
@@ -300,6 +305,8 @@ async function main(): Promise<void> {
   let game: GameClient | null = null;
   let hud: Hud | null = null;
   /** The first-person dot, on a flat screen only: a headset has no screen to put it on. */
+  const photoOverlay = new PhotoOverlay();
+  shellRoot.append(photoOverlay.element);
   const showCrosshair = (current: Settings): void => hud?.setCrosshair(device.kind !== 'vr' && current.controls.view === 'first');
   let vrMenu: VRMenu | null = null;
   let wristHud: VRWristHud | null = null;
@@ -369,6 +376,15 @@ async function main(): Promise<void> {
       callbacks: {
         // Every screen is a near-opaque `.kc-screen` over the canvas; see `BACKDROP_EVERY`.
         worldCovered: () => shell.currentScreen !== 'none',
+        onPhotoMode: (open) => {
+          if (open) photoOverlay.show(!(game?.isSoloPractice ?? false));
+          else photoOverlay.hide();
+          hud?.setVisible(!open && shell.currentScreen === 'none');
+        },
+        onPhoto: (photo, fileName) => {
+          if (photo) saveFile(photo, fileName);
+          photoOverlay.say(photo ? `Saved ${fileName}` : 'This browser would not save the photo');
+        },
         onModeState: (state) => {
           hud?.update(state, game?.localPlayer);
           if (wristHud) {
@@ -858,6 +874,17 @@ async function main(): Promise<void> {
   });
 
   document.addEventListener('keydown', (event) => {
+    // O opens and closes photo mode, and Escape closes it. While it is open no other key of the
+    // match's means anything: the player list and the composer would open over a hidden HUD.
+    if (game?.photoOpen) {
+      if (event.code === 'Tab') event.preventDefault();
+      if (event.code === 'KeyO' || event.code === 'Escape') game.setPhotoMode(false);
+      return;
+    }
+    if (event.code === 'KeyO' && inMatch && shell.currentScreen === 'none' && !hud?.chatFocused) {
+      game?.setPhotoMode(true);
+      return;
+    }
     // Enter opens the chat composer, and T does the same — Enter is the reflex, T is the habit
     // from every other game. Both are ignored while a menu is up, where Enter means "confirm".
     if ((event.code === 'Enter' || event.code === 'KeyT') && shell.currentScreen === 'none' && hud) {
@@ -913,7 +940,8 @@ async function main(): Promise<void> {
     const padNav = new PadMenuNavigator({
       root: () => (shell.currentScreen === 'none' ? null : shell.element),
       onMenu: () => {
-        if (hud?.chatFocused) hud.toggleChat();
+        if (game?.photoOpen) game.setPhotoMode(false);
+        else if (hud?.chatFocused) hud.toggleChat();
         else if (shell.currentScreen === 'none') {
           if (inMatch) openMenu();
         } else if (inMatch) closeMenu();

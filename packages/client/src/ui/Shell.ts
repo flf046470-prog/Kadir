@@ -56,6 +56,8 @@ export interface ShellCallbacks {
   onPlayAgain(): void;
   /** Go back into the round this menu is sitting on top of. */
   onResume(): void;
+  /** Photo mode, from the pause menu: the way in for a player holding a controller. */
+  onPhotoMode(): void;
   onLeaveMatch(): void;
   onVoiceToggle(enabled: boolean): void;
   /** The microphones this browser admits to; labels are blank until permission is granted once. */
@@ -156,6 +158,7 @@ const REPORT_REASONS: [ReportReason, string][] = [
 
 export type MenuAction =
   | 'resume'
+  | 'photo'
   | 'play'
   | 'modes'
   | 'room'
@@ -195,12 +198,13 @@ const STARTS_A_ROUND: ReadonlySet<MenuAction> = new Set<MenuAction>(['play', 'pr
  * other half of the same bug: pressing Play mid-match reconnected over a live match with no
  * warning. Leaving first, then choosing, costs one tap and can never be an accident.
  */
-export function menuEntries(state: { inMatch: boolean; online: boolean }): MenuEntry[] {
+export function menuEntries(state: { inMatch: boolean; online: boolean; photo?: boolean }): MenuEntry[] {
   if (state.inMatch) {
     return [
       { action: 'resume', label: 'Resume', variant: 'primary' },
       { action: 'players', label: 'Players & safety', variant: 'ghost' },
       ...(state.online ? [{ action: 'friends' as const, label: 'Friends & party', variant: 'ghost' as const }] : []),
+      ...(state.photo ? [{ action: 'photo' as const, label: 'Photo mode', variant: 'ghost' as const }] : []),
       { action: 'customize', label: 'Customise', variant: 'ghost' },
       { action: 'settings', label: 'Settings', variant: 'ghost' },
       { action: 'tutorial', label: 'How to play', variant: 'ghost' },
@@ -468,6 +472,9 @@ export class Shell {
         case 'resume':
           this.options.callbacks.onResume();
           return;
+        case 'photo':
+          this.options.callbacks.onPhotoMode();
+          return;
         case 'play':
           this.options.callbacks.onQuickPlay(this.currentModeId);
           return;
@@ -494,7 +501,7 @@ export class Shell {
     };
 
     const menu = el('div', { class: 'kc-menu' });
-    for (const entry of menuEntries({ inMatch: this.inMatch, online: this.online })) {
+    for (const entry of menuEntries({ inMatch: this.inMatch, online: this.online, photo: this.options.platform === 'pc' })) {
       menu.append(button(entry.label, () => run(entry.action), entry.variant));
     }
 
