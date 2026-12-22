@@ -266,7 +266,8 @@ describe('a vine in a tracked hand', () => {
     expect(v).toBeGreaterThan(1);
     intent.hands![1].grip = 0;
     step(player, ctx, intent);
-    expect(player.velocity.y).toBeCloseTo(v - G * DT, 6);
+    // Falling at the gravity of a player on their arms, not the hop's.
+    expect(player.velocity.y).toBeCloseTo(v - DEFAULT_MOVEMENT.armGravity * DT, 6);
   });
 
   it('never makes a throw out of a pose jump or a snap turn', () => {

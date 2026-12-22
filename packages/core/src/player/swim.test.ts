@@ -13,6 +13,7 @@ import { LevelBuilder } from '../world/builder.js';
 import { buildJungleWorld } from '../world/jungle.js';
 import type { LevelDef } from '../world/level.js';
 import type { PlayerState } from './state.js';
+import { ARM_EYE_HEIGHT } from './stance.js';
 import { respawnPlayer } from './state.js';
 import { SPLASH_MAX, STROKE_SHARE } from './swim.js';
 import '../modes/index.js';
@@ -73,6 +74,17 @@ describe('floating', () => {
     run(i, 300);
     expect(p.head.y).toBeGreaterThan(0.15);
     expect(p.head.y).toBeLessThan(0.4);
+  });
+
+  it('floats a player at the height everybody is given, instead of drowning them in the shallows', () => {
+    const { p, run } = swimmer();
+    const i = vrIntent();
+    i.headHeight = ARM_EYE_HEIGHT;
+    run(i, 300);
+    expect(p.swimming).toBe(true);
+    expect(p.head.y).toBeGreaterThan(0.15);
+    expect(p.head.y).toBeLessThan(0.4);
+    expect(Math.abs(p.velocity.y)).toBeLessThan(0.02);
   });
 
   it('lands a long fall softly, with a splash and no stagger', () => {
@@ -193,6 +205,7 @@ describe('the stick in water', () => {
 
 function vrIntent(): InputIntent {
   const i = createIntent();
+  i.headHeight = 1.6;
   i.hands = [createHandIntent(), createHandIntent()];
   for (const [side, hand] of i.hands.entries()) {
     hand.tracked = true;

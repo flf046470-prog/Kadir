@@ -96,6 +96,8 @@ export class Simulation {
   tick = 0;
 
   private intents = new Map<string, InputIntent>();
+  /** Inputs to move a player by on the next step, one after another (`queueIntents`). */
+  private queued = new Map<string, readonly InputIntent[]>();
   private locomotion: LocomotionContext;
   private modeCtx: ModeContext;
   private gadgetCtx: GadgetContext;
@@ -203,6 +205,15 @@ export class Simulation {
     if (player) player.lastIntentTick = this.tick;
   }
 
+  /**
+   * Move this player by exactly these inputs on the next step — none, one or a few — and not by the
+   * latest one repeated. A client predicts one move for each input it sends, so a server that skipped
+   * one, or used one twice because the next was late, ended up somewhere the client had not been.
+   */
+  queueIntents(id: string, intents: readonly InputIntent[]): void {
+    this.queued.set(id, intents);
+  }
+
   getIntent(id: string): InputIntent | undefined {
     return this.intents.get(id);
   }
@@ -222,23 +233,16 @@ export class Simulation {
       if (!intent) continue;
       // Before the measuring: being carried is not travelling.
       this.movers.carry(player);
-      const beforeX = player.position.x;
-      const beforeY = player.position.y;
-      const beforeZ = player.position.z;
-      stepPlayer(player, intent, this.locomotion, TICK_DT);
-      if (player.alive) {
-        this.measureTravel(player, beforeX, beforeY, beforeZ);
-        this.findSecrets(player);
-      }
-      // After locomotion, so a gadget is aimed with the head pose it was fired from rather than
-      // last tick's.
-      this.handleGadgetButtons(player, intent);
-      this.checkCheckpoints(player);
-      if (!player.alive && player.position.y < this.level.killPlaneY) {
-        this.respawn(player);
-        this.events.emit('respawn', player.id, player.position, this.tick, 0, { data: 'fall' });
+      const inputs = this.queued.get(player.id);
+      if (!inputs) this.move(player, intent);
+      else {
+        for (const input of inputs) {
+          this.setIntent(player.id, input);
+          this.move(player, intent);
+        }
       }
     }
+    this.queued.clear();
 
     if (this.mode.def.combat) {
       const canHit = this.mode.canDamage?.bind(this.mode);
@@ -257,6 +261,26 @@ export class Simulation {
     this.gadgets.step(this.gadgetCtx);
     // Last, so the facing reported is the one the mode left, whoever placed the player this tick.
     this.reportPlacements();
+  }
+
+  /** One player, by one input. */
+  private move(player: PlayerState, intent: InputIntent): void {
+    const beforeX = player.position.x;
+    const beforeY = player.position.y;
+    const beforeZ = player.position.z;
+    stepPlayer(player, intent, this.locomotion, TICK_DT);
+    if (player.alive) {
+      this.measureTravel(player, beforeX, beforeY, beforeZ);
+      this.findSecrets(player);
+    }
+    // After locomotion, so a gadget is aimed with the head pose it was fired from rather than
+    // last tick's.
+    this.handleGadgetButtons(player, intent);
+    this.checkCheckpoints(player);
+    if (!player.alive && player.position.y < this.level.killPlaneY) {
+      this.respawn(player);
+      this.events.emit('respawn', player.id, player.position, this.tick, 0, { data: 'fall' });
+    }
   }
 
   /**

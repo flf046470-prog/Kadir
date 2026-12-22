@@ -6,7 +6,6 @@ import {
   botName,
   botSkill,
   buildJungleWorld,
-  createIntent,
   generateRoomCode,
   levelFingerprint,
   sanitizeName,
@@ -53,7 +52,7 @@ import {
   NEAR_DISTANCE,
   PROTOCOL_VERSION,
   SlotTable,
-  decodeIntent,
+  InputQueue,
   encodeSnapshot,
 } from '@kc/net';
 import type { IceServerConfig, LobbyPlayer, Platform, RosterEntry, RoundRewards, ServerMessage } from '@kc/net';
@@ -77,6 +76,8 @@ export interface RoomClient {
   moderation: ModerationState;
   /** Last snapshot sent to this client — the delta baseline. WebSocket is ordered and reliable, so what we sent is what they have. */
   baseline: Snapshot | null;
+  /** What this client has sent and the simulation has not used yet. */
+  inputs: InputQueue;
   slot: number;
   lastIntentAt: number;
   messageBudget: number;
@@ -151,7 +152,7 @@ export class Room {
   private snapshotIntervalTicks: number;
   private accounts: AccountService;
   private leaderboard: Leaderboard;
-  private scratchIntent: InputIntent = createIntent();
+  private readonly taken: InputIntent[] = [];
   private reports = new ReportLimiter();
   private chat = new ChatGuard();
   private sanctions: SanctionStore;
@@ -253,6 +254,7 @@ export class Room {
       crossPlay,
       moderation: createModerationState(profile.mutedPlayerIds, profile.blockedPlayerIds),
       baseline: null,
+      inputs: new InputQueue(),
       slot,
       lastIntentAt: Date.now(),
       messageBudget: 0,
@@ -391,12 +393,10 @@ export class Room {
     const client = this.clients.get(playerId);
     if (!client) return;
     try {
-      decodeIntent(data, this.scratchIntent);
+      client.inputs.push(data);
     } catch {
       return; // malformed frame: ignore rather than disconnect (mobile networks corrupt things)
     }
-    // sanitize=true: the simulation clamps axes, angles and hand poses before they touch physics.
-    this.sim.setIntent(playerId, this.scratchIntent);
     client.lastIntentAt = now;
   }
 
@@ -585,6 +585,12 @@ export class Room {
       if (!self) continue;
       this.sim.setIntent(id, bot.brain.think(self, this.sim.players.values(), this.level, TICK_DT, this.sim.mode.objectiveFor?.(self) ?? null), false);
     }
+    for (const client of this.clients.values()) {
+      const inputs = client.inputs.take(this.taken);
+      // Copied: every client's are taken before any is used. The simulation clamps axes, angles and hand
+      // poses before they touch physics.
+      if (inputs) this.sim.queueIntents(client.playerId, [...inputs]);
+    }
     this.sim.step();
 
     const events = this.sim.events.drain();
@@ -638,6 +644,7 @@ export class Room {
         viewerId: client.playerId,
         nearDistance: NEAR_DISTANCE,
         skip,
+        ack: client.inputs.ack,
       });
       client.socket.sendBinary(bytes);
       client.baseline = mergeBaseline(client.baseline, snapshot, skip);

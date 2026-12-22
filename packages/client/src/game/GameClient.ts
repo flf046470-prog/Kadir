@@ -10,6 +10,7 @@ import { asSkyMoment, skyAt,
   botSkill,
   buildJungleWorld,
   buildLevel,
+  copyIntent,
   createIntent,
   depthAt,
   headOffset,
@@ -159,6 +160,13 @@ interface RemotePlayer {
  * to land on was out of shot, and the kangaroo stood in the middle of the view it was blocking.
  * Raised and aimed ahead, the kangaroo sits in the lower third and the route is on screen.
  */
+/**
+ * Events about the local player's own body and hands, which the prediction knows as they happen. Online
+ * they are taken from it and the server's copies dropped: a palm that buzzed a round trip after it met the
+ * ground told a player nothing about where the ground was.
+ */
+const FELT_AT_ONCE: ReadonlySet<SimEvent['type']> = new Set<SimEvent['type']>(['handTap', 'grab', 'release', 'jump', 'land', 'wallBounce', 'climbLaunch', 'punch']);
+
 const CAMERA_ELEVATION = 0.24;
 const CAMERA_LOOK_AHEAD = 1.7;
 /** Extra look-ahead and field of view at speed, so a sprint reads as one. Flat screens only. */
@@ -273,6 +281,8 @@ export class GameClient {
   private readonly lastVine = new Map<string, number>();
   private interpolation = new InterpolationBuffer();
   private prediction = new PredictionBuffer();
+  /** This client's inputs, counted from the first and never restarted: the server names them back (`ack`). */
+  private inputSeq = 0;
   private intent: InputIntent = createIntent();
   /** True while a text field owns the keyboard; see `setInputSuspended`. */
   private inputSuspended = false;
@@ -284,6 +294,9 @@ export class GameClient {
   private heldFromMenu = 0;
   /** Set while photo mode is open; `photoIntent` is what the controls say then, and never reaches the game. */
   private photo: PhotoCamera | null = null;
+  /** One tick's input, and the hands as they are drawn: both made from `intent` and leaving it alone. */
+  private readonly tickIntent = createIntent();
+  private readonly drawnIntent = createIntent();
   private readonly photoIntent = createIntent();
   private photoWanted = false;
 
@@ -394,10 +407,10 @@ export class GameClient {
 
     this.net = new NetClient({
       onWelcome: (message) => this.handleWelcome(message),
-      onSnapshot: (tick, players, entities) => this.handleSnapshot(tick, players, entities),
+      onSnapshot: (tick, players, entities, ack) => this.handleSnapshot(tick, players, entities, ack),
       onPlayerJoined: (entry) => this.addRemote(entry),
       onPlayerLeft: (playerId) => this.removeRemote(playerId),
-      onEvents: (events) => this.handleEvents(events),
+      onEvents: (events) => this.handleEvents(events.filter((event) => !(FELT_AT_ONCE.has(event.type) && event.playerId === this.localId))),
       onModeState: (state) => {
         this.callbacks.onModeState(state);
         this.modeMarkers.update(state.markers, this.settings.colorblindSafe);
@@ -1041,13 +1054,15 @@ export class GameClient {
     void this.renderer.prepare().then(() => this.callbacks.onWorldReady?.());
   }
 
-  private handleSnapshot(tick: number, players: PlayerSnapshot[], entities: EntitySnapshot[]): void {
+  private handleSnapshot(tick: number, players: PlayerSnapshot[], entities: EntitySnapshot[], ack: number): void {
     this.stats.tick = tick;
     const remotes: PlayerSnapshot[] = [];
     for (const snapshot of players) {
       if (snapshot.id === this.localId) {
         const local = this.sim.players.get(this.localId);
-        if (local) this.prediction.reconcile(this.sim, local, snapshot, tick);
+        if (local) this.prediction.reconcile(this.sim, local, snapshot, tick, ack);
+        // Whatever the replay did has been seen and heard already.
+        this.sim.events.drain();
       } else {
         remotes.push(snapshot);
       }
@@ -1395,7 +1410,6 @@ export class GameClient {
     this.photoWanted = false;
     if (this.photo) {
       // The player stands where they were, looking where they looked, until it closes.
-      this.intent.tick = this.sim.tick;
       this.intent.moveX = 0;
       this.intent.moveZ = 0;
       this.intent.buttons = 0;
@@ -1407,7 +1421,6 @@ export class GameClient {
     } else if (this.inputSuspended || menuOwnsInput) {
       // Look is still sampled so the camera does not lurch when the composer closes; movement
       // and buttons stay zeroed by `setInputSuspended`.
-      this.intent.tick = this.sim.tick;
       if (menuOwnsInput) {
         this.intent.moveX = 0;
         this.intent.moveZ = 0;
@@ -1489,8 +1502,11 @@ export class GameClient {
   }
 
   private stepSimulation(): void {
-    const tick = this.sim.tick + 1;
-    this.intent.tick = tick;
+    // The sample stays as it was taken; a tick changes its own copy, and a frame may have two.
+    const intent = copyIntent(this.tickIntent, this.intent);
+    intent.tick = ++this.inputSeq;
+    const { stance, turn = 0 } = this.input;
+    stance?.forTick(intent, turn);
 
     // The shop button opens a panel, which is a local action — the bit is in the intent because
     // every platform already reports it there, not because the simulation does anything with it.
@@ -1498,11 +1514,12 @@ export class GameClient {
     if (shopPressed && !this.shopHeld) this.callbacks.onShopToggle();
     this.shopHeld = shopPressed;
 
-    this.sim.setIntent(this.localId, this.intent, false);
     if (this.online) {
-      this.prediction.record(tick, this.intent);
-      this.net.sendIntent(this.intent);
+      const local = this.localPlayer;
+      if (local) this.sim.setIntent(this.localId, this.prediction.record(this.inputSeq, intent, local));
+      this.net.sendIntent(intent);
     } else {
+      this.sim.setIntent(this.localId, intent, false);
       // Offline: drive the bots so practice behaves like a real match.
       for (const bot of this.bots) {
         const self = this.sim.players.get(bot.playerId);
@@ -1517,6 +1534,7 @@ export class GameClient {
     }
 
     this.sim.step();
+    if (this.localPlayer) stance?.tookStep(this.localPlayer.walked, turn);
 
     if (!this.online) {
       const events = this.sim.events.drain();
@@ -1527,7 +1545,9 @@ export class GameClient {
       this.shop = this.sim.shopStock();
       this.reportSoloResults();
     } else {
-      this.sim.events.drain();
+      // What this player's own body and hands do is felt now, not a round trip later.
+      const felt = this.sim.events.drain().filter((event) => FELT_AT_ONCE.has(event.type) && event.playerId === this.localId);
+      if (felt.length > 0) this.handleEvents(felt);
     }
     this.prediction.decaySmoothing();
     this.noteTick();
@@ -1626,7 +1646,9 @@ export class GameClient {
       snapshot.y = this.drawn.y;
       snapshot.z = this.drawn.z;
       if (tracked && this.input.kind === 'vr') {
-        snapshot.hands = this.ownHands.update(local, this.intent, this.drawn, dt) ?? snapshot.hands;
+        const mine = copyIntent(this.drawnIntent, this.intent);
+        this.input.stance?.drawn(mine, this.input.turn ?? 0, this.drawnAlpha);
+        snapshot.hands = this.ownHands.update(local, mine, this.drawn, dt) ?? snapshot.hands;
         snapshot.yaw = this.intent.lookYaw;
       }
       this.noteVineGrip(snapshot);
@@ -1885,7 +1907,7 @@ export class GameClient {
     if (this.input.kind === 'vr') {
       // Teleports are cut to black and faded in; vertical snaps the body's own velocity does not
       // explain (a step, a push out of a collider) are eased. See `easeRigHeight` and `BodyMotion`.
-      this.renderer.rig.position.set(px, rigY, pz);
+      this.input.stance?.rig(this.renderer.rig.position, px, rigY, pz, this.input.turn ?? 0, this.drawnAlpha);
       this.audio.updateListener({ x: px, y: py + 1.6, z: pz }, { x: Math.sin(local.yaw), y: 0, z: Math.cos(local.yaw) });
 
       // Comfort vignette. Built on first VR frame rather than in the constructor because the

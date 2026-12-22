@@ -378,16 +378,15 @@ describe('prediction and reconciliation', () => {
     intent.moveZ = 1;
 
     for (let i = 0; i < 10; i++) {
-      sim.setIntent('me', intent, false);
+      sim.setIntent('me', buffer.record(i + 1, intent, local));
       sim.step();
-      buffer.record(sim.tick, intent);
     }
     const predicted = { ...local.position };
 
     // Server agrees about an earlier tick; the client rewinds and replays.
     const authoritative = snapshotPlayer(local);
     authoritative.x -= 0.5;
-    const error = buffer.reconcile(sim, local, authoritative, sim.tick - 5);
+    const error = buffer.reconcile(sim, local, authoritative, sim.tick - 5, 5);
 
     expect(error).toBeGreaterThan(0);
     expect(buffer.pending().length).toBeLessThanOrEqual(5);
@@ -423,14 +422,14 @@ describe('prediction and reconciliation', () => {
 
     const small = snapshotPlayer(local);
     small.x += 0.3;
-    buffer.reconcile(sim, local, small, sim.tick);
+    buffer.reconcile(sim, local, small, sim.tick, 0);
     expect(Math.abs(buffer.smoothingOffset.x)).toBeGreaterThan(0);
     buffer.decaySmoothing();
     expect(Math.abs(buffer.smoothingOffset.x)).toBeLessThan(0.3);
 
     const teleport = snapshotPlayer(local);
     teleport.x += 50;
-    buffer.reconcile(sim, local, teleport, sim.tick);
+    buffer.reconcile(sim, local, teleport, sim.tick, 0);
     expect(buffer.smoothingOffset.x).toBe(0);
   });
 });

@@ -80,7 +80,10 @@ export function createHandIntent(): HandIntent {
 }
 
 export interface InputIntent {
-  /** Simulation tick this intent belongs to. Server rejects intents outside its window. */
+  /**
+   * The sender's own count of its inputs. The server uses each one once, in order, and says in every
+   * snapshot which it had got to (`DecodedSnapshot.ack`); it is not a time on anybody's clock.
+   */
   tick: number;
   /** -1..1 strafe / forward. Joystick, WASD, or VR stick fallback. */
   moveX: number;
@@ -94,6 +97,12 @@ export interface InputIntent {
   hands: [HandIntent, HandIntent] | null;
   /** VR: HMD height above the play-space floor, used for crouch detection and calibration. */
   headHeight: number;
+  /**
+   * How fast this player is really walking about their room, m/s, along the body's own right and
+   * forward: a head that has moved off the body takes the body with it (`walkAbout`). Tracked players only.
+   */
+  walkX: number;
+  walkZ: number;
   /**
    * 0..1 microphone loudness, measured on the speaker's own device.
    *
@@ -114,6 +123,8 @@ export function createIntent(): InputIntent {
     buttons: 0,
     hands: null,
     headHeight: 0,
+    walkX: 0,
+    walkZ: 0,
     voice: 0,
   };
 }
@@ -126,6 +137,8 @@ export function copyIntent(out: InputIntent, src: InputIntent): InputIntent {
   out.lookPitch = src.lookPitch;
   out.buttons = src.buttons;
   out.headHeight = src.headHeight;
+  out.walkX = src.walkX;
+  out.walkZ = src.walkZ;
   out.voice = src.voice;
   if (src.hands) {
     if (!out.hands) out.hands = [createHandIntent(), createHandIntent()];
@@ -145,6 +158,12 @@ export function copyIntent(out: InputIntent, src: InputIntent): InputIntent {
 }
 
 /**
+ * The fastest anybody walks about a room, m/s: a brisk step sideways, and well under half a run on the
+ * arms, so a client that claims to be walking for ever has bought nothing worth having.
+ */
+export const WALK_LIMIT = 3;
+
+/**
  * Server-side sanitisation. Never trust a client: axes are clamped, angles wrapped, and hand
  * poses restricted to a plausible human reach envelope so a modified client cannot grab across
  * the map or teleport by sending absurd hand positions.
@@ -157,10 +176,16 @@ export function sanitizeIntent(intent: InputIntent, maxHandReach = 1.2): InputIn
     ? Math.max(-1.55, Math.min(1.55, intent.lookPitch))
     : 0;
   intent.headHeight = Number.isFinite(intent.headHeight)
-    ? Math.max(0.4, Math.min(2.4, intent.headHeight))
+    ? Math.max(0.2, Math.min(2.4, intent.headHeight))
     : 1.6;
   // Mask to the buttons that exist; `BUTTON_MASK` follows the table on its own.
   intent.buttons = (intent.buttons | 0) & BUTTON_MASK;
+  if (!Number.isFinite(intent.walkX + intent.walkZ)) intent.walkX = intent.walkZ = 0;
+  const walking = Math.hypot(intent.walkX, intent.walkZ);
+  if (walking > WALK_LIMIT) {
+    intent.walkX *= WALK_LIMIT / walking;
+    intent.walkZ *= WALK_LIMIT / walking;
+  }
   intent.voice = Number.isFinite(intent.voice) ? Math.max(0, Math.min(1, intent.voice)) : 0;
   if (intent.hands) {
     for (const hand of intent.hands) {

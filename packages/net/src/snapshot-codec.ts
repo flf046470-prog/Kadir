@@ -77,6 +77,8 @@ export interface EncodeOptions {
   nearDistance?: number;
   /** Players to skip entirely this frame (interest management / far-rate throttling). */
   skip?: Set<string>;
+  /** The last of the receiver's own inputs that is in this snapshot. */
+  ack?: number;
 }
 
 /**
@@ -98,6 +100,7 @@ export function encodeSnapshot(snapshot: Snapshot, slots: SlotTable, options: En
   w.u8(MsgType.Snapshot);
   w.u32(snapshot.tick);
   w.u32(baseline ? baseline.tick : 0);
+  w.u32(options.ack ?? 0);
 
   const included = snapshot.players.filter((p) => !options.skip?.has(p.id));
   w.u8(included.length);
@@ -285,6 +288,8 @@ function handsDiffer(a: PlayerSnapshot['hands'], b: PlayerSnapshot['hands']): bo
 export interface DecodedSnapshot {
   tick: number;
   baseTick: number;
+  /** The last of the receiver's own inputs (`InputIntent.tick`) this state has in it; 0 for none. */
+  ack: number;
   players: PlayerSnapshot[];
   entities: EntitySnapshot[];
 }
@@ -308,6 +313,7 @@ export function decodeSnapshot(
   if (type !== MsgType.Snapshot) throw new Error(`not a snapshot frame: ${type}`);
   const tick = r.u32();
   const baseTick = r.u32();
+  const ack = r.u32();
   const count = r.u8();
   const players: PlayerSnapshot[] = [];
 
@@ -390,7 +396,7 @@ export function decodeSnapshot(
   }
   for (const body of known.values()) entities.push({ ...body });
 
-  return { tick, baseTick, players, entities };
+  return { tick, baseTick, ack, players, entities };
 }
 
 function blankSnapshot(id: string): PlayerSnapshot {

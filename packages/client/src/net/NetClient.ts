@@ -19,7 +19,7 @@ export interface NetHandlers {
    * of the eye — a sound and a haptic pulse, nothing that flew, sat on the ground, or hung in the
    * air. See `GadgetEntities.ts`.
    */
-  onSnapshot(tick: number, players: PlayerSnapshot[], entities: EntitySnapshot[]): void;
+  onSnapshot(tick: number, players: PlayerSnapshot[], entities: EntitySnapshot[], ack: number): void;
   onPlayerJoined(entry: RosterEntry): void;
   onPlayerLeft(playerId: string): void;
   onEvents(events: SimEvent[]): void;
@@ -216,7 +216,7 @@ export class NetClient {
     try {
       const decoded = decodeSnapshot(data, this.slots, this.baseline, this.bodies);
       for (const player of decoded.players) this.baseline.set(player.id, player);
-      this.handlers.onSnapshot(decoded.tick, decoded.players, decoded.entities);
+      this.handlers.onSnapshot(decoded.tick, decoded.players, decoded.entities, decoded.ack);
     } catch {
       // A corrupt frame is dropped; the next full snapshot re-syncs the baseline.
     }

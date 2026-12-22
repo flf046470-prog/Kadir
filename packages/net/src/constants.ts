@@ -9,8 +9,11 @@
  *
  * 4: entity kind `body` (loose balls), whose gadget byte carries a `BodyKind` instead. A version-3
  * client would have read every ball as a gadget-0 projectile.
+ *
+ * 6: a snapshot says which of the receiver's inputs it has used (`ack`), and an intent may carry a
+ * step taken in the room. Both are fixed-layout changes.
  */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /**
  * `roomCode` value that asks the server to *create* a private room rather than join one.
@@ -48,6 +51,7 @@ export const VEL_SCALE = 64; // ~1.5 cm/s
 export const ANGLE_SCALE = 10_430; // 2π mapped across int16
 export const HAND_SCALE = 1000; // 1 mm, body-local
 export const HEAD_SCALE = 100; // 1 cm
+export const WALK_SCALE = 40; // 2.5 cm/s: 0.4 mm a tick, and ±3.2 m/s in an i8
 
 /** Roles are sent as one byte. Order is part of the protocol — append only. */
 export const ROLES = [

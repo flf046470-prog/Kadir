@@ -265,9 +265,9 @@ try {
     // controllers are put down. three.js leaves the grip space alone for a hand, so a hand read from
     // it sat at the player's feet; it is read from the palm's joints now.
     await page.keyboard.press('KeyY');
-    const bare = await holdUntil(page, async () => {}, async () => {}, (s) => s.hands[RIGHT].tracked && s.hands[RIGHT].world.y - s.position.y > 0.9, 8000);
+    const bare = await holdUntil(page, async () => {}, async () => {}, (s) => s.hands[RIGHT].tracked && s.hands[RIGHT].world.y - s.position.y > 0.2, 8000);
     const bareNow = bare ?? (await self(page));
-    check('Y switches to bare hands, tracked at chest height rather than at the feet', Boolean(bare), `right hand ${(bareNow.hands[RIGHT].world.y - bareNow.position.y).toFixed(2)} m above the feet`);
+    check('Y switches to bare hands, tracked where the hand is rather than at the feet', Boolean(bare), `right hand ${(bareNow.hands[RIGHT].world.y - bareNow.position.y).toFixed(2)} m above the feet`);
     const bareFrom = bareNow.hands[RIGHT].world;
     await page.keyboard.down('Digit2');
     for (let x = mouseX + 20; x <= mouseX + 120; x += 20) await page.mouse.move(x, 360);

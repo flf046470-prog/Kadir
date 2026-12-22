@@ -172,8 +172,11 @@ if (metMs < 0) await stop('the two players never ended up in one room');
 
 step('3. The hosted server goes away; the PC build still starts');
 stage.expectRefusals = true;
+// Gone, and not going: while it shuts down it still answers `/api/health`, and a page opened in that
+// moment rightly chooses it. Half a second was enough here until the machine was busy with another check.
+const gone = new Promise((resolve) => hostedServer.once('exit', resolve));
 hostedServer.kill();
-await sleep(500);
+await gone;
 const reloadStart = Date.now();
 await pcPage.reload({ waitUntil: 'load' });
 // No session on the bundled server yet, but the name was chosen once and is not asked for again:

@@ -92,8 +92,15 @@ export interface MovementConfig {
    * client could reach every tick: measured, 17 m/s along a wall against a fast human's 5.
    */
   maxHandSpeed: number;
-  /** Palm push (no grip) force scaling. */
-  handPushForce: number;
+  /** What a pull is worth when the hand lets go, against what the arm put in. */
+  armThrow: number;
+  /** The fastest letting go can send a body, m/s. */
+  maxThrow: number;
+  /**
+   * Gravity for a player who gets about on their arms. A person's arm throws a body off the ground at
+   * 3–5 m/s, where the hop button gives 8–14: under the hop's gravity (24) that was 19–52 cm.
+   */
+  armGravity: number;
 
   // --- limits (also used as server-side anti-cheat clamps) ---
   terminalVelocity: number;
@@ -139,7 +146,9 @@ export const DEFAULT_MOVEMENT: MovementConfig = {
   handGrabRadius: 0.28,
   handTwoHandMultiplier: 1,
   maxHandSpeed: HUMAN_HAND_SPEED,
-  handPushForce: 1.15,
+  armThrow: 1.15,
+  maxThrow: 9,
+  armGravity: 12,
 
   terminalVelocity: 55,
   maxHorizontalSpeed: 26,

@@ -7,6 +7,7 @@ import { HAND_JOINTS, type HandPose } from '../handPose.js';
 import { fistStrength, grabThresholdFor, handScaleFrom, hapticFor, pinchStrength, shapeGrip } from './comfort.js';
 import { FrameRateMeter, displayRateOf } from './displayRate.js';
 import { shapeStick } from '../stick.js';
+import { Stance } from './stance.js';
 import type { StickValue } from '../stick.js';
 import type { HapticEvent } from './comfort.js';
 
@@ -89,7 +90,7 @@ export class VRInput implements PlatformInput {
    */
   get controlHints(): { action: string; hint: string }[] {
     const shared = [
-      { action: 'Move', hint: 'Grab a surface and pull — or swing your arms' },
+      { action: 'Move', hint: 'Put your open hands on the ground and push it behind you' },
       { action: 'Climb', hint: 'Grip with either hand and haul yourself up' },
       { action: 'Push off', hint: 'Shove a wall with an open palm' },
       { action: 'Swim', hint: 'Open hands: push the water behind you, bring them back slowly' },
@@ -99,8 +100,7 @@ export class VRInput implements PlatformInput {
       { action: 'Punch', hint: 'Throw a real punch' },
       // A glove held in front of the face takes a punch arriving through it (`combat.ts`, `guarded`).
       { action: 'Guard', hint: 'Hold your gloves up in front of your face' },
-      // Implemented in the simulation, not by a button: `locomotion.ts` crouches a tracked player
-      // whose head drops below 1.15 m. Worth saying out loud in a game about not being seen.
+      // You are as tall as your head is high. Worth saying out loud in a game about not being seen.
       { action: 'Crouch', hint: 'Duck your head — there is no crouch button' },
     ];
     // Every bound button, in table order, minus the hop when arms-first has switched it off.
@@ -129,6 +129,8 @@ export class VRInput implements PlatformInput {
   private hands: [HandTracker, HandTracker];
   private turnOffset = 0;
   private snapArmed = true;
+  /** Where the player's room is: how far under the ground, and what spot in it is under the body. */
+  readonly stance = new Stance();
   private headHeight = 1.6;
   private headYaw = 0;
   private headPitch = 0;
@@ -283,10 +285,9 @@ export class VRInput implements PlatformInput {
     // y = 0 instead: 1.6 m on the jungle floor, 5.6 m standing in the cave 4 m below it (where
     // ducking could never crouch, and a punch aimed at the face found it 4 m up), and the 0.4 m
     // floor on any ledge over 1.2 m (crouched whatever the player did). Found by `check:xrsim`.
-    this.headHeight = Math.max(0.4, xrCamera.position.y);
-    if (settings.comfort.heightCalibration > 0) {
-      this.headHeight = settings.comfort.heightCalibration;
-    }
+    // Less how far the floor of the room is under the ground (`Stance`).
+    this.stance.track(xrCamera.position, dt, settings.comfort.seated, settings.comfort.heightCalibration);
+    this.headHeight = xrCamera.position.y - this.stance.drop;
 
     const orientation = new THREE.Euler().setFromQuaternion(xrCamera.quaternion, 'YXZ');
     this.headYaw = orientation.y;
@@ -430,6 +431,7 @@ export class VRInput implements PlatformInput {
     // the classic nausea source. Arms-first drops it; pushing off the ground with a hand is the
     // way up. Emote and shop are unaffected; for grabbing, see below.
     let buttons = armsOnly ? this.buttons & ~Buttons.Jump : this.buttons;
+    if (this.stance.crouched) buttons |= Buttons.Crouch;
     if (!out.hands) out.hands = [createHandIntent(), createHandIntent()];
     const threshold = grabThresholdFor(settings.comfort.grabSensitivity);
 
@@ -451,7 +453,8 @@ export class VRInput implements PlatformInput {
       // makes a punch unspoofable. Sending it too cost 46 % of each hand's wire payload for a
       // number nobody read — see `HandIntent`.
       intentHand.pos.x = HAND_LOCAL.x;
-      intentHand.pos.y = HAND_LOCAL.y;
+      // From the ground, which the floor of the room is under.
+      intentHand.pos.y = HAND_LOCAL.y - this.stance.drop;
       intentHand.pos.z = HAND_LOCAL.z;
 
       // The Grab bits are the assisted climb's, the stick-driven climb PC and mobile have, and a
@@ -499,7 +502,9 @@ export class VRInput implements PlatformInput {
     return this.turnOffset;
   }
 
+  /** Face the way the head faces now, from where it is now, at the height it is now. */
   recenter(): void {
+    this.stance.reset();
     this.turnOffset = 0;
     this.renderer.rig.rotation.y = 0;
   }
@@ -507,6 +512,7 @@ export class VRInput implements PlatformInput {
   private onSessionStart = (): void => {
     // A session started by the page (`enterVr`) or by the browser (a PWA launched immersive).
     this.session ??= this.renderer.renderer.xr.getSession();
+    this.stance.reset();
     this.onSessionChange?.(true);
   };
 

@@ -6,3 +6,4 @@ export * from './messages.js';
 export * from './social.js';
 export * from './interpolation.js';
 export * from './prediction.js';
+export * from './input-queue.js';

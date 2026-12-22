@@ -9,6 +9,7 @@ import type { PhysicsWorld } from '../physics/world.js';
 import type { SimEventQueue } from '../sim/events.js';
 import type { PoolDef } from '../world/level.js';
 import type { HandState, PlayerState } from './state.js';
+import { gravityOf, onArms } from './state.js';
 
 /**
  * Deep water (`LevelDef.pools`). Shallow water is a slippery floor, as it always was; this is the
@@ -19,8 +20,15 @@ import type { HandState, PlayerState } from './state.js';
  * water the server put it in.
  */
 
-/** Feet this far under the surface swim. Shallower is wading: ordinary ground, ordinary movement. */
-export const SWIM_DEPTH = 0.8;
+/**
+ * Water this share of the way up to the eyes is swum in. Shallower is wading: ordinary ground, ordinary
+ * movement. A share and not a depth, or a player whose eyes are 0.8 m up would wade in over their head.
+ */
+const SWIM_SHARE_OF_HEAD = 0.6;
+/** How far under the surface this player's feet are when they start to swim, in metres. */
+export function swimDepth(player: PlayerState): number {
+  return headOffset(player) * SWIM_SHARE_OF_HEAD;
+}
 /** How far a still swimmer's eyes ride above the surface. */
 const FLOAT_CLEARANCE = 0.25;
 /** The stick's top speed in water, as a share of a run (`maxSpeed`): 3.6 m/s against 7.2. */
@@ -97,8 +105,8 @@ export function depthAt(pools: readonly PoolDef[] | undefined, p: Vec3): number 
   return pool ? pool.surfaceY - p.y : 0;
 }
 
-export function isSwimming(pools: readonly PoolDef[] | undefined, position: Vec3): boolean {
-  return depthAt(pools, position) > SWIM_DEPTH;
+export function isSwimming(pools: readonly PoolDef[] | undefined, player: PlayerState): boolean {
+  return depthAt(pools, player.position) > swimDepth(player);
 }
 
 /**
@@ -112,7 +120,7 @@ export function atPoolEdge(pools: readonly PoolDef[] | undefined, position: Vec3
 
 /** The eyes' height over the feet: a headset's real one, or the animal's. */
 export function headOffset(player: PlayerState): number {
-  return player.hands[0].tracked || player.hands[1].tracked ? player.headHeight : player.height * player.config.headHeightRatio;
+  return onArms(player) ? player.headHeight : player.height * player.config.headHeightRatio;
 }
 
 /**
@@ -169,7 +177,7 @@ export function swim(
   if (player.stamina <= 0) player.winded = true;
   else if (player.stamina >= BREATH_ENOUGH) player.winded = false;
   const gasping = player.winded && under;
-  player.height += (cfg.standHeight - player.height) * Math.min(1, dt * 12);
+  if (!onArms(player)) player.height += (cfg.standHeight - player.height) * Math.min(1, dt * 12);
 
   // Implicit, so no speed and no tick length can make the drag overshoot into pushing back.
   const drag = 1 / (1 + (DRAG_LINEAR + DRAG_QUADRATIC * v3length(v)) * dt);
@@ -178,8 +186,8 @@ export function swim(
 
   // Weight against the water shoved aside: none of it holds a body up at the surface, all of it at
   // the depth where the eyes ride `FLOAT_CLEARANCE` clear, and a little to spare below that.
-  const rest = Math.max(SWIM_DEPTH + 0.1, headY - FLOAT_CLEARANCE);
-  v.y += (depth < rest ? cfg.gravity * (depth / rest - 1) : Math.min(BUOYANCY, (depth - rest) * 12)) * dt;
+  const rest = Math.max(headY * SWIM_SHARE_OF_HEAD + 0.1, headY - FLOAT_CLEARANCE);
+  v.y += (depth < rest ? gravityOf(player) * (depth / rest - 1) : Math.min(BUOYANCY, (depth - rest) * 12)) * dt;
 
   // The same three effects that take control away on land. Frozen floats, and only floats.
   const status = player.gadgets;
@@ -221,7 +229,7 @@ export function swim(
     // Out over the edge: a hop from against the bank, and nowhere else, so the surface is not a
     // trampoline and a leap is not a faster way across than swimming. As high as the bank asks for,
     // from however deep this body floats, with a hand's breadth or two for the water it leaves.
-    v.y = Math.sqrt(2 * cfg.gravity * (depth + BANK_HEIGHT + 0.3));
+    v.y = Math.sqrt(2 * gravityOf(player) * (depth + BANK_HEIGHT + 0.3));
     player.jumpBufferTimer = 0;
     ctx.events.emit('jump', player.id, player.position, ctx.tick, 0, { material: 'water' });
   }

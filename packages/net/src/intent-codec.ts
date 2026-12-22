@@ -1,10 +1,18 @@
 import type { InputIntent } from '@kc/core';
-import { createHandIntent } from '@kc/core';
+import { createHandIntent, createIntent } from '@kc/core';
 import { ByteReader, ByteWriter, dequantize, quantize } from './binary.js';
-import { ANGLE_SCALE, HAND_SCALE, MsgType } from './constants.js';
+import { ANGLE_SCALE, HAND_SCALE, MsgType, WALK_SCALE } from './constants.js';
+
+const WALKING = 4;
+
+/** An intent as the server will read it: what a client has to predict with to agree with it. */
+export function asSent(intent: InputIntent, out = createIntent()): InputIntent {
+  return decodeIntent(encodeIntent(intent), out);
+}
 
 /**
- * Intent frame: 16 bytes without hands, 23 with one hand tracked, 30 with both.
+ * Intent frame: 16 bytes without hands, 23 with one hand tracked, 30 with both; 2 more while the
+ * player is walking about their room.
  *
  * Each tracked hand is 3 × i16 of position plus one grip byte. It used to carry three more i16s
  * of velocity, which no gameplay code on either side ever read — measured at 46 % of a hand's
@@ -32,7 +40,14 @@ export function encodeIntent(intent: InputIntent): Uint8Array {
     if (intent.hands[0].tracked) mask |= 1;
     if (intent.hands[1].tracked) mask |= 2;
   }
+  const walkX = Math.round(intent.walkX * WALK_SCALE);
+  const walkZ = Math.round(intent.walkZ * WALK_SCALE);
+  if (mask !== 0 && (walkX !== 0 || walkZ !== 0)) mask |= WALKING;
   w.u8(mask);
+  if (mask & WALKING) {
+    w.i8(walkX);
+    w.i8(walkZ);
+  }
 
   if (intent.hands) {
     for (let i = 0; i < 2; i++) {
@@ -62,6 +77,8 @@ export function decodeIntent(data: Uint8Array, out: InputIntent): InputIntent {
   out.voice = r.u8() / 255;
 
   const mask = r.u8();
+  out.walkX = mask & WALKING ? r.i8() / WALK_SCALE : 0;
+  out.walkZ = mask & WALKING ? r.i8() / WALK_SCALE : 0;
   if (mask === 0) {
     out.hands = null;
     return out;

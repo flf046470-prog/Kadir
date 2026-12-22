@@ -1,6 +1,6 @@
 import { angleDelta, clamp, clamp01 } from '../math/scalar.js';
 import type { Vec3 } from '../math/vec3.js';
-import { v3copy, v3dot, v3length, v3normalize, v3set, vec3 } from '../math/vec3.js';
+import { v3copy, v3length, v3normalize, v3set, vec3 } from '../math/vec3.js';
 import type { MoveResult } from '../physics/character.js';
 import { DEFAULT_MOVE_PARAMS, makeMoveResult, moveCapsule } from '../physics/character.js';
 import type { PhysicsWorld } from '../physics/world.js';
@@ -10,8 +10,9 @@ import type { InputIntent } from '../input/intent.js';
 import { Buttons, hasButton } from '../input/intent.js';
 import type { SimEventQueue } from '../sim/events.js';
 import type { PoolDef, VineDef } from '../world/level.js';
+import { pullBody, releasePull, updateHandHolds } from './hands.js';
 import type { HandState, PlayerState } from './state.js';
-import { LEFT, PULL_WINDOW, RIGHT } from './state.js';
+import { LEFT, RIGHT, gravityOf, onArms } from './state.js';
 import { atPoolEdge, handStep, headOffset, isSwimming, splash, swim, throwWater } from './swim.js';
 import { dropVine, onVine, resumeVine, stepVine } from './vine.js';
 
@@ -37,7 +38,6 @@ const _moveResult: MoveResult = makeMoveResult();
 const _surface: SurfaceQueryResult = makeSurfaceQueryResult();
 const _tmp = vec3();
 const _tmp2 = vec3();
-const _correction = vec3();
 const _handWorld = vec3();
 const _forward = vec3();
 const _right = vec3();
@@ -54,6 +54,7 @@ export function stepPlayer(player: PlayerState, intent: InputIntent, ctx: Locomo
   const cfg = player.config;
 
   advanceTimers(player, dt);
+  const rewound = player.rewound;
   resumeVine(player, ctx.vines, dt);
 
   const prevYaw = player.yaw;
@@ -62,7 +63,7 @@ export function stepPlayer(player: PlayerState, intent: InputIntent, ctx: Locomo
   player.headHeight = intent.headHeight || player.headHeight;
 
   directionsFromYaw(player.yaw);
-  player.swimming = isSwimming(ctx.pools, player.position);
+  player.swimming = isSwimming(ctx.pools, player);
 
   // Freezing takes away every way of moving under your own power, and there are three of them:
   // the assisted climb (gated here), the VR hand grip (gated in `updateHandPoses`, where both
@@ -74,22 +75,17 @@ export function stepPlayer(player: PlayerState, intent: InputIntent, ctx: Locomo
 
   player.guarding = !frozen && hasButton(intent.buttons, Buttons.Guard);
 
+  walkAbout(player, intent, ctx, prevYaw, frozen ? 0 : dt);
   startPunchThrows(player, intent, frozen, ctx);
   updateHandPoses(player, intent, dt, grabLeft, grabRight, prevYaw);
+  if (onArms(player)) stand(player, intent);
+  const stood = player.grounded;
 
-  const handsAnchored = updateHandGrips(player, ctx, prevYaw);
-  const handDriven = handsAnchored > 0;
-  detectHandTaps(player, ctx);
+  updateHandHolds(player, ctx, prevYaw, rewound);
   throwWater(player, ctx);
 
-  if (handDriven) {
-    applyHandCorrection(player, handsAnchored, dt);
-    // A pose jump moved nobody this tick, so it says nothing about how fast the arms were going.
-    if (!player.hands[0].jumped && !player.hands[1].jumped) recordPull(player);
-  } else {
-    releasePull(player);
-    if (!onVine(player)) applyPalmPush(player, ctx, dt);
-  }
+  const handDriven = pullBody(player, prevYaw, gravityOf(player), dt);
+  if (!handDriven) releasePull(player);
 
   // A wall in reach is taken before a vine, as it always was.
   const climbing =
@@ -128,7 +124,7 @@ export function stepPlayer(player: PlayerState, intent: InputIntent, ctx: Locomo
     wasGrounded,
   );
 
-  applyCollisionResults(player, ctx, _moveResult, wasGrounded);
+  applyCollisionResults(player, ctx, _moveResult, wasGrounded, stood);
   splash(player, ctx, fromY, fallSpeed);
   updateDerived(player, ctx);
 }
@@ -159,6 +155,47 @@ function advanceTimers(player: PlayerState, dt: number): void {
 function directionsFromYaw(yaw: number): void {
   v3set(_forward, Math.sin(yaw), 0, Math.cos(yaw));
   v3set(_right, -Math.cos(yaw), 0, Math.sin(yaw));
+}
+
+const _walk = vec3();
+
+/**
+ * A step taken in the room is a step taken here: the body goes under the head, through the same
+ * solver as every other move. The head used to leave the body behind, so somebody a metre from the
+ * middle of their room played a metre away from the capsule that ran into walls for them.
+ *
+ * It is not a pull. The hands are where they were in the room, so against the body they have moved back
+ * by the step, and that is taken out of their last pose before anything measures an arm by it.
+ */
+function walkAbout(player: PlayerState, intent: InputIntent, ctx: LocomotionContext, prevYaw: number, dt: number): void {
+  player.walked.x = 0;
+  player.walked.z = 0;
+  if ((intent.walkX === 0 && intent.walkZ === 0) || !onArms(player) || dt <= 0) return;
+  const { x, z } = player.position;
+  v3set(_walk, _right.x * intent.walkX + _forward.x * intent.walkZ, 0, _right.z * intent.walkX + _forward.z * intent.walkZ);
+  moveCapsule(ctx.world, player.position, _walk, { radius: player.config.radius, height: player.height }, dt, DEFAULT_MOVE_PARAMS, _moveResult, player.grounded);
+  const dx = (player.walked.x = player.position.x - x);
+  const dz = (player.walked.z = player.position.z - z);
+  const c = Math.cos(prevYaw);
+  const s = Math.sin(prevYaw);
+  for (const hand of player.hands) {
+    hand.local.x -= dz * s - dx * c;
+    hand.local.z -= dx * s + dz * c;
+  }
+}
+
+/** From the eyes to the top of the head. */
+const CROWN = 0.14;
+
+/**
+ * A player on their arms is as tall as their head is high, down to a ball: whatever their eyes can
+ * see over they can be seen over, and whatever their head fits under they do. Everybody was one of
+ * two heights before, and a headset held at 1.2 m wore the tall one.
+ */
+function stand(player: PlayerState, intent: InputIntent): void {
+  const { radius, standHeight } = player.config;
+  player.crouching = hasButton(intent.buttons, Buttons.Crouch);
+  player.height = clamp(player.headHeight + CROWN, 2 * radius, standHeight);
 }
 
 /** How long a synthesised punch takes to reach full extension, and to come back. */
@@ -357,8 +394,8 @@ function updateHandPoses(
     // tracking: the pose jumped (from the origin default, across a teleport to a new spawn point,
     // or from a controller to the procedural pose) while the previous one is still wherever it
     // was. Snapping it here makes this tick's velocity exactly zero instead of a
-    // multi-hundred-m/s spike that would clear resolvePunches' punch threshold and trigger
-    // applyPalmPush from nothing but the jump itself.
+    // multi-hundred-m/s spike that would clear resolvePunches' punch threshold and throw the
+    // player off whatever the hand landed in, from nothing but the jump itself.
     hand.jumped = false;
     if (!hand.posed || hand.tracked !== wasTracked) {
       v3copy(hand.prevWorld, hand.world);
@@ -407,25 +444,6 @@ function stepAgainstBody(hand: HandState, prevYaw: number, yaw: number): number 
   return v3length(handStep(_tmp, hand, prevYaw, yaw));
 }
 
-/**
- * Move a fresh anchor (at `hand.world`) back by the part of this tick's hand motion, against the
- * body, that ran along the surface with outward `normal`, so the next correction carries it on.
- */
-function keepSweep(hand: HandState, origin: Vec3, prevYaw: number, normal: Vec3): void {
-  const c = Math.cos(prevYaw);
-  const s = Math.sin(prevYaw);
-  const l = hand.prevLocal;
-  // Where the hand was against the body at the start of the tick, set down where the body is now.
-  // `localToWorld`'s axes at `prevYaw`: right (-cos, 0, sin), forward (sin, 0, cos).
-  const dx = hand.world.x - (origin.x - c * l.x + s * l.z);
-  const dy = hand.world.y - (origin.y + l.y);
-  const dz = hand.world.z - (origin.z + s * l.x + c * l.z);
-  const into = dx * normal.x + dy * normal.y + dz * normal.z;
-  hand.anchor.x -= dx - into * normal.x;
-  hand.anchor.y -= dy - into * normal.y;
-  hand.anchor.z -= dz - into * normal.z;
-}
-
 function localToWorld(out: Vec3, origin: Vec3, local: Vec3): Vec3 {
   return v3set(
     out,
@@ -433,248 +451,6 @@ function localToWorld(out: Vec3, origin: Vec3, local: Vec3): Vec3 {
     origin.y + local.y,
     origin.z + _right.z * local.x + _forward.z * local.z,
   );
-}
-
-/**
- * The nearest thing a tracked hand at `point` can hold, into `_surface`; false if there is none.
- *
- * Anything climbable holds, anywhere. Anything else holds only as the floor under the player's own
- * feet — a walkable face within a step of them, while standing — because arms-first VR has no stick
- * and no hop: a floor no hand can push along is a floor the player cannot leave. Water was one.
- * Measured in the jungle river, an arms-first player knuckle-walking at 8 m/s strokes moved 0.00 m
- * in 15 s, and one walking in from the bank stopped 8 m out and stayed there, where PC walks across
- * at full speed. NoGrip still means no climbing: a smooth stone wall or a glazed serac's side holds
- * nothing, and a serac's top only once you are standing on it — the committed jump is still a jump.
- *
- * The climbable query runs first and alone wherever it finds something, so every hold that existed
- * before is the same hold now.
- */
-function closestHold(player: PlayerState, ctx: LocomotionContext, point: Vec3, radius: number): boolean {
-  ctx.world.closestSurface(_surface, point, radius, true);
-  if (_surface.hit) return true;
-  if (!player.grounded) return false;
-  ctx.world.closestSurface(_surface, point, radius, false);
-  return (
-    _surface.hit &&
-    _surface.normal.y >= DEFAULT_MOVE_PARAMS.minGroundNormalY &&
-    Math.abs(_surface.point.y - player.position.y) <= DEFAULT_MOVE_PARAMS.stepOffset
-  );
-}
-
-/** Acquire / release hand anchors. Returns how many hands are anchored. */
-function updateHandGrips(player: PlayerState, ctx: LocomotionContext, prevYaw: number): number {
-  const cfg = player.config;
-  let anchored = 0;
-  for (let i = 0; i < 2; i++) {
-    const hand = player.hands[i] as HandState;
-    if (hand.vine >= 0) continue; // on a rope, which is `stepVine`'s to keep or lose
-    if (!hand.tracked) {
-      // Non-VR hands never anchor here; the assisted climb system handles those platforms.
-      hand.anchored = false;
-      continue;
-    }
-
-    if (!hand.gripHeld && hand.anchored) {
-      hand.anchored = false;
-      hand.anchorCollider = -1;
-      ctx.events.emit('release', player.id, hand.world, ctx.tick, v3length(hand.velocity), {
-        data: i === LEFT ? 'left' : 'right',
-      });
-      continue;
-    }
-
-    if (hand.jumped && hand.anchored) {
-      // The pose jumped while holding on. Keep holding only if the hand landed somewhere it could
-      // have grabbed, and hold it *there*: correcting back to the old anchor is what threw players.
-      if (closestHold(player, ctx, hand.world, cfg.handGrabRadius)) {
-        v3copy(hand.anchor, hand.world);
-        hand.anchorCollider = _surface.colliderIndex;
-      } else {
-        hand.anchored = false;
-        hand.anchorCollider = -1;
-        ctx.events.emit('release', player.id, hand.world, ctx.tick, 0, { data: i === LEFT ? 'left' : 'right' });
-        continue;
-      }
-    }
-
-    if (hand.gripHeld && !hand.anchored && player.regripTimer <= 0) {
-      if (closestHold(player, ctx, hand.world, cfg.handGrabRadius)) {
-        hand.anchored = true;
-        // The anchor is where the hand closed, not the nearest point of the surface. A hand closes
-        // up to `handGrabRadius` short of a wall (or inside it — hands are not collided), and
-        // anchoring on the surface yanked the body that far in one tick: 0.2 m short was a 12 m/s
-        // lurch of the camera on every such grab. The surface only decides whether a grab counts.
-        //
-        // But the part of this tick's motion that ran *along* the surface was already a pull: a
-        // hand sweeping back over the ground or down a wall as it closes is dragging on it. Set
-        // where it ended, that motion was thrown away and the body stood still for the tick —
-        // every grab from a flight was a dead stop (a gallop at 6 m/s strokes fell to 0 on each
-        // plant), and the zero then sat in the release's `PULL_WINDOW`. Motion *into* the surface
-        // is the hand arriving, not pushing, and stays thrown away: kept, a hand slapping down
-        // onto the floor as it closed bounced the body off it. Measured against the body at the
-        // old yaw, so a head turn is not a sweep.
-        v3copy(hand.anchor, hand.world);
-        // A pose jump's `prevLocal` is snapped, but a snap turn's yaw is not: no sweep to keep.
-        if (!hand.jumped) keepSweep(hand, player.position, prevYaw, _surface.normal);
-        hand.anchorCollider = _surface.colliderIndex;
-        ctx.events.emit('grab', player.id, _surface.point, ctx.tick, 1, {
-          material: _surface.surface.material,
-          data: i === LEFT ? 'left' : 'right',
-        });
-      }
-    }
-
-    if (hand.anchored) {
-      // Break the grip if the player's body has been dragged out of arm's reach.
-      const dx = hand.anchor.x - player.position.x;
-      const dy = hand.anchor.y - (player.position.y + player.height * 0.6);
-      const dz = hand.anchor.z - player.position.z;
-      if (dx * dx + dy * dy + dz * dz > 2.4 * 2.4) {
-        hand.anchored = false;
-        hand.anchorCollider = -1;
-        ctx.events.emit('release', player.id, hand.world, ctx.tick, 0, { data: 'stretch' });
-      } else {
-        anchored++;
-      }
-    }
-  }
-  return anchored;
-}
-
-/**
- * The heart of VR locomotion.
- *
- * An anchored hand is fixed in world space, so any motion of the hand *relative to the body*
- * must be compensated by moving the body the other way. That single rule produces pushing off
- * walls, hauling yourself up a branch, and swinging — and the per-tick body displacement is
- * exactly the momentum the player keeps when they let go.
- */
-function applyHandCorrection(player: PlayerState, anchoredCount: number, dt: number): void {
-  const cfg = player.config;
-  v3set(_correction, 0, 0, 0);
-
-  for (const hand of player.hands) {
-    if (!hand.anchored || hand.vine >= 0) continue;
-    _correction.x += hand.anchor.x - hand.world.x;
-    _correction.y += hand.anchor.y - hand.world.y;
-    _correction.z += hand.anchor.z - hand.world.z;
-  }
-
-  const inv = 1 / anchoredCount;
-  _correction.x *= inv;
-  _correction.y *= inv;
-  _correction.z *= inv;
-
-  const strength = cfg.pushForce * (anchoredCount === 2 ? cfg.handTwoHandMultiplier : 1);
-  _correction.x *= strength;
-  _correction.y *= strength;
-  _correction.z *= strength;
-
-  // No faster than a hand: a body held up against a wall builds an error it can then release all at
-  // once, and a spoofed hand moving just under `maxHandSpeed` every tick must buy no more than a
-  // real one moving that fast.
-  const len = v3length(_correction);
-  const limit = cfg.maxHandSpeed * dt;
-  if (len > limit) {
-    const s = limit / len;
-    _correction.x *= s;
-    _correction.y *= s;
-    _correction.z *= s;
-  }
-
-  // Express the correction as velocity rather than teleporting the body: the collide-and-slide
-  // pass then applies it, so a hand pull can never drag the player through geometry — and the
-  // resulting velocity *is* the momentum the player keeps when they let go.
-  if (dt > 0) {
-    v3set(player.velocity, _correction.x / dt, _correction.y / dt, _correction.z / dt);
-  }
-  clampVelocity(player);
-
-  // Anchored players still fall slightly if they hang without pulling: a little gravity keeps
-  // hanging from feeling weightless, but not enough to rip the grip off.
-  player.velocity.y -= cfg.gravity * 0.08 * dt;
-  player.grounded = false;
-  player.coyoteTimer = cfg.coyoteTime;
-}
-
-/** Remember this hand-driven tick's body velocity for the release (see `PlayerState.pull`). */
-function recordPull(player: PlayerState): void {
-  v3copy(player.pull[player.pullCount % PULL_WINDOW] as Vec3, player.velocity);
-  player.pullCount++;
-}
-
-/** Letting go: keep the mean of the recent pull, not the last tick of it. */
-function releasePull(player: PlayerState): void {
-  const n = Math.min(player.pullCount, PULL_WINDOW);
-  if (n === 0) return;
-  let x = 0;
-  let y = 0;
-  let z = 0;
-  for (let i = 0; i < n; i++) {
-    const v = player.pull[i] as Vec3;
-    x += v.x;
-    y += v.y;
-    z += v.z;
-  }
-  v3set(player.velocity, x / n, y / n, z / n);
-  player.pullCount = 0;
-}
-
-/** Palm push: shoving a surface with an open hand still moves you (no grip required). */
-/** A hand this close to a surface is on it. */
-export const HAND_TAP_DISTANCE = 0.06;
-/** A hand has left a surface once it is this far away, and may tap it again. */
-export const HAND_TAP_RELEASE = 0.12;
-/**
- * The slowest arrival that is a tap. Below it a hand settling onto a wall, or resting on a branch
- * while the body sways, would tick like a clock.
- */
-export const HAND_TAP_SPEED = 0.7;
-
-/**
- * Report a tracked hand striking a surface it is not holding — the knock that tells a headset
- * player, and everyone near them, that a hand has met the world. Gorilla Tag's movement is built
- * on that sound; here it was silent, so a knuckle-walk across the jungle floor made no noise at all.
- *
- * Once per arrival: `touching` holds until the hand is `HAND_TAP_RELEASE` away again. A pose jump
- * is not an arrival, and an anchored hand already reported itself with `grab`.
- */
-function detectHandTaps(player: PlayerState, ctx: LocomotionContext): void {
-  for (let i = 0; i < player.hands.length; i++) {
-    const hand = player.hands[i]!;
-    if (!hand.tracked || hand.anchored || hand.jumped) {
-      hand.touching = hand.anchored;
-      continue;
-    }
-    ctx.world.closestSurface(_surface, hand.world, HAND_TAP_RELEASE, false);
-    if (!_surface.hit || _surface.distance > HAND_TAP_RELEASE) {
-      hand.touching = false;
-      continue;
-    }
-    if (hand.touching || _surface.distance > HAND_TAP_DISTANCE) continue;
-    hand.touching = true;
-    const into = -v3dot(hand.velocity, _surface.normal);
-    if (into < HAND_TAP_SPEED) continue;
-    ctx.events.emit('handTap', player.id, _surface.point, ctx.tick, into, {
-      material: _surface.surface.material,
-      data: i === LEFT ? 'left' : 'right',
-    });
-  }
-}
-
-function applyPalmPush(player: PlayerState, ctx: LocomotionContext, dt: number): void {
-  const cfg = player.config;
-  for (const hand of player.hands) {
-    if (!hand.tracked) continue;
-    ctx.world.closestSurface(_surface, hand.world, cfg.handGrabRadius * 0.8, false);
-    if (!_surface.hit) continue;
-    const into = -v3dot(hand.velocity, _surface.normal);
-    if (into < 1.2) continue;
-    const scale = cfg.handPushForce * clamp01(into / 6) * (hasFlag(_surface.surface, SurfaceFlags.Slippery) ? 0.4 : 1);
-    player.velocity.x += _surface.normal.x * into * scale * dt * 4;
-    player.velocity.y += _surface.normal.y * into * scale * dt * 4;
-    player.velocity.z += _surface.normal.z * into * scale * dt * 4;
-  }
 }
 
 /**
@@ -777,7 +553,7 @@ function updateClimb(
     // jumpForce × 0.55 rose 0.4 m from hanging 1.1 m below it, and the climber fell back down the
     // wall they had just climbed. Capped at a jump: this is a scramble, not a launch.
     const lip = player.climbAnchor.y - player.position.y + MANTLE_CLEARANCE;
-    const lift = Math.min(cfg.jumpForce, Math.sqrt(2 * cfg.gravity * Math.max(0, lip)));
+    const lift = Math.min(cfg.jumpForce, Math.sqrt(2 * gravityOf(player) * Math.max(0, lip)));
     player.velocity.y = Math.max(player.velocity.y, cfg.jumpForce * 0.55, lift);
     player.velocity.x += _forward.x * 2.4;
     player.velocity.z += _forward.z * 2.4;
@@ -959,14 +735,17 @@ function applyGroundAndAir(
     return;
   }
 
-  player.crouching = hasButton(intent.buttons, Buttons.Crouch) || (intent.hands !== null && intent.headHeight < 1.15);
+  const armed = onArms(player);
+  if (!armed) player.crouching = hasButton(intent.buttons, Buttons.Crouch);
   if (player.stamina <= SPRINT_FLOOR) player.winded = true;
   else if (player.stamina >= SPRINT_RECOVERY) player.winded = false;
   player.sprinting =
     hasButton(intent.buttons, Buttons.Sprint) && !player.winded && !player.crouching && player.grounded;
 
-  const targetHeight = player.crouching ? cfg.crouchHeight : cfg.standHeight;
-  player.height += (targetHeight - player.height) * Math.min(1, dt * 12);
+  if (!armed) {
+    const targetHeight = player.crouching ? cfg.crouchHeight : cfg.standHeight;
+    player.height += (targetHeight - player.height) * Math.min(1, dt * 12);
+  }
 
   if (player.sprinting) player.stamina = Math.max(0, player.stamina - 14 * dt);
   else player.stamina = Math.min(100, player.stamina + 9 * dt);
@@ -1018,7 +797,7 @@ function applyGroundAndAir(
   }
 
   // Gravity.
-  player.velocity.y -= cfg.gravity * dt;
+  player.velocity.y -= gravityOf(player) * dt;
 
   const canJump = player.grounded || player.coyoteTimer > 0;
   const releasedJump = player.chargeHeld && !wantsJump;
@@ -1063,7 +842,8 @@ function doJump(player: PlayerState, ctx: LocomotionContext, dirX: number, dirZ:
   const cfg = player.config;
   const charge = player.charge;
   const vertical = cfg.jumpForce * (1 + charge * cfg.chargeJumpBoost) * (player.crouching ? 1.08 : 1);
-  player.velocity.y = vertical;
+  // As high under a lighter gravity as under the hop's own, and no higher.
+  player.velocity.y = vertical * Math.sqrt(gravityOf(player) / cfg.gravity);
 
   // Long jump: charge converts existing momentum into distance rather than height.
   const speed = Math.hypot(player.velocity.x, player.velocity.z);
@@ -1091,11 +871,15 @@ function doWallJump(player: PlayerState, ctx: LocomotionContext): void {
   ctx.events.emit('jump', player.id, player.position, ctx.tick, 1, { data: 'wall' });
 }
 
+/** A run on the arms is a string of small hops, and what is heard of each is the hands. */
+const QUIET_LANDING = 2.5;
+
 function applyCollisionResults(
   player: PlayerState,
   ctx: LocomotionContext,
   result: MoveResult,
   wasGrounded: boolean,
+  stood: boolean,
 ): void {
   const cfg = player.config;
   player.grounded = result.grounded;
@@ -1125,11 +909,15 @@ function applyCollisionResults(
     }
   }
 
-  if (result.grounded && !wasGrounded && !player.swimming) {
+  // `stood`, not `wasGrounded`: a hand takes the body's weight off the ground for the tick (`pullBody`)
+  // without lifting it, and every tick of a run on the arms was reported as a landing, 40 a second.
+  if (result.grounded && !stood && !player.swimming) {
     const impact = result.landImpactSpeed;
-    ctx.events.emit('land', player.id, player.position, ctx.tick, impact, {
-      material: result.groundSurface.material,
-    });
+    if (impact >= (onArms(player) ? QUIET_LANDING : 0)) {
+      ctx.events.emit('land', player.id, player.position, ctx.tick, impact, {
+        material: result.groundSurface.material,
+      });
+    }
     if (impact > cfg.staggerLandingSpeed) {
       // Tail balance turns a crash landing into a quick recovery.
       const severity = (impact - cfg.staggerLandingSpeed) / cfg.staggerLandingSpeed;

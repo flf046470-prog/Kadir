@@ -4,7 +4,7 @@ import type { InputIntent } from '../input/intent.js';
 import type { VineDef } from '../world/level.js';
 import type { LocomotionContext } from './locomotion.js';
 import type { HandState, PlayerState } from './state.js';
-import { LEFT } from './state.js';
+import { LEFT, gravityOf } from './state.js';
 
 /**
  * Swinging vines.
@@ -281,7 +281,7 @@ function swing(player: PlayerState, intent: InputIntent, vines: readonly VineDef
   const cfg = player.config;
   const v = player.velocity;
   pump(player, intent, vines, dt);
-  v.y -= cfg.gravity * dt;
+  v.y -= gravityOf(player) * dt;
 
   let x = 0;
   let y = 0;
@@ -339,7 +339,7 @@ function pump(player: PlayerState, intent: InputIntent, vines: readonly VineDef[
   const i = player.hands[0].vine >= 0 ? 0 : 1;
   const anchor = (vines[(player.hands[i] as HandState).vine] as VineDef).anchor;
   const rope = _ropes[i] as number;
-  const g = player.config.gravity;
+  const g = gravityOf(player);
   const height = rope - (anchor.y - (player.hands[i] as HandState).anchor.y);
   if (0.5 * (v.x * v.x + v.y * v.y + v.z * v.z) + g * height >= g * rope * (1 - Math.cos(PUMP_ANGLE))) return;
   const push = (PUMP * Math.min(1, wish) * (status.snared > 0 ? 1 - status.snareSlow : 1) * dt) / wish;

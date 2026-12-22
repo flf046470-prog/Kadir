@@ -45,6 +45,16 @@ export interface HandState {
   anchor: Vec3;
   anchorCollider: number;
   /**
+   * What kind of hold `anchored` is (`hands.ts`): an open palm's, which pushes and never pulls, or a
+   * closed hand's. A palm also has the outward `normal` of what it is on, how far it has since come
+   * off it (`lift`, m), and how hard it can drag the body along it (`drag`, m/s²; no limit on
+   * anything with a grain).
+   */
+  open: boolean;
+  normal: Vec3;
+  lift: number;
+  drag: number;
+  /**
    * Index into the level's vines of the one this hand is on, or −1; and the last it was on, which is
    * how a rewound client tells two vines apart that hang close enough to both reach (`vine.ts`).
    */
@@ -100,8 +110,8 @@ export interface HandState {
    */
   punchThrow: number;
   /**
-   * True while this tracked hand rests on a surface, so a tap is reported once when it arrives and
-   * not again until it has left (`HAND_TAP_RELEASE`). Simulation-only; not on the wire.
+   * True from the moment this tracked hand is put on a surface, or opened on one it was gripping,
+   * until it has come off it: a hand can only be put on something it was not already on.
    */
   touching: boolean;
 }
@@ -116,6 +126,10 @@ export function createHandState(): HandState {
     anchored: false,
     anchor: vec3(),
     anchorCollider: -1,
+    open: false,
+    normal: vec3(0, 1, 0),
+    lift: 0,
+    drag: Infinity,
     vine: -1,
     lastVine: -1,
     posed: false,
@@ -271,6 +285,8 @@ export interface PlayerState {
 
   /** Set by the platform layer: VR players report a real head height. */
   headHeight: number;
+  /** How far `walkAbout` moved the body this tick, in the world: what of a real step a wall let through. */
+  walked: { x: number; z: number };
   /** Last tick an intent was applied — used to detect stalled/disconnected clients. */
   lastIntentTick: number;
   /** True while the player is being simulated by the server (false for spectators/loading). */
@@ -364,6 +380,7 @@ export function createPlayerState(options: CreatePlayerOptions): PlayerState {
     bestLapTicks: -1,
 
     headHeight: 1.6,
+    walked: { x: 0, z: 0 },
     lastIntentTick: -1,
     active: true,
     spawnPointIndex: 0,
@@ -406,6 +423,7 @@ export function respawnPlayer(player: PlayerState, position: Vec3, tick: number)
   player.pullCount = 0;
   for (const hand of player.hands) {
     hand.anchored = false;
+    hand.open = false;
     hand.anchorCollider = -1;
     hand.vine = -1;
     hand.punchCooldown = 0;
@@ -415,6 +433,16 @@ export function respawnPlayer(player: PlayerState, position: Vec3, tick: number)
     hand.posed = false;
     hand.touching = false;
   }
+}
+
+/** Whether this player gets about on their own arms: a headset, or the arms a flat screen is given. */
+export function onArms(player: PlayerState): boolean {
+  return player.hands[0].tracked || player.hands[1].tracked;
+}
+
+/** How hard this player falls. See `MovementConfig.armGravity`. */
+export function gravityOf(player: PlayerState): number {
+  return onArms(player) ? player.config.armGravity : player.config.gravity;
 }
 
 export function isGrabbing(player: PlayerState): boolean {

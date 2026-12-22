@@ -1,6 +1,7 @@
 import type { InputIntent, Settings, QualityTier } from '@kc/core';
 import type { HandPose } from './handPose.js';
 import type { HapticEvent } from './vr/comfort.js';
+import type { Stance } from './vr/stance.js';
 import { TARGET_FPS } from '../render/governor.js';
 
 export type PlatformKind = 'pc' | 'mobile' | 'vr';
@@ -125,6 +126,10 @@ export interface PlatformInput {
   handVisible?(index: number): boolean;
   /** How a tracked hand (0 left, 1 right) is held this frame, for drawing it; null if it is not tracked. VR only. */
   handPose?(index: number): HandPose | null;
+  /** Where a headset player's room is in the world (`vr/stance.ts`). VR only. */
+  readonly stance?: Stance;
+  /** The comfort turn, in radians: how far the room has been turned about the player. VR only. */
+  readonly turn?: number;
   feedback?(event: HapticEvent, hand?: 'left' | 'right' | 'both', scale?: number): void;
   /**
    * Point the view where the simulation just turned the player (a `placed` event).

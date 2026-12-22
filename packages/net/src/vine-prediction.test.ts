@@ -1,52 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { Buttons, Simulation, buildLevel, createHandIntent, createIntent, onVine, vec3 } from '@kc/core';
+import { Buttons, buildLevel, createHandIntent, createIntent, onVine, vec3 } from '@kc/core';
 import type { InputIntent, PlayerState } from '@kc/core';
-import { SlotTable, decodeSnapshot, encodeSnapshot } from './snapshot-codec.js';
-import { PredictionBuffer } from './prediction.js';
+import { ride as run } from './prediction.fixture.js';
 
-/** Ticks between the server simulating an input and the client hearing about it: 100 ms. */
-const LAG = 6;
-
-/**
- * A vine puts nothing on the wire, so a client rewound mid-swing has to work out from the
- * quantised snapshot that it is on one, which, and how much rope it has. Run as the game runs it:
- * the client `LAG` ticks ahead, snapshots at 20 Hz through the real codec, each one rewinding it and
- * replaying what the server has not seen.
- */
+/** A vine puts nothing on the wire: how far any snapshot corrected somebody on one, and whether both ends agreed they were. */
 function ride(start: (player: PlayerState) => void, input: (t: number) => InputIntent, ticks: number): { worst: number; swung: number; missed: number } {
-  const level = buildLevel('jungle-world');
-  const make = (): Simulation => {
-    const sim = new Simulation({ level, modeId: 'training', seed: 1 });
-    start(sim.addPlayer({ id: 'p' }));
-    return sim;
-  };
-  const server = make();
-  const client = make();
-  const prediction = new PredictionBuffer();
-  const local = client.players.get('p')!;
-  const slots = new SlotTable();
-  const sent: InputIntent[] = [];
-  let worst = 0;
   let swung = 0;
   let missed = 0;
-  for (let t = 1; t <= ticks; t++) {
-    const intent = input(t);
-    sent.push(intent);
-    prediction.record(client.tick + 1, intent);
-    client.setIntent('p', intent, false);
-    client.step();
-    if (t <= LAG) continue;
-    server.setIntent('p', sent[t - LAG - 1]!);
-    server.step();
-    if (t % 3 !== 0) continue;
-    const { players } = decodeSnapshot(encodeSnapshot(server.snapshot(), slots), slots, new Map());
-    const error = prediction.reconcile(client, local, players[0]!, server.tick);
-    if (t < 30) continue;
-    worst = Math.max(worst, error);
-    if (onVine(server.players.get('p')!)) swung++;
-    if (onVine(local) !== onVine(server.players.get('p')!)) missed++;
-  }
-  return { worst, swung, missed };
+  const errors = run({
+    level: 'jungle-world',
+    start,
+    input,
+    ticks,
+    // Something the client has to be put right about, twice a second, or no rewind is ever tried.
+    meddle: (player, t) => {
+      if (t % 30 === 0) player.velocity.x += 0.4;
+    },
+    onSnapshot: (_error, server, client) => {
+      if (onVine(server)) swung++;
+      if (onVine(client) !== onVine(server)) missed++;
+    },
+  });
+  return { worst: errors.at(-1)!, swung, missed };
 }
 
 describe('predicting a swing', () => {
@@ -65,8 +40,8 @@ describe('predicting a swing', () => {
     );
     expect(swung).toBeGreaterThan(100);
     expect(missed).toBe(0);
-    // Two quantisation steps of the wire's 1 cm.
-    expect(worst).toBeLessThan(0.03);
+    // The shove itself, a round trip old: 0.4 m/s for a tenth of a second.
+    expect(worst).toBeLessThan(0.05);
   });
 
   it('keeps a headset player hauling on the rope where the server has them', () => {

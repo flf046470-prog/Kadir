@@ -10,6 +10,7 @@ import {
   SimEventQueue,
   createIntent,
   createPlayerState,
+  stanceEyeHeight,
   stepPlayer,
   vec3,
 } from '@kc/core';
@@ -36,6 +37,8 @@ import { VRInput } from './VRInput.js';
  */
 
 const DT = 1 / 60;
+/** How far under the ground the room's floor is for the 1.6 m head these tests have. */
+const DROP = 1.6 - stanceEyeHeight(1.6);
 /** The wall's face, at x = 5.4. */
 const WALL_FACE = 5.4;
 
@@ -338,7 +341,7 @@ describe('bare hands', () => {
     const right = intent.hands![1]!;
     expect(right.tracked).toBe(true);
     expect(right.pos.x).toBeCloseTo(0.3, 2);
-    expect(right.pos.y).toBeCloseTo(1.2, 2);
+    expect(right.pos.y).toBeCloseTo(1.2 - DROP, 2);
     expect(right.pos.z).toBeCloseTo(0.4, 2);
   });
 
@@ -390,7 +393,7 @@ describe('bare hands', () => {
     expect(set.input.handVisible(0)).toBe(true);
     expect(intent.hands![1]!.tracked).toBe(true);
     expect(intent.hands![1]!.pos.x).toBeCloseTo(0.3, 2);
-    expect(intent.hands![1]!.pos.y).toBeCloseTo(1.2, 2);
+    expect(intent.hands![1]!.pos.y).toBeCloseTo(1.2 - DROP, 2);
   });
 
   it('do not fire the gadget with the pinch their gamepad reports as a trigger', () => {
@@ -456,12 +459,19 @@ describe('the head height', () => {
   };
 
   it('is the same standing in a pit, on the ground and on a ledge', () => {
-    for (const floor of [-4, 0, 1.5, 3]) expect(heightOn(floor, 1.6), `on a floor at ${floor} m`).toBeCloseTo(1.6, 6);
+    for (const floor of [-4, 0, 1.5, 3]) expect(heightOn(floor, 1.6), `on a floor at ${floor} m`).toBeCloseTo(stanceEyeHeight(1.6), 6);
   });
 
-  it('drops below the crouch line when the player ducks, wherever they stand', () => {
-    // `locomotion.ts` crouches a tracked player whose head is below 1.15 m.
-    for (const floor of [-4, 0, 3]) expect(heightOn(floor, 1.0), `on a floor at ${floor} m`).toBeLessThan(1.15);
+  it('is down by as much as the player ducks, and that is a crouch', () => {
+    const set = headset();
+    const intent = createIntent();
+    for (const [eye, crouched] of [[1.6, false], [1.35, false], [1.0, true]] as const) {
+      set.camera.position.set(0, eye, 0);
+      set.input.updateTracking(DT, DEFAULT_SETTINGS);
+      set.input.sample(intent, DT, DEFAULT_SETTINGS);
+      expect(intent.headHeight).toBeCloseTo(stanceEyeHeight(1.6) - (1.6 - eye), 6);
+      expect((intent.buttons & Buttons.Crouch) !== 0, `eyes at ${eye} m`).toBe(crouched);
+    }
   });
 });
 
@@ -508,6 +518,7 @@ describe('the body yaw', () => {
     const player = createPlayerState({ id: 'vr', position: vec3(0, 0, 0) });
     const ctx = rig();
     const settings = settingsWith({ vrLocomotion: 'assisted' });
+    for (const grip of set.grips) grip.position.set(0, 1.3, -0.3);
     for (let i = 0; i < 30; i++) {
       set.input.updateTracking(DT, settings);
       const intent = createIntent();
