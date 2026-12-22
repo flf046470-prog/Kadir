@@ -63,7 +63,7 @@ beforeAll(async () => {
 
 describe('every generated animal', () => {
   it('is checked at all', () => {
-    expect(models.length).toBeGreaterThanOrEqual(15);
+    expect(models.length).toBeGreaterThanOrEqual(14);
   });
 
   it('binds every vertex to a real bone, not the exporter fallback', () => {

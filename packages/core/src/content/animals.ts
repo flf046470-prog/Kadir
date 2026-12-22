@@ -11,7 +11,7 @@ export type UnlockKind = 'free' | 'purchase' | 'achievement' | 'season' | 'event
  * actually builds — a declared vocabulary wider than the built one is how `thin` and `fin` tails
  * once shipped as `thick`.
  */
-export const ANIMAL_FEATURES = ['mane', 'patches', 'mask', 'dorsal', 'antlers', 'longneck'] as const;
+export const ANIMAL_FEATURES = ['mane', 'patches', 'mask', 'antlers', 'longneck'] as const;
 export type AnimalFeature = (typeof ANIMAL_FEATURES)[number];
 
 export interface AnimalVisual {
@@ -265,8 +265,6 @@ const ROADMAP_ANIMALS: AnimalDef[] = [
     0x925a35, 0x4b3423, 0xbda483, 1.0, 'tall', 'thin', 'long', 'upright', ['wave', 'dance', 'taunt', 'bow'], 'antlers'),
   roadmap('koala', 'Koala', 'rare', 'Stands where a panda would sit. Climbs like it was the plan all along.',
     0x837d77, 0x5a524c, 0xcfc9be, 0.94, 'round', 'stub', 'flat', 'upright', ['wave', 'dance', 'sit', 'cling']),
-  roadmap('shark', 'Shark', 'epic', 'Fins where the ears and tail should be. Commits to every single hop.',
-    0x515e68, 0x3c464f, 0xd4d6d2, 1.0, 'fin', 'fin', 'flat', 'upright', ['wave', 'dance', 'taunt', 'circle'], 'dorsal'),
   roadmap('raptor', 'Raptor', 'epic', 'Hops on two legs with the tail out flat behind it, and means it.',
     0x6b6240, 0x2b2718, 0xaa9b72, 1.0, 'pointed', 'thin', 'long', 'hopper', ['screech', 'wave', 'dance', 'taunt']),
   roadmap('dragon', 'Dragon', 'epic', 'Upright, long-necked and entirely unbothered by the drop.',

@@ -4398,7 +4398,7 @@ the canvas keeps nothing after a frame is shown. Names and role rings are left o
 
 ## No person on the roster, and animals that look like animals
 
-The human was removed (owner, 2026-12-22): 15 animals. The Hunt's survivors and Conversion Duel's prey are raccoons
+The human and the shark were removed (owner, 2026-12-22): 14 animals. The Hunt's survivors and Conversion Duel's prey are raccoons
 (`SURVIVOR_ANIMAL`, `setSpecies`); a profile that wore the human loads as a kangaroo. Older sections still say human.
 
 "Gerçek hali gibi olsun" (owner, same day): the coats are the animals' own, from photographs.

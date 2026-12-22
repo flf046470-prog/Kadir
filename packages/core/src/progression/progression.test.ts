@@ -79,7 +79,7 @@ describe('animal fairness', () => {
     const ids = LAUNCH_ANIMALS.map((a) => a.id);
     expect(ids).toContain('kangaroo');
     expect(ids).toContain('raccoon');
-    expect(ids.length).toBeGreaterThanOrEqual(15);
+    expect(ids.length).toBeGreaterThanOrEqual(14);
     expect(new Set(ids).size, 'duplicate animal id').toBe(ids.length);
     for (const animal of LAUNCH_ANIMALS) {
       expect(animal.priceCents, animal.id).toBe(0);

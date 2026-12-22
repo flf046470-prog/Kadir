@@ -82,7 +82,7 @@ def _trait(spec, field, handled):
     return value
 
 
-FEATURES = {"none", "mane", "patches", "mask", "dorsal", "antlers", "longneck"}
+FEATURES = {"none", "mane", "patches", "mask", "antlers", "longneck"}
 
 
 def _feature(spec):
@@ -438,7 +438,7 @@ def build_hopper(spec, mats):
 
 def build_upright(spec, mats):
     """
-    Human, lion, deer, raccoon, koala, shark, dragon: a vertical torso on two straight legs.
+    Lion, deer, raccoon, koala, dragon: a vertical torso on two straight legs.
 
     Built the same way as the hopper — every limb is laid along the segment between its two
     joints — so thighs taper into shins and arms hang from shoulders with the hand at the hip,
@@ -470,11 +470,6 @@ def build_upright(spec, mats):
         # right deformation, and it keeps the neck out of the heat solve — see the bone's comment.
         parts.append(lib.pin(_segment("neck", (0, 0.0, 1.16), (0, forward - 0.03, top - 0.08), 0.17, 0.18,
                                       mats["body"], overlap=1.2), "neck"))
-    if feature == "dorsal":
-        # A shark's fin, on a back that is vertical because this shark stands up: turned a quarter
-        # turn about X so its base runs up the spine and its point sweeps down toward the tail.
-        parts.append(lib.pin(wedge("dorsal", (0, -0.25, 1.06), (0.04, 0.34, 0.24), mats["accent"],
-                                   rotation=(math.radians(90), 0, 0)), "spine"))
     parts += _head_parts(spec, mats, top, forward)
     parts += _tail_parts(spec, mats, 0.86, -0.02)
 
@@ -1029,31 +1024,6 @@ SOURCE_MESHES = {
             {'mat': 'belly', 'box': ((0, 0.02, 0.45), (0.26, 9, 1.24)), 'normal': ((0, 1, 0), 0.3)},
             {'mat': 'accent', 'box': ((-9, -9, 0.6), (9, -0.03, 1.35)), 'stripes': ((1, 0.3, 1), 0.15, 0.3)},
             {'mat': 'accent', 'box': ((-9, -9, 0.05), (9, 9, 0.55)), 'stripes': ((0, 0.3, 1), 0.1, 0.3)},
-        ],
-    },
-    "shark": {
-        # Leans forward with its tail on the ground, more land shark than person in a costume. The fins
-        # are its arms and stay out: a shark with its fins at its sides is a fish in a bag.
-        "path": os.path.join(SOURCES, "shark.glb"),
-        "plan": "upright",
-        "height": 1.65,
-        "triangles": 3900,
-        "center_y": 0.06,
-        "spine": ((0, -0.06, 0.85), (0, 0.34, 1.0), (0, 0.69, 1.15)),
-        "head": ((0, 0.69, 1.18), (0, 1.174, 1.31)),
-        "leg": ((0.15, 0.19, 0.55), (0.27, 0.11, 0.3), (0.36, 0.0, 0.07), (0.38, 0.06, 0.02)),
-        "arm": ((0.28, 0.36, 1.05), (0.88, 0.06, 0.89)),
-        "tail": ((0, -0.01, 0.92), (0, -0.51, 0.68), (0, -0.91, 0.42), (0, -1.28, 0.18)),
-        "crown": (0, 0.64, 1.48),
-        "face": (0, 0.94, 1.42),
-        "back": (0, -0.36, 1.05),
-        "paint": [
-            {'mat': 'dark', 'sphere': (0.16, 0.825, 1.365), 'r': 0.025},
-            {'mat': 'accent', 'box': ((-9, -9, 1.55), (9, 9, 9))},  # dorsal fin tip
-            {'mat': 'accent', 'box': ((0.65, -9, -9), (9, 9, 9))},  # pectoral fin tips
-            {'mat': 'accent', 'box': ((-9, -9, -9), (9, -1.06, 9))},  # tail fin
-            {'mat': 'belly', 'box': ((0, -9, -9), (0.6, 9, 9)), 'normal': ((0, 0.3, -1), 0.35)},  # countershaded underside
-            {'mat': 'belly', 'box': ((0, 0.24, 0.3), (0.25, 9, 1.25)), 'normal': ((0, 1, 0), 0.5)},
         ],
     },
     "dragon": {

@@ -15,7 +15,6 @@ export type Coat = 'fur' | 'scales' | 'feathers' | 'skin' | 'cloth';
 
 const COATS: Readonly<Record<string, Coat>> = {
   frog: 'skin',
-  shark: 'skin',
   penguin: 'feathers',
   raptor: 'scales',
   dragon: 'scales',

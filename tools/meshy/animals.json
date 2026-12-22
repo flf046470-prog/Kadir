@@ -75,12 +75,6 @@
       "prompt": "an anthropomorphic koala standing upright on two legs like a person in an A-pose, arms held straight down and out from the body, legs straight and slightly apart, large fluffy round ears, big flat nose, stocky body, looking straight forward"
     },
     {
-      "id": "shark",
-      "plan": "upright",
-      "pose": "a-pose",
-      "prompt": "an anthropomorphic great white shark standing upright on two legs like a person in an A-pose, arms held straight down and out from the body, legs straight and slightly apart, shark head with a flat snout, tall dorsal fin on its back, tail fin hanging behind, looking straight forward"
-    },
-    {
       "id": "dragon",
       "plan": "upright",
       "pose": "a-pose",

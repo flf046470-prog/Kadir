@@ -114,7 +114,7 @@ async function walkers(): Promise<string[]> {
 describe('the planted strides in the shipped models', () => {
   it('reads a stride out of every walking animal’s walk and run', async () => {
     const ids = await walkers();
-    expect(ids.length).toBeGreaterThanOrEqual(13);
+    expect(ids.length).toBeGreaterThanOrEqual(12);
     for (const id of ids) {
       const model = await load(id);
       const walk = measureGait(model.scene, clip(model, 'walk'));

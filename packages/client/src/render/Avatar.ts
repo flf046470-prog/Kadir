@@ -761,7 +761,7 @@ export class Avatar {
   /**
    * The ground this body covers, in its own frame before `bodyScale`: measured from the procedural
    * body when it is built and again from the model when it lands. Measured rather than tabled per
-   * body plan, because the plans do not decide it: a shark's and a dragon's tails lie on the ground
+   * body plan, because the plans do not decide it: a dragon's tail lies on the ground
    * behind them, and of two quadrupeds the fox's patch reaches 0.24 m further back than its width.
    */
   private footprint: Footprint = { across: 0.3, along: 0.3, centre: 0 };

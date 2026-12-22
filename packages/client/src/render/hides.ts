@@ -81,7 +81,6 @@ const GROUND: Readonly<Record<string, readonly [number, number, number]>> = {
   raccoon: [0x3d372f, 0x6b6256, 0x8f8574],
   deer: [0x6f4025, 0x925a35, 0xbda483],
   koala: [0x6a5e55, 0x837d77, 0xcfc9be],
-  shark: [0x3c464f, 0x515e68, 0xd4d6d2],
   raptor: [0x3f3a24, 0x6b6240, 0xaa9b72],
   dragon: [0x2a1a1a, 0x432622, 0x8c7050],
 };
@@ -228,11 +227,6 @@ const MARKS: Readonly<Record<string, Paint>> = {
     c.over(0xcfc9be, head * ramp(nose.y - 0.035 - p.y, 0, 0.04) * 0.7);
     extra.bare = Math.max(extra.bare, pad);
     extra.fur *= 1 + ear * 1.4;
-  },
-  shark({ p, n, belly }, _, c) {
-    // The line between slate and white is ragged and hard: the one coat that does not blend.
-    c.over(0x3c464f, ramp(n.y, 0.1, 0.7) * (1 - ramp(belly, 0.4, 0.6)) * 0.8);
-    c.over(0x2c343b, ramp(mark(37, p, 0.3), 0.5, 0.8) * (1 - belly) * 0.4);
   },
   raptor({ p, n }, _, c) {
     c.over(0x8d7f52, ramp(mark(41, p, 0.08), 0.5, 0.75) * 0.5);

@@ -42,7 +42,7 @@ describe('a real coat', () => {
   it('has bare skin on its nose, and hair on its back only if it is a beast with hair', () => {
     for (const { id } of LAUNCH_ANIMALS) {
       const back = hideAt(id, on(0, 0.9, 0, [0, 1, 0]), face);
-      expect(back.fur > 0, id).toBe(!['frog', 'penguin', 'shark', 'raptor', 'dragon'].includes(id));
+      expect(back.fur > 0, id).toBe(!['frog', 'penguin', 'raptor', 'dragon'].includes(id));
     }
     const nose = hideAt('wolf', on(0, 1.28, 0.36, [0, 0, 1], 'head'), face);
     expect(nose.bare).toBeGreaterThan(0.9);

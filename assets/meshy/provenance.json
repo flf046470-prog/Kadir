@@ -538,19 +538,6 @@
       "generatedAt": "2026-10-02T18:33:25.543Z",
       "source": "Meshy AI text-to-3d preview"
     },
-    "animals/shark.glb": {
-      "taskId": "01a0fddf-2945-73cf-b1a3-324db40a5abe",
-      "prompt": "an anthropomorphic great white shark standing upright on two legs like a person in an A-pose, arms held straight down and out from the body, legs straight and slightly apart, shark head with a flat snout, tall dorsal fin on its back, tail fin hanging behind, looking straight forward, full body, single animal, anatomically plausible proportions, clean game-ready model, one smooth closed surface, no base, no ground plane, no pedestal",
-      "negativePrompt": "multiple animals, baby, cub, base, pedestal, ground plane, text, watermark, chibi, oversized head, clothing, armor, accessories, saddle, weapon, wings",
-      "targetPolycount": 12000,
-      "options": {
-        "symmetry_mode": "on",
-        "pose_mode": "a-pose"
-      },
-      "credits": 20,
-      "generatedAt": "2026-10-02T18:28:39.716Z",
-      "source": "Meshy AI text-to-3d preview"
-    },
     "animals/dragon.glb": {
       "taskId": "01a0fddf-5951-747a-9bff-f13ac5d94af5",
       "prompt": "an anthropomorphic dragon standing upright on two legs like a person in an A-pose, arms held straight down and out from the body, legs straight and slightly apart, long neck, small horns, pointed ears, scaly body, long thin tail hanging behind, no wings, looking straight forward, full body, single animal, anatomically plausible proportions, clean game-ready model, one smooth closed surface, no base, no ground plane, no pedestal",
