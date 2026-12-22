@@ -94,15 +94,18 @@ const KEY_ART = [
 /** Rounds to try before giving up on a shot with another player in it. */
 const ATTEMPTS = 6;
 const SHOTS = [
+  // `round` is the practice round to start from, measured headless: in round 0 of the chase nobody is
+  // near and in sight for its first 20 s, in round 4 somebody is for 92 % of them; in round 7 of the
+  // cage the one filming is on the first card and not on the bench.
   // Maps as on Steam, chosen by measured share of time with somebody close and in sight
   // (CLAUDE.md, "Which map a screenshot is shot on is measured"). Meta wants first-person shots and
   // allows one or two third-person ones, so four are the flat-screen first-person view — the eyes
   // a headset player has, though not a headset's own render — and one keeps the kangaroo in frame.
-  { file: '01-kangaroo-chase.png', mode: 'Kangaroo Chase', map: 'Jungle World', view: 'first' },
+  { file: '01-kangaroo-chase.png', mode: 'Kangaroo Chase', map: 'Jungle World', view: 'first', round: 4 },
   { file: '02-the-hunt.png', mode: 'The Hunt', map: 'Outback Station', view: 'first' },
   { file: '03-roo-ball.png', mode: 'Roo Ball', map: 'Jungle World', view: 'first' },
   { file: '04-king-of-the-hill.png', mode: 'King of the Hill', map: 'Glacier World', view: 'third' },
-  { file: '05-cage-fight.png', mode: 'Cage Fight', map: 'Jungle World', view: 'first' },
+  { file: '05-cage-fight.png', mode: 'Cage Fight', map: 'Jungle World', view: 'first', round: 7 },
 ];
 const SHOT_SIZE = { width: 2560, height: 1440 };
 
@@ -230,7 +233,7 @@ for (const shot of SHOTS.filter((s) => ONLY === null || s.file.startsWith(ONLY))
     await pinStoreQuality(context, shot.view);
     await context.addInitScript(timeControlSource());
     // A practice round's seed is its number, so a new page would start the same round again.
-    await context.addInitScript(`window.__kcRound = ${attempt}`);
+    await context.addInitScript(`window.__kcRound = ${(shot.round ?? 0) + attempt}`);
     const page = await context.newPage();
     page.setDefaultTimeout(180_000);
     try {
