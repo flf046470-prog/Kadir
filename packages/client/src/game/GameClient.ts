@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {
+import { asSkyMoment, skyAt,
   Bot,
   Buttons,
   MicGate,
@@ -18,7 +18,7 @@ import {
   zoneAt,
   secretKey,
 } from '@kc/core';
-import type {
+import type { SkyMoment,
   ReportReason,
   EntitySnapshot,
   InputIntent,
@@ -46,6 +46,8 @@ import { ModeMarkers } from '../render/ModeMarkers.js';
 import { SecretsView } from '../render/Secrets.js';
 import { CrocView } from '../render/Croc.js';
 import { MoversView } from '../render/MoversView.js';
+import { WeatherView } from '../render/Weather.js';
+import { SKY_LOOKS } from '../render/moments.js';
 import { VinesView, vineGrip } from '../render/Vines.js';
 import type { VineGrip } from '../render/Vines.js';
 import { BodyView } from '../render/Bodies.js';
@@ -238,6 +240,9 @@ export class GameClient {
   /** The map's swinging vines, who is on them this frame, and which each player was on last. */
   private vines: VinesView;
   private moversView: MoversView;
+  private weather: WeatherView;
+  /** Practice rounds played: the server counts a room's, nobody counts these. */
+  private soloRounds = 0;
   private vineGrips: VineGrip[] = [];
   private readonly lastVine = new Map<string, number>();
   private interpolation = new InterpolationBuffer();
@@ -340,6 +345,7 @@ export class GameClient {
     this.renderer.scene.add(this.vines.mesh);
     this.moversView = new MoversView(this.level, this.options.profileForQuality.shadows);
     this.renderer.scene.add(this.moversView.group);
+    this.weather = this.makeWeather();
 
     this.sim = new Simulation({ level: this.level, modeId: this.modeId });
     this.audio.applySettings(this.settings);
@@ -373,6 +379,7 @@ export class GameClient {
       onChatRejected: (message) => this.callbacks.onChat('', message, 'system', true),
       onVoiceSignal: (fromId, payload, kind) => void this.voice.handleSignal(fromId, payload, kind),
       onRoomState: (state) => {
+        this.setSky(asSkyMoment(state.sky));
         this.roomCode = state.roomCode;
         // `?? []` because the wire is not a type system. A server older than the lobby list sends
         // this message without `players`, and the client reading `.length` off it threw a page
@@ -805,6 +812,7 @@ export class GameClient {
       this.useLevel(practiceLevelFor(levelId, listLevels().map((l) => l.id), this.level.id));
     }
     this.modeId = modeId;
+    this.setSky(skyAt(this.level.id, this.soloRounds++, modeId));
     this.sim = new Simulation({ level: this.level, modeId, seed: 1234 });
     this.bots = [];
     this.clearRemotes();
@@ -909,7 +917,7 @@ export class GameClient {
     this.tuning.applyTo(this.sim);
   }
 
-  private handleWelcome(message: { playerId: string; serverTick: number; modeId: string; players: RosterEntry[]; roomCode: string; isPrivate: boolean; levelId: string; levelSeed: number; iceServers?: IceServerConfig[]; isModerator?: boolean }): void {
+  private handleWelcome(message: { playerId: string; serverTick: number; modeId: string; players: RosterEntry[]; roomCode: string; isPrivate: boolean; levelId: string; levelSeed: number; sky?: string; iceServers?: IceServerConfig[]; isModerator?: boolean }): void {
     // A real match starts: the server owns the configs from here on.
     this.soloPractice = false;
     // Before any call is placed: a relay configured on the server is what connects players behind
@@ -931,6 +939,7 @@ export class GameClient {
     // would have put half a room in the wrong world the moment a second one did — every collision
     // disagreeing with the server, on a map the player was not looking at.
     this.useLevel(message.levelId);
+    this.setSky(asSkyMoment(message.sky));
 
     // Rebuild the local simulation to match the server's world and clock exactly.
     this.sim = new Simulation({ level: this.level, modeId: message.modeId, seed: message.levelSeed });
@@ -1142,6 +1151,9 @@ export class GameClient {
     this.renderer.scene.add(this.vines.mesh);
     this.moversView = new MoversView(this.level, this.options.profileForQuality.shadows);
     this.renderer.scene.add(this.moversView.group);
+    this.weather.dispose();
+    this.weather = this.makeWeather();
+    this.weather.set(this.renderer.currentMoment);
     this.lastVine.clear();
     // Dust hanging where the old map's ground was would hang in mid-air over the new one.
     this.effects.clear();
@@ -1149,6 +1161,21 @@ export class GameClient {
     // The old map's zone is meaningless in the new one, and `updateZone` only acts on a change.
     this.darkness = 0;
     this.audio.setAmbience(null);
+  }
+
+  private makeWeather(): WeatherView {
+    // Nothing falling costs a triangle's worth of thought, but a headset draws every drop twice.
+    const { foliageBudget } = this.renderer.currentProfile;
+    const weather = new WeatherView(this.level, foliageBudget >= 240 ? 1 : foliageBudget >= 160 ? 0.7 : 0.4);
+    this.renderer.scene.add(weather.group);
+    return weather;
+  }
+
+  /** The sky over this round. */
+  setSky(moment: SkyMoment): void {
+    if (moment === this.renderer.currentMoment) return;
+    this.renderer.setMoment(moment);
+    this.weather.set(moment);
   }
 
   private ensureLocalAvatar(): void {
@@ -1630,10 +1657,13 @@ export class GameClient {
     const target = sample ? sample.zone.darkness * sample.weight : 0;
     this.darkness += (target - this.darkness) * Math.min(1, dt * 2.2);
     this.renderer.setDarkness(this.darkness);
-    this.effects.setDarkness(this.darkness);
+    this.effects.setDarkness(Math.max(this.darkness, SKY_LOOKS[this.renderer.currentMoment].dim));
     // The eye that sees, not the player's head: a third-person camera dips under on its own.
     const eye = this.input.kind === 'vr' ? this.eyeWorld : this.renderer.camera.getWorldPosition(this.tmpVec);
     const depth = depthAt(this.level.pools, eye);
+    this.weather.update(eye, performance.now() / 1000);
+    this.weather.group.visible = depth <= 0;
+    this.audio.setWeather(this.renderer.currentMoment, this.weather.covered(eye.x, eye.y, eye.z));
     this.renderer.setUnderwater(depth);
     this.audio.setUnderwater(depth > 0 ? 1 : 0);
   }
@@ -1845,6 +1875,7 @@ export class GameClient {
     this.effects.dispose();
     this.bodyView.dispose();
     this.croc.dispose();
+    this.weather.dispose();
     this.contactShadows.dispose();
     this.modeMarkers.dispose();
     this.secrets.dispose();

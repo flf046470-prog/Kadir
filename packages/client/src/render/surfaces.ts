@@ -214,11 +214,15 @@ export function disposeSurfaceTextures(): void {
  * faces cross-fade rather than switching, which is what removes the hard line a projection-per-face
  * approach leaves behind.
  */
+/** The weather as every surface of the world sees it: how wet it lies, 0..1. One object, so it is set once. */
+export const WETNESS = { value: 0 };
+
 function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, withNormal: boolean, varied: boolean, frost: boolean): void {
   material.onBeforeCompile = (shader) => {
     if (varied) shader.defines = { ...shader.defines, TRI_VARIED: '' };
     if (varied && frost) shader.defines = { ...shader.defines, TRI_FROST: '' };
     shader.uniforms.uTriplanarScale = { value: 1 / tile };
+    shader.uniforms.uWet = WETNESS;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -261,9 +265,11 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
         '#include <common>',
         `#include <common>
          uniform float uTriplanarScale;
+         uniform float uWet;
          varying vec3 vTriWorld;
          varying vec3 vTriNormal;
 
+         float triWet() { return uWet * smoothstep( 0.2, 0.8, vTriNormal.y ); }
          vec3 triWeights() {
            // Power 4 keeps each face dominant across most of its area and confines the blend to a
            // narrow band at the corner; lower powers wash the whole surface into a triple average.
@@ -365,6 +371,8 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
              sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, vec3( 0.88, 0.93, 0.97 ), triFrostAmt );
            #endif
            diffuseColor *= sampledDiffuseColor;
+           // Water fills the pores that scattered the light: wet ground is darker before it is shinier.
+           diffuseColor.rgb *= 1.0 - 0.36 * triWet();
          #endif`,
       )
       .replace(
@@ -385,7 +393,17 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
            roughnessFactor *= triOrm.g;
          #endif
          // Frost is matte where the ice under it is glossy.
-         roughnessFactor = mix( roughnessFactor, 0.78, triFrostAmt );`,
+         roughnessFactor = mix( roughnessFactor, 0.78, triFrostAmt );
+         {
+           float wet = triWet();
+           #ifdef TRI_VARIED
+             // And it lies in pools where the ground has a mind to hold it.
+             float pool = smoothstep( 0.52, 0.66, triNoise( triPlace() / 3.3 + 17.0 ) ) * smoothstep( 0.9, 0.98, vTriNormal.y );
+             roughnessFactor = mix( roughnessFactor, mix( roughnessFactor * 0.55, 0.07, pool ), wet );
+           #else
+             roughnessFactor *= 1.0 - 0.45 * wet;
+           #endif
+         }`,
       )
       .replace(
         '#include <metalnessmap_fragment>',

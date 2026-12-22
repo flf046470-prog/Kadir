@@ -1,10 +1,13 @@
 import * as THREE from 'three';
-import type { LevelDef, QualityTier, Settings } from '@kc/core';
+import type { LevelDef, QualityTier, Settings, SkyMoment } from '@kc/core';
 import { profileFor } from '../platform/Platform.js';
 import type { PerformanceProfile, PlatformKind } from '../platform/Platform.js';
 import { isDemotion, nextTier } from './governor.js';
 import { buildPostChain, disposePostChain, resizePostChain, type PostChain } from './postChain.js';
 import { buildSkyEnvironment } from './sky.js';
+import { DAY_LIGHT, SKY_LOOKS } from './moments.js';
+import { RAIN_ON_WATER } from './Water.js';
+import { WETNESS } from './surfaces.js';
 import { underwaterLook } from './underwater.js';
 import { SKY_PHOTOS, loadSkyPhoto, skyRotation } from './hdriSky.js';
 
@@ -33,7 +36,13 @@ const SUN_BASE = 1.9;
  * onto it. Azimuth is kept close to the original (27.3° vs 28.5°) so the change is depth, not
  * direction.
  */
-const SUN_OFFSET = new THREE.Vector3(58, 45, 30);
+const SUN_OFFSET = new THREE.Vector3(DAY_LIGHT.x, DAY_LIGHT.y, DAY_LIGHT.z);
+
+interface Offset {
+  x: number;
+  y: number;
+  z: number;
+}
 
 /**
  * Where the sun sits for a given focus point. Pure and exported so the angle itself is checkable
@@ -41,8 +50,8 @@ const SUN_OFFSET = new THREE.Vector3(58, 45, 30);
  * writing `sun.position.set(...)` by hand, which is exactly how `(48, 80, 26)` and `x + 48, 80, z +
  * 26` were still two numbers agreeing with each other by coincidence rather than by construction.
  */
-export function sunPositionFor(targetX: number, targetZ: number): { x: number; y: number; z: number } {
-  return { x: targetX + SUN_OFFSET.x, y: SUN_OFFSET.y, z: targetZ + SUN_OFFSET.z };
+export function sunPositionFor(targetX: number, targetZ: number, from: Offset = SUN_OFFSET): Offset {
+  return { x: targetX + from.x, y: from.y, z: targetZ + from.z };
 }
 
 /** Half the width of ground the shadow map covers. */
@@ -58,15 +67,15 @@ export const SHADOW_LEAD = 22;
  * still reaches 67 m into the view. And it moves in whole texels as the light sees them: moved
  * freely, every edge crawls as the player walks, which a coarser map had hidden.
  */
-export function shadowFocusFor(x: number, z: number, yaw: number, mapSize: number): { x: number; z: number } {
+export function shadowFocusFor(x: number, z: number, yaw: number, mapSize: number, sun: Offset = SUN_OFFSET): { x: number; z: number } {
   const texel = (SHADOW_EXTENT * 2) / mapSize;
   const fx = x + Math.sin(yaw) * SHADOW_LEAD;
   const fz = z + Math.cos(yaw) * SHADOW_LEAD;
   // The light's sideways axis lies flat; a step along its other one is foreshortened by its height.
-  const flat = Math.hypot(SUN_OFFSET.x, SUN_OFFSET.z);
-  const hx = SUN_OFFSET.x / flat;
-  const hz = SUN_OFFSET.z / flat;
-  const steep = SUN_OFFSET.y / Math.hypot(flat, SUN_OFFSET.y);
+  const flat = Math.hypot(sun.x, sun.z);
+  const hx = sun.x / flat;
+  const hz = sun.z / flat;
+  const steep = sun.y / Math.hypot(flat, sun.y);
   const across = Math.round((fx * -hz + fz * hx) / texel) * texel;
   const along = Math.round((fx * hx + fz * hz) / (texel / steep)) * (texel / steep);
   return { x: across * -hz + along * hx, z: across * hx + along * hz };
@@ -166,6 +175,7 @@ export class Renderer {
   /** Scratch for the sRGB components of the sky, so `setDarkness` allocates nothing per frame. */
   private skyRgb = { r: 1, g: 1, b: 1 };
   private darkness = 0;
+  private moment: SkyMoment = 'day';
   private viewReach = 0;
   /**
    * The level's image-based lighting, rebuilt per level and disposed with the old one.
@@ -176,6 +186,8 @@ export class Renderer {
   private environment: THREE.Texture | null = null;
   /** The map's photographed sky, once it has loaded — see `hdriSky.ts`. Null means the gradient. */
   private skyPhoto: THREE.DataTexture | null = null;
+  /** Which sky the fog's colour was measured from; null while it is the level's flat one. */
+  private skyPhotoMoment: SkyMoment | null = null;
   /** Which level a sky download belongs to, so a slow one cannot land on the next map. */
   private skyLevelId = '';
   private disposed = false;
@@ -344,11 +356,36 @@ export class Renderer {
     // Back to the gradient until this map's photographed sky arrives (if it has one).
     this.skyPhoto?.dispose();
     this.skyPhoto = null;
+    this.skyPhotoMoment = null;
     this.scene.backgroundRotation.set(0, 0, 0);
     this.scene.environmentRotation.set(0, 0, 0);
     this.skyLevelId = level.id;
+    this.light();
     void this.applySkyPhoto(level.id);
     this.setDarkness(0);
+  }
+
+  /** Put another sky over the map that is loaded. The gradient stands in until its photograph is here. */
+  setMoment(moment: SkyMoment): void {
+    if (moment === this.moment) return;
+    this.moment = moment;
+    this.light();
+    if (this.skyLevelId) void this.applySkyPhoto(this.skyLevelId);
+    this.setDarkness(this.darkness);
+  }
+
+  get currentMoment(): SkyMoment {
+    return this.moment;
+  }
+
+  private light(): void {
+    const look = SKY_LOOKS[this.moment];
+    this.sun.color.setHex(look.colour);
+    this.hemi?.color.setHex(look.sky);
+    const at = sunPositionFor(this.sun.target.position.x, this.sun.target.position.z, look.light);
+    this.sun.position.set(at.x, at.y, at.z);
+    WETNESS.value = look.wet;
+    RAIN_ON_WATER.value = look.wet;
   }
 
   /**
@@ -366,7 +403,8 @@ export class Renderer {
    * edge, and a player needs to see the ledge they are about to jump to.
    */
   setDarkness(darkness: number): void {
-    const values = darknessValues(darkness, this.baseFogDensity);
+    const look = SKY_LOOKS[this.moment];
+    const values = darknessValues(darkness, this.baseFogDensity * look.fog);
     this.darkness = values.amount;
 
     // Scaled in sRGB, not linear, because `skyScale` is a statement about how dark the sky should
@@ -376,10 +414,12 @@ export class Renderer {
     // reading as an overcast afternoon. Converting out, scaling, and converting back makes the
     // number mean what the zone data intends.
     this.baseSkyColor.getRGB(this.skyRgb, THREE.SRGBColorSpace);
+    // A photograph brings its own colour; the flat sky is the day's, and is tinted towards this one.
+    const tint = this.skyPhotoMoment === this.moment ? [1, 1, 1] as const : look.tint;
     const sky = new THREE.Color().setRGB(
-      this.skyRgb.r * values.skyScale,
-      this.skyRgb.g * values.skyScale,
-      this.skyRgb.b * values.skyScale,
+      this.skyRgb.r * values.skyScale * tint[0],
+      this.skyRgb.g * values.skyScale * tint[1],
+      this.skyRgb.b * values.skyScale * tint[2],
       THREE.SRGBColorSpace,
     );
     // With a photographed sky the panorama stays and is dimmed instead; `skyScale` is a statement
@@ -392,8 +432,10 @@ export class Renderer {
       fog.density = values.fogDensity;
     }
 
-    if (this.hemi) this.hemi.intensity = values.hemiIntensity;
-    this.sun.intensity = values.sunIntensity;
+    if (this.hemi) this.hemi.intensity = values.hemiIntensity * look.hemi;
+    this.sun.intensity = values.sunIntensity * look.sun;
+    // Dry in the cave, whatever it is doing outside.
+    WETNESS.value = look.wet * (1 - Math.min(1, values.amount * 1.3));
     // The environment lights every surface from every direction, so it has to dim with the rest or
     // a cave is simply a room with thicker fog. Missing this is how the first build with IBL threw
     // away the whole darkness feature without changing a line of it.
@@ -533,8 +575,8 @@ export class Renderer {
   /** Keep the shadow frustum over what the player is looking at — one cascade is enough at this scale. */
   updateShadowFocus(playerX: number, playerZ: number, yaw: number): void {
     if (!this.profile.shadows) return;
-    const { x, z } = shadowFocusFor(playerX, playerZ, yaw, this.profile.shadowMapSize);
-    const sunPos = sunPositionFor(x, z);
+    const { x, z } = shadowFocusFor(playerX, playerZ, yaw, this.profile.shadowMapSize, SKY_LOOKS[this.moment].light);
+    const sunPos = sunPositionFor(x, z, SKY_LOOKS[this.moment].light);
     this.sun.position.set(sunPos.x, sunPos.y, sunPos.z);
     this.sun.target.position.set(x, 0, z);
     this.sun.target.updateMatrixWorld();
@@ -548,14 +590,16 @@ export class Renderer {
    * afford a 1024×512 half-float panorama and its PMREM either.
    */
   private async applySkyPhoto(levelId: string): Promise<void> {
-    const photo = SKY_PHOTOS[levelId];
+    const moment = this.moment;
+    const look = SKY_LOOKS[moment];
+    const photo = look.photo ?? SKY_PHOTOS[levelId];
     if (!photo || this.profile.textureDetail === 'none') return;
     const loaded = await loadSkyPhoto(photo);
-    if (!loaded || this.disposed || this.skyLevelId !== levelId) {
+    if (!loaded || this.disposed || this.skyLevelId !== levelId || this.moment !== moment) {
       loaded?.texture.dispose();
       return;
     }
-    const lightDirection = new THREE.Vector3().copy(SUN_OFFSET).normalize();
+    const lightDirection = new THREE.Vector3(look.light.x, look.light.y, look.light.z).normalize();
     const rotation = skyRotation(loaded.analysis.sunAzimuth, lightDirection);
     this.scene.backgroundRotation.set(0, rotation, 0);
     this.scene.environmentRotation.set(0, rotation, 0);
@@ -569,6 +613,7 @@ export class Renderer {
 
     this.skyPhoto?.dispose();
     this.skyPhoto = loaded.texture;
+    this.skyPhotoMoment = moment;
     // Fog fades distant geometry into the photographed horizon, not into the level's flat colour:
     // a fog that is not the sky's own horizon draws a seam round the whole map.
     this.baseSkyColor.copy(loaded.horizon);

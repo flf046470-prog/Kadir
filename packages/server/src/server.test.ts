@@ -361,6 +361,19 @@ describe('Room', () => {
     expect(room.currentModeId).toBe('parkour');
     expect(room.playerCount).toBe(2);
   });
+
+  it('puts everybody in a round under one sky, and another over a later one', async () => {
+    const a = await joinPlayer(harness.accounts, room, 'a');
+    const seen = new Set<string | undefined>();
+    for (let i = 0; i < 5; i++) {
+      room.startNextRound();
+      seen.add(a.socket.last('room')?.sky);
+    }
+    expect(seen.size).toBeGreaterThan(1);
+    expect(seen.has(undefined)).toBe(false);
+    const late = await joinPlayer(harness.accounts, room, 'late');
+    expect(late.socket.last('welcome')?.sky).toBe(a.socket.last('room')?.sky);
+  });
 });
 
 describe('server-authoritative progression', () => {

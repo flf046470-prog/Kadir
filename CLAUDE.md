@@ -4313,3 +4313,16 @@ stay withheld by `conceals`. Bots, 8 rounds a map × 6: it caught 2–5 of 5, an
   `onBeforeCompile`**: copy it, or the fur comes back as plastic.
 - `addModePortals` holds the ring of doors to 12.4 m: at thirteen it grew into the cage.
 - `voiceLevel` comes from the client, so a modified one can talk unheard. It is not a security boundary.
+
+## Skies: sunset, night, rain and snow
+
+`skyAt(levelId, round, modeId)` (`core/world/skies.ts`) says which sky a round is under; the server sends it
+in `welcome` and `room` (`sky`), practice counts its own rounds and opens by day. Looks only: rain makes
+nothing slippery. `render/moments.ts` holds each one's photograph, light and fog; the Bunyip is always night.
+
+- Three Poly Haven skies shared by all maps, fetched only when needed. A night at a photograph's own
+  brightness was black on the ground; it is about a quarter of a day.
+- The sunset's light is 21° up, not the photograph's 2°: lower, every floor is in its walls' shadow.
+- `render/Weather.ts` drops end at a measured roof map, so it rains on the forest and not in the cave, and
+  the sound goes dull under a roof. `WETNESS` and `RAIN_ON_WATER` are single uniform objects every
+  world material shares. All of it is one or two draw calls.

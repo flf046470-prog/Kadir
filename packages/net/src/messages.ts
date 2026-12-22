@@ -123,6 +123,8 @@ export type ClientMessage =
 
 export interface ServerWelcome {
   t: 'welcome';
+  /** The sky over this round (`SkyMoment`). Looks only. */
+  sky?: string;
   playerId: string;
   roomCode: string;
   isPrivate: boolean;
@@ -264,6 +266,8 @@ export interface LobbyPlayer {
 
 export interface ServerRoomState {
   t: 'room';
+  /** The sky over this round (`SkyMoment`): it changes with the round. */
+  sky?: string;
   roomCode: string;
   isPrivate: boolean;
   modeId: string;

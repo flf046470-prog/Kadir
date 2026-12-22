@@ -6,3 +6,4 @@ export * from './glacier.js';
 export * from './outback.js';
 export * from './zone.js';
 export * from './movers.js';
+export * from './skies.js';

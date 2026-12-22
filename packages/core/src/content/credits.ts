@@ -133,6 +133,24 @@ export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
     licence: 'CC0-1.0',
     sourceUrl: 'https://polyhaven.com/a/sunflowers_puresky',
   },
+  {
+    work: 'Belfast Sunset (Pure Sky) — the sunset over every map',
+    author: 'Dimitrios Savva; processing by Greg Zaal, sky edits by Jarod Guest (Poly Haven)',
+    licence: 'CC0-1.0',
+    sourceUrl: 'https://polyhaven.com/a/belfast_sunset_puresky',
+  },
+  {
+    work: 'Kloppenheim 02 (Pure Sky) — the night over every map',
+    author: 'Greg Zaal; sky edits by Jarod Guest (Poly Haven)',
+    licence: 'CC0-1.0',
+    sourceUrl: 'https://polyhaven.com/a/kloppenheim_02_puresky',
+  },
+  {
+    work: 'Overcast Soil (Pure Sky) — the sky it rains and snows from',
+    author: 'Sergej Majboroda; sky edits by Jarod Guest (Poly Haven)',
+    licence: 'CC0-1.0',
+    sourceUrl: 'https://polyhaven.com/a/overcast_soil_puresky',
+  },
   // Credited whatever the account's tier: Meshy licenses free-tier output under CC BY 4.0, and the
   // props shipped for weeks without this line, which is exactly the attribution that licence asks for.
   {

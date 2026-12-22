@@ -4,7 +4,7 @@ import { MusicPlayer } from './Music.js';
 import { LOOP_FILES, SAMPLE_FILES, SampleBank, landingFamily, loopFor } from './samples.js';
 import type { SampleFamily } from './samples.js';
 import type { Mood } from './score.js';
-import type { SimEvent, SurfaceMaterial, Settings, ZoneDef } from '@kc/core';
+import type { SkyMoment, SimEvent, SurfaceMaterial, Settings, ZoneDef } from '@kc/core';
 
 export type AmbienceKind = ZoneDef['ambience'];
 
@@ -44,6 +44,7 @@ export class AudioSystem {
   /** Everything but voices goes through here: with your head under water it is what muffles the world. */
   private muffle: BiquadFilterNode | null = null;
   private under = 0;
+  private weather: { kind: 'rain' | 'snow'; gain: GainNode; roof: BiquadFilterNode; sources: AudioScheduledSourceNode[]; covered: boolean | null } | null = null;
   private buses: Record<'sfx' | 'music' | 'voice', GainNode> | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private settings: Settings | null = null;
@@ -718,6 +719,65 @@ export class AudioSystem {
   }
 
   /** How far under water the listener's eyes are, 0 to 1: only voices stay clear, because they are play. */
+  /**
+   * Rain or wind over the zone's own bed. Under a roof it is the same rain further off: quieter, and
+   * without its top, which is what a roof takes out of it.
+   */
+  setWeather(moment: SkyMoment, covered: boolean): void {
+    const kind = moment === 'rain' || moment === 'snow' ? moment : null;
+    const ctx = this.ctx;
+    const bus = this.buses?.sfx;
+    if (!ctx || !bus || !this.noiseBuffer) return;
+    if (this.weather && this.weather.kind !== kind) {
+      const old = this.weather;
+      this.weather = null;
+      old.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.6);
+      for (const s of old.sources) s.stop(ctx.currentTime + 3);
+    }
+    if (!kind) return;
+    if (!this.weather) {
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const roof = ctx.createBiquadFilter();
+      roof.type = 'lowpass';
+      roof.frequency.value = 9000;
+      roof.connect(gain).connect(bus);
+      // Layers at paces that never line up, or a one-second noise ticks.
+      const layers = kind === 'rain' ? [[0.83, 1100, 0.5, 0.75], [1.19, 3600, 0.7, 0.6], [0.31, 420, 0.8, 0.5]] : [[0.23, 330, 1.1, 0.9], [0.37, 620, 1.6, 0.45]];
+      const sources: AudioScheduledSourceNode[] = [];
+      for (const [rate, centre, q, level] of layers as [number, number, number, number][]) {
+        const source = ctx.createBufferSource();
+        source.buffer = this.noiseBuffer;
+        source.loop = true;
+        source.playbackRate.value = rate;
+        const band = ctx.createBiquadFilter();
+        band.type = 'bandpass';
+        band.frequency.value = centre;
+        band.Q.value = q;
+        const amount = ctx.createGain();
+        amount.gain.value = level;
+        source.connect(band).connect(amount).connect(roof);
+        source.start();
+        sources.push(source);
+        if (kind === 'snow') {
+          // Gusts.
+          const gust = ctx.createOscillator();
+          gust.frequency.value = 0.07 + rate * 0.13;
+          const depth = ctx.createGain();
+          depth.gain.value = level * 0.6;
+          gust.connect(depth).connect(amount.gain);
+          gust.start();
+          sources.push(gust);
+        }
+      }
+      this.weather = { kind, gain, roof, sources, covered: null };
+    }
+    if (this.weather.covered === covered) return;
+    this.weather.covered = covered;
+    this.weather.gain.gain.setTargetAtTime((kind === 'rain' ? 0.16 : 0.1) * (covered ? 0.45 : 1), ctx.currentTime, 0.5);
+    this.weather.roof.frequency.setTargetAtTime(covered ? 700 : 9000, ctx.currentTime, 0.4);
+  }
+
   setUnderwater(amount: number): void {
     const a = amount > 0.5 ? 1 : 0;
     if (a === this.under || !this.ctx || !this.muffle) return;

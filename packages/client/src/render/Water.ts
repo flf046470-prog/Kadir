@@ -82,8 +82,26 @@ varying float vWaterUp;
 uniform sampler2D uWaterNormal;
 uniform float uWaterTime;
 uniform vec3 uWaterDeep;
+uniform float uWaterRain;
 float waterFoam;
 ${RIPPLE_GLSL}
+// Rain on it: a ring opening in every cell of two grids, each on its own beat.
+vec2 rainRipple( vec2 p ) {
+  vec2 sum = vec2( 0.0 );
+  for ( int k = 0; k < 2; k++ ) {
+    vec2 q = p * ( k == 0 ? 2.3 : 3.1 ) + float( k ) * 7.7;
+    vec2 cell = floor( q );
+    vec3 h = fract( sin( vec3( dot( cell, vec2( 127.1, 311.7 ) ), dot( cell, vec2( 269.5, 183.3 ) ), dot( cell, vec2( 419.2, 371.9 ) ) ) ) * 43758.5 );
+    float beat = uWaterTime * 1.7 + h.z * 9.0;
+    vec2 drop = 0.3 + 0.4 * fract( h.xy + floor( beat ) * vec2( 0.37, 0.71 ) );
+    vec2 off = fract( q ) - drop;
+    float d = length( off );
+    float age = fract( beat );
+    float front = d - age * 0.34;
+    sum += off / max( d, 0.02 ) * sin( front * 52.0 ) * exp( -front * front * 380.0 ) * ( 1.0 - age );
+  }
+  return sum;
+}
 vec3 waterRipple( vec2 p ) {
   // Along the channel, whichever way it runs, and a slower cross layer so the two never settle into
   // one pattern sliding by.
@@ -99,6 +117,7 @@ vec3 ripple = waterRipple( vWaterWorld.xz );
 vec3 rings = vWaterUp > 0.5 ? bodyRipples( vWaterWorld.xz ) : vec3( 0.0 );
 float chop = length( ripple.xy );
 ripple.xy += rings.xy;
+if ( uWaterRain > 0.0 && vWaterUp > 0.5 ) ripple.xy += rainRipple( vWaterWorld.xz ) * uWaterRain * 0.55;
 {
   vec2 toBank = vWaterHalf - abs( vWaterAt );
   // The bank wanders by the ripples, so no foam line is ruled straight.
@@ -125,6 +144,9 @@ if ( vWaterUp > 0.5 ) {
   float glance = pow( 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 5.0 );
   diffuseColor.a = mix( diffuseColor.a, 0.97, 0.02 + 0.98 * glance );
 }`;
+
+/** How hard it is raining, 0..1, on every water there is. */
+export const RAIN_ON_WATER = { value: 0 };
 
 export interface WaterOptions {
   shallow: THREE.ColorRepresentation;
@@ -154,6 +176,7 @@ export function createWaterMaterial({ shallow, deep, opacity, ripples = new Ripp
       uWaterTime: time,
       uRipples: { value: ripples.uniform },
       uRippleCount: ripples.count,
+      uWaterRain: RAIN_ON_WATER,
       uWaterDeep: { value: new THREE.Color(deep) },
     });
     shader.vertexShader = shader.vertexShader

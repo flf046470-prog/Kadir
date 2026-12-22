@@ -27,6 +27,7 @@ import {
   enterActiveEvents,
   evaluateEvents,
   concealedFrom,
+  skyAt,
 } from '@kc/core';
 import type {
   InputIntent,
@@ -39,6 +40,7 @@ import type {
   PlayerSnapshot,
   SanctionStore,
   SimEvent,
+  SkyMoment,
   Snapshot,
 } from '@kc/core';
 import {
@@ -139,6 +141,8 @@ export class Room {
   private readonly moderationService: ModerationService | undefined;
   private readonly hooks: RoomHooks | undefined;
   private resultsSent = false;
+  /** Rounds played, from somewhere in the cycle, so that not every room opens on the same sky. */
+  private round: number;
   private modeId: string;
   /** Non-null only in a room running player-authored house rules. */
   private modeConfig: ModeConfig | null;
@@ -146,6 +150,7 @@ export class Room {
 
   constructor(options: RoomOptions) {
     this.code = options.code;
+    this.round = hashString(options.code) % 5;
     this.isPrivate = options.isPrivate;
     this.maxPlayers = options.maxPlayers;
     this.snapshotIntervalTicks = options.snapshotIntervalTicks;
@@ -243,6 +248,7 @@ export class Room {
 
     socket.sendJson({
       t: 'welcome',
+      sky: this.sky,
       playerId: profile.playerId,
       roomCode: this.code,
       isPrivate: this.isPrivate,
@@ -617,12 +623,17 @@ export class Room {
       });
   }
 
+  private get sky(): SkyMoment {
+    return skyAt(this.level.id, this.round, this.modeId);
+  }
+
   /** Rotate to the most-voted mode and rebuild the simulation for a fresh round. */
   startNextRound(): void {
     // A room with house rules keeps them: a vote there would be a vote to leave the variant the
     // host set up, which is not what "next round" means in a private room.
     const nextMode = this.modeConfig ? this.modeId : (this.winningVote() ?? this.modeId);
     this.modeId = nextMode;
+    this.round++;
     this.resultsSent = false;
     this.sim = new Simulation({
       level: this.level,
@@ -700,6 +711,7 @@ export class Room {
     }
     this.broadcast({
       t: 'room',
+      sky: this.sky,
       roomCode: this.code,
       isPrivate: this.isPrivate,
       modeId: this.modeId,
