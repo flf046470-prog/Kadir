@@ -2,7 +2,7 @@ import type { Vec3 } from '../math/vec3.js';
 import type { Collider, SurfaceMaterial } from '../physics/types.js';
 
 /** What kind of loose physical object a level places. Behaviour lives in `bodies/`, not here. */
-export type BodyKind = 'football' | 'beachball' | 'rooball' | 'croc';
+export type BodyKind = 'football' | 'beachball' | 'rooball' | 'croc' | 'nugget' | 'yowie';
 
 export interface BodySpawn {
   kind: BodyKind;
@@ -163,6 +163,7 @@ export const LOBBY_MODE_IDS = [
   'cannonball',
   'croc-crossing',
   'bunyip',
+  'night-haul',
 ] as const;
 
 export interface ZoneDef {

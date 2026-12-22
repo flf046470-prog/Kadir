@@ -4326,3 +4326,16 @@ nothing slippery. `render/moments.ts` holds each one's photograph, light and fog
 - `render/Weather.ts` drops end at a measured roof map, so it rains on the forest and not in the cave, and
   the sound goes dull under a roof. `WETNESS` and `RAIN_ON_WATER` are single uniform objects every
   world material shares. All of it is one or two draw calls.
+
+## Night Haul, from Gilla's Base
+
+`modes/haul.ts`: co-op, 4 + 3 a player nuggets carried to camp in 240 s, always at night. Nuggets are ordinary
+holdable bodies; the yowie is a `driven` one that walks by rays (`walk`: straight on, else the least turn with
+room). It goes to a voice (45 m), a sprint, a hard landing or thrown gold, and chases what it can see within
+11 m at 6.6 m/s against a run's 7.2. Being caught costs six seconds. Six bots, 4 rounds a map: all 12 won, in
+76–188 s; bots do not avoid it.
+
+- Bots took no gold until `Objective.hold` closed their hand, and drew the yowie until `Objective.quiet`
+  stopped them sprinting.
+- `render/Yowie.ts` is an `Avatar` fed a made-up snapshot, scaled up. Sounds of a monster calling must not
+  throw `checkpoint` sparks: they pointed at it.

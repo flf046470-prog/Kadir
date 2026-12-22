@@ -44,6 +44,7 @@ import { WaterContacts, faceRecipe, isDeep, isDrenched, splashRipples, throwReci
 import type { Swimmer } from '../render/WaterSurface.js';
 import { ModeMarkers } from '../render/ModeMarkers.js';
 import { SecretsView } from '../render/Secrets.js';
+import { YowieView } from '../render/Yowie.js';
 import { CrocView } from '../render/Croc.js';
 import { MoversView } from '../render/MoversView.js';
 import { WeatherView } from '../render/Weather.js';
@@ -228,6 +229,7 @@ export class GameClient {
   private bodyView: BodyView;
   private readonly croc: CrocView;
   private crocWake = 0;
+  private readonly yowie: YowieView;
   /** The patch under each player and ball on tiers with no shadow map — see `ContactShadows.ts`. */
   private contactShadows = new ContactShadows();
   private shadowCasters: ShadowCaster[] = [];
@@ -337,6 +339,8 @@ export class GameClient {
     this.renderer.scene.add(this.bodyView.group);
     this.croc = new CrocView(this.levelRendererProfile.shadows, this.levelRendererProfile.foliageBudget < 160);
     this.renderer.scene.add(this.croc.mesh);
+    this.yowie = new YowieView(this.levelRendererProfile.shadows, (avatar) => this.upgradeToModel(avatar));
+    this.renderer.scene.add(this.yowie.group);
     this.renderer.scene.add(this.contactShadows.mesh);
     this.renderer.scene.add(this.modeMarkers.group);
     this.secrets = new SecretsView(this.level, this.assets, this.foundSecrets);
@@ -1594,6 +1598,11 @@ export class GameClient {
     this.gadgetEntities.update(entities.filter((e) => e.kind !== 'body'));
     this.bodyView.update(entities);
     this.croc.update(entities, dt);
+    const eye = this.renderer.camera.getWorldPosition(this.tmpVec2);
+    this.yowie.update(entities, dt, eye);
+    // Heard before it is seen, if you stand still and listen.
+    const yowie = this.yowie.at;
+    if (this.yowie.takeFootfalls() > 0 && yowie) this.footfall(yowie.position, eye);
     // It breaks the water as it goes, harder the faster it comes: the warning a swimmer gets.
     const wake = this.croc.wake;
     this.crocWake -= dt;
@@ -1875,6 +1884,7 @@ export class GameClient {
     this.effects.dispose();
     this.bodyView.dispose();
     this.croc.dispose();
+    this.yowie.dispose();
     this.weather.dispose();
     this.contactShadows.dispose();
     this.modeMarkers.dispose();

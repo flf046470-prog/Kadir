@@ -154,7 +154,7 @@ export class Bot {
     others: Iterable<PlayerState>,
     level: LevelDef,
     dt: number,
-    objective: { x: number; y: number; z: number; arrive?: boolean; brawl?: boolean; tuck?: boolean } | null = null,
+    objective: { x: number; y: number; z: number; arrive?: boolean; brawl?: boolean; tuck?: boolean; hold?: boolean; quiet?: boolean } | null = null,
   ): InputIntent {
     const precise = objective?.arrive === true;
     const intent = this.intent;
@@ -359,6 +359,8 @@ export class Bot {
 
     // Up, and out over the edge when there is one: `swim` reads the button as nothing else.
     if (self.swimming && objective && !target) intent.buttons |= Buttons.Jump;
+    if (objective?.hold) intent.buttons |= Buttons.GrabRight;
+    if (objective?.quiet) intent.buttons &= ~Buttons.Sprint;
     if (objective?.tuck && !self.grounded && self.velocity.y < -3) intent.buttons |= Buttons.Crouch;
 
     intent.tick = 0;

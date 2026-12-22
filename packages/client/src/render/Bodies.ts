@@ -76,6 +76,28 @@ function rooballGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
+/** A nugget: a waterworn lump, folded and pitted, no two sides of it alike. */
+function nuggetGeometry(): THREE.BufferGeometry {
+  const geometry = new THREE.IcosahedronGeometry(1, 3);
+  const position = geometry.getAttribute('position');
+  const colours = new Float32Array(position.count * 3);
+  const v = new THREE.Vector3();
+  const [bright, deep] = [new THREE.Color(0xffc247), new THREE.Color(0x9a5a12)];
+  const c = new THREE.Color();
+  for (let i = 0; i < position.count; i++) {
+    v.fromBufferAttribute(position, i).normalize();
+    const lump = Math.sin(v.x * 4.1 + 1.3) * Math.sin(v.y * 3.7 + 0.4) * Math.sin(v.z * 4.6 + 2.1);
+    const pit = Math.sin(v.x * 11 + v.y * 7) * Math.sin(v.z * 12 - v.y * 9);
+    const r = 0.86 + lump * 0.2 + pit * 0.05;
+    c.copy(deep).lerp(bright, THREE.MathUtils.clamp((r - 0.66) / 0.3, 0, 1));
+    c.toArray(colours, i * 3);
+    position.setXYZ(i, v.x * r * 1.12, v.y * r * 0.82, v.z * r);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 interface Rolling {
   quaternion: THREE.Quaternion;
   last: THREE.Vector3;
@@ -91,8 +113,8 @@ export class BodyView {
   private readonly balls: { x: number; y: number; z: number; radius: number }[] = [];
 
   constructor(shadows = true) {
-    const make = (kind: BodyKind, geometry: THREE.BufferGeometry, roughness: number): void => {
-      const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness: 0 });
+    const make = (kind: BodyKind, geometry: THREE.BufferGeometry, roughness: number, metalness = 0, glow = 0): void => {
+      const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness, emissive: 0xffa61a, emissiveIntensity: glow });
       const mesh = new THREE.InstancedMesh(geometry, material, MAX_PER_KIND);
       mesh.count = 0;
       mesh.castShadow = shadows;
@@ -108,6 +130,8 @@ export class BodyView {
     make('beachball', beachballGeometry(), 0.28);
     // Rubber: a soft sheen, between the football's leather and the beach ball's vinyl.
     make('rooball', rooballGeometry(), 0.45);
+    // It holds a little light of its own: gold is what this mode is looking for, in the dark.
+    make('nugget', nuggetGeometry(), 0.3, 0.85, 0.22);
   }
 
   /** Every ball the last `update` drew, centre and radius — for the shadow under it. */
@@ -129,7 +153,8 @@ export class BodyView {
       const kind = entity.gadgetId as BodyKind;
       const mesh = this.meshes.get(kind);
       const def = BODY_DEFS[kind];
-      if (!mesh || !def) continue;
+      // A round that is over puts its bodies far under the map (`AWAY`).
+      if (!mesh || !def || entity.y < -60) continue;
       const index = counts.get(kind) ?? 0;
       if (index >= MAX_PER_KIND) continue;
       counts.set(kind, index + 1);

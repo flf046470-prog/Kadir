@@ -62,10 +62,14 @@ export const BODY_DEFS: Readonly<Record<BodyKind, BodyDef>> = {
    */
   rooball: { radius: 0.55, mass: 0.8, restitution: 0.7, drag: 0.35, rolling: 0.6, holdable: false },
   /** Croc Crossing's crocodile, 3.6 m of it. The radius is what the wire and the culling use. */
+  /** Night Haul's gold: small, dense, and dead where it lands. */
+  nugget: { radius: 0.15, mass: 30, restitution: 0.12, drag: 0.05, rolling: 4, holdable: true },
+  /** Night Haul's yowie, driven by the mode. */
+  yowie: { radius: 0.6, mass: 300, restitution: 0, drag: 0, rolling: 0, holdable: false, driven: true },
   croc: { radius: 0.5, mass: 400, restitution: 0, drag: 0, rolling: 0, holdable: false, driven: true },
 };
 
-export const BODY_KINDS: readonly BodyKind[] = ['football', 'beachball', 'rooball', 'croc'];
+export const BODY_KINDS: readonly BodyKind[] = ['football', 'beachball', 'rooball', 'croc', 'nugget', 'yowie'];
 
 /** Lower than a player's 24: a ball's arc is what the eye checks a game's gravity against. */
 export const BODY_GRAVITY = 12;
@@ -146,8 +150,11 @@ export class BodySystem {
    * server would stay parked on every client's screen. Reusing it next round costs nothing.
    */
   ensure(kind: BodyKind, at: Vec3): Body {
-    const existing = this.bodies.find((b) => b.kind === kind);
-    if (existing) return existing;
+    return this.bodies.find((b) => b.kind === kind) ?? this.add(kind, at);
+  }
+
+  /** Another of a kind. Like `ensure`'s, it is there for the rest of the round. */
+  add(kind: BodyKind, at: Vec3): Body {
     const body: Body = {
       id: BODY_ID_BASE + this.bodies.length,
       kind,

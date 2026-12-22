@@ -623,6 +623,12 @@ export class Hud {
   handleEvent(event: SimEvent, localId: string): void {
     switch (event.type) {
       case 'tag':
+        if (this.modeId === 'bunyip' || this.modeId === 'night-haul') {
+          // Caught, and not it: nobody takes over from the monster.
+          if (event.otherId === localId) this.showToast('It got you', 2200);
+          else if (event.playerId === localId) this.showToast('Got one', 1400);
+          break;
+        }
         this.showToast(event.otherId === localId ? "You're IT!" : 'Tagged them!');
         break;
       case 'roleChange': {
@@ -648,12 +654,16 @@ export class Hud {
       }
       case 'checkpoint':
         // King of the Hill moves its ring with the same event; its data is 'hill', not an index.
-        this.showToast(event.data === 'call' ? 'The bunyip calls. It has heard everyone' : event.data === 'hill' ? 'The hill has moved' : `Checkpoint ${Number(event.data) + 1}`, 1200);
+        this.showToast(event.data === 'heard' ? 'Something heard that' : event.data === 'seen' ? 'It has seen someone!' : event.data === 'call' ? 'The bunyip calls. It has heard everyone' : event.data === 'hill' ? 'The hill has moved' : `Checkpoint ${Number(event.data) + 1}`, 1200);
         break;
       case 'goal': {
         // Cannonball reports each dive the same way, and it is the diver's own news.
         if (event.data === 'splash') {
           if (event.playerId === localId) this.showToast(`Splash! ${Math.round(event.magnitude)} points`, 1800);
+          break;
+        }
+        if (event.data === 'gold') {
+          this.showToast(event.playerId === localId ? 'Gold home! +25' : 'Gold home', 1500);
           break;
         }
         const mine = this.localRole === event.data;

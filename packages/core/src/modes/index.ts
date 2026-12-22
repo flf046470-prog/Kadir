@@ -16,3 +16,4 @@ export * from './cage.js';
 export * from './cannonball.js';
 export * from './crocodile.js';
 export * from './bunyip.js';
+export * from './haul.js';

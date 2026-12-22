@@ -261,8 +261,9 @@ export class AudioSystem {
         this.impact(at, 0.5, 90);
         break;
       case 'checkpoint':
-        if (event.data === 'call') {
-          this.bunyipCall(at);
+        if (event.data === 'call' || event.data === 'heard' || event.data === 'seen') {
+          // The yowie's is shorter and higher, and higher still when it is coming for somebody.
+          this.bunyipCall(at, event.data === 'call' ? 1 : event.data === 'heard' ? 1.5 : 2.2);
           break;
         }
         this.chime(at, 660);
@@ -370,7 +371,7 @@ export class AudioSystem {
    * is pitched up and stays quiet, because in a six-player room it happens often.
    */
   /** The bunyip calling, from wherever it is, to everybody. */
-  private bunyipCall(at: { x: number; y: number; z: number }): void {
+  private bunyipCall(at: { x: number; y: number; z: number }, pitch = 1): void {
     const ctx = this.ctx;
     const bus = this.buses?.sfx;
     if (!ctx || !bus || !this.noiseBuffer || this.muted) return;
@@ -383,7 +384,7 @@ export class AudioSystem {
     const now = ctx.currentTime;
     // Two breaths of a bittern's boom, which is what the stories were made of: a low note that swells
     // and sags, with air through it.
-    for (const [start, length] of [[0, 0.9], [1.05, 1.7]] as const) {
+    for (const [start, length] of pitch === 1 ? [[0, 0.9], [1.05, 1.7]] as const : [[0, 1.3 / pitch]] as const) {
       const t = now + start;
       const envelope = ctx.createGain();
       envelope.gain.setValueAtTime(0.0001, t);
@@ -394,12 +395,12 @@ export class AudioSystem {
       for (const [f, level] of [[62, 1], [93, 0.45], [126, 0.3]] as const) {
         const osc = ctx.createOscillator();
         osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(f * 0.82, t);
-        osc.frequency.linearRampToValueAtTime(f * 1.12, t + length * 0.4);
-        osc.frequency.linearRampToValueAtTime(f * 0.7, t + length);
+        osc.frequency.setValueAtTime(f * pitch * 0.82, t);
+        osc.frequency.linearRampToValueAtTime(f * pitch * 1.12, t + length * 0.4);
+        osc.frequency.linearRampToValueAtTime(f * pitch * 0.7, t + length);
         const low = ctx.createBiquadFilter();
         low.type = 'lowpass';
-        low.frequency.value = 340;
+        low.frequency.value = 340 * pitch;
         const gain = ctx.createGain();
         gain.gain.value = level * 0.5;
         osc.connect(low).connect(gain).connect(envelope);

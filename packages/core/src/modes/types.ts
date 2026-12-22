@@ -217,6 +217,7 @@ export type GameModeFactory = (def: GameModeDef) => GameMode;
  * corner). `brawl`: the objective is not a place but a fight — box the nearest player of another
  * team (`red`/`blue`) who is still in it; the point is only where the fight is.
  * `tuck`: jumping off something on purpose — run off the edge without stopping and curl up on the
- * way down (Cannonball).
+ * way down (Cannonball). `hold`: keep a hand closed, to pick up what is there or go on holding it.
+ * `quiet`: run and do not sprint, because something is listening (Night Haul).
  */
-export type Objective = Vec3 & { arrive?: boolean; brawl?: boolean; tuck?: boolean };
+export type Objective = Vec3 & { arrive?: boolean; brawl?: boolean; tuck?: boolean; hold?: boolean; quiet?: boolean };

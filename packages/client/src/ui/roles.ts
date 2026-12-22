@@ -38,6 +38,7 @@ export const MODE_ROLE_NAMES: Readonly<Record<string, Partial<Record<PlayerRole,
   'cage-fight': { red: 'RED CORNER', blue: 'BLUE CORNER', spectator: 'CAGESIDE' },
   // Croc Crossing: in it, or beside the pool.
   bunyip: { hunter: 'THE BUNYIP', survivor: 'HIDING', spectator: 'CAUGHT' },
+  'night-haul': { survivor: 'HAULING', spectator: 'CAUGHT' },
   'croc-crossing': { racer: 'STILL DRY', spectator: 'OUT' },
 };
 

@@ -53,7 +53,7 @@ official subtitle" on a capsule and nothing else, and there is no official subti
 
 ```
 Hop, climb and wall-bounce as a kangaroo, or any of 16 animals, through jungle, glacier and
-outback. Tag, hunt, fight in a cage and play Roo Ball across 14 game modes with up to 32 players and
+outback. Tag, hunt, fight in a cage and play Roo Ball across 15 game modes with up to 32 players and
 proximity voice chat. No loot boxes, and nothing for sale makes you faster or stronger.
 ```
 
@@ -64,7 +64,7 @@ so the same 300 keeps one text for both.
 
 ## About this game
 
-2476 of a maximum 10,000 characters.
+2577 of a maximum 10,000 characters.
 
 ```
 Kangaroo Chase is a physical tag game for up to 32 players. You do not press a button to move
@@ -87,9 +87,10 @@ goes to the corner with somebody still standing.
 - Cannonball: climb a diving board, tuck in on the way down and hit the ring. Biggest splash wins.
 - Croc Crossing: hop the lily pads to the far bank before they sink. The water has a crocodile in it.
 - Bunyip: one player is the monster and hunts by ear. Hide, move softly and keep your voice down.
+- Night Haul: all of you against the dark. Carry gold back to camp while the yowie listens for you.
 - Conversion Duel: a fistfight for keeps. Lose, and you become the winner's species.
 - Freeze Tag, King of the Hill, Infection, Parkour Race and VR Boxing, plus a Training Room to
-learn the moves against bots. That makes 14 game modes, and private rooms take house rules.
+learn the moves against bots. That makes 15 game modes, and private rooms take house rules.
 
 THREE WORLDS
 
@@ -120,7 +121,7 @@ that is the limit held. No links, no other games, no imitation of the store's ow
 all three are refused by Steam's description rules. No other storefront is named, which keeps the
 same text clear of Epic's rule on media that references other platforms.
 
-Every claim was checked against the code, not written to sound right: 16 animals and 14 modes are
+Every claim was checked against the code, not written to sound right: 16 animals and 15 modes are
 `listAnimals()` and `listModes()`; 32 players is `KC_MAX_PLAYERS`; 3% is `FEEL_BAND` and the
 hitbox is unchanged by `visual.scale` (`AnimalVisual`); mute/block/report is the Players & safety
 menu; party-follow is `SocialService`; earned season cosmetics are `SEASON_SHELF` and the season
@@ -233,7 +234,7 @@ against the game.
 ```
 Hop, climb and wall-bounce
 3 worlds to chase across
-14 game modes
+15 game modes
 16 animals, one set of rules
 Up to 32 players
 Coming soon. No loot boxes, no pay-to-win.

@@ -111,6 +111,7 @@ const PORTAL_COLORS: Record<string, number> = {
   cannonball: 0x2ec4d6,
   'croc-crossing': 0x6a994e,
   bunyip: 0x3f6f63,
+  'night-haul': 0xd4a72c,
 };
 
 /**
@@ -136,6 +137,7 @@ const PORTAL_LABELS: Record<string, string> = {
   cannonball: 'Cannonball',
   'croc-crossing': 'Croc Crossing',
   bunyip: 'Bunyip',
+  'night-haul': 'Night Haul',
 };
 
 export class LevelRenderer {
