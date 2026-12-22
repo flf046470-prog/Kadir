@@ -38,6 +38,8 @@ export interface NetHandlers {
   onVoiceSignal(fromId: string, payload: string, kind: 'offer' | 'answer' | 'ice' | 'leave'): void;
   onRoomState(state: Extract<ServerMessage, { t: 'room' }>): void;
   onError(code: string, message: string): void;
+  /** The server has no place for this player: no such room, or a full one. Asking again would get the same answer. */
+  onRefused(code: string, message: string): void;
   onStatusChange(status: NetStatus): void;
   /** Report queue and action results for moderators; a sanction notice for its target. */
   onModeration(message: Extract<ServerMessage, { t: 'mod-report' | 'mod-reports' | 'mod-result' | 'sanctioned' }>): void;
@@ -48,6 +50,8 @@ export interface NetHandlers {
  * the refusal six times with a backoff; after a ban, it asked a server that had already said no.
  */
 const FINAL_CLOSE_CODES = new Set([4001, 4010, 4011]);
+/** The code the server closes with when it cannot give this player a room (`gateway.ts`). */
+const NO_ROOM = 4004;
 
 export type NetStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'offline';
 
@@ -86,6 +90,8 @@ export class NetClient {
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private closedByUser = false;
+  /** The last thing the server said was wrong, which is why it closes when it does. */
+  private lastError = { code: '', message: '' };
   private bytesIn = 0;
   private bytesOut = 0;
   private lastStatsAt = 0;
@@ -175,6 +181,13 @@ export class NetClient {
         this.setStatus('offline');
         return;
       }
+      // A mistyped room code used to be sent again six times over twenty seconds, and then ended in a
+      // practice round nobody had asked for, with nothing said at any point.
+      if (event.code === NO_ROOM) {
+        this.setStatus('idle');
+        this.handlers.onRefused(this.lastError.code, this.lastError.message);
+        return;
+      }
       this.scheduleReconnect();
     });
 
@@ -187,6 +200,7 @@ export class NetClient {
     if (this.reconnectTimer) return;
     this.reconnectAttempts++;
     if (this.reconnectAttempts > 6) {
+      this.handlers.onError('unreachable', 'The server could not be reached, so this round is with bots. Leave it and press Play to try again.');
       this.setStatus('offline');
       return;
     }
@@ -256,6 +270,7 @@ export class NetClient {
         this.handlers.onRoomState(message);
         break;
       case 'error':
+        this.lastError = { code: message.code, message: message.message };
         this.handlers.onError(message.code, message.message);
         break;
       case 'mod-report':

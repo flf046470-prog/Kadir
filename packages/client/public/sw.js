@@ -101,6 +101,19 @@ async function freshFirst(request, cacheName) {
   }
 }
 
+/** The kept copy at once, and the server's for next time: the loading screen waits behind one of these. */
+async function keptThenFresh(event, cacheName) {
+  const cache = await caches.open(cacheName);
+  const kept = await cache.match(event.request);
+  const fresh = fetch(event.request, { cache: 'no-cache' }).then((response) => {
+    if (response.ok) cache.put(event.request, response.clone());
+    return response;
+  });
+  if (!kept) return fresh;
+  event.waitUntil(fresh.catch(() => undefined));
+  return kept;
+}
+
 /** Navigations go to the network first so a deploy is picked up, with the shell as the fallback. */
 async function navigate(request) {
   try {
@@ -138,6 +151,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.pathname.startsWith('/icons/') || url.pathname === '/manifest.webmanifest' || url.pathname === '/favicon.svg') {
-    event.respondWith(cacheFirst(request, SHELL_CACHE));
+    event.respondWith(keptThenFresh(event, SHELL_CACHE));
   }
 });

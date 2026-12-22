@@ -133,7 +133,8 @@ await new Promise((resolve) => server.close(resolve));
 let offline = false;
 try {
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 15_000 });
-  offline = ((await page.textContent('body')) ?? '').includes('Kangaroo Chase');
+  // The first screen, and not the name of the game: that is on the loading screen, which is in the page itself.
+  offline = await page.locator('.kc-field input').first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
 } catch (error) {
   offline = false;
   errors.push(`offline reload: ${error.message.split('\n')[0]}`);

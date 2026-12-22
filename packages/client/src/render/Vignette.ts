@@ -22,6 +22,11 @@ import type { VignetteInput } from '../platform/vr/comfort.js';
 const BLINK_FADE_SECONDS = 0.25;
 /** How long the eye cover takes to clear once the head is out of the wall. */
 const EYE_RELEASE_SECONDS = 0.15;
+/** How far in front of the eyes the pane hangs, and its side. */
+export const PANE_DISTANCE = 0.6;
+export const PANE_SIZE = 4;
+/** The side the rings of the vignette were drawn for: they stay where they were as the pane grows round them. */
+const RING_SIZE = 1.488;
 
 export class Vignette {
   private readonly mesh: THREE.Mesh;
@@ -59,7 +64,7 @@ export class Vignette {
         uniform vec3 uColor;
         varying vec2 vUv;
         void main() {
-          float d = distance(vUv, vec2(0.5)) * 2.0;
+          float d = distance(vUv, vec2(0.5)) * ${((2 * PANE_SIZE) / RING_SIZE).toFixed(4)};
           float inner = mix(1.35, 0.28, clamp(uAmount, 0.0, 1.0));
           float outer = inner + 0.45;
           float a = max(smoothstep(inner, outer, d), uBlink);
@@ -69,11 +74,11 @@ export class Vignette {
       `,
     });
 
-    // Sized to over-cover the near plane at the distance it sits, so no eye can see past its
-    // edge at any IPD or FOV.
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), this.material);
-    this.mesh.position.set(0, 0, -0.6);
-    this.mesh.scale.setScalar(0.62);
+    // Past the edge of any headset's view, from either eye. At 1.49 m across it reached 50 degrees
+    // out, and a Quest 3 sees to about 55: a blink, a wall leaned into and the vignette itself all
+    // left a strip of bright world down each side, which is the part of the eye they are there for.
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(PANE_SIZE, PANE_SIZE), this.material);
+    this.mesh.position.set(0, 0, -PANE_DISTANCE);
     this.mesh.renderOrder = 10_000;
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;

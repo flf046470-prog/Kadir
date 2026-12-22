@@ -10,6 +10,7 @@ import { RAIN_ON_WATER } from './Water.js';
 import { WETNESS } from './surfaces.js';
 import { underwaterLook } from './underwater.js';
 import { SKY_PHOTOS, loadSkyPhoto, skyRotation } from './hdriSky.js';
+import { untilReady } from './ready.js';
 
 export interface RendererOptions {
   container: HTMLElement;
@@ -558,6 +559,30 @@ export class Renderer {
   /** The refresh rate a presenting headset runs at; 0 when none is. */
   setDisplayRate(hz: number): void {
     this.displayHz = hz;
+  }
+
+  /**
+   * Have the shaders of everything in the scene compiled before it is drawn, without holding up the page.
+   *
+   * Drawing compiles whatever is missing and waits for it there and then, one after another: thirty
+   * programs for a map, over half the time from pressing Start to the menu on a phone. Asked for
+   * together and polled, a driver that can (`KHR_parallel_shader_compile`: every phone, headset and
+   * desktop browser drawing with a real graphics card) builds them side by side while the loading
+   * screen goes on moving. Without the extension this asks and returns, and the first frame waits as
+   * it always did.
+   */
+  async prepare(): Promise<void> {
+    const { renderer } = this;
+    // Compiled for where they will be drawn: the colour space and the tone mapping are in the code.
+    const target = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.post && !renderer.xr.isPresenting ? this.post.composer.readBuffer : null);
+    const materials = renderer.compile(this.scene, this.camera);
+    renderer.setRenderTarget(target);
+    await untilReady(materials, (material) => {
+      // None at all for a material something has replaced since: nothing is waiting for that one.
+      const program = (renderer.properties.get(material) as { currentProgram?: { isReady(): boolean } }).currentProgram;
+      return !program || program.isReady();
+    });
   }
 
   render(): void {

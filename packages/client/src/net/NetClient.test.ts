@@ -70,6 +70,34 @@ describe('NetClient', () => {
     expect(net.currentStatus).toBe('connected');
   });
 
+  it('takes no for an answer: a room it may not have is asked for once, and says why', () => {
+    const refusals: string[][] = [];
+    const net = new NetClient(new Proxy({} as NetHandlers, { get: (_, name) => (name === 'onRefused' ? (...said: string[]) => refusals.push(said) : () => undefined) }));
+    net.connect({ ...options, roomCode: 'KANG-2222' });
+    const socket = FakeSocket.all[0] as FakeSocket;
+    socket.open();
+    socket.fire('message', { data: JSON.stringify({ t: 'error', code: 'not-found', message: 'not-found' }) });
+    socket.fire('close', { code: 4004 });
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(refusals).toEqual([['not-found', 'not-found']]);
+    // Idle and not offline: offline is what puts somebody into a practice round.
+    expect(net.currentStatus).toBe('idle');
+  });
+
+  it('says so when it gives up on a server that does not answer', () => {
+    const said: string[] = [];
+    const net = new NetClient(new Proxy({} as NetHandlers, { get: (_, name) => (name === 'onError' ? (code: string) => said.push(code) : () => undefined) }));
+    net.connect(options);
+    for (let i = 0; i < 8; i++) {
+      FakeSocket.all.at(-1)!.fire('close', { code: 1006 });
+      vi.advanceTimersByTime(9000);
+    }
+    expect(net.currentStatus).toBe('offline');
+    expect(said).toEqual(['unreachable']);
+    expect(FakeSocket.all).toHaveLength(7);
+  });
+
   it('still reconnects when the live connection drops', () => {
     const net = new NetClient(handlers());
     net.connect(options);

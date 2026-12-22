@@ -52,3 +52,36 @@ describe('eye cover', () => {
     expect(mesh.visible).toBe(false);
   });
 });
+
+const DEG = 180 / Math.PI;
+
+describe('the pane that darkens a headset', () => {
+  it('reaches past the edge of the view from either eye, on the widest headsets there are', () => {
+    const camera = new THREE.PerspectiveCamera();
+    const vignette = new Vignette(camera);
+    const pane = camera.children[0] as THREE.Mesh;
+    camera.updateMatrixWorld(true);
+    pane.geometry.computeBoundingBox();
+    const { min, max } = pane.geometry.boundingBox!.clone().applyMatrix4(pane.matrixWorld);
+    // An eye stands up to 36 mm off the middle of the head. A Quest 3 sees about 55 degrees outwards
+    // and 48 up; a Pimax past 60. The corners are where a flat pane runs out last, so the sides decide.
+    for (const eye of [-0.036, 0.036]) {
+      const out = Math.min(Math.atan((max.x - eye) / -max.z), Math.atan((eye - min.x) / -min.z)) * DEG;
+      expect(out).toBeGreaterThan(65);
+    }
+    expect(Math.atan(max.y / -max.z) * DEG).toBeGreaterThan(65);
+    vignette.dispose();
+  });
+
+  it('keeps its rings at the angle they were tuned at, whatever the size of the pane', () => {
+    const camera = new THREE.PerspectiveCamera();
+    const vignette = new Vignette(camera);
+    const pane = camera.children[0] as THREE.Mesh;
+    const shader = (pane.material as THREE.ShaderMaterial).fragmentShader;
+    const perUv = Number(/distance\(vUv, vec2\(0\.5\)\) \* ([\d.]+)/.exec(shader)?.[1]);
+    const side = (pane.geometry as THREE.PlaneGeometry).parameters.width;
+    // d = 1 falls 0.744 m out at 0.6 m away, 51 degrees: where the edge of the old pane was.
+    expect((1 / perUv) * side).toBeCloseTo(0.744, 3);
+    vignette.dispose();
+  });
+});

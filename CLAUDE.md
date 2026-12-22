@@ -4457,3 +4457,15 @@ failed a test:
   asks the server first (`freshFirst`, held by `check:pwa`).
 - **A phone's HUD** (`kc-hud--touch`): scores on the left under Menu, the gear below the clock when it is held
   upright. `.probe/phone.mjs` lists every pair of HUD parts that overlap, and any part off the screen.
+- **Pressing Start left a dead name screen for the 7 s it took to build the world**, and coming back showed an
+  empty dark page: three frames painted from the press to the menu. `ui/Splash.ts` is a hopping kangaroo in
+  `index.html` itself, up before any code; it moves only `transform` and `opacity`, which the browser animates
+  while the page is busy (459 frames, longest gap 44 ms). `cover()`/`uncover()` in `main.ts` put it up round
+  anything that builds a world, a room on another map included. **Await `painted()` before the work**: put up and
+  worked behind in one turn, nothing is ever drawn. A headset has `LoadingCard` instead, words in the dark.
+- `Renderer.prepare` asks for every shader at once and polls. This container's software GL has no
+  `KHR_parallel_shader_compile`, so what that saves on a real graphics card is **not measured**.
+- **A mistyped room code** was sent six more times over twenty seconds and ended in a practice round, with nothing
+  said. Close code 4004 is an answer now: back to the room screen, the code in its box and the reason under it.
+- **The blink, the wall cover and the vignette stopped 50 degrees out**; a Quest 3 sees to about 55. Found in a
+  screenshot of the headset. `Vignette.test.ts` holds the pane to 65.

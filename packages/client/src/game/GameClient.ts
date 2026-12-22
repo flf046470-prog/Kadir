@@ -62,6 +62,7 @@ import { ContactShadows } from '../render/ContactShadows.js';
 import type { ShadowCaster } from '../render/ContactShadows.js';
 import { AssetLibrary } from '../render/AssetLibrary.js';
 import type { LoadedModel } from '../render/AssetLibrary.js';
+import { LoadingCard } from '../render/LoadingCard.js';
 import { Vignette } from '../render/Vignette.js';
 import { EYE_COVER_START, eyeCoverFor } from '../platform/vr/comfort.js';
 import { LevelRenderer } from '../render/LevelRenderer.js';
@@ -75,6 +76,7 @@ import type { CaptureView } from './captureView.js';
 import { Renderer } from '../render/Renderer.js';
 import { worldNeedsRebuild } from '../render/surfaces.js';
 import type { PerformanceProfile, PlatformInput } from '../platform/Platform.js';
+import { joinRefusal } from '../ui/refusals.js';
 import { StreamerMask } from '../ui/streamer.js';
 import { BodyMotion, OwnHands, SceneMotion, frameAlpha } from './tickMotion.js';
 import { TickResampler, tickAlpha } from './tickResample.js';
@@ -106,6 +108,10 @@ export interface GameCallbacks {
   onPhoto?(photo: Blob | null, fileName: string): void;
   /** True while a menu screen covers the world, which is then drawn one frame in `BACKDROP_EVERY`. */
   worldCovered(): boolean;
+  /** The world of a room just joined is built and can be drawn without a wait. */
+  onWorldReady?(): void;
+  /** The server would not let this player into a room, in words for them. There is no round behind it. */
+  onJoinRefused?(reason: string): void;
 }
 
 /** One other player, as the safety panel shows them. */
@@ -286,6 +292,9 @@ export class GameClient {
   private readonly tickPoses = new TickResampler();
   /** Frames since a menu covered the world; see `drawsFrame`. */
   private coveredFrames = 0;
+  /** What is being waited for between two worlds, which is then drawn instead of either; null in one. */
+  private waitingFor: string | null = null;
+  private loadingCard: LoadingCard | null = null;
   private lastFrameTime = 0;
   private running = false;
   private online = false;
@@ -414,8 +423,8 @@ export class GameClient {
         this.lobby = state.players ?? [];
         this.callbacks.onRoomState(state.roomCode, state.isPrivate, this.lobby, state.bots ?? 0);
       },
-      onError: (code, message) =>
-        this.callbacks.onNotice(code === 'banned' || code === 'kicked' ? message : `${code}: ${message}`),
+      onError: (code, message) => this.callbacks.onNotice(['banned', 'kicked', 'unreachable'].includes(code) ? message : `${code}: ${message}`),
+      onRefused: (code, message) => this.callbacks.onJoinRefused?.(joinRefusal(code, message)),
       onModeration: (message) => this.handleModeration(message),
       onStatusChange: (status) => {
         this.online = status === 'connected';
@@ -905,7 +914,6 @@ export class GameClient {
     this.soloPractice = true;
     this.soloResultsSent = false;
     this.applyTuning();
-    this.callbacks.onNotice('Solo practice — bots only. Reconnecting in the background.');
   }
 
   /**
@@ -1030,6 +1038,7 @@ export class GameClient {
     const people = message.players.filter((p) => !p.bot);
     this.lobby = people.map((p) => ({ id: p.id, name: p.name, animalId: p.animalId, ready: false }));
     this.callbacks.onRoomState(message.roomCode, message.isPrivate, this.lobby, message.players.length - people.length);
+    void this.renderer.prepare().then(() => this.callbacks.onWorldReady?.());
   }
 
   private handleSnapshot(tick: number, players: PlayerSnapshot[], entities: EntitySnapshot[]): void {
@@ -1233,6 +1242,36 @@ export class GameClient {
     // The old map's zone is meaningless in the new one, and `updateZone` only acts on a change.
     this.darkness = 0;
     this.audio.setAmbience(null);
+  }
+
+  /** Whether playing on this map means building it first. */
+  mustBuild(levelId: string | undefined): boolean {
+    return levelId !== undefined && practiceLevelFor(levelId, listLevels().map((l) => l.id), this.level.id) !== this.level.id;
+  }
+
+  /** Have the world as it stands ready to be drawn without a wait. See `Renderer.prepare`. */
+  prepare(): Promise<void> {
+    return this.renderer.prepare();
+  }
+
+  /**
+   * Draw no world until told otherwise, because the one there is is about to go: a headset sees these
+   * words in the dark instead, and comes back out of it as out of any other cut. Null is the world again.
+   */
+  setCover(text: string | null): void {
+    this.waitingFor = text;
+    if (this.input.kind !== 'vr') return;
+    if (text === null) {
+      this.vignette?.blink();
+      return;
+    }
+    this.loadingCard ??= new LoadingCard();
+    const { rig } = this.renderer;
+    const head = this.renderer.renderer.xr.getCamera();
+    rig.updateMatrixWorld();
+    const eye = rig.localToWorld(head.position.clone());
+    const looking = new THREE.Vector3(0, 0, -1).applyQuaternion(head.quaternion).applyQuaternion(rig.quaternion);
+    this.loadingCard.place(text, eye, looking);
   }
 
   private makeWeather(): WeatherView {
@@ -1442,7 +1481,10 @@ export class GameClient {
     const covered = this.callbacks.worldCovered();
     const draw = drawsFrame(this.coveredFrames, covered, this.renderer.renderer.xr.isPresenting);
     this.coveredFrames = covered ? this.coveredFrames + 1 : 0;
-    if (draw) this.renderer.render();
+    if (this.waitingFor !== null) {
+      // A flat screen has the loading picture over it. A headset has only what is drawn here.
+      if (this.loadingCard && this.renderer.renderer.xr.isPresenting) this.renderer.renderer.render(this.loadingCard.scene, this.renderer.camera);
+    } else if (draw) this.renderer.render();
     if (this.photoWanted) this.takePhoto();
   }
 
@@ -2030,6 +2072,8 @@ export class GameClient {
     this.localAvatar?.dispose();
     this.vignette?.dispose();
     this.vignette = null;
+    this.loadingCard?.dispose();
+    this.loadingCard = null;
     this.levelRenderer.dispose();
     this.gadgetEntities.dispose();
     this.effects.dispose();

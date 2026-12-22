@@ -288,6 +288,8 @@ export class Shell {
     localId: string;
   } | null = null;
   private notice = '';
+  /** The code that has just been turned down, and why, for the one time the room screen says so. */
+  private refused: { code: string; reason: string } | null = null;
   private noticeElement: HTMLElement | null = null;
   /**
    * The house rules being edited, kept on the shell so a re-render — which the base and gadget
@@ -385,6 +387,14 @@ export class Shell {
     this.render();
   }
 
+  /** Back to where a room code is typed: the one that did not work still in its box, and why under it. */
+  refuseCode(code: string, reason: string): void {
+    this.refused = { code, reason };
+    this.show('room');
+    // Said once: this screen starts clean the next time it is opened.
+    this.refused = null;
+  }
+
   get currentScreen(): ScreenId {
     return this.screen;
   }
@@ -457,7 +467,7 @@ export class Shell {
   }
 
   private noticeNode(): HTMLElement {
-    const node = el('p', { class: `kc-note${this.notice ? '' : ' kc-hidden'}` }, this.notice);
+    const node = el('p', { class: `kc-note kc-notice${this.notice ? '' : ' kc-hidden'}`, role: 'status' }, this.notice);
     this.noticeElement = node;
     return node;
   }
@@ -541,8 +551,9 @@ export class Shell {
             el('span', { class: 'kc-pill' }, `Lv ${level}`),
             claimable ? button('Claim daily reward', () => void this.claimDaily(), 'primary') : null,
           ),
-      menu,
+      // Over the buttons and not under them: under a dozen of them it was off the bottom of the window.
       this.noticeNode(),
+      menu,
       el('p', { class: 'kc-note' }, 'Nothing here costs real money, and everybody moves exactly the same.'),
     );
   }
@@ -587,8 +598,10 @@ export class Shell {
   }
 
   private roomScreen(): HTMLElement {
-    const input = el('input', { type: 'text', placeholder: 'KANG-1234', maxLength: 9 }) as HTMLInputElement;
+    const input = el('input', { type: 'text', placeholder: 'KANG-1234', maxLength: 9, value: this.refused?.code ?? '' }) as HTMLInputElement;
+    const refusal = this.refused ? el('p', { class: 'kc-refusal', role: 'alert' }, this.refused.reason) : null;
     input.addEventListener('input', () => {
+      refusal?.remove();
       const cleaned = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
       input.value = cleaned.length > 4 ? `${cleaned.slice(0, 4)}-${cleaned.slice(4, 8)}` : cleaned;
     });
@@ -601,6 +614,7 @@ export class Shell {
         'div',
         { class: 'kc-panel' },
         el('div', { class: 'kc-field' }, el('span', {}, 'Room code'), input),
+        refusal,
         // A private room is a server object, so all three of these need a session. Offline they
         // are replaced by one line saying so, rather than three buttons that lead to an empty
         // lobby with no way to tell it will stay empty.

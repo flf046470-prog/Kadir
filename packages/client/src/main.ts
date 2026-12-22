@@ -32,6 +32,7 @@ import { buildHudModel, connectionNotice } from './ui/hudModel.js';
 import { button, el, saveFile } from './ui/dom.js';
 import { PhotoOverlay } from './ui/PhotoOverlay.js';
 import { injectStyles } from './ui/styles.js';
+import { Splash, painted } from './ui/Splash.js';
 import { StreamerMask } from './ui/streamer.js';
 import { crashNotice, installCrashSurface, configuredRelease, setRoundContext, startErrorReporting } from './telemetry/errors.js';
 
@@ -170,6 +171,23 @@ async function main(): Promise<void> {
   const shellRoot = el('div');
   root.append(shellRoot);
 
+  /** The picture a flat screen waits behind: in the page since before any of this ran (`index.html`). */
+  const splash = new Splash(document.getElementById('kc-splash'));
+  let covers = 0;
+  /** Nothing half built or about to go is shown from here on: a flat screen has the picture, a headset the words. */
+  async function cover(text: string): Promise<void> {
+    covers++;
+    game?.setCover(text);
+    await splash.show(text);
+  }
+  /** The world again: the picture goes once a frame of it is behind it, unless something else has been covered since. */
+  async function uncover(): Promise<void> {
+    const mine = ++covers;
+    game?.setCover(null);
+    await painted();
+    if (mine === covers) splash.hide();
+  }
+
   const input: PlatformInput =
     device.kind === 'vr'
       ? new VRInput(renderer)
@@ -211,7 +229,7 @@ async function main(): Promise<void> {
         }),
       callbacks: {
         onQuickPlay: (modeId) => void startMatch({ modeId }),
-        onPractice: (modeId, levelId) => startPractice(modeId, levelId),
+        onPractice: (modeId, levelId) => void startPractice(modeId, levelId),
         onJoinRoom: (code) => void startMatch({ roomCode: code }),
         onCreatePrivate: (modeConfig, levelId, modeId) =>
           void startMatch({
@@ -347,6 +365,7 @@ async function main(): Promise<void> {
   async function createSession(name: string): Promise<void> {
     const clean = sanitizeName(name);
     store.saveName(clean);
+    void cover('Loading…');
     try {
       const guest = await api.createGuest(clean);
       api.setToken(guest.token);
@@ -388,6 +407,10 @@ async function main(): Promise<void> {
       // button, with nothing saying why.
       shell.setContent(localContent());
     }
+
+    // On the glass before the page is held up building the map: the name screen used to stand there
+    // dead for as long as that took, and somebody coming back looked at an empty dark page.
+    await cover('Building the world…');
 
     game = new GameClient({
       renderer,
@@ -440,8 +463,24 @@ async function main(): Promise<void> {
           }
         },
         onMicState: (enabled, open, muted) => hud?.setMicState(enabled, open, muted),
+        onWorldReady: () => void uncover(),
+        // Back to where a room is chosen from, with the reason: there is no round behind this menu.
+        onJoinRefused: (reason) => {
+          game?.leaveMatch();
+          setInMatch(false);
+          openMenu();
+          if (triedCode) shell.refuseCode(triedCode, reason);
+          else shell.setNotice(reason);
+          if (vrMenu) {
+            drawVrMenu(reason);
+            vrMenu.show();
+          }
+          void uncover();
+        },
         onNetStatus: (status) => {
           netStatus = status;
+          // Whatever happens now it is not the room being waited for, and what does happen is on the HUD.
+          if (status === 'reconnecting' || status === 'offline') void uncover();
           hud?.setStatus(`${status} · ${Math.round(game?.stats.fps ?? 0)} fps`);
           // The same sentence on a flat screen, once, when it changes.
           const notice = connectionNotice(status, navigator.onLine);
@@ -546,6 +585,7 @@ async function main(): Promise<void> {
     }
 
     game.setFoundSecrets(foundSecrets);
+    await game.prepare();
     game.start();
     void game.audio.resume();
 
@@ -573,6 +613,7 @@ async function main(): Promise<void> {
     }
     shell.show(store.tutorialSeen() ? 'menu' : 'tutorial');
     store.markTutorialSeen();
+    void uncover();
   }
 
   /**
@@ -605,6 +646,18 @@ async function main(): Promise<void> {
         { id: 'back', label: 'Back' },
       ],
     );
+  }
+
+  /** The headset's main panel, with a line under its title when there is something to say. */
+  function drawVrMenu(notice = 'Point and pull the trigger'): void {
+    vrMenu?.setContent('Kangaroo Chase', notice, [
+      { id: 'play', label: 'Play' },
+      { id: 'practice', label: 'Practice with bots' },
+      ...(session?.token ? [{ id: 'friends', label: 'Friends & party' }, { id: 'crates', label: 'Crates' }] : []),
+      { id: 'tuning', label: 'Movement tuning' },
+      { id: 'recenter', label: 'Recentre view' },
+      { id: 'exit', label: 'Leave VR' },
+    ]);
   }
 
   /** The headset's friends panel, redrawn from the last social view. */
@@ -658,7 +711,7 @@ async function main(): Promise<void> {
       renderer,
       onSelect: (id) => {
         if (id === 'play') void startMatch({ modeId: 'kangaroo-chase' });
-        else if (id === 'practice') startPractice('kangaroo-chase');
+        else if (id === 'practice') void startPractice('kangaroo-chase');
         else if (id === 'recenter') vrInput.recenter();
         else if (id === 'exit') void vrInput.exitVr();
         else if (id === 'tuning') {
@@ -681,14 +734,7 @@ async function main(): Promise<void> {
         vrMenu?.hide();
       },
     });
-    vrMenu.setContent('Kangaroo Chase', 'Point and pull the trigger', [
-      { id: 'play', label: 'Play' },
-      { id: 'practice', label: 'Practice with bots' },
-      ...(session?.token ? [{ id: 'friends', label: 'Friends & party' }, { id: 'crates', label: 'Crates' }] : []),
-      { id: 'tuning', label: 'Movement tuning' },
-      { id: 'recenter', label: 'Recentre view' },
-      { id: 'exit', label: 'Leave VR' },
-    ]);
+    drawVrMenu();
 
     friendsMenu = new VRMenu({
       renderer,
@@ -866,16 +912,24 @@ async function main(): Promise<void> {
     shell.setInMatch(value);
   }
 
+  /** The room code being tried, to go back in its box if there is no such room. Empty for any other way in. */
+  let triedCode = '';
+
   async function startMatch(
     options: { modeId?: string; roomCode?: string; levelId?: string; modeConfig?: unknown },
   ): Promise<void> {
     if (!game) return;
+    triedCode = options.roomCode && options.roomCode !== NEW_PRIVATE_ROOM ? options.roomCode : '';
     shell.hide();
     hud?.setVisible(true);
     setInMatch(true);
     resumeInput();
+    // Up until the world of that room can be drawn (`onWorldReady`): it is another map as often as not,
+    // and building it holds the page up from the moment the server answers.
+    const covered = cover('Joining a room…');
     await game.audio.resume();
     if (settings.voiceEnabled) void game.enableVoice();
+    await covered;
     game.connect(serverUrl, options);
   }
 
@@ -890,21 +944,27 @@ async function main(): Promise<void> {
    * Online the server owns what comes next, so closing the menu is still the right move there.
    */
   function playAgain(): void {
-    if (game?.isSoloPractice) startPractice(game.currentModeId);
+    if (game?.isSoloPractice) void startPractice(game.currentModeId);
     else {
       setInMatch(true);
       closeMenu();
     }
   }
 
-  function startPractice(modeId: string, levelId?: string): void {
+  async function startPractice(modeId: string, levelId?: string): Promise<void> {
     if (!game) return;
     shell.hide();
     hud?.setVisible(true);
     setInMatch(true);
     resumeInput();
     void game.audio.resume();
+    const building = game.mustBuild(levelId);
+    if (building) await cover('Building the world…');
     game.startSoloPractice(modeId, undefined, levelId);
+    if (building) {
+      await game.prepare();
+      void uncover();
+    }
     // Tag the round, so an issue says where it happened rather than only that it did. After the
     // call, because that is what settles which level is loaded.
     void setRoundContext(game.currentLevelId, modeId, renderer.tier);
@@ -1050,7 +1110,10 @@ async function main(): Promise<void> {
   // PC player who once fell back to the bundled server has a name and no session there — or, back
   // online, none on the hosted one. They chose their name once; they are not asked again.
   else if (savedName) await createSession(savedName);
-  else shell.show('name');
+  else {
+    shell.show('name');
+    splash.hide();
+  }
 }
 
 /**
