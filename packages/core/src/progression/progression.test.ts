@@ -78,8 +78,8 @@ describe('animal fairness', () => {
     // one: every animal a player can actually choose is free and costs nothing.
     const ids = LAUNCH_ANIMALS.map((a) => a.id);
     expect(ids).toContain('kangaroo');
-    expect(ids).toContain('human');
-    expect(ids.length).toBeGreaterThanOrEqual(16);
+    expect(ids).toContain('raccoon');
+    expect(ids.length).toBeGreaterThanOrEqual(15);
     expect(new Set(ids).size, 'duplicate animal id').toBe(ids.length);
     for (const animal of LAUNCH_ANIMALS) {
       expect(animal.priceCents, animal.id).toBe(0);
@@ -88,9 +88,9 @@ describe('animal fairness', () => {
   });
 
   it('keeps both sides of the hunt free to play', () => {
-    // Hunt and Conversion Duel are kangaroo-versus-human. If either body cost money, half of
+    // Hunt and Conversion Duel are kangaroo-versus-raccoon. If either body cost money, half of
     // two whole modes would sit behind a paywall.
-    for (const id of ['kangaroo', 'human']) {
+    for (const id of ['kangaroo', 'raccoon']) {
       const animal = LAUNCH_ANIMALS.find((a) => a.id === id);
       expect(animal?.priceCents, id).toBe(0);
       expect(animal?.unlock, id).toBe('free');
@@ -180,7 +180,7 @@ describe('store', () => {
 describe('inventory equip validation', () => {
   it('lets a player equip anything, because they own everything', () => {
     const profile = createProfile('p1', 'Roo');
-    for (const id of ['kangaroo', 'human', 'tiger', 'penguin']) {
+    for (const id of ['kangaroo', 'raccoon', 'tiger', 'penguin']) {
       expect(equipAnimal(profile, id).ok, id).toBe(true);
     }
     expect(equipCosmetic(profile, 'hat', 'hat_crown').ok).toBe(true);
@@ -424,6 +424,12 @@ describe('save system', () => {
     // And one that was earned is kept.
     const earned = migrateProfile({ version: 3, ownedCosmetics: [season[0]?.id] }, 'earned');
     expect(earned.ownedCosmetics).toContain(season[0]?.id);
+  });
+
+  it('gives a player who wore an animal the game no longer has one it does', () => {
+    const profile = migrateProfile({ version: 3, ownedAnimals: ['kangaroo', 'human'], equipped: { animalId: 'human' } }, 'p1');
+    expect(profile.ownedAnimals).not.toContain('human');
+    expect(profile.equipped.animalId).toBe('kangaroo');
   });
 
   it('drops a gadget that no longer exists rather than leaving it in the loadout', () => {

@@ -102,7 +102,7 @@ describe('the generated animal meshes', () => {
       const path = MODELS + animal.model!.url.replace('/models/', '');
       expect(() => readFileSync(path), `${animal.id}: ${path}`).not.toThrow();
     }
-    expect(withModels.length).toBeGreaterThanOrEqual(16);
+    expect(withModels.length).toBeGreaterThanOrEqual(15);
   });
 
   it('gives every animal geometry no other animal has', () => {

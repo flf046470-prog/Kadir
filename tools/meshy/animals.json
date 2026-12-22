@@ -50,13 +50,6 @@
       "prompt": "a giant panda standing upright on its hind legs like a person, front legs held straight down and out from the body, short thick hind legs apart, round body, round ears, flat round face, looking straight forward"
     },
     {
-      "id": "human",
-      "plan": "upright",
-      "pose": "a-pose",
-      "negative": "multiple people, child, base, pedestal, ground plane, text, watermark, chibi, oversized head, armor, helmet, hat, backpack, weapon, cape, wings, long coat, skirt",
-      "prompt": "an athletic adult person standing in an A-pose, arms held straight down and out from the body, legs straight and slightly apart, plain fitted t-shirt, fitted trousers and trainers, short hair, neutral face looking straight forward"
-    },
-    {
       "id": "lion",
       "plan": "upright",
       "pose": "a-pose",

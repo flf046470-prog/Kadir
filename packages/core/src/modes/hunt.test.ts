@@ -23,7 +23,7 @@ function byRole(sim: Simulation, role: PlayerState['role']): PlayerState[] {
 }
 
 describe('the hunt', () => {
-  it('deals exactly one hunter in a small lobby, and humans for the rest', () => {
+  it('deals exactly one hunter in a small lobby, and raccoons for the rest', () => {
     const sim = startedHunt(4);
     expect(byRole(sim, 'hunter')).toHaveLength(1);
     expect(byRole(sim, 'survivor')).toHaveLength(3);
@@ -33,10 +33,10 @@ describe('the hunt', () => {
     expect(byRole(startedHunt(12), 'hunter')).toHaveLength(2);
   });
 
-  it('makes the hunter a kangaroo and everyone else human', () => {
+  it('makes the hunter a kangaroo and everyone else raccoon', () => {
     const sim = startedHunt(4);
     expect(byRole(sim, 'hunter')[0]?.animalId).toBe('kangaroo');
-    for (const survivor of byRole(sim, 'survivor')) expect(survivor.animalId).toBe('human');
+    for (const survivor of byRole(sim, 'survivor')) expect(survivor.animalId).toBe('raccoon');
   });
 
   it('issues the hunter a loaded rifle', () => {
@@ -239,7 +239,7 @@ describe('who may hit whom', () => {
 });
 
 describe('ending a hunt', () => {
-  it('gives the round to the humans who lasted the clock', () => {
+  it('gives the round to the raccoons who lasted the clock', () => {
     const sim = startedHunt(4);
     sim.endRound('time');
     const result = sim.results();
@@ -247,7 +247,7 @@ describe('ending a hunt', () => {
     expect(result.winnerIds.toSorted()).toEqual(survivors.toSorted());
   });
 
-  it('gives it to the hunter once every human is down', () => {
+  it('gives it to the hunter once every raccoon is down', () => {
     const sim = startedHunt(4);
     const hunter = byRole(sim, 'hunter')[0] as PlayerState;
     for (const survivor of byRole(sim, 'survivor')) {
@@ -262,7 +262,7 @@ describe('ending a hunt', () => {
     expect(sim.results().winnerIds).toEqual([hunter.id]);
   });
 
-  it('scores the hunter for each human they put down', () => {
+  it('scores the hunter for each raccoon they put down', () => {
     const sim = startedHunt(4);
     const hunter = byRole(sim, 'hunter')[0] as PlayerState;
     const victim = byRole(sim, 'survivor')[0] as PlayerState;

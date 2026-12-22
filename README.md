@@ -20,7 +20,7 @@ starts: it drops into solo practice against bots.
 * **VR Boxing** — physics-driven punches with stamina and knockback.
 * **Parkour Race** — a checkpoint route through jungle, canopy, canyon and cave.
 
-Seven animals at launch (Kangaroo and Human), nine more ready as data. Every animal moves
+Fifteen animals, all free from the start. Every animal moves
 identically within a ±3 % feel band that is clamped at load and enforced by a test.
 
 **Everything in the game is free.** Every animal, every gadget and every launch outfit is

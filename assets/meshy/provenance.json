@@ -473,19 +473,6 @@
       "generatedAt": "2026-10-02T18:25:52.147Z",
       "source": "Meshy AI text-to-3d preview"
     },
-    "animals/human.glb": {
-      "taskId": "01a0fddd-6ce2-70b7-9ac1-100e83c5e635",
-      "prompt": "an athletic adult person standing in an A-pose, arms held straight down and out from the body, legs straight and slightly apart, plain fitted t-shirt, fitted trousers and trainers, short hair, neutral face looking straight forward, full body, single animal, anatomically plausible proportions, clean game-ready model, one smooth closed surface, no base, no ground plane, no pedestal",
-      "negativePrompt": "multiple people, child, base, pedestal, ground plane, text, watermark, chibi, oversized head, armor, helmet, hat, backpack, weapon, cape, wings, long coat, skirt",
-      "targetPolycount": 12000,
-      "options": {
-        "symmetry_mode": "on",
-        "pose_mode": "a-pose"
-      },
-      "credits": 20,
-      "generatedAt": "2026-10-02T18:26:45.384Z",
-      "source": "Meshy AI text-to-3d preview"
-    },
     "animals/panda.glb": {
       "taskId": "01a0fddd-6c3b-7711-bda3-c21c064690d1",
       "prompt": "a giant panda standing upright on its hind legs like a person, front legs held straight down and out from the body, short thick hind legs apart, round body, round ears, flat round face, looking straight forward, full body, single animal, anatomically plausible proportions, clean game-ready model, one smooth closed surface, no base, no ground plane, no pedestal",

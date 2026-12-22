@@ -32,7 +32,7 @@ Phases are ordered by dependency, not by visibility. A phase is "done" only when
 
 ## Milestone B — Content & retention (post-MVP)
 
-* Animals: Lion, Bear, Panda, Raccoon, Deer, Koala, Shark, Raptor, Dragon — shipped, all sixteen sculpted (`CLAUDE.md`).
+* Animals: Lion, Bear, Panda, Raccoon, Deer, Koala, Shark, Raptor, Dragon — shipped, all sculpted (`CLAUDE.md`).
 * Maps: Waterfall, Tree Village, Cliff, Ruins sections; second world.
 * Modes: Hide & Seek, Bomb Tag, Team Chase, Escape, Boss. (Hunt, King of the Hill and Roo Ball shipped.)
 * Friends and parties — shipped (see `TODO.md`); friend codes and cross-server presence are next.

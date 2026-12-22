@@ -4,7 +4,7 @@ Generate the playable animals: mesh, skeleton and animation clips, one .glb each
 Three body plans cover the whole roster, chosen by each animal's own `visual.build` field:
 
     hopper     kangaroo, frog      upright on huge hind legs, tail counterweight
-    upright    human, penguin      two legs under a vertical torso
+    upright    lion, penguin      two legs under a vertical torso
     quadruped  wolf, fox, tiger    four legs under a horizontal spine
 
 Everything else — colours, ear shape, tail shape, snout shape, overall scale — comes from the
@@ -822,37 +822,6 @@ SOURCE_MESHES = {
             {"mat": "accent", "box": ((-9, -1.4, 0.2), (9, -0.8, 1.1)), "stripes": ((0, -0.6, 0.8), 0.11, 0.35)},
             {"mat": "accent", "box": ((0.04, -0.8, 0.7), (9, 0.35, 1.3)), "stripes": ((0, 1, 0.25), 0.13, 0.3)},
             {"mat": "accent", "box": ((-9, -9, 0.08), (9, 9, 0.62)), "stripes": ((0, 0.2, 1), 0.12, 0.25)},
-        ],
-    },
-    "human": {
-        "path": os.path.join(SOURCES, "human.glb"),
-        "plan": "upright",
-        "height": 1.54,
-        "triangles": 3900,
-        "center_y": -0.121,
-        "arm_rest": 22,
-        "spine": ((0, 0.014, 0.7), (0, 0.029, 0.96), (0, 0.006, 1.26)),
-        "head": ((0, 0.006, 1.3), (0, 0.05, 1.538)),
-        "nose": (0, 0.148, 1.384),
-        "leg": ((0.083, 0.013, 0.7), (0.102, -0.015, 0.4), (0.122, -0.043, 0.1), (0.135, 0.121, 0.04)),
-        "arm": ((0.12, 0.029, 1.197), (0.503, 0.256, 1.097)),
-        # Over the middle of the skull rather than its highest vertex, which is the front of the hair:
-        # a person's head is only twenty centimetres deep, and a hat belongs on top of it, not on a fringe.
-        "crown": (0, 0.02, 1.532),
-        "face": (0, 0.125, 1.449),
-        # A stub inside the small of the back, where the plan's stub tail is: tail cosmetics hang on it.
-        "tail": ((0, -0.04, 0.76), (0, -0.10, 0.72)),
-        "back": (0, -0.065, 1.01),
-        # `body` is the shirt, `accent` the shorts, `belly` skin and `dark` eyes, hair and shoes.
-        "paint": [
-            {"mat": "dark", "sphere": (0.035, 0.114, 1.45), "r": 0.013},
-            {"mat": "dark", "box": ((-9, -9, 1.49), (9, 9, 9))},
-            {"mat": "dark", "box": ((-9, -9, 1.36), (9, 0.02, 9))},
-            {"mat": "belly", "box": ((-9, -9, 1.25), (9, 9, 9))},
-            {"mat": "belly", "box": ((0.27, -9, 0.9), (9, 9, 1.4))},
-            {"mat": "dark", "box": ((-9, -9, -9), (9, 9, 0.08))},
-            {"mat": "belly", "box": ((-9, -9, -9), (9, 9, 0.45))},
-            {"mat": "accent", "box": ((-9, -9, -9), (9, 9, 0.72))},
         ],
     },
     "lion": {

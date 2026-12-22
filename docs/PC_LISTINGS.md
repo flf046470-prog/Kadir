@@ -52,7 +52,7 @@ official subtitle" on a capsule and nothing else, and there is no official subti
 280 of a maximum 300 characters.
 
 ```
-Hop, climb and wall-bounce as a kangaroo, or any of 16 animals, through jungle, glacier and
+Hop, climb and wall-bounce as a kangaroo, or any of 15 animals, through jungle, glacier and
 outback. Tag, hunt, fight in a cage and play Roo Ball across 15 game modes with up to 32 players and
 proximity voice chat. No loot boxes, and nothing for sale makes you faster or stronger.
 ```
@@ -71,7 +71,7 @@ Kangaroo Chase is a physical tag game for up to 32 players. You do not press a b
 like a kangaroo: you build up a hop, lean into it, kick off walls and grab ledges, and the same
 rules decide every chase whether you play with a keyboard and mouse or a gamepad.
 
-Pick from 16 animals: a kangaroo, a wolf, a penguin, a shark, a dragon and more. They look
+Pick from 15 animals: a kangaroo, a wolf, a penguin, a shark, a dragon and more. They look
 nothing alike and play alike. Every animal is tuned within 3% of a common baseline, and a bigger
 animal never gets a bigger hitbox.
 
@@ -121,7 +121,7 @@ that is the limit held. No links, no other games, no imitation of the store's ow
 all three are refused by Steam's description rules. No other storefront is named, which keeps the
 same text clear of Epic's rule on media that references other platforms.
 
-Every claim was checked against the code, not written to sound right: 16 animals and 15 modes are
+Every claim was checked against the code, not written to sound right: 15 animals and 15 modes are
 `listAnimals()` and `listModes()`; 32 players is `KC_MAX_PLAYERS`; 3% is `FEEL_BAND` and the
 hitbox is unchanged by `visual.scale` (`AnimalVisual`); mute/block/report is the Players & safety
 menu; party-follow is `SocialService`; earned season cosmetics are `SEASON_SHELF` and the season
@@ -235,7 +235,7 @@ against the game.
 Hop, climb and wall-bounce
 3 worlds to chase across
 15 game modes
-16 animals, one set of rules
+15 animals, one set of rules
 Up to 32 players
 Coming soon. No loot boxes, no pay-to-win.
 ```

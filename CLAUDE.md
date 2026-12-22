@@ -4395,3 +4395,8 @@ see (`concealment.ts`): a free camera would look over walls. Solo rounds freeze;
 player stands still. The controls are sampled into `photoIntent`, which never reaches the game, and the look is
 handed back on leaving. `Renderer.photograph` draws one frame 2560 px long and calls `toBlob` in the same turn:
 the canvas keeps nothing after a frame is shown. Names and role rings are left out. `check:pad` takes a photo.
+
+## No person on the roster, and animals that look like animals
+
+The human was removed (owner, 2026-12-22): 15 animals. The Hunt's survivors and Conversion Duel's prey are raccoons
+(`SURVIVOR_ANIMAL`, `setSpecies`); a profile that wore the human loads as a kangaroo. Older sections still say human.

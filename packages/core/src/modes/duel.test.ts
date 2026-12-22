@@ -18,24 +18,24 @@ function byRole(sim: Simulation, role: PlayerState['role']): PlayerState[] {
   return [...sim.players.values()].filter((p) => p.role === role);
 }
 
-/** Put a kangaroo close enough to a human that the tag rules fire. */
-function bringTogether(kangaroo: PlayerState, human: PlayerState): void {
-  human.position.x = kangaroo.position.x + 0.4;
-  human.position.y = kangaroo.position.y;
-  human.position.z = kangaroo.position.z;
+/** Put a kangaroo close enough to a raccoon that the tag rules fire. */
+function bringTogether(kangaroo: PlayerState, raccoon: PlayerState): void {
+  raccoon.position.x = kangaroo.position.x + 0.4;
+  raccoon.position.y = kangaroo.position.y;
+  raccoon.position.z = kangaroo.position.z;
   kangaroo.invulnTimer = 0;
-  human.invulnTimer = 0;
+  raccoon.invulnTimer = 0;
   kangaroo.tagCooldown = 0;
-  human.tagCooldown = 0;
+  raccoon.tagCooldown = 0;
 }
 
 describe('starting a duel round', () => {
   it('splits the lobby evenly, unlike every other chasing mode', () => {
     /**
-     * This used to start two kangaroos against four humans, inheriting the one-in-three ratio the
+     * This used to start two kangaroos against four raccoons, inheriting the one-in-three ratio the
      * tag modes use. It is the wrong ratio here, and not by a little: losing a bout moves you to
      * the other side, so the population is a random walk with an absorbing barrier at each end,
-     * and starting at 2-4 puts the kangaroos two losses from extinction while the humans are four
+     * and starting at 2-4 puts the kangaroos two losses from extinction while the raccoons are four
      * from it. Measured over six full rounds of bots at the old ratio, the kangaroos won none of
      * them and five rounds were over inside a hundred seconds of a three-hundred-second round.
      * At an even split the same measurement gives 7 of 12 to the kangaroos.
@@ -53,7 +53,7 @@ describe('starting a duel round', () => {
   it('gives each side the matching body', () => {
     const sim = startedDuel(6);
     for (const p of byRole(sim, 'chaser')) expect(p.animalId).toBe('kangaroo');
-    for (const p of byRole(sim, 'runner')) expect(p.animalId).toBe('human');
+    for (const p of byRole(sim, 'runner')) expect(p.animalId).toBe('raccoon');
   });
 });
 
@@ -62,29 +62,29 @@ describe('a catch starts a bout', () => {
     const sim = startedDuel(6);
     const mode = sim.mode as DuelMode;
     const kangaroo = byRole(sim, 'chaser')[0] as PlayerState;
-    const human = byRole(sim, 'runner')[0] as PlayerState;
+    const raccoon = byRole(sim, 'runner')[0] as PlayerState;
 
-    bringTogether(kangaroo, human);
+    bringTogether(kangaroo, raccoon);
     sim.stepMany(2);
 
     expect(mode.activeBouts).toHaveLength(1);
     expect(kangaroo.role).toBe('fighter');
-    expect(human.role).toBe('fighter');
+    expect(raccoon.role).toBe('fighter');
   });
 
   it('places them apart and facing each other', () => {
     const sim = startedDuel(6);
     const mode = sim.mode as DuelMode;
     const kangaroo = byRole(sim, 'chaser')[0] as PlayerState;
-    const human = byRole(sim, 'runner')[0] as PlayerState;
+    const raccoon = byRole(sim, 'runner')[0] as PlayerState;
 
-    bringTogether(kangaroo, human);
+    bringTogether(kangaroo, raccoon);
     sim.stepMany(1);
 
     const bout = mode.activeBouts[0];
     expect(bout).toBeDefined();
     // Separated rather than standing inside each other, and within arm's reach.
-    const gap = Math.hypot(kangaroo.position.x - human.position.x, kangaroo.position.z - human.position.z);
+    const gap = Math.hypot(kangaroo.position.x - raccoon.position.x, kangaroo.position.z - raccoon.position.z);
     expect(gap).toBeGreaterThan(1);
     expect(gap).toBeLessThan(2.5);
   });
@@ -92,28 +92,28 @@ describe('a catch starts a bout', () => {
   it('resets both to full health, so a worn-down chaser is not doomed', () => {
     const sim = startedDuel(6);
     const kangaroo = byRole(sim, 'chaser')[0] as PlayerState;
-    const human = byRole(sim, 'runner')[0] as PlayerState;
+    const raccoon = byRole(sim, 'runner')[0] as PlayerState;
     kangaroo.health = 12;
 
-    bringTogether(kangaroo, human);
+    bringTogether(kangaroo, raccoon);
     sim.stepMany(1);
 
     expect(kangaroo.health).toBe(100);
-    expect(human.health).toBe(100);
+    expect(raccoon.health).toBe(100);
   });
 
   it('locks everyone else out — a fighter cannot be caught by a third party', () => {
     const sim = startedDuel(6);
     const mode = sim.mode as DuelMode;
     const [kangarooA, kangarooB] = byRole(sim, 'chaser') as [PlayerState, PlayerState];
-    const human = byRole(sim, 'runner')[0] as PlayerState;
+    const raccoon = byRole(sim, 'runner')[0] as PlayerState;
 
-    bringTogether(kangarooA, human);
+    bringTogether(kangarooA, raccoon);
     sim.stepMany(2);
     // Now walk the second kangaroo straight into the ring.
-    kangarooB.position.x = human.position.x + 0.3;
-    kangarooB.position.y = human.position.y;
-    kangarooB.position.z = human.position.z;
+    kangarooB.position.x = raccoon.position.x + 0.3;
+    kangarooB.position.y = raccoon.position.y;
+    kangarooB.position.z = raccoon.position.z;
     kangarooB.invulnTimer = 0;
     kangarooB.tagCooldown = 0;
     sim.stepMany(4);
@@ -124,65 +124,65 @@ describe('a catch starts a bout', () => {
 });
 
 describe('winning a bout', () => {
-  function boutOf(sim: Simulation): { kangaroo: PlayerState; human: PlayerState } {
+  function boutOf(sim: Simulation): { kangaroo: PlayerState; raccoon: PlayerState } {
     const kangaroo = byRole(sim, 'chaser')[0] as PlayerState;
-    const human = byRole(sim, 'runner')[0] as PlayerState;
-    bringTogether(kangaroo, human);
+    const raccoon = byRole(sim, 'runner')[0] as PlayerState;
+    bringTogether(kangaroo, raccoon);
     sim.stepMany(2);
-    return { kangaroo, human };
+    return { kangaroo, raccoon };
   }
 
   it('converts the loser to the winner’s species', () => {
     const sim = startedDuel(6);
-    const { kangaroo, human } = boutOf(sim);
+    const { kangaroo, raccoon } = boutOf(sim);
 
-    human.health = 0;
+    raccoon.health = 0;
     sim.stepMany(2);
 
-    expect(human.role).toBe('chaser');
-    expect(human.animalId).toBe('kangaroo');
+    expect(raccoon.role).toBe('chaser');
+    expect(raccoon.animalId).toBe('kangaroo');
     expect(kangaroo.role).toBe('chaser');
   });
 
-  it('works the other way too — a human who wins takes the kangaroo', () => {
+  it('works the other way too — a raccoon who wins takes the kangaroo', () => {
     const sim = startedDuel(6);
-    const { kangaroo, human } = boutOf(sim);
+    const { kangaroo, raccoon } = boutOf(sim);
 
     kangaroo.health = 0;
     sim.stepMany(2);
 
     expect(kangaroo.role).toBe('runner');
-    expect(kangaroo.animalId).toBe('human');
-    expect(human.role).toBe('runner');
+    expect(kangaroo.animalId).toBe('raccoon');
+    expect(raccoon.role).toBe('runner');
   });
 
   it('leaves both untouchable for a moment so the loser is not instantly re-caught', () => {
     const sim = startedDuel(6);
-    const { kangaroo, human } = boutOf(sim);
-    human.health = 0;
+    const { kangaroo, raccoon } = boutOf(sim);
+    raccoon.health = 0;
     sim.stepMany(2);
 
-    expect(human.invulnTimer).toBeGreaterThan(0);
+    expect(raccoon.invulnTimer).toBeGreaterThan(0);
     expect(kangaroo.invulnTimer).toBeGreaterThan(0);
   });
 
   it('decides a bout that runs out of time on health', () => {
     const sim = startedDuel(6);
-    const { kangaroo, human } = boutOf(sim);
-    human.health = 30;
+    const { kangaroo, raccoon } = boutOf(sim);
+    raccoon.health = 30;
     kangaroo.health = 80;
 
     sim.stepMany(Math.ceil(21 / TICK_DT));
 
-    expect(human.role).toBe('chaser');
-    expect(human.animalId).toBe('kangaroo');
+    expect(raccoon.role).toBe('chaser');
+    expect(raccoon.animalId).toBe('kangaroo');
   });
 
   it('calls a dead-even bout a draw, converting nobody', () => {
     /**
-     * The tie used to be awarded to the human, so that catching-and-waiting could not be a
+     * The tie used to be awarded to the raccoon, so that catching-and-waiting could not be a
      * strategy. Right instinct, wrong remedy: measured across six rounds of bots, the clock decided
-     * eleven of forty-seven bouts and *every one* of those eleven went to the human, while the
+     * eleven of forty-seven bouts and *every one* of those eleven went to the raccoon, while the
      * thirty-six knockouts split exactly eighteen-all. The tiebreak was not settling rare dead
      * heats — it was handing a quarter of all bouts to one species, and with the absorbing barrier
      * above it cost the kangaroos every round.
@@ -191,41 +191,41 @@ describe('winning a bout', () => {
      * a fight nobody won should produce.
      */
     const sim = startedDuel(6);
-    const { kangaroo, human } = boutOf(sim);
-    human.health = 100;
+    const { kangaroo, raccoon } = boutOf(sim);
+    raccoon.health = 100;
     kangaroo.health = 100;
 
     sim.stepMany(Math.ceil(21 / TICK_DT));
 
-    expect(human.role).toBe('runner');
-    expect(human.animalId).toBe('human');
+    expect(raccoon.role).toBe('runner');
+    expect(raccoon.animalId).toBe('raccoon');
     // The kangaroo walks out a kangaroo — nobody was converted in either direction.
     expect(kangaroo.role).toBe('chaser');
     expect(kangaroo.animalId).toBe('kangaroo');
     // And both get the post-bout immunity, so the draw does not simply restart itself.
-    expect(human.invulnTimer).toBeGreaterThan(0);
+    expect(raccoon.invulnTimer).toBeGreaterThan(0);
     expect(kangaroo.invulnTimer).toBeGreaterThan(0);
   });
 
   it('still converts on a clock decision when one fighter is ahead', () => {
     // The draw must not swallow ordinary decisions: a single point of health still settles it.
     const sim = startedDuel(6);
-    const { kangaroo, human } = boutOf(sim);
-    human.health = 99;
+    const { kangaroo, raccoon } = boutOf(sim);
+    raccoon.health = 99;
     kangaroo.health = 100;
 
     sim.stepMany(Math.ceil(21 / TICK_DT));
 
-    expect(human.role).toBe('chaser');
-    expect(human.animalId).toBe('kangaroo');
+    expect(raccoon.role).toBe('chaser');
+    expect(raccoon.animalId).toBe('kangaroo');
   });
 
   it('never leaves a fighter stranded when their opponent disconnects', () => {
     const sim = startedDuel(6);
     const mode = sim.mode as DuelMode;
-    const { kangaroo, human } = boutOf(sim);
+    const { kangaroo, raccoon } = boutOf(sim);
 
-    sim.removePlayer(human.id);
+    sim.removePlayer(raccoon.id);
     sim.stepMany(2);
 
     expect(mode.activeBouts).toHaveLength(0);
@@ -243,52 +243,52 @@ describe('who may hit whom', () => {
     const sim = startedDuel(6);
     const mode = sim.mode as DuelMode;
     const kangaroo = byRole(sim, 'chaser')[0] as PlayerState;
-    const human = byRole(sim, 'runner')[0] as PlayerState;
-    bringTogether(kangaroo, human);
+    const raccoon = byRole(sim, 'runner')[0] as PlayerState;
+    bringTogether(kangaroo, raccoon);
     sim.stepMany(2);
 
-    expect(mode.canDamage(kangaroo, human)).toBe(true);
-    expect(mode.canDamage(human, kangaroo)).toBe(true);
+    expect(mode.canDamage(kangaroo, raccoon)).toBe(true);
+    expect(mode.canDamage(raccoon, kangaroo)).toBe(true);
   });
 
   it('refuses every punch thrown outside a bout', () => {
     const sim = startedDuel(6);
     const mode = sim.mode as DuelMode;
     const kangaroo = byRole(sim, 'chaser')[0] as PlayerState;
-    const human = byRole(sim, 'runner')[0] as PlayerState;
+    const raccoon = byRole(sim, 'runner')[0] as PlayerState;
 
-    expect(mode.canDamage(kangaroo, human)).toBe(false);
-    expect(mode.canDamage(human, kangaroo)).toBe(false);
+    expect(mode.canDamage(kangaroo, raccoon)).toBe(false);
+    expect(mode.canDamage(raccoon, kangaroo)).toBe(false);
   });
 
   it('refuses a third party punching into a bout', () => {
     const sim = startedDuel(6);
     const mode = sim.mode as DuelMode;
     const [kangarooA, kangarooB] = byRole(sim, 'chaser') as [PlayerState, PlayerState];
-    const human = byRole(sim, 'runner')[0] as PlayerState;
-    bringTogether(kangarooA, human);
+    const raccoon = byRole(sim, 'runner')[0] as PlayerState;
+    bringTogether(kangarooA, raccoon);
     sim.stepMany(2);
 
-    expect(mode.canDamage(kangarooB, human)).toBe(false);
-    expect(mode.canDamage(human, kangarooB)).toBe(false);
+    expect(mode.canDamage(kangarooB, raccoon)).toBe(false);
+    expect(mode.canDamage(raccoon, kangarooB)).toBe(false);
   });
 
   it('does not let two players standing together punch away each other’s catchability', () => {
     const sim = startedDuel(6);
     const kangaroo = byRole(sim, 'chaser')[0] as PlayerState;
-    const human = byRole(sim, 'runner')[0] as PlayerState;
-    bringTogether(kangaroo, human);
+    const raccoon = byRole(sim, 'runner')[0] as PlayerState;
+    bringTogether(kangaroo, raccoon);
     // One tick is all it takes: before the fix, the accidental punch fired here and the catch
     // on the same tick was swallowed by the immunity it granted.
     sim.stepMany(1);
 
-    expect(human.role).toBe('fighter');
+    expect(raccoon.role).toBe('fighter');
     expect(kangaroo.role).toBe('fighter');
   });
 });
 
 describe('ending a duel round', () => {
-  it('ends early once nobody is human any more', () => {
+  it('ends early once nobody is raccoon any more', () => {
     const sim = startedDuel(3);
     for (const player of sim.players.values()) {
       player.role = 'chaser';
@@ -310,7 +310,7 @@ describe('ending a duel round', () => {
     const sim = startedDuel(3);
     for (const player of sim.players.values()) {
       player.role = 'runner';
-      player.animalId = 'human';
+      player.animalId = 'raccoon';
     }
     sim.stepMany(2);
     expect(sim.finished()).toBe(true);
@@ -328,24 +328,24 @@ describe('ending a duel round', () => {
   it('gives the round to whichever species is larger at the bell', () => {
     const sim = startedDuel(6);
     sim.endRound('time');
-    const humans = byRole(sim, 'runner').map((p) => p.id);
-    expect(sim.results().winnerIds.toSorted()).toEqual(humans.toSorted());
+    const raccoons = byRole(sim, 'runner').map((p) => p.id);
+    expect(sim.results().winnerIds.toSorted()).toEqual(raccoons.toSorted());
   });
 
   it('leaves nobody spectating — losing puts you on the other team', () => {
     const sim = startedDuel(6);
-    const { human } = (() => {
+    const { raccoon } = (() => {
       const kangaroo = byRole(sim, 'chaser')[0] as PlayerState;
       const h = byRole(sim, 'runner')[0] as PlayerState;
       bringTogether(kangaroo, h);
       sim.stepMany(2);
       h.health = 0;
       sim.stepMany(2);
-      return { human: h };
+      return { raccoon: h };
     })();
 
-    expect(human.role).not.toBe('spectator');
-    expect(human.alive).toBe(true);
+    expect(raccoon.role).not.toBe('spectator');
+    expect(raccoon.alive).toBe(true);
     for (const player of sim.players.values()) {
       expect(['chaser', 'runner', 'fighter'], player.id).toContain(player.role);
     }
@@ -391,18 +391,18 @@ describe('what a duel publishes to the HUD', () => {
   it('publishes the bout with both names and a clock', () => {
     const sim = startedDuel(6);
     const kangaroo = byRole(sim, 'chaser')[0] as PlayerState;
-    const human = byRole(sim, 'runner')[0] as PlayerState;
-    bringTogether(kangaroo, human);
+    const raccoon = byRole(sim, 'runner')[0] as PlayerState;
+    bringTogether(kangaroo, raccoon);
     sim.step();
 
     const bouts = sim.mode.state().bouts;
     expect(bouts).toHaveLength(1);
     const bout = bouts?.[0];
     // Both ids, so a client can find its own bout in a list broadcast to the whole room.
-    expect([bout?.a, bout?.b].sort()).toEqual([kangaroo.id, human.id].sort());
+    expect([bout?.a, bout?.b].sort()).toEqual([kangaroo.id, raccoon.id].sort());
     // Names resolved server-side: a bout can involve someone across the map whom the client has
     // culled and has no avatar for.
-    expect([bout?.aName, bout?.bName].sort()).toEqual([kangaroo.name, human.name].sort());
+    expect([bout?.aName, bout?.bName].sort()).toEqual([kangaroo.name, raccoon.name].sort());
     expect(bout?.remaining).toBeGreaterThan(0);
   });
 
@@ -422,12 +422,12 @@ describe('what a duel publishes to the HUD', () => {
   it('clears the bout when it resolves', () => {
     const sim = startedDuel(6);
     const kangaroo = byRole(sim, 'chaser')[0] as PlayerState;
-    const human = byRole(sim, 'runner')[0] as PlayerState;
-    bringTogether(kangaroo, human);
+    const raccoon = byRole(sim, 'runner')[0] as PlayerState;
+    bringTogether(kangaroo, raccoon);
     sim.step();
     expect(sim.mode.state().bouts).toHaveLength(1);
 
-    human.health = 0;
+    raccoon.health = 0;
     sim.step();
     // A panel that outlives its fight would sit on screen for the rest of the round.
     expect(sim.mode.state().bouts).toHaveLength(0);

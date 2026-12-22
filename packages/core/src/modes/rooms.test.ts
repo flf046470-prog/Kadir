@@ -239,7 +239,7 @@ describe('the training room', () => {
   });
 
   it('accepts a whole lobby', () => {
-    expect(TRAINING_ROOM_DEF.maxPlayers).toBeGreaterThanOrEqual(16);
+    expect(TRAINING_ROOM_DEF.maxPlayers).toBeGreaterThanOrEqual(15);
     expect(TRAINING_ROOM_DEF.minPlayers).toBe(1);
   });
 

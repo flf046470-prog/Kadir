@@ -1929,12 +1929,11 @@ export class Avatar {
     if (!this.hands.some((hand) => hand.visible)) return;
     if (!this.rigs) {
       const { body: arm, accent, belly: pad } = this.animal.visual;
-      // Paws are the accent colour, as on the models. A person's hands are their skin, not a sleeve.
-      const hand = this.animal.id === 'human' ? pad : accent;
+      // Paws are the accent colour, as on the models.
       const coat = coatOf(this.animal.id);
       this.rigs = [
-        new HandRig(0, { arm, hand, pad }, this.castShadow, coat),
-        new HandRig(1, { arm, hand, pad }, this.castShadow, coat),
+        new HandRig(0, { arm, hand: accent, pad }, this.castShadow, coat),
+        new HandRig(1, { arm, hand: accent, pad }, this.castShadow, coat),
       ];
       this.rigs.forEach((rig, i) => this.hands[i]!.add(rig.mesh));
     }

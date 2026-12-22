@@ -21,7 +21,6 @@ const IRIS: Readonly<Record<string, number>> = {
   raptor: 0xe0b020,
   dragon: 0xe8a010,
   frog: 0xc9a83a,
-  human: 0x4a6b86,
   penguin: 0x6b3f1d,
   raccoon: 0x8f5a22,
 };
@@ -185,10 +184,8 @@ function paint(parts: THREE.Mesh[], animalId: string): Eye[] {
   for (const material of new Set(materials)) {
     material.color.set(0xffffff);
     material.vertexColors = true;
-    // A person's belly colour is their face and hands (`Avatar.poseHands`). What is left of the eye
-    // colour once the eyes are balls is noses, which are bare, and a person's hair.
-    const bare = material.name.endsWith('_belly') ? animalId === 'human' : material.name.endsWith('_eye') && animalId !== 'human';
-    wearCoat(material, bare ? 'skin' : material.name.endsWith('_eye') ? 'fur' : coat, { stripe });
+    // What is left of the eye colour once the eyes are balls is noses, which are bare.
+    wearCoat(material, material.name.endsWith('_eye') ? 'skin' : coat, { stripe });
   }
   // On the skin itself, wherever the patch's middle was: a mirrored eye on a head that is not quite a
   // mirror image floated beside it or sank out of sight.

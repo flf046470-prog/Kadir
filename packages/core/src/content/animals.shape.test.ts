@@ -53,7 +53,7 @@ describe('every animal on the roster', () => {
   it('found enough animals to be worth checking', () => {
     // A roster that failed to load would make the assertion above vacuously true, which is the
     // failure mode every scan-style guard in this project has had to be protected from.
-    expect(LAUNCH_ANIMALS.length).toBeGreaterThanOrEqual(16);
+    expect(LAUNCH_ANIMALS.length).toBeGreaterThanOrEqual(15);
   });
 
   it('declares a body plan for every animal rather than drifting onto the fallback', () => {

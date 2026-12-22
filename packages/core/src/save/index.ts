@@ -1,5 +1,5 @@
 import { DEFAULT_LOADOUT, freeGadgetIds, getGadget } from '../gadgets/catalog.js';
-import { listAnimals } from '../content/animals.js';
+import { getAnimal, listAnimals } from '../content/animals.js';
 import { isStarterCosmetic, listCosmetics } from '../content/cosmetics.js';
 import type { PlayerProfile } from '../progression/profile.js';
 import { SAVE_VERSION, createProfile, emptyStats, levelForXp } from '../progression/profile.js';
@@ -100,6 +100,8 @@ export function migrateProfile(input: unknown, playerId: string, name = 'Roo'): 
   for (const animal of listAnimals()) if (!profile.ownedAnimals.includes(animal.id)) profile.ownedAnimals.push(animal.id);
   for (const item of listCosmetics()) if (isStarterCosmetic(item) && !profile.ownedCosmetics.includes(item.id)) profile.ownedCosmetics.push(item.id);
   for (const id of freeGadgetIds()) if (!profile.ownedGadgets.includes(id)) profile.ownedGadgets.push(id);
+  // An animal the game no longer has is owned by nobody: a player wearing one was a stand-in body.
+  profile.ownedAnimals = profile.ownedAnimals.filter((id) => getAnimal(id) !== undefined);
   if (!profile.ownedAnimals.includes(profile.equipped.animalId)) profile.equipped.animalId = 'kangaroo';
   // Content removed from the catalog since this save was written would otherwise sit in the
   // inventory forever, silently occupying a slot the player cannot fill.

@@ -22,7 +22,7 @@
 
 /** Words the game itself prints. A player named one of these is not identified by it. */
 const GAME_WORDS = new Set(
-  ['roo', 'kangaroo', 'human', 'someone', 'player', 'ball', 'red', 'blue', 'hunter', 'survivor', 'runner', 'chaser', 'you'],
+  ['roo', 'kangaroo', 'raccoon', 'someone', 'player', 'ball', 'red', 'blue', 'hunter', 'survivor', 'runner', 'chaser', 'you'],
 );
 
 export const HIDDEN_CODE = '••••';

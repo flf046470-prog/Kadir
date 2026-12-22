@@ -9,7 +9,7 @@ import type { GameModeDef, ModeContext } from './types.js';
 export const HUNT_DEF: GameModeDef = {
   id: 'hunt',
   name: 'The Hunt',
-  description: 'One armed kangaroo. Everyone else is human, unarmed, and has four minutes to live.',
+  description: 'One armed kangaroo. Everyone else is a raccoon, unarmed, and has four minutes to live.',
   minPlayers: 2,
   maxPlayers: 12,
   roundSeconds: 240,
@@ -21,6 +21,8 @@ export const HUNT_DEF: GameModeDef = {
 };
 
 /** Points per second alive as a survivor. */
+/** One body for everybody who is hunted, so a hunter reads who is prey at a glance. */
+const SURVIVOR_ANIMAL = 'raccoon';
 const SURVIVE_TICK_SCORE = 1 / 30;
 /** Round cash per second alive — the reason hiding early pays for equipment later. */
 const CASH_PER_SECOND = 12;
@@ -34,7 +36,7 @@ const DOWN_SECONDS = 3;
 /**
  * The Hunt.
  *
- * One player is a kangaroo with a rifle and a net. Everyone else is a human with empty hands and
+ * One player is a kangaroo with a rifle and a net. Everyone else is a raccoon with empty hands and
  * a clock to outlast. Survivors earn round cash simply by being alive and spend it, mid-round, on
  * the gear that keeps them that way: a freeze gun to buy three seconds, smoke to break line of
  * sight, a snare on the ledge behind them, a vest for when none of that worked.
@@ -70,7 +72,7 @@ export class HuntMode extends RoundMode {
   /** Put a player into a role and give them exactly the equipment that role starts with. */
   private arm(ctx: ModeContext, player: PlayerState, hunter: boolean): void {
     player.role = hunter ? 'hunter' : 'survivor';
-    player.animalId = hunter ? 'kangaroo' : 'human';
+    player.animalId = hunter ? 'kangaroo' : SURVIVOR_ANIMAL;
     player.health = 100;
     player.alive = true;
     player.roleTicks = 0;
@@ -123,7 +125,7 @@ export class HuntMode extends RoundMode {
       return;
     }
     if (this.roundTicks % 60 === 0) {
-      this.headline = remaining === 1 ? 'One human left' : `${remaining} humans left`;
+      this.headline = remaining === 1 ? 'One raccoon left' : `${remaining} raccoons left`;
     }
   }
 
@@ -204,7 +206,7 @@ export class HuntMode extends RoundMode {
    * Hunters hurt survivors and survivors hurt hunters — nothing else.
    *
    * Survivor-on-survivor damage would make griefing the dominant strategy in a mode whose whole
-   * tension is that the humans need each other, and it would let one player hand the hunt to the
+   * tension is that the raccoons need each other, and it would let one player hand the hunt to the
    * kangaroo for free.
    */
   canDamage(attacker: PlayerState, victim: PlayerState): boolean {
@@ -253,7 +255,7 @@ export class HuntMode extends RoundMode {
     if (this.winnerIds.length === 0) return 'Round over';
     const first = ctx.players.get(this.winnerIds[0] as string);
     if (first?.role === 'hunter') return 'The hunter takes them all';
-    return this.winnerIds.length === 1 ? `${first?.name ?? 'One human'} survived` : `${this.winnerIds.length} humans survived`;
+    return this.winnerIds.length === 1 ? `${first?.name ?? 'One raccoon'} survived` : `${this.winnerIds.length} raccoons survived`;
   }
 
   /** Someone arriving mid-hunt joins as a survivor with a starting float, not as a ghost. */
