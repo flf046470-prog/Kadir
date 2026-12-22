@@ -453,7 +453,18 @@ one. A path cannot start with `[`, so the two do not collide.
 
 ### The live deployment
 
-**It is down, and only the account holder can bring it back.** Railway's trial expired on
+**Live since 2026-12-22 on Render, free plan: `https://kangaroo-chase.onrender.com`** (service
+`srv-dcl5d5navr4c73ejtot0`, workspace `tea-dan3am3m8hqs739t1tbg`, Frankfurt, this branch's `Dockerfile`,
+health check `/api/health`). Measured with two real sockets: one room, 20.0 snapshots/s each, 125 ms round
+trip from this container. Every push to the branch redeploys it and drops whoever is playing.
+
+- **It is a trial, not a release host.** The free plan sleeps when idle, so the first visit waits for a boot,
+  and it has no disk: profiles, coins and leaderboards are files in `/data` and go at every restart. A release
+  needs a paid plan and `KC_DATABASE_URL`, both the owner's to buy.
+- `KC_SESSION_SECRET` is set there only. Do not build a Quest package on this host's name: the package id is
+  permanent (see "Release identity").
+
+What follows is the Railway deployment before it. **That one is down, and only the account holder can bring it back.** Railway's trial expired on
 **2026-09-22 at 00:04 UTC**; the last deployment (`61a7fe1`) went to `REMOVED` at that timestamp
 and `https://game-server-production-d3a6.up.railway.app/api/health` answers
 `404 {"status":"error","code":404,"message":"Application not found"}`. Any write through the
