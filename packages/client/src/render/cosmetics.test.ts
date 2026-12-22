@@ -218,6 +218,26 @@ describe('gloves on a loaded model', () => {
     avatar.update({ ...standing('kangaroo'), hands } as PlayerSnapshot, 1 / 60, new THREE.Vector3(0, 1.5, 4));
   }
 
+  it('keeps what a player joined wearing when the sculpt lands on them', () => {
+    // The order the game does it in: dressed on joining, the model seconds later. Hiding the stand-in
+    // body used to hide the hat on it too, so nobody's was drawn after their first few seconds.
+    const avatar = new Avatar('kangaroo', false);
+    avatar.setCosmetics({ hat: 'hat_cork', backpack: 'backpack_wings', hands: 'hands_boxing' });
+    const { scene, clips } = modelWithHands();
+    avatar.attachModel({ scene, clips });
+    step(avatar, null);
+    const worn = internals(avatar).cosmetics as CosmeticBuild[];
+    expect(worn.length).toBeGreaterThan(2);
+    for (const build of worn) {
+      for (const root of [build.node, ...build.handNodes]) {
+        root.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) expect(drawn(o)).toBe(true);
+        });
+      }
+    }
+    avatar.dispose();
+  });
+
   it('draws them on the model\'s own paws when nothing is tracking the hands', () => {
     // Before: the gloves hung on the avatar's hand groups, which the model path hides, so on PC
     // and mobile — every player without a headset — an equipped glove was never drawn.

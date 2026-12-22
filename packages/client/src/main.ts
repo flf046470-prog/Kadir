@@ -1,5 +1,5 @@
 import { asSkyMoment, sanitizeName } from '@kc/core';
-import type { Settings } from '@kc/core';
+import type { CrateDraw, Settings } from '@kc/core';
 import { NEW_PRIVATE_ROOM } from '@kc/net';
 import { Api, localContent } from './net/Api.js';
 import { chooseServer, fallbackNotice, onlineOriginOf, probeServer, socketUrlFor } from './net/servers.js';
@@ -14,6 +14,10 @@ import { profileFor } from './platform/Platform.js';
 import type { PlatformInput } from './platform/Platform.js';
 import { Renderer } from './render/Renderer.js';
 import { LocalStore } from './storage/LocalStore.js';
+import { CrateReveal } from './render/CrateReveal.js';
+import type { CrateRevealOptions } from './render/CrateReveal.js';
+import { CrateStage } from './ui/CrateStage.js';
+import { vrCratesContent } from './ui/vrCrates.js';
 import { Hud } from './ui/Hud.js';
 import { resolveAssetUrl } from './render/AssetLibrary.js';
 import { PadMenuNavigator } from './ui/padNav.js';
@@ -196,6 +200,14 @@ async function main(): Promise<void> {
       canTune: () => game?.canTune ?? false,
       onTuningChanged: () => game?.applyTuning(),
       streamer,
+      crateStage: (draw, onShown) =>
+        new CrateStage({
+          ...crateOptions(draw),
+          onBeat: (beat) => {
+            game?.audio.crate(beat, draw.rarity);
+            if (beat === 'shown') onShown();
+          },
+        }),
       callbacks: {
         onQuickPlay: (modeId) => void startMatch({ modeId }),
         onPractice: (modeId, levelId) => startPractice(modeId, levelId),
@@ -293,6 +305,8 @@ async function main(): Promise<void> {
     // in front of the player in the new room.
     vrMenu?.hide();
     friendsMenu?.hide();
+    cratesMenu?.hide();
+    closeVrCrate();
     resultsMenu?.hide();
     if (inMatch) {
       game.leaveMatch();
@@ -302,6 +316,13 @@ async function main(): Promise<void> {
   }
 
   let game: GameClient | null = null;
+  /** What a crate's opening needs to know, on a screen or in a headset. */
+  const crateOptions = (draw: CrateDraw): Omit<CrateRevealOptions, 'onBeat' | 'lamp'> => ({
+    draw,
+    wearing: (shell.account?.equipped.cosmetics ?? {}) as Record<string, string>,
+    reduced: settings.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches,
+    ...(game ? { model: game.body(), detail: game.fineBodies ? ('full' as const) : ('lite' as const) } : {}),
+  });
   let hud: Hud | null = null;
   /** The first-person dot, on a flat screen only: a headset has no screen to put it on. */
   const photoOverlay = new PhotoOverlay();
@@ -311,6 +332,10 @@ async function main(): Promise<void> {
   let wristHud: VRWristHud | null = null;
   let tuningMenu: VRMenu | null = null;
   let friendsMenu: VRMenu | null = null;
+  let cratesMenu: VRMenu | null = null;
+  /** The crate standing beside the crates panel, and what was in it. */
+  let vrCrate: CrateReveal | null = null;
+  let vrDrawn: CrateDraw | null = null;
   /** The end of a round in a headset: the flat results screen is DOM, which a headset never draws. */
   let resultsMenu: VRMenu | null = null;
   /** Which way a tap on a tuning row moves the value. Flipped from a row in the panel. */
@@ -477,7 +502,9 @@ async function main(): Promise<void> {
         wrist: wristHud?.state ?? null,
         menu: vrMenu?.isVisible ?? false,
         results: resultsMenu?.isVisible ?? false,
-        hovered: resultsMenu?.hoveredId ?? vrMenu?.hoveredId ?? null,
+        crates: cratesMenu?.isVisible ?? false,
+        crate: vrCrate ? (vrCrate.finished ? 'open' : 'opening') : null,
+        hovered: resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? vrMenu?.hoveredId ?? null,
       });
       hooks.__kcEndRound = () => game?.endSoloRound();
     }
@@ -587,6 +614,43 @@ async function main(): Promise<void> {
     friendsMenu.setContent('Friends & party', social.view ? `${count} friend${count === 1 ? '' : 's'} online` : 'Asking the server…', rows);
   }
 
+  function drawCrates(busy = false): void {
+    if (!cratesMenu || !shell.account) return;
+    const { title, subtitle, buttons } = vrCratesContent(shell.account, busy ? null : vrDrawn, busy);
+    cratesMenu.setContent(busy ? 'Opening…' : title, subtitle, buttons);
+  }
+
+  function closeVrCrate(): void {
+    vrCrate?.dispose();
+    vrCrate = null;
+    vrDrawn = null;
+  }
+
+  /** To the left of the panel and turned to the player, on the ground they are standing on. */
+  async function openVrCrate(): Promise<void> {
+    const vr = input as VRInput;
+    const draw = await shell.takeCrate();
+    closeVrCrate();
+    vrDrawn = draw;
+    if (!draw) {
+      drawCrates();
+      return;
+    }
+    vrCrate = new CrateReveal({
+      ...crateOptions(draw),
+      lamp: false,
+      onBeat: (beat) => {
+        game?.audio.crate(beat, draw.rarity);
+        for (const hand of [0, 1]) vr.pulse(hand, beat === 'burst' ? 0.9 : beat === 'shown' ? 0.35 : 0.5, beat === 'burst' ? 180 : 60);
+        if (beat === 'shown') drawCrates();
+      },
+    });
+    vrCrate.group.position.set(-1.2, 0, -1.45);
+    vrCrate.group.rotation.y = Math.atan2(1.2, 1.45);
+    renderer.rig.add(vrCrate.group);
+    drawCrates(true);
+  }
+
   function setupVr(): void {
     const vrInput = input as VRInput;
     vrMenu = new VRMenu({
@@ -601,6 +665,11 @@ async function main(): Promise<void> {
           drawTuning();
           tuningMenu?.show();
           return;
+        } else if (id === 'crates') {
+          vrMenu?.hide();
+          drawCrates();
+          cratesMenu?.show();
+          return;
         } else if (id === 'friends') {
           vrMenu?.hide();
           drawFriends();
@@ -614,7 +683,7 @@ async function main(): Promise<void> {
     vrMenu.setContent('Kangaroo Chase', 'Point and pull the trigger', [
       { id: 'play', label: 'Play' },
       { id: 'practice', label: 'Practice with bots' },
-      ...(session?.token ? [{ id: 'friends', label: 'Friends & party' }] : []),
+      ...(session?.token ? [{ id: 'friends', label: 'Friends & party' }, { id: 'crates', label: 'Crates' }] : []),
       { id: 'tuning', label: 'Movement tuning' },
       { id: 'recenter', label: 'Recentre view' },
       { id: 'exit', label: 'Leave VR' },
@@ -652,6 +721,20 @@ async function main(): Promise<void> {
           case 'leave-party':
             void social.act('party/leave', {}).then(done);
             return;
+        }
+      },
+    });
+
+    cratesMenu = new VRMenu({
+      renderer,
+      onSelect: (id) => {
+        if (id === 'open') void openVrCrate();
+        else if (id === 'buy') void shell.getCrate().then(() => drawCrates());
+        else if (id === 'wear' && vrDrawn) void shell.wearPrize(vrDrawn).then(() => drawCrates());
+        else if (id === 'back') {
+          closeVrCrate();
+          cratesMenu?.hide();
+          vrMenu?.show();
         }
       },
     });
@@ -757,6 +840,8 @@ async function main(): Promise<void> {
       if (!active) {
         shell.show('menu');
         vrMenu?.hide();
+        cratesMenu?.hide();
+        closeVrCrate();
       }
     };
   }
@@ -856,7 +941,8 @@ async function main(): Promise<void> {
         vrInput.updateTracking(dt, settings);
         // Every panel, or the one left out has no hover and its trigger selects nothing: the
         // friends panel was left out, and no row on it could be chosen.
-        for (const menu of [vrMenu, tuningMenu, friendsMenu, resultsMenu]) menu?.update();
+        for (const menu of [vrMenu, tuningMenu, friendsMenu, cratesMenu, resultsMenu]) menu?.update();
+        vrCrate?.update(dt);
         loop?.(time, frame);
       });
     };

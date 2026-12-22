@@ -49,12 +49,12 @@ official subtitle" on a capsule and nothing else, and there is no official subti
 
 ## Short description
 
-279 of a maximum 300 characters.
+287 of a maximum 300 characters.
 
 ```
 Hop, climb and wall-bounce as a kangaroo in a coat of your own through jungle, glacier and
 outback. Tag, hunt, fight in a cage and play Roo Ball across 15 game modes with up to 32 players and
-proximity voice chat. No loot boxes, and nothing for sale makes you faster or stronger.
+proximity voice chat. Nothing is sold for real money, and no item makes you faster or stronger.
 ```
 
 Used on both stores. Steamworks describes its limit only as "a few hundred characters"; the form
@@ -64,7 +64,7 @@ so the same 300 keeps one text for both.
 
 ## About this game
 
-2607 of a maximum 10,000 characters.
+2689 of a maximum 10,000 characters.
 
 ```
 Kangaroo Chase is a physical tag game for up to 32 players. You do not press a button to move
@@ -106,8 +106,9 @@ leader into a match. Practise offline against bots any time.
 
 FAIR BY DESIGN
 
-No loot boxes. No pay-to-win. Every gadget and game mode is yours from the start.
-Season cosmetics are earned by playing, never bought, and the server, not your PC, decides
+Nothing is sold for real money. No pay-to-win. Every gadget and game mode is yours from the start.
+Coats, hats and crates are earned by playing. Crates hold looks only, their odds are on the screen
+you open them from, and the server, not your PC, decides
 every round result.
 
 VR
@@ -237,7 +238,7 @@ Hop, climb and wall-bounce
 15 game modes
 One kangaroo, every coat
 Up to 32 players
-Coming soon. No loot boxes, no pay-to-win.
+Coming soon. Nothing for sale, no pay-to-win.
 ```
 
 ## Putting the Steam page up, in Steamworks' own order

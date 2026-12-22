@@ -253,6 +253,6 @@ If Track B slips, Track A does not stop. It runs in order, and the store dates m
 
 ## Non-goals (deliberate)
 
-* Loot boxes, gacha, randomised paid rewards, pay-to-win stats.
+* Anything random that is paid for, and pay-to-win stats. Crates are earned by playing.
 * Photoreal rendering — the art direction is stylised for readability and frame budget.
 * Per-platform gameplay forks.

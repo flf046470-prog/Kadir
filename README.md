@@ -24,11 +24,15 @@ Everyone is a kangaroo, with the same speed, jump and hitbox. What differs is th
 the pouch and what hangs on them, and all of that is looks only.
 
 **Everything in the game is free.** Every gadget and every launch outfit is
-unlocked from the moment an account is created. Nothing is sold for money — no currency to buy, no
-loot boxes, nothing to pay for — and `validateCatalog()` and `validateGadgets()` refuse to boot the
+unlocked from the moment an account is created. Nothing is sold for money — no currency to buy,
+nothing to pay for — and `validateCatalog()` and `validateGadgets()` refuse to boot the
 server if anything acquires a price, so the rule is enforced rather than remembered. What is left
 to earn is each season's own outfits: on the season track, or with the coins every round pays out.
 They are looks only, and a coin price on anything else is refused at boot too.
+
+Crates are earned the same way: one for every three rounds played, or for coins. The draw is made on
+the server, the odds are printed on the crates screen (a legendary is 0.5 %, and comes by the 200th
+crate at the latest), and nothing in one can be bought with money or changes how anybody plays.
 
 ## How it fits together
 

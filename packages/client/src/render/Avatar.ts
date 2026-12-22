@@ -926,9 +926,13 @@ export class Avatar {
   attachModel(loaded: LoadedModel, detail: DressDetail = 'lite'): void {
     if (this.modelRoot) return; // already upgraded; a second call would stack two bodies
     // Hide rather than delete: `dispose()` walks `materials` and `geometries`.
-    this.body.traverse((node) => {
+    const stand = (node: THREE.Object3D): void => {
+      // What the player wears hangs on this body too, and goes on to the new one with its sockets.
+      if (this.cosmetics.some((worn) => worn.node === node || worn.handNodes.includes(node))) return;
       if ((node as THREE.Mesh).isMesh) node.visible = false;
-    });
+      node.children.forEach(stand);
+    };
+    stand(this.body);
 
     this.modelRoot = loaded.scene;
     this.dressing = dressModel(loaded.scene, this.wearing, detail);

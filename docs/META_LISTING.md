@@ -31,7 +31,7 @@ faster, jumps higher, or hits harder.
 
 ## Long description
 
-1480 of a maximum 1500 characters (line breaks counted as two — see `scripts/lib/copy.mjs`).
+1486 of a maximum 1500 characters (line breaks counted as two — see `scripts/lib/copy.mjs`).
 
 ```
 Kangaroo Chase is a physical-movement social game: in VR your hands and body are the controller,
@@ -56,7 +56,7 @@ Fifteen modes across three worlds:
 Up to 32 people per room, with voice chat that fades with distance so you hear who is near
 you. Cross-play with phone and PC.
 
-Fairness is a hard rule: every gadget is free, season cosmetics are earned by playing,
+Fairness is a hard rule: every gadget is free, coats, hats and crates are earned by playing,
 and nothing for sale moves faster, jumps higher or hits harder. The server checks every purchase,
 win and round result — never the client.
 

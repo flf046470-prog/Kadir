@@ -1,10 +1,12 @@
 import { getGadget } from '@kc/core';
 
+import { crateSound } from './crateSound.js';
 import { MusicPlayer } from './Music.js';
 import { LOOP_FILES, SAMPLE_FILES, SampleBank, landingFamily, loopFor } from './samples.js';
 import type { SampleFamily } from './samples.js';
 import type { Mood } from './score.js';
-import type { SkyMoment, SimEvent, SurfaceMaterial, Settings, ZoneDef } from '@kc/core';
+import type { CrateBeat } from '../render/CrateReveal.js';
+import type { CrateRarity, SkyMoment, SimEvent, SurfaceMaterial, Settings, ZoneDef } from '@kc/core';
 
 export type AmbienceKind = ZoneDef['ambience'];
 
@@ -979,6 +981,47 @@ export class AudioSystem {
   private tag(at: { x: number; y: number; z: number }, isLocalPlayer: boolean): void {
     if (!this.playSample('tag', at, 1, isLocalPlayer ? 0.92 : 1.05)) this.impact(at, 1, 200);
     this.chime(at, isLocalPlayer ? 320 : 520, isLocalPlayer ? 2 : 3);
+  }
+
+  /**
+   * A crate being opened: wood on the ground, wood rocking, the lid going, and a chord for what it was.
+   * In the player's own head rather than in the world, which on a flat screen it is not in.
+   */
+  crate(beat: CrateBeat, rarity: CrateRarity): void {
+    const ctx = this.ctx;
+    const bus = this.buses?.sfx;
+    if (!ctx || !bus || !this.noiseBuffer || this.muted) return;
+    const now = ctx.currentTime;
+    for (const part of crateSound(beat, rarity)) {
+      const gain = ctx.createGain();
+      const start = now + part.at;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(part.level, start + part.attack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + part.attack + part.decay);
+      gain.connect(bus);
+      const end = start + part.attack + part.decay + 0.05;
+      if (part.kind === 'noise') {
+        const source = ctx.createBufferSource();
+        source.buffer = this.noiseBuffer;
+        source.loop = true;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.Q.value = part.q ?? 1;
+        filter.frequency.setValueAtTime(part.from, start);
+        filter.frequency.exponentialRampToValueAtTime(part.to, start + part.attack + part.decay);
+        source.connect(filter).connect(gain);
+        source.start(start);
+        source.stop(end);
+      } else {
+        const osc = ctx.createOscillator();
+        osc.type = part.kind;
+        osc.frequency.setValueAtTime(part.from, start);
+        osc.frequency.exponentialRampToValueAtTime(part.to, start + part.attack + part.decay);
+        osc.connect(gain);
+        osc.start(start);
+        osc.stop(end);
+      }
+    }
   }
 
   dispose(): void {

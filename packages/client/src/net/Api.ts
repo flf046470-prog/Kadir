@@ -1,5 +1,5 @@
 import { listAnimals, listCosmetics, listLevels, listModes, listStoreItems } from '@kc/core';
-import type { AchievementDef, AnimalDef, CosmeticDef, EventProgress, GameModeDef, PlayerProfile, Reward, SeasonDef, StoreItem } from '@kc/core';
+import type { AchievementDef, AnimalDef, CosmeticDef, CrateDraw, CrateState, EventProgress, GameModeDef, PlayerProfile, Reward, SeasonDef, StoreItem } from '@kc/core';
 import type { SocialActionResult, SocialView } from '@kc/net';
 
 export interface ProfileBundle {
@@ -132,6 +132,14 @@ export class Api {
 
   purchaseWithCoins(itemId: string): Promise<{ granted: string[]; coins: number }> {
     return this.request('/api/purchase/coins', { method: 'POST', body: JSON.stringify({ itemId }) });
+  }
+
+  buyCrate(): Promise<{ crates: CrateState; coins: number }> {
+    return this.request('/api/crates/buy', { method: 'POST' });
+  }
+
+  openCrate(): Promise<{ draw: CrateDraw; crates: CrateState; coins: number }> {
+    return this.request('/api/crates/open', { method: 'POST' });
   }
 
   claimDaily(): Promise<{ claim: { ok: boolean; streak: number; reward?: { kind: string; amount?: number } }; coins: number }> {

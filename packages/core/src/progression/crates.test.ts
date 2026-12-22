@@ -117,7 +117,7 @@ describe('a saved profile', () => {
     profile.crates.dry = 42;
     expect(migrateProfile(JSON.parse(JSON.stringify(profile)), 'p1').crates).toEqual(profile.crates);
     expect(migrateProfile({ version: 3 }, 'p1').crates).toEqual({ unopened: 0, rounds: 0, opened: 0, dry: 0 });
-    for (const crates of ['many', { unopened: -4, rounds: 'x', opened: 1e999, dry: 2.5 }, null]) {
+    for (const crates of ['many', { unopened: -4, rounds: 'x', opened: Infinity, dry: 2.5 }, null]) {
       expect(migrateProfile({ version: 3, crates }, 'p1').crates, JSON.stringify(crates)).toMatchObject({ unopened: 0, rounds: 0, opened: 0 });
     }
   });

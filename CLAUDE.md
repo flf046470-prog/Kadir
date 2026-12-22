@@ -22,7 +22,8 @@ what you would guess, and defects that were found by measuring rather than by re
   to keep — but gets no new work, and nothing is deleted without the owner asking for it.
 - **VR is OpenXR-compatible (WebXR) and hand/physics-driven.** The stick is an accessibility
   fallback, deliberately slower, never the primary locomotion.
-- **Fairness is a hard constraint.** No loot boxes, no gacha, no pay-to-win; every in-game item is
+- **Fairness is a hard constraint.** No pay-to-win and nothing random that is paid for: crates are
+  earned by playing, hold looks only, and show their odds (owner, 2026-12-22). Every in-game item is
   free. Premium content may differ *cosmetically only* — never speed, jump, health or attack. The
   server validates purchases, currency, wins, level, unlocks and round results. Never trust the
   client.
@@ -4418,3 +4419,19 @@ its other body plans; nothing builds them.
   wholly to the leg now. Snapping the thighs as well opened a hole at the tail.
 - **The yowie never got its sculpt in the game**: `upgradeToModel` asked whether the avatar was a player's. It
   asks whether it is still in the scene.
+
+## Crates
+
+`content/crates.ts` has what is in one and the odds (70 / 24.5 / 5 / 0.5 %), `progression/crates.ts` the draw.
+One for every three rounds of 45 s or more, or 500 coins. **Never for money, looks only, odds on the screen**;
+if coins are ever sold, the rating answers in `docs/STORES.md` change with it. The draw is the server's
+(`crypto.randomInt`, `POST /api/crates/open`), a legendary comes by the 200th without one, and a rarity gives
+something the player lacks while there is any.
+
+- `render/CrateReveal.ts` is a `THREE.Group` that knows nothing of where it stands: `ui/CrateStage.ts` gives it
+  its own canvas on a flat screen, `main.ts` stands it beside the panel in a headset with `lamp: false` (one
+  light more has every material in the world compiled again). `.probe/crates.mjs` and `crates-vr.mjs` opened
+  one against a real server both ways.
+- **Every hat, pack and wing vanished a few seconds after joining.** `attachModel` hid every mesh of the
+  stand-in body, and the cosmetics already hung on it; the game always dresses first and loads second. Every
+  test and probe did it the other way round. Test the order the game uses.

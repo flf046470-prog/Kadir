@@ -80,6 +80,12 @@ describe('menuEntries', () => {
       }
     });
 
+    it('offers crates only where the server that draws them is', () => {
+      expect(actions(online)).toContain('crates');
+      expect(actions(offline)).not.toContain('crates');
+      expect(actions({ inMatch: true, online: true })).not.toContain('crates');
+    });
+
     it('leads with Play when there is a server', () => {
       const [first] = menuEntries(online);
       expect(first?.action).toBe('play');

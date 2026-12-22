@@ -54,6 +54,18 @@ export const UI_CSS = `
 .kc-swatch { height: 54px; border-radius: 10px; }
 .kc-tag { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; opacity: .8; }
 .kc-panel { background: rgba(12,22,15,.9); border: 1px solid rgba(255,255,255,.12); border-radius: 16px; padding: 18px; width: min(620px, 94vw); display: flex; flex-direction: column; gap: 12px; max-height: 76vh; overflow-y: auto; }
+.kc-odds { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: baseline; font-size: 14px; border-left: 4px solid var(--rarity); padding: 4px 0 4px 10px; }
+.kc-odds b:first-child { color: var(--rarity); text-transform: capitalize; }
+.kc-odds--common { --rarity: #e9e2d0; } .kc-odds--rare { --rarity: #6bb8ff; } .kc-odds--epic { --rarity: #c98bff; } .kc-odds--legendary { --rarity: #ffb52e; }
+.kc-crate-screen { padding: 0; background: #0a0f0c; }
+.kc-crate-stage { position: absolute; inset: 0; }
+.kc-crate-canvas { width: 100%; height: 100%; display: block; }
+.kc-crate-words { position: absolute; left: 0; right: 0; bottom: 0; padding: 90px 16px 108px; background: linear-gradient(transparent, rgba(6,10,8,.9) 55%); text-align: center; text-shadow: 0 2px 14px #000; pointer-events: none; animation: kc-prize .45s ease-out; }
+.kc-crate-words h2 { margin: 0; font-size: clamp(28px, 6vw, 52px); }
+.kc-crate-words p { margin: 4px 0 0; font-size: 16px; text-transform: capitalize; opacity: .85; }
+.kc-crate-row { position: absolute; left: 0; right: 0; bottom: max(36px, env(safe-area-inset-bottom)); }
+@keyframes kc-prize { from { transform: scale(.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .kc-crate-words { animation: none; } }
 .kc-field { display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 14px; }
 .kc-field input[type=range] { flex: 1; accent-color: #4caf50; }
 /* A field whose control is a row of buttons rather than one widget: side by side it squeezes the

@@ -57,6 +57,7 @@ describe('what a round unlocked', () => {
   it('shows an id it does not know rather than dropping it, and nothing when nothing unlocked', () => {
     expect(unlockedLines({ coins: 0, xp: 0, achievements: ['from_the_future'] })).toEqual(['🏆 Achievement: from_the_future']);
     expect(unlockedLines({ coins: 10, xp: 10, achievements: [] })).toEqual([]);
+    expect(unlockedLines({ coins: 10, xp: 10, achievements: [], crate: true })).toHaveLength(1);
     expect(unlockedLines(undefined)).toEqual([]);
   });
 });

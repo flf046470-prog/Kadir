@@ -1,8 +1,11 @@
-import { ACHIEVEMENTS, COSMETIC_SLOTS, CUSTOM_BASES, DEFAULT_MODE_CONFIG, EVENTS, listCredits } from '@kc/core';
+import { ACHIEVEMENTS, COSMETIC_SLOTS, CRATE_COINS, CRATE_GUARANTEE, CRATE_PRICE_COINS, CRATE_RARITIES, CUSTOM_BASES, DEFAULT_MODE_CONFIG, EVENTS, ROUNDS_PER_CRATE, crateItems, crateOddsLabel, emptyCrates, getCosmetic, listCredits } from '@kc/core';
 import type {
   ModeConfig,
   CosmeticDef,
   CosmeticSlot,
+  CrateDraw,
+  CrateRarity,
+  CrateState,
   Credit,
   GameModeDef,
   LicenceId,
@@ -34,6 +37,8 @@ export type ScreenId =
   | 'players'
   | 'friends'
   | 'challenges'
+  | 'crates'
+  | 'crate'
   | 'none';
 
 export interface ShellCallbacks {
@@ -93,6 +98,8 @@ export interface ShellOptions {
   canTune(): boolean;
   /** Push the current values into the running simulation. */
   onTuningChanged(): void;
+  /** Plays a draw (`CrateStage`): made by the bootstrap, which has the kangaroo's model and the sound. */
+  crateStage?(draw: CrateDraw, onShown: () => void): { element: HTMLElement; finished: boolean; skip(): void; dispose(): void };
   /** Streamer mode's names (`ui/streamer.ts`). Absent, every name is shown as it is. */
   streamer?: StreamerMask;
 }
@@ -131,6 +138,7 @@ export function unlockedLines(reward: RoundRewards | undefined): string[] {
     const challenge = event?.challenges.find((c) => c.id === id);
     lines.push(`⭐ ${event ? `${event.name}: ` : ''}${challenge?.name ?? id}${challenge ? ` · +${challenge.rewardCoins} coins` : ''}`);
   }
+  if (reward.crate) lines.push('📦 A crate, for your last few rounds');
   return lines;
 }
 
@@ -167,6 +175,7 @@ export type MenuAction =
   | 'players'
   | 'friends'
   | 'challenges'
+  | 'crates'
   | 'leave';
 
 export interface MenuEntry {
@@ -215,6 +224,7 @@ export function menuEntries(state: { inMatch: boolean; online: boolean; photo?: 
     ...(state.online ? [{ action: 'friends' as const, label: 'Friends & party', variant: 'ghost' as const }] : []),
     { action: 'customize', label: 'Customise', variant: 'ghost' },
     { action: 'store', label: 'Season pass', variant: 'ghost' },
+    ...(state.online ? [{ action: 'crates' as const, label: 'Crates', variant: 'ghost' as const }] : []),
     { action: 'challenges', label: 'Challenges', variant: 'ghost' },
     { action: 'settings', label: 'Settings', variant: 'ghost' },
     { action: 'tutorial', label: 'How to play', variant: 'ghost' },
@@ -382,6 +392,7 @@ export class Shell {
   private render(): void {
     clear(this.element);
     this.noticeElement = null;
+    if (this.screen !== 'crate') this.closeStage();
     if (this.screen === 'none') return;
     switch (this.screen) {
       case 'name':
@@ -419,6 +430,12 @@ export class Shell {
         break;
       case 'friends':
         this.element.append(this.friendsScreen());
+        break;
+      case 'crates':
+        this.element.append(this.cratesScreen());
+        break;
+      case 'crate':
+        this.element.append(this.crateScreen());
         break;
       case 'challenges':
         this.element.append(this.challengesScreen());
@@ -495,6 +512,7 @@ export class Shell {
         case 'players':
         case 'friends':
         case 'challenges':
+        case 'crates':
           this.show(action);
           return;
         default:
@@ -504,7 +522,8 @@ export class Shell {
 
     const menu = el('div', { class: 'kc-menu' });
     for (const entry of menuEntries({ inMatch: this.inMatch, online: this.online, photo: this.options.platform === 'pc' })) {
-      menu.append(button(entry.label, () => run(entry.action), entry.variant));
+      const label = entry.action === 'crates' && this.crates.unopened > 0 ? `${entry.label} · ${this.crates.unopened} to open` : entry.label;
+      menu.append(button(label, () => run(entry.action), entry.variant));
     }
 
     return el(
@@ -524,7 +543,7 @@ export class Shell {
           ),
       menu,
       this.noticeNode(),
-      el('p', { class: 'kc-note' }, 'No loot boxes. No pay-to-win. Every animal moves exactly the same.'),
+      el('p', { class: 'kc-note' }, 'Nothing here costs real money, and everybody moves exactly the same.'),
     );
   }
 
@@ -801,6 +820,7 @@ export class Shell {
       swatch,
       el('h3', {}, cosmetic.name),
       el('span', { class: 'kc-tag' }, cosmetic.unlock === 'moderator' ? 'moderators only' : cosmetic.seasonId && !owned ? `${cosmetic.rarity} · season` : cosmetic.rarity),
+      !owned && cosmetic.unlock === 'crate' ? el('p', {}, `Out of a crate: ${cosmetic.rarity}, ${crateOddsLabel(cosmetic.rarity as CrateRarity)}`) : null,
       !owned && level !== null ? el('p', {}, `Season level ${level}${shelf ? `, or 🪙 ${shelf.priceCoins}` : ''}`) : null,
       owned || !shelf
         ? button(
@@ -845,6 +865,133 @@ export class Shell {
           : `Could not buy ${name}: ${code}`,
       );
     }
+  }
+
+  // --- Crates -------------------------------------------------------------------------------
+
+  get crates(): CrateState {
+    return this.profile?.profile.crates ?? emptyCrates();
+  }
+
+  /** The profile as the panels in a headset need it, once there is one. */
+  get account(): ProfileBundle['profile'] | null {
+    return this.profile?.profile ?? null;
+  }
+
+  private stage: ReturnType<NonNullable<ShellOptions['crateStage']>> | null = null;
+  private drawn: CrateDraw | null = null;
+  /** A request is out: a second press must not open a second crate. */
+  private crateBusy = false;
+
+  private closeStage(): void {
+    this.stage?.dispose();
+    this.stage = null;
+  }
+
+  /** Have the server open one. Null where it would not, with the reason in the notice line. */
+  async takeCrate(): Promise<CrateDraw | null> {
+    if (this.crateBusy || !this.profile) return null;
+    this.crateBusy = true;
+    try {
+      const { draw, crates, coins } = await this.options.api.openCrate();
+      const { profile } = this.profile;
+      Object.assign(profile, { crates, coins });
+      if (draw.cosmeticId && !profile.ownedCosmetics.includes(draw.cosmeticId)) profile.ownedCosmetics.push(draw.cosmeticId);
+      this.notice = '';
+      return draw;
+    } catch (error) {
+      this.notice = (error as Error).message === 'no-crate' ? 'You have no crate to open.' : 'The server did not answer. Your crate is still there if it was not opened.';
+      return null;
+    } finally {
+      this.crateBusy = false;
+    }
+  }
+
+  async getCrate(): Promise<void> {
+    if (this.crateBusy || !this.profile) return;
+    this.crateBusy = true;
+    try {
+      Object.assign(this.profile.profile, await this.options.api.buyCrate());
+      this.notice = 'A crate is yours.';
+    } catch (error) {
+      const short = CRATE_PRICE_COINS - this.profile.profile.coins;
+      this.notice = (error as Error).message === 'insufficient-coins' ? `Not enough coins yet — ${short} more. Every round pays some, win or lose.` : 'The server did not answer.';
+    } finally {
+      this.crateBusy = false;
+    }
+  }
+
+  async wearPrize(draw: CrateDraw): Promise<void> {
+    const item = draw.cosmeticId ? getCosmetic(draw.cosmeticId) : undefined;
+    if (!item) return;
+    try {
+      const { equipped } = await this.options.api.equipCosmetic(item.slot, item.id);
+      if (this.profile) this.profile.profile.equipped = equipped;
+      this.options.callbacks.onCosmeticsChanged(equipped.cosmetics as Record<string, string>);
+      this.notice = `You are wearing ${item.name}.`;
+    } catch (error) {
+      this.notice = `Could not equip: ${(error as Error).message}`;
+    }
+  }
+
+  private async playCrate(): Promise<void> {
+    const draw = await this.takeCrate();
+    this.closeStage();
+    if (!draw || !this.options.crateStage) {
+      this.drawn = null;
+      this.show('crates');
+      return;
+    }
+    this.drawn = draw;
+    this.stage = this.options.crateStage(draw, () => {
+      if (this.screen === 'crate') this.render();
+    });
+    this.show('crate');
+  }
+
+  /** The crate being opened, and what to do with what was in it once it is out. */
+  private crateScreen(): HTMLElement {
+    const draw = this.drawn;
+    const row = el('div', { class: 'kc-row kc-crate-row' });
+    if (!this.stage || !draw || this.stage.finished) {
+      if (draw?.cosmeticId) row.append(button('Wear it', () => void this.wearPrize(draw).then(() => this.show('crates')), 'primary'));
+      if (this.crates.unopened > 0) row.append(button(`Open another · ${this.crates.unopened} left`, () => void this.playCrate(), draw?.cosmeticId ? 'ghost' : 'primary'));
+      row.append(button('Back', () => this.show('crates')));
+    } else {
+      row.append(button('Skip', () => this.stage?.skip()));
+    }
+    return el('div', { class: 'kc-screen kc-crate-screen' }, this.stage?.element ?? null, row);
+  }
+
+  private cratesScreen(): HTMLElement {
+    const { unopened, rounds, dry } = this.crates;
+    const coins = this.profile?.profile.coins ?? 0;
+    const owned = this.profile?.profile.ownedCosmetics ?? [];
+    const togo = ROUNDS_PER_CRATE - rounds;
+    const open = button(unopened > 0 ? `Open a crate · ${unopened} left` : 'No crate to open yet', () => void this.playCrate(), 'primary');
+    open.disabled = unopened < 1;
+    const buy = button(`Get one for 🪙 ${CRATE_PRICE_COINS}`, () => void this.getCrate().then(() => this.render()));
+    buy.disabled = coins < CRATE_PRICE_COINS;
+    const table = el('div', { class: 'kc-panel kc-panel--natural' }, el('h3', {}, 'What is in one'));
+    for (const rarity of CRATE_RARITIES) {
+      const items = crateItems(rarity);
+      const what = items.length ? items.map((c) => `${c.name}${owned.includes(c.id) ? ' ✓' : ''}`).join(', ') : `🪙 ${CRATE_COINS[rarity]}`;
+      table.append(el('div', { class: `kc-odds kc-odds--${rarity}` }, el('b', {}, rarity), el('span', {}, what), el('b', {}, crateOddsLabel(rarity))));
+    }
+    table.append(
+      el('p', { class: 'kc-note' }, `You get one you do not have while there is one. Once you have all of a rarity it pays coins: ${CRATE_COINS.rare}, ${CRATE_COINS.epic} or ${CRATE_COINS.legendary}.`),
+      el('p', { class: 'kc-note' }, `A legendary comes by your ${CRATE_GUARANTEE}th crate without one at the latest: ${CRATE_GUARANTEE - dry} to go.`),
+    );
+    return el(
+      'div',
+      { class: 'kc-screen' },
+      this.header('Crates', `🪙 ${coins} · next one free in ${togo} round${togo === 1 ? '' : 's'}`),
+      el('div', { class: 'kc-row' }, open, buy),
+      table,
+      el('p', { class: 'kc-note' }, 'Crates come from playing: one every third round, or for coins your rounds paid. They are never sold for money, and what is in them is only ever a look.'),
+      this.noticeNode(),
+      button('Back', () => this.show('menu')),
+    );
   }
 
   /**
@@ -944,13 +1091,13 @@ export class Shell {
         owned
           ? 'Both tracks are already yours, on every account from the moment it is created. ' +
             'Nothing in this game is sold for money: the season\'s cosmetics are earned on the ' +
-            'track or with coins from your rounds, and every one is a look — no animal is ' +
-            'faster, jumps higher, or is tougher than any other.'
+            'track or with coins from your rounds, and every one is a look — nobody is ' +
+            'faster, jumps higher, or is tougher than anybody else.'
           : 'The premium track is not unlocked on this account. It is normally granted at sign-up ' +
             'and costs nothing; if it is missing, the profile predates that and the server will ' +
             'restore it.',
       ),
-      button('Pick an animal or an outfit', () => this.show('customize')),
+      button('Pick a coat or an outfit', () => this.show('customize')),
       this.noticeNode(),
       button('Back', () => this.show('menu')),
     );
@@ -1863,6 +2010,7 @@ export class Shell {
 
   hide(): void {
     this.screen = 'none';
+    this.closeStage();
     clear(this.element);
   }
 

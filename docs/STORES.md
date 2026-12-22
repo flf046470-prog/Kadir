@@ -472,8 +472,11 @@ So this is a port, and it starts with an account, not with code:
   2024) puts the headset on SteamVR, and the Steam build hands VR off to a browser on SteamVR's
   OpenXR runtime (`packages/shell/src/openxr.ts`). This route has not been tried on a real PS VR2
   here, because there is no headset here (CLAUDE.md, VR section). It is OpenXR doing what it is for.
-- **Fairness and the economy** already meet what console stores look at hardest: no loot boxes,
-  no money prices, server-validated rewards.
+- **Fairness and the economy** already meet what console stores look at hardest: no money prices,
+  server-validated rewards, and crates that are earned by playing and cannot be bought, with coins
+  or otherwise, for money. Their odds are published in the game (`CRATE_ODDS`). When a rating form
+  asks about random items: yes, there are, and no, they are never paid for. If coins or crates are
+  ever sold, that answer changes, and so do the rating and the countries the game may be sold in.
 
 ## Apple App Store
 

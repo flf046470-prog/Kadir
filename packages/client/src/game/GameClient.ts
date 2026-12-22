@@ -59,6 +59,7 @@ import { BodyView } from '../render/Bodies.js';
 import { ContactShadows } from '../render/ContactShadows.js';
 import type { ShadowCaster } from '../render/ContactShadows.js';
 import { AssetLibrary } from '../render/AssetLibrary.js';
+import type { LoadedModel } from '../render/AssetLibrary.js';
 import { Vignette } from '../render/Vignette.js';
 import { EYE_COVER_START, eyeCoverFor } from '../platform/vr/comfort.js';
 import { LevelRenderer } from '../render/LevelRenderer.js';
@@ -1295,6 +1296,17 @@ export class GameClient {
    * in play — otherwise a dead avatar gets a model and an animation mixer that nothing ever
    * updates or frees.
    */
+  /** The kangaroo's own sculpt, for a crate to show what came out of it on. */
+  body(): Promise<LoadedModel | null> {
+    const ref = getAnimal('kangaroo')?.model;
+    return ref ? this.assets.load(ref) : Promise.resolve(null);
+  }
+
+  /** Whether bodies get their fur and finer skin here. */
+  get fineBodies(): boolean {
+    return this.input.kind !== 'vr' && treeDetailFor(this.renderer.currentProfile.foliageBudget) === 'full';
+  }
+
   private upgradeToModel(avatar: Avatar): void {
     const ref = getAnimal(avatar.animalId)?.model;
     if (!ref) return;
@@ -1304,8 +1316,7 @@ export class GameClient {
         if (!loaded) return;
         // Whoever it is: a list of players left the yowie in its stand-in body for the whole round.
         if (!avatar.group.parent) return;
-        const full = this.input.kind !== 'vr' && treeDetailFor(this.renderer.currentProfile.foliageBudget) === 'full';
-        avatar.attachModel(loaded, full ? 'full' : 'lite');
+        avatar.attachModel(loaded, this.fineBodies ? 'full' : 'lite');
       })
       .catch(() => {
         /* AssetLibrary already logs once per URL; a second message per player would be noise. */
