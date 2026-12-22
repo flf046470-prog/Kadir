@@ -8,6 +8,7 @@ import { fistStrength, grabThresholdFor, handScaleFrom, hapticFor, pinchStrength
 import { FrameRateMeter, displayRateOf } from './displayRate.js';
 import { shapeStick } from '../stick.js';
 import { Stance } from './stance.js';
+import { SNAP_SECONDS, SnapDetector, snapCurl } from './snap.js';
 import type { StickValue } from '../stick.js';
 import type { HapticEvent } from './comfort.js';
 
@@ -28,6 +29,9 @@ interface HandTracker {
   lost: boolean;
   /** How the hand is held, for drawing it. */
   pose: HandPose;
+  /** A bare hand's own snap, and how far a controller's drawn one has got (s; past the end when idle). */
+  snap: SnapDetector;
+  snapping: number;
 }
 
 const HAND_LOCAL = new THREE.Vector3();
@@ -69,7 +73,7 @@ export interface VrBinding {
 export const VR_BINDINGS: readonly VrBinding[] = [
   { button: 4, hand: 'right', bit: Buttons.Jump, action: 'Hop', hint: 'A button (hold to charge)' },
   { button: 4, hand: 'left', bit: Buttons.Shop, action: 'Shop / board', hint: 'X button' },
-  { button: 5, hand: 'both', bit: Buttons.Emote, action: 'Emote', hint: 'B / Y button' },
+  { button: 5, hand: 'right', bit: Buttons.Emote, action: 'Emote', hint: 'B button' },
   // Talk is on a stick rather than a face button because it is *held*, and a held face button is
   // the one your thumb needs for everything else.
   { button: 3, hand: 'right', bit: Buttons.Sprint, action: 'Sprint', hint: 'Press the right thumbstick in' },
@@ -79,6 +83,9 @@ export const VR_BINDINGS: readonly VrBinding[] = [
   { button: 0, hand: 'right', bit: Buttons.UseGadget, action: 'Use gadget', hint: 'Right trigger' },
   { button: 0, hand: 'left', bit: Buttons.CycleGadget, action: 'Next gadget', hint: 'Left trigger' },
 ];
+
+/** Y on the left controller snaps that hand's fingers. Not a game button: what it opens is this player's alone. */
+const SNAP_BUTTON = 5;
 
 export class VRInput implements PlatformInput {
   readonly kind = 'vr' as const;
@@ -107,10 +114,11 @@ export class VRInput implements PlatformInput {
     const bound = VR_BINDINGS.filter((b) => !(this.armsOnly && b.bit === Buttons.Jump)).map(
       ({ action, hint }) => ({ action, hint }),
     );
+    const snap = [{ action: 'Choose a map and a game', hint: 'Snap your fingers — Y on the left controller, or your own fingers' }];
     const jump = this.armsOnly
       ? [{ action: 'Jump', hint: 'Push off the ground with a hand — there is no jump button' }]
       : [];
-    return [...shared, ...jump, ...physical, ...bound];
+    return [...shared, ...jump, ...snap, ...physical, ...bound];
   }
 
   /** Mirrors settings.comfort.vrLocomotion, refreshed each sample so the hints stay honest.
@@ -155,6 +163,11 @@ export class VRInput implements PlatformInput {
     return !this.handAt(i).lost;
   }
 
+  /** Where hand `i` (0 left, 1 right) is, in the world. */
+  handPosition(i: number, out: THREE.Vector3): THREE.Vector3 {
+    return handWorld(this.handAt(i), out);
+  }
+
   /** How hand `i` (0 left, 1 right) is held this frame, for drawing it. */
   handPose(i: number): HandPose | null {
     const hand = this.handAt(i);
@@ -177,6 +190,12 @@ export class VRInput implements PlatformInput {
     const other = this.hands[1 - i] as HandTracker;
     return own.source?.handedness === (i === 0 ? 'right' : 'left') ? other : own;
   }
+
+  /** A hand (0 left, 1 right) has snapped its fingers. */
+  onSnap: ((hand: 0 | 1) => void) | null = null;
+  /** Whether a hand is on a panel, whose trigger is then the panel's and not the gadget's. */
+  pointing: (() => boolean) | null = null;
+  private snapHeld = false;
 
   /** Fired when the XR session starts/ends so the app can switch UI hosts. */
   onSessionChange: ((active: boolean) => void) | null = null;
@@ -206,6 +225,8 @@ export class VRInput implements PlatformInput {
       gripValue: 0,
       palm: null,
       lost: false,
+      snap: new SnapDetector(),
+      snapping: Infinity,
       pose: {
         palm: new THREE.Quaternion(),
         joints: HAND_JOINTS.map(() => new THREE.Quaternion()),
@@ -324,7 +345,12 @@ export class VRInput implements PlatformInput {
         // pinch is what the Quest trains players to use; a fist is what holding a branch is.
         hand.gripValue = Math.max(readPinch(hand.hand), readFist(hand.hand));
       }
+      hand.snapping += dt;
       readPose(hand);
+      if (hand.source?.hand && !hand.lost && this.focused) {
+        const [middle, index] = readSnap(hand.hand);
+        if (hand.snap.update(middle, index, dt)) this.onSnap?.(hand.source.handedness === 'left' ? 0 : 1);
+      }
     }
 
     this.updateTurn(dt, settings);
@@ -365,7 +391,16 @@ export class VRInput implements PlatformInput {
         if (binding.hand !== 'both' && binding.hand !== side) continue;
         if (gamepad.buttons[binding.button]?.pressed) buttons |= binding.bit;
       }
+      if (side === 'left') {
+        const pressed = gamepad.buttons[SNAP_BUTTON]?.pressed === true;
+        if (pressed && !this.snapHeld && this.focused) {
+          hand.snapping = 0;
+          this.onSnap?.(0);
+        }
+        this.snapHeld = pressed;
+      }
     }
+    if (this.pointing?.()) buttons &= ~(Buttons.UseGadget | Buttons.CycleGadget);
     // Crouching is physical: ducking your head is the crouch input, no button needed.
     this.buttons = buttons;
   }
@@ -543,6 +578,15 @@ function readPinch(hand: THREE.XRHandSpace): number {
   return pinchStrength(thumb.position, index.position, scale);
 }
 
+/** From a bare hand's thumb tip to its middle and its index finger's, as an adult's hand would have them; null out of sight. */
+function readSnap(hand: THREE.XRHandSpace): [number | null, number] {
+  const joints = hand.joints as Record<string, THREE.XRJointSpace | undefined>;
+  const [thumb, index, middle, wrist, metacarpal] = ['thumb-tip', 'index-finger-tip', 'middle-finger-tip', 'wrist', 'middle-finger-metacarpal'].map((name) => joints[name]);
+  if (!thumb?.visible || !index?.visible || !middle?.visible) return [null, 0];
+  const scale = wrist && metacarpal ? handScaleFrom(wrist.position, metacarpal.position) : 1;
+  return [thumb.position.distanceTo(middle.position) / scale, thumb.position.distanceTo(index.position) / scale];
+}
+
 /**
  * How closed a bare hand's fist is, from its finger tips' distance to the wrist (`fistStrength`).
  */
@@ -607,6 +651,11 @@ function readPose(hand: HandTracker): void {
   pose.curl[2] = 0.25 + 0.75 * grip;
   pose.curl[3] = 0.3 + 0.7 * grip;
   pose.curl[4] = 0.35 + 0.65 * grip;
+  if (hand.snapping < SNAP_SECONDS) {
+    const { thumb, middle } = snapCurl(hand.snapping);
+    pose.curl[0] = thumb;
+    pose.curl[2] = Math.max(middle, pose.curl[2]);
+  }
 }
 
 /**

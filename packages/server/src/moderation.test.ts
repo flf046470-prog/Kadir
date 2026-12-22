@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_MUTE_MIN_REPORTERS, MODERATOR_COSMETICS, MemorySaveStore, autoMuteThreshold, equipCosmetic, grantContent, migrateProfile } from '@kc/core';
+import { AUTO_MUTE_MIN_REPORTERS, MODERATOR_COSMETICS, MemorySaveStore, autoMuteThreshold, equipCosmetic, grantContent, migrateProfile, verifiedCosmetics, wearColour } from '@kc/core';
 import type { ServerMessage } from '@kc/net';
 import { AccountService } from './accounts.js';
 import { Leaderboard } from './leaderboard.js';
@@ -30,6 +30,7 @@ const CONFIG: ServerConfig = {
   databaseUrl: '',
   ice: { servers: [], turnUrls: [], turnSecret: '', turnTtlSeconds: 43200 },
   moderators: new Set(['mod']),
+  owners: new Set<string>(),
 };
 
 class FakeSocket implements ClientSocket {
@@ -47,10 +48,10 @@ class FakeSocket implements ClientSocket {
   }
 }
 
-async function setup(ids: string[]) {
+async function setup(ids: string[], owners: string[] = []) {
   const store = new MemorySaveStore();
   const accounts = new AccountService(store, CONFIG.sessionSecret);
-  const rooms = new RoomManager(CONFIG, accounts, new Leaderboard(new MemoryLeaderboardStore()));
+  const rooms = new RoomManager({ ...CONFIG, owners: new Set(owners) }, accounts, new Leaderboard(new MemoryLeaderboardStore()));
   const room = rooms.matchmake({ modeId: 'kangaroo-chase' }).room as Room;
   const sockets = new Map<string, FakeSocket>();
   for (const id of ids) {
@@ -236,5 +237,64 @@ describe('a coat changed in the middle of a round', () => {
     kerem.equipped.cosmetics.skin = 'skin_gold';
     room.redress('kerem');
     expect(socket('ayse').all('joined').at(-1)?.player.cosmetics).toEqual({});
+  });
+});
+
+describe('the owner of the server', () => {
+  it('makes a moderator from inside the game, who then has the three coats, and unmakes one', async () => {
+    const { rooms, room, accounts, socket } = await setup(['boss', 'ayse', 'kerem'], ['boss']);
+    const { moderation } = rooms;
+    expect(socket('boss').all('welcome')[0]).toMatchObject({ isOwner: true, isModerator: true });
+    expect(socket('ayse').all('welcome')[0]?.isOwner).toBeUndefined();
+    const live = room.playerProfile('ayse')!;
+    const coat = MODERATOR_COSMETICS[0]!.id;
+    expect(equipCosmetic(live, 'skin', coat, moderation.isModerator('ayse')).ok).toBe(false);
+
+    expect((await moderation.act('boss', 'appoint', 'ayse')).ok).toBe(true);
+    expect(moderation.isModerator('ayse')).toBe(true);
+    expect(socket('ayse').all('sanctioned')[0]?.kind).toBe('moderator');
+    expect(socket('kerem').all('joined').at(-1)?.player).toMatchObject({ id: 'ayse', moderator: true });
+    expect(equipCosmetic(live, 'skin', coat, moderation.isModerator('ayse')).ok).toBe(true);
+    room.redress('ayse');
+    expect(socket('kerem').all('joined').at(-1)?.player.cosmetics.skin).toBe(coat);
+
+    // Kept on the profile: another server, started later, knows it from there.
+    const later = new RoomManager(CONFIG, accounts, new Leaderboard(new MemoryLeaderboardStore()));
+    expect(later.moderation.isModerator('ayse')).toBe(false);
+    later.moderation.admit(await accounts.loadOrCreate('ayse'));
+    expect(later.moderation.isModerator('ayse')).toBe(true);
+    expect(migrateProfile(JSON.parse(JSON.stringify(await accounts.loadOrCreate('ayse'))), 'ayse').moderator).toBe(true);
+
+    expect((await moderation.act('boss', 'dismiss', 'ayse')).ok).toBe(true);
+    expect(moderation.isModerator('ayse')).toBe(false);
+    expect(socket('kerem').all('joined').at(-1)?.player.cosmetics.skin).toBeUndefined();
+  });
+
+  it('is the only one who can', async () => {
+    const { rooms } = await setup(['boss', 'mod', 'ayse'], ['boss']);
+    for (const who of ['mod', 'ayse']) expect((await rooms.moderation.act(who, 'appoint', who === 'ayse' ? 'mod' : 'ayse')).ok, who).toBe(false);
+    expect(rooms.moderation.isModerator('ayse')).toBe(false);
+    expect((await rooms.moderation.act('boss', 'appoint', 'nobody')).ok).toBe(false);
+    expect((await rooms.moderation.act('mod', 'ban', 'boss', 0)).ok).toBe(false);
+  });
+});
+
+describe('a colour of their own', () => {
+  it('is worn as the player mixed it, whatever their client says it is', async () => {
+    const { room, socket } = await setup(['ayse', 'kerem']);
+    const profile = room.playerProfile('ayse')!;
+    for (const bad of ['red', '#12345', '#zzzzzz', '#123456;', 7, null]) expect(wearColour(profile, bad).ok, String(bad)).toBe(false);
+    expect(wearColour(profile, '#3A7FD0').ok).toBe(true);
+    room.redress('ayse');
+    expect(socket('kerem').all('joined').at(-1)?.player.cosmetics).toMatchObject({ skin: 'skin_own', colour: '#3a7fd0' });
+    expect(verifiedCosmetics({ skin: 'skin_own', colour: 'url(x)' }, profile).colour).toBe('#3a7fd0');
+    expect(verifiedCosmetics({ skin: 'skin_red', colour: '#ffffff' }, profile).colour).toBeUndefined();
+  });
+
+  it('and a new name reaches the room at once', async () => {
+    const { room, socket } = await setup(['ayse', 'kerem']);
+    room.playerProfile('ayse')!.name = 'Zıpzıp';
+    room.redress('ayse');
+    expect(socket('kerem').all('joined').at(-1)?.player.name).toBe('Zıpzıp');
   });
 });

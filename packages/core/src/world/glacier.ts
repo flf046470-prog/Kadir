@@ -3,7 +3,6 @@ import { vec3 } from '../math/vec3.js';
 import { LevelBuilder } from './builder.js';
 import { registerLevel } from './registry.js';
 import type { LevelDef } from './level.js';
-import { LOBBY_MODE_IDS } from './level.js';
 
 export const GLACIER_SEED = hashString('kangaroo-chase/glacier-world/v1');
 
@@ -38,7 +37,6 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
 
   // The same ring of doors, so the lobby reads identically whichever map you are standing on.
   b.spawn(vec3(0, 0.5, 0), 0, 'shelf', 'lobby');
-  b.addModePortals(LOBBY_MODE_IDS, vec3(0, 0.5, 0));
   b.lobbyToys(vec3(0, 0.5, 0), 0);
   // The fight cage, on the open ice between the doors and the rink's south rim. Measured over the whole
   // rink: one of two places where the floor is clear and there is room to stand round the fence
@@ -83,7 +81,7 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
     // 10: a hot spring with diving boards, and an eleventh door (Cannonball).
     // 11: a hoist to the top of the tallest serac.
-    version: 12,
+    version: 13,
     seed,
     killPlaneY,
     // Scales with the map: 54 puts the turn-back at 40.5 m, which is this rink's far rim, and

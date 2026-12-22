@@ -5,7 +5,6 @@ import type { HeightfieldCollider } from '../physics/types.js';
 import { LOG_HALF_LENGTH, LOG_RADIUS, LevelBuilder } from './builder.js';
 import { registerLevel } from './registry.js';
 import type { LevelDef } from './level.js';
-import { LOBBY_MODE_IDS } from './level.js';
 
 export const OUTBACK_SEED = hashString('kangaroo-chase/outback-station/v1');
 
@@ -50,7 +49,6 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
 
   // The same ring of doors, so the lobby reads identically whichever map you are standing on.
   b.spawn(vec3(0, 0.5, 0), 0, 'flat', 'lobby');
-  b.addModePortals(LOBBY_MODE_IDS, vec3(0, 0.5, 0));
   b.lobbyToys(vec3(0, 0.5, 0), 0);
   // A ball out on the flat, where the round is actually played.
   b.body('football', vec3(18, 0.4, -12));
@@ -96,7 +94,7 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
     // 11: a stock tank with diving boards, and an eleventh door (Cannonball).
     // 12: a hoist up the windmill and a rope bridge over the gorge.
-    version: 13,
+    version: 14,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every

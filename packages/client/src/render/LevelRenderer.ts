@@ -95,52 +95,7 @@ const PROP_SURFACES: Record<string, SurfaceMaterial> = {
  * jungle costs a few dozen draw calls instead of a few thousand — the single most important
  * thing for holding frame rate on a phone or a Quest.
  */
-/**
- * One colour per door, so the lobby is navigable by memory rather than by reading eight labels.
- * Warm for the chasing modes, cold for the timed ones, red for the fight.
- */
-const PORTAL_COLORS: Record<string, number> = {
-  'kangaroo-chase': 0xffb703,
-  infection: 0x8ac926,
-  duel: 0xff6b35,
-  hunt: 0xef476f,
-  'freeze-tag': 0x4cc9f0,
-  hill: 0xffd166,
-  boxing: 0xdc2626,
-  parkour: 0x9b5de5,
-  'roo-ball': 0x2fae5a,
-  'cage-fight': 0xb8c1cc,
-  cannonball: 0x2ec4d6,
-  'croc-crossing': 0x6a994e,
-  bunyip: 0x3f6f63,
-  'night-haul': 0xd4a72c,
-};
 
-/**
- * What each door says on it.
- *
- * Colour alone makes a lobby you have to memorise, which is fine on your hundredth visit and
- * useless on your first — and this is the screen a new player lands on. Taken from a table rather
- * than from the mode registry because the renderer already has the level and a level is plain
- * data; importing the gameplay modules here to read eight display names would be the wrong
- * dependency for the wrong reason.
- */
-const PORTAL_LABELS: Record<string, string> = {
-  'kangaroo-chase': 'Kangaroo Chase',
-  infection: 'Infection',
-  duel: 'Conversion Duel',
-  hunt: 'The Hunt',
-  'freeze-tag': 'Freeze Tag',
-  hill: 'King of the Hill',
-  boxing: 'VR Boxing',
-  parkour: 'Parkour Race',
-  'roo-ball': 'Roo Ball',
-  'cage-fight': 'Cage Fight',
-  cannonball: 'Cannonball',
-  'croc-crossing': 'Croc Crossing',
-  bunyip: 'Bunyip',
-  'night-haul': 'Night Haul',
-};
 
 export class LevelRenderer {
   /** Hills, peaks or mesas beyond the edge cliffs; see `DistantLand`. */
@@ -149,17 +104,13 @@ export class LevelRenderer {
   /**
    * Everything holding GPU memory, released together in `dispose()`.
    *
-   * Textures belong here as much as geometry and materials do: the portal signs are drawn onto
-   * canvases at runtime, and a material's `dispose()` does not touch its `map`. Leaving them out
-   * would leak eight 512x128 textures every time a level is torn down and rebuilt, which is once
-   * per round.
+   * Textures belong here as much as geometry and materials do: a material's `dispose()` does not
+   * touch its `map`.
    */
   private disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
   private cageDisposers: (() => void)[] = [];
   private instanced: THREE.InstancedMesh[] = [];
   private checkpointRings: THREE.Mesh[] = [];
-  private portals: { group: THREE.Group; arch: THREE.Mesh; material: THREE.MeshStandardMaterial }[] = [];
-  private portalVeils: THREE.Mesh[] = [];
   /** Every water material this level built — one per `kind:water` collider bucket, usually one. */
   /** The rings on this level's water (`WaterSurface.ts`). */
   readonly ripples = new RippleField();
@@ -188,7 +139,6 @@ export class LevelRenderer {
     this.buildColliders();
     this.buildProps();
     this.buildCheckpoints();
-    this.buildPortals();
     if (this.assets) {
       void this.upgradeProps(this.assets);
       void this.upgradeRockSpheres(this.assets);
@@ -981,145 +931,6 @@ export class LevelRenderer {
     this.instanced.push(mesh);
   }
 
-  /**
-   * The doors in the lobby, one per mode.
-   *
-   * Drawn as a stand-in arch immediately and upgraded to the Blender model when it arrives, the
-   * same two-stage trick the props use: a player who spawns into the lobby on a cold cache should
-   * see eight doorways, not eight gaps where the doorways will be.
-   *
-   * Colour is per mode and applied here rather than baked, so one 22 KB arch serves all eight and
-   * the palette can change without regenerating anything.
-   */
-  private buildPortals(): void {
-    for (const portal of this.level.portals) {
-      const group = new THREE.Group();
-      group.position.set(portal.position.x, portal.position.y, portal.position.z);
-      group.rotation.y = portal.yaw;
-
-      const colour = PORTAL_COLORS[portal.modeId] ?? 0x9aa5b1;
-
-      // The veil: a disc that faces whoever walks up to it. Basic rather than standard, and
-      // additive, because this is the one thing in the lobby that should read as light rather
-      // than as a lit surface — it is how you tell a door from a rock at fifty metres.
-      const veilGeometry = new THREE.CircleGeometry(1.5, 24);
-      this.disposables.push(veilGeometry);
-      const veilMaterial = new THREE.MeshBasicMaterial({
-        color: colour,
-        transparent: true,
-        opacity: 0.5,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      });
-      this.disposables.push(veilMaterial);
-      const veil = new THREE.Mesh(veilGeometry, veilMaterial);
-      veil.position.y = 1.75;
-      group.add(veil);
-      this.portalVeils.push(veil);
-
-      // The arch. A torus stands in until the model loads; both are the same size, so the swap
-      // does not make the door jump.
-      const archGeometry = new THREE.TorusGeometry(1.7, 0.18, 12, 56);
-      this.disposables.push(archGeometry);
-      const archMaterial = new THREE.MeshStandardMaterial({
-        color: colour,
-        emissive: colour,
-        emissiveIntensity: 0.35,
-        roughness: 0.6,
-        metalness: 0.1,
-        flatShading: true,
-      });
-      this.disposables.push(archMaterial);
-      const arch = new THREE.Mesh(archGeometry, archMaterial);
-      arch.position.y = 1.75;
-      arch.castShadow = this.profile.shadows;
-      group.add(arch);
-
-      const sign = this.portalSign(PORTAL_LABELS[portal.modeId] ?? portal.modeId, colour);
-      if (sign) {
-        // Above the arch rather than across the opening, so it never sits between you and the
-        // thing you are walking into.
-        sign.position.y = 3.9;
-        group.add(sign);
-      }
-
-      this.group.add(group);
-      this.portals.push({ group, arch, material: archMaterial });
-    }
-
-    if (this.assets && this.level.portals.length > 0) void this.upgradePortals(this.assets);
-  }
-
-  /**
-   * A name board for one door, as a camera-facing sprite.
-   *
-   * A sprite rather than text geometry because it stays legible from any angle in the ring and
-   * costs one quad; and drawn at 2x with `depthTest` left on, so an arch behind a tree reads as
-   * being behind the tree rather than floating in front of it — the opposite of a player
-   * nameplate, which you *do* want to see through the world.
-   */
-  private portalSign(text: string, colour: number): THREE.Sprite | null {
-    if (typeof document === 'undefined') return null;
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 128;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    ctx.font = 'bold 60px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    /**
-     * A dark board behind the letters, sized to the text.
-     *
-     * Coloured text alone was legible against the jungle floor and marginal against the sky:
-     * measured in the lobby, "Parkour Race" is violet and the sky behind it is bright blue, which
-     * is two similarly-light colours with an outline between them. A board makes every door read
-     * the same regardless of what is behind it, and the mode colour still does its job as the
-     * thing you recognise from across the ring.
-     */
-    const width = Math.min(480, ctx.measureText(text).width + 56);
-    const plate = new Path2D();
-    plate.roundRect(256 - width / 2, 18, width, 92, 18);
-    ctx.fillStyle = 'rgba(12,16,22,0.82)';
-    ctx.fill(plate);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = `#${colour.toString(16).padStart(6, '0')}`;
-    ctx.stroke(plate);
-
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-    ctx.strokeText(text, 256, 64);
-    ctx.fillStyle = `#${colour.toString(16).padStart(6, '0')}`;
-    ctx.fillText(text, 256, 64);
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    this.disposables.push(texture);
-    const material = new THREE.SpriteMaterial({ map: texture, transparent: true });
-    this.disposables.push(material);
-    const sprite = new THREE.Sprite(material);
-    sprite.scale.set(3.2, 0.8, 1);
-    return sprite;
-  }
-
-  /** Swap the stand-in torus for the generated arch once it has downloaded. */
-  private async upgradePortals(assets: AssetLibrary): Promise<void> {
-    const geometry = await assets.loadGeometry('/models/props/portal.glb');
-    if (!geometry || this.disposed) return;
-    this.disposables.push(geometry);
-    for (const entry of this.portals) {
-      entry.group.remove(entry.arch);
-      const mesh = new THREE.Mesh(geometry, entry.material);
-      mesh.castShadow = this.profile.shadows;
-      mesh.receiveShadow = true;
-      entry.group.add(mesh);
-      entry.arch = mesh;
-    }
-  }
-
   private buildCheckpoints(): void {
     const geometry = new THREE.TorusGeometry(1.6, 0.14, 10, 48);
     this.disposables.push(geometry);
@@ -1148,23 +959,7 @@ export class LevelRenderer {
     });
   }
 
-  /**
-   * Doors are for the lobby. In a match they would be eight glowing rings in the middle of the
-   * map that do nothing, which reads as scenery nobody can explain.
-   */
-  setPortalsVisible(visible: boolean): void {
-    for (const entry of this.portals) entry.group.visible = visible;
-  }
-
   animate(time: number): void {
-    // A slow breath on the veils. Enough to say "this is live" without becoming a strobe in a
-    // headset, where eight of them are in view at once.
-    for (let i = 0; i < this.portalVeils.length; i++) {
-      const veil = this.portalVeils[i] as THREE.Mesh;
-      const material = veil.material as THREE.MeshBasicMaterial;
-      material.opacity = 0.34 + Math.sin(time * 1.6 + i * 0.8) * 0.12;
-    }
-
     for (let i = 0; i < this.checkpointRings.length; i++) {
       const ring = this.checkpointRings[i] as THREE.Mesh;
       if (!ring.visible) continue;

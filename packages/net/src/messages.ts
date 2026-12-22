@@ -89,7 +89,7 @@ export interface ClientModAction {
   reason?: string;
 }
 
-export type ModActionKind = 'kick' | 'mute' | 'unmute' | 'ban' | 'unban';
+export type ModActionKind = 'kick' | 'mute' | 'unmute' | 'ban' | 'unban' | 'appoint' | 'dismiss';
 
 /** A moderator asking for the recent report queue. */
 export interface ClientModReports {
@@ -139,6 +139,8 @@ export interface ServerWelcome {
   players: RosterEntry[];
   /** Whether this player is a moderator — decides only which buttons the client draws. */
   isModerator?: boolean;
+  /** Whether this player runs the server, and can make moderators. The same: only buttons. */
+  isOwner?: boolean;
   /**
    * ICE servers for voice chat (STUN, and TURN with this player's own short-lived credential).
    * Absent or empty = the client's STUN default. See `packages/server/src/ice.ts`.
@@ -329,7 +331,7 @@ export interface ServerModResult {
 /** Told to the player a sanction was applied to, so the silence is explained. */
 export interface ServerSanctioned {
   t: 'sanctioned';
-  kind: 'mute' | 'unmute' | 'kick' | 'ban';
+  kind: 'mute' | 'unmute' | 'kick' | 'ban' | 'moderator' | 'member';
   /** Unix ms; 0 = permanent (ban) or not applicable. */
   until: number;
   message: string;

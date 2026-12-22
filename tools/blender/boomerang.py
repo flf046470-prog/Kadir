@@ -6,7 +6,7 @@ Build the golden boomerang — the easter egg hidden on top of the highest climb
     npm run assets:boomerang
 
 Output goes to `packages/client/public/models/props/boomerang.glb`. Generated from an outline in
-code, like `portal.py`, so it is ours to ship and carries no third-party licence.
+code, so it is ours to ship and carries no third-party licence.
 
 The shape is a real two-armed boomerang rather than a bent bar: a centreline that runs out along
 one arm, turns through a rounded elbow and out along the other, offset either side by a width that

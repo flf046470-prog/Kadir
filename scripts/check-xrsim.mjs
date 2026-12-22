@@ -67,6 +67,8 @@ if (process.env.PLAYWRIGHT_CHROMIUM_PATH) {
 const browser = await chromium.launch(launch);
 
 const results = [];
+/** Where to leave pictures for somebody to look at, if anywhere. */
+const shots = process.env.KC_SHOTS;
 const errors = [];
 const check = (name, ok, detail = '') => {
   results.push({ name, ok, detail });
@@ -260,6 +262,18 @@ try {
     await page.keyboard.up('Digit2');
     check('2 + the wheel pushes the right hand forward', Boolean(pushed), pushed ? `${pushed.hands[RIGHT].local.z.toFixed(2)} m forward` : '');
     await page.keyboard.press('KeyX');
+
+    // Y on the left controller (G) snaps the fingers: the little menu of maps and games over that hand.
+    const panels = () => page.evaluate(() => window.__kcVr());
+    const snapUntil = async (want) => {
+      await page.keyboard.down('KeyG');
+      await page.waitForFunction((w) => window.__kcVr().snap === w, want, { timeout: 15000 }).catch(() => {});
+      await page.keyboard.up('KeyG');
+      return (await panels()).snap === want;
+    };
+    check('Y snaps the fingers and opens the menu of maps and games', await snapUntil(true));
+    if (shots) await page.screenshot({ path: `${shots}/snap.png` });
+    check('…a second snap puts it away', await snapUntil(false));
 
     // Bare hands (Y, since T is the game's chat key): IWER swaps the controllers for joint-tracked hands, as a Quest does when the
     // controllers are put down. three.js leaves the grip space alone for a hand, so a hand read from

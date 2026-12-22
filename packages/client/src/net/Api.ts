@@ -118,6 +118,11 @@ export class Api {
     return this.request('/api/profile/name', { method: 'POST', body: JSON.stringify({ name }) });
   }
 
+  /** Mix a coat (`#rrggbb`) and put it on. */
+  setColour(colour: string): Promise<{ equipped: PlayerProfile['equipped'] }> {
+    return this.request('/api/profile/colour', { method: 'POST', body: JSON.stringify({ colour }) });
+  }
+
   getContent(): Promise<ContentBundle> {
     return this.request('/api/content');
   }

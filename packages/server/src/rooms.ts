@@ -77,7 +77,7 @@ export class RoomManager {
     private readonly accounts: AccountService,
     private readonly leaderboard: Leaderboard,
   ) {
-    this.moderation = new ModerationService(config.moderators, accounts);
+    this.moderation = new ModerationService(config.moderators, accounts, config.owners);
     this.moderation.attach({
       find: (playerId) => {
         const room = this.roomOf(playerId);
@@ -89,6 +89,7 @@ export class RoomManager {
       silenceVoice: (playerId) => this.roomOf(playerId)?.silenceVoice(playerId),
       liveProfile: (playerId) => this.liveProfile(playerId),
       partyOf: (playerId) => this.social.partyIdOf(playerId),
+      redress: (playerId) => this.roomOf(playerId)?.redress(playerId),
     });
     this.social = new SocialService(accounts);
     this.social.attach({
@@ -211,6 +212,7 @@ export class RoomManager {
       let best: Room | null = null;
       for (const room of this.rooms.values()) {
         if (room.isPrivate || !room.hasRoomFor(request.seats ?? 1) || room.currentModeId !== modeId) continue;
+        if (request.levelId && room.currentLevelId !== request.levelId) continue;
         if (request.playerId && this.moderation.isKickedFrom(room.code, request.playerId)) continue;
         if (!best || room.playerCount > best.playerCount) best = room;
       }

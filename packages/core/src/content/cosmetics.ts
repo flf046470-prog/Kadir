@@ -89,6 +89,8 @@ export function cosmetic(
 
 export const LAUNCH_COSMETICS: CosmeticDef[] = [
   // Kangaroos as they are: the red and the two greys, a red's blue-grey doe, and three cousins.
+  // Whatever colour the player has mixed (`EquippedLoadout.colour`).
+  cosmetic('skin_own', 'My colour', 'skin', 'common', 'own', 0xa8714a),
   cosmetic('skin_red', 'Red Kangaroo', 'skin', 'common', 'red', 0xa8714a),
   cosmetic('skin_grey', 'Eastern Grey', 'skin', 'common', 'grey', 0x8b8379),
   cosmetic('skin_western', 'Western Grey', 'skin', 'common', 'western', 0x5d4a3a),

@@ -225,6 +225,10 @@ export class Room {
     return this.clients.size + Math.max(1, seats) <= this.capacity;
   }
 
+  get currentLevelId(): string {
+    return this.level.id;
+  }
+
   get currentModeId(): string {
     return this.modeId;
   }
@@ -296,6 +300,7 @@ export class Room {
       players: [...[...this.clients.values()].map((c) => this.rosterEntry(c)), ...[...this.bots.values()].map((b) => b.entry)],
       ...(this.iceServersFor ? { iceServers: this.iceServersFor(profile.playerId) } : {}),
       ...(this.moderationService?.isModerator(profile.playerId) ? { isModerator: true } : {}),
+      ...(this.moderationService?.isOwner(profile.playerId) ? { isOwner: true } : {}),
     });
     this.moderationService?.moderatorOnline(profile.playerId, true);
     this.hooks?.joined(profile.playerId, this, profile);
@@ -310,6 +315,8 @@ export class Room {
     const client = this.clients.get(playerId);
     if (!client) return;
     client.cosmetics = verifiedCosmetics(client.profile.equipped.cosmetics, client.profile, this.moderationService?.isModerator(playerId) ?? false);
+    const player = this.sim.players.get(playerId);
+    if (player) player.name = sanitizeName(client.profile.name);
     this.broadcast({ t: 'joined', player: this.rosterEntry(client) }, playerId);
   }
 

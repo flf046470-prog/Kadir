@@ -1,3 +1,4 @@
+import { DEFAULT_COLOUR } from '@kc/core';
 import { ACHIEVEMENTS, COSMETIC_SLOTS, CRATE_COINS, CRATE_GUARANTEE, CRATE_PRICE_COINS, CRATE_RARITIES, CUSTOM_BASES, DEFAULT_MODE_CONFIG, EVENTS, ROUNDS_PER_CRATE, crateItems, crateOddsLabel, emptyCrates, getCosmetic, listCredits } from '@kc/core';
 import type {
   ModeConfig,
@@ -51,6 +52,8 @@ export interface ShellCallbacks {
    * sanitises it, so the shape sent here is a suggestion rather than a contract.
    */
   onCreatePrivate(modeConfig?: unknown, levelId?: string, modeId?: string): void;
+  /** The server has given this player another name. */
+  onRenamed(name: string): void;
   onCosmeticsChanged(cosmetics: Record<string, string>): void;
   onSettingsChanged(settings: Settings): void;
   onNameChanged(name: string): void;
@@ -69,7 +72,7 @@ export interface ShellCallbacks {
   /** Live microphone state, polled while the settings panel is open, for the test meter. */
   micState(): { level: number; open: boolean; enabled: boolean };
   /** Everyone else in the room, and — for a moderator — the report queue. */
-  safety(): { players: SafetyPlayer[]; isModerator: boolean; reports: readonly ModReportView[] };
+  safety(): { players: SafetyPlayer[]; isModerator: boolean; isOwner: boolean; reports: readonly ModReportView[] };
   onSafetyAction(action: SafetyAction): void;
   /** Friends, requests and party as the server last described them; null before the first answer. */
   social(): SocialView | null;
@@ -245,6 +248,11 @@ function assertNeverAction(value: never): never {
  * One responsive layout serves both: the same markup, sized by CSS, with 44 px minimum touch
  * targets everywhere so nothing needs a mouse.
  */
+/** What a player has on, the way a room is told it: the slots, and the colour of a coat they mixed. */
+export function wornBy(equipped: { cosmetics: object; colour?: string }): Record<string, string> {
+  return { ...(equipped.cosmetics as Record<string, string>), ...(equipped.colour ? { colour: equipped.colour } : {}) };
+}
+
 /** What the wardrobe calls each slot. */
 const SLOT_NAMES: Record<CosmeticSlot, string> = {
   skin: 'Coat', pouch: 'Pouch', hat: 'Hat', mask: 'Mask', glasses: 'Glasses', backpack: 'Backpack', tail: 'Tail', hands: 'Hands', effect: 'Effect', trail: 'Trail', emote: 'Emote',
@@ -797,10 +805,53 @@ export class Shell {
       { class: 'kc-screen' },
       this.header('Customise'),
       el('p', { class: 'kc-subtitle' }, 'Coats and cosmetics are looks only — they never change how you move.'),
+      this.identity(),
+      this.noticeNode(),
       slotRow,
       el('div', { id: 'kc-cosmetic-list', class: 'kc-grid' }),
       button('Back', () => this.show('menu')),
     );
+  }
+
+  /** The player's name, and a colour of their own: both can be changed at any time, in a round too. */
+  private identity(): HTMLElement {
+    const name = el('input', { type: 'text', id: 'kc-my-name', value: this.profile?.profile.name ?? '', maxLength: 16, ariaLabel: 'Your name' }) as HTMLInputElement;
+    const colour = el('input', { type: 'color', id: 'kc-my-colour', value: this.profile?.profile.equipped.colour ?? DEFAULT_COLOUR, ariaLabel: 'Your colour' }) as HTMLInputElement;
+    return el(
+      'div',
+      { class: 'kc-row', id: 'kc-identity' },
+      name,
+      button('Save name', () => void this.rename(name.value).then(() => this.show('customize'))),
+      colour,
+      button('Wear this colour', () => void this.wearColour(colour.value).then(() => this.show('customize')), 'primary'),
+    );
+  }
+
+  /** Ask the server for another name; it cleans it up and has the last word. From a screen or a headset. */
+  async rename(wanted: string): Promise<string | null> {
+    try {
+      const { profile } = await this.options.api.setName(wanted.trim());
+      if (this.profile) this.profile.profile.name = profile.name;
+      this.options.callbacks.onRenamed(profile.name);
+      this.notice = `You are ${profile.name} now.`;
+      return profile.name;
+    } catch (error) {
+      this.notice = `Could not change your name: ${(error as Error).message}`;
+      return null;
+    }
+  }
+
+  async wearColour(colour: string): Promise<boolean> {
+    try {
+      const { equipped } = await this.options.api.setColour(colour);
+      if (this.profile) this.profile.profile.equipped = equipped;
+      this.options.callbacks.onCosmeticsChanged(wornBy(equipped));
+      this.notice = '';
+      return true;
+    } catch (error) {
+      this.notice = `Could not change your colour: ${(error as Error).message}`;
+      return false;
+    }
   }
 
   private showCosmeticSlot(slot: CosmeticSlot): void {
@@ -1625,7 +1676,7 @@ export class Shell {
    * a player being harassed needs, and it did not exist.
    */
   private playersScreen(): HTMLElement {
-    const { players, isModerator, reports } = this.options.callbacks.safety();
+    const { players, isModerator, isOwner, reports } = this.options.callbacks.safety();
     this.socialDrawn = JSON.stringify(this.options.callbacks.social());
     const act = (action: SafetyAction): void => {
       this.options.callbacks.onSafetyAction(action);
@@ -1657,11 +1708,20 @@ export class Shell {
           button('Report', () => act({ kind: 'report', id: player.id, reason: reason.value as ReportReason })),
         ),
         isModerator && !player.moderator ? this.moderatorButtons(player.id, act) : null,
+        isOwner
+          ? el(
+              'div',
+              { class: 'kc-row kc-row--mod' },
+              player.moderator
+                ? button('Stop being a moderator', () => act({ kind: 'mod', action: 'dismiss', id: player.id }), 'danger')
+                : button('Make a moderator', () => act({ kind: 'mod', action: 'appoint', id: player.id })),
+            )
+          : null,
       );
       list.append(row);
     }
 
-    const sections: HTMLElement[] = [list];
+    const sections: HTMLElement[] = [list, this.playerCode()];
     if (isModerator) {
       const queue = el('div', { class: 'kc-panel' }, el('h3', {}, 'Reports'));
       queue.append(button('Refresh', () => act({ kind: 'mod-refresh' })));
@@ -1878,6 +1938,19 @@ export class Shell {
     );
   }
 
+  /** Who this player is to the server: what whoever runs it needs to make them a moderator. */
+  private playerCode(): HTMLElement {
+    const id = this.options.callbacks.localId();
+    const shown = this.options.streamer?.enabled ? 'hidden while streamer mode is on' : id;
+    return el(
+      'div',
+      { class: 'kc-panel' },
+      el('h3', {}, 'Your player code'),
+      el('p', { class: 'kc-note', id: 'kc-player-code' }, shown),
+      button('Copy', () => void navigator.clipboard?.writeText(id).then(() => this.setNotice('Copied.'))),
+    );
+  }
+
   private tutorialScreen(): HTMLElement {
     const list = el('div', { class: 'kc-panel kc-hints' });
     for (const hint of this.options.controlHints()) {
@@ -2032,7 +2105,7 @@ export class Shell {
     try {
       const response = await this.options.api.equipCosmetic(slot, cosmeticId);
       if (this.profile) this.profile.profile.equipped = response.equipped;
-      this.options.callbacks.onCosmeticsChanged(response.equipped.cosmetics as Record<string, string>);
+      this.options.callbacks.onCosmeticsChanged(wornBy(response.equipped));
       this.notice = '';
     } catch (error) {
       this.notice = `Could not equip: ${(error as Error).message}`;

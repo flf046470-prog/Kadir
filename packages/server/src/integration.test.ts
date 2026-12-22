@@ -43,6 +43,7 @@ const CONFIG: ServerConfig = {
   databaseUrl: '',
   ice: { servers: [], turnUrls: [], turnSecret: '', turnTtlSeconds: 43200 },
   moderators: new Set<string>(),
+  owners: new Set<string>(),
 };
 
 class FakeSocket implements ClientSocket {

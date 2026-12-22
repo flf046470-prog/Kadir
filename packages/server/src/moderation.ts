@@ -27,6 +27,8 @@ export interface LivePlayers {
   liveProfile(playerId: string): PlayerProfile | null;
   /** The party a player is in, or null. Reports from one party count once towards an auto-mute. */
   partyOf?(playerId: string): string | null;
+  /** Show everybody in the player's room what they now have on. */
+  redress?(playerId: string): void;
 }
 
 /**
@@ -54,14 +56,29 @@ export class ModerationService {
   constructor(
     private readonly moderators: ReadonlySet<string>,
     private readonly accounts: AccountService,
+    private readonly owners: ReadonlySet<string> = new Set(),
   ) {}
+
+  /** Moderators the owner made, as their profiles say. Filled in as each is loaded (`know`). */
+  private readonly appointed = new Set<string>();
+
+  /** A profile has been loaded: remember whether it is a moderator's. */
+  know(profile: PlayerProfile): void {
+    if (profile.moderator === true) this.appointed.add(profile.playerId);
+    else this.appointed.delete(profile.playerId);
+  }
+
+  /** `KC_OWNERS`: whoever runs this server. The only ones who can make a moderator. */
+  isOwner(playerId: string): boolean {
+    return this.owners.has(playerId);
+  }
 
   attach(live: LivePlayers): void {
     this.live = live;
   }
 
   isModerator(playerId: string): boolean {
-    return this.moderators.has(playerId);
+    return this.owners.has(playerId) || this.moderators.has(playerId) || this.appointed.has(playerId);
   }
 
   /**
@@ -69,6 +86,7 @@ export class ModerationService {
    * the refusal message, or null to let the player in.
    */
   admit(profile: PlayerProfile, now = Date.now()): string | null {
+    this.know(profile);
     if (profile.banUntil && profile.banUntil > now) {
       // The reason, whichever kind of ban: a timed one used to say only when it ends. "Banned for
       // something I never did" with no reason given is a top complaint in the Meta store reviews
@@ -140,6 +158,7 @@ export class ModerationService {
   async act(issuerId: string, action: ModActionKind, targetId: string, minutes = 0, reason = '', now = Date.now()): Promise<{ ok: boolean; message: string }> {
     if (!this.isModerator(issuerId)) return { ok: false, message: 'Not a moderator.' };
     if (!targetId || targetId === issuerId) return { ok: false, message: 'Pick another player.' };
+    if (action === 'appoint' || action === 'dismiss') return this.appoint(issuerId, targetId, action === 'appoint');
     if (this.isModerator(targetId)) return { ok: false, message: 'Moderators cannot sanction each other here.' };
     const live = this.live;
     const target = live?.find(targetId) ?? null;
@@ -189,6 +208,28 @@ export class ModerationService {
       default:
         return { ok: false, message: 'Unknown action.' };
     }
+  }
+
+  /** Make somebody a moderator, or stop them being one. It is kept on their profile, and tells them. */
+  private async appoint(issuerId: string, targetId: string, on: boolean): Promise<{ ok: boolean; message: string }> {
+    if (!this.isOwner(issuerId)) return { ok: false, message: 'Only the owner can do that.' };
+    const profile = this.live?.liveProfile(targetId) ?? (await this.accounts.find(targetId));
+    if (!profile) return { ok: false, message: 'There is no such player.' };
+    if (!on && (this.moderators.has(targetId) || this.isOwner(targetId))) return { ok: false, message: `${profile.name} is a moderator by the server's own settings.` };
+    if (on) profile.moderator = true;
+    else delete profile.moderator;
+    this.know(profile);
+    this.moderatorOnline(targetId, on);
+    if (!on) this.online.delete(targetId);
+    await this.accounts.save(profile);
+    this.live?.redress?.(targetId);
+    this.live?.send(targetId, {
+      t: 'sanctioned',
+      kind: on ? 'moderator' : 'member',
+      until: 0,
+      message: on ? 'You are a moderator now. Three coats only moderators can wear are in your wardrobe.' : 'You are not a moderator any more.',
+    });
+    return { ok: true, message: on ? `${profile.name} is a moderator now.` : `${profile.name} is not a moderator any more.` };
   }
 
   private async applyMute(targetId: string, until: number, message: string, issuedBy: string, now: number, note = ''): Promise<void> {

@@ -122,7 +122,7 @@ export function buildPostChain(
    * near-white while the jungle looked right — the threshold is compared against linear radiance
    * before tone mapping, and a white snowfield under the sun plus the environment sits around 1.2 to
    * 1.8. Above 2.0 only things genuinely brighter than a lit white surface spill: the sun's glint off
-   * ice, a crystal, a portal veil.
+   * ice, a crystal.
    */
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.5, 2);
   composer.addPass(bloom);

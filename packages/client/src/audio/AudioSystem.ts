@@ -983,16 +983,28 @@ export class AudioSystem {
     this.chime(at, isLocalPlayer ? 320 : 520, isLocalPlayer ? 2 : 3);
   }
 
+  /** A finger snap: the crack of a fingertip on the palm, and the little hollow under it. */
+  snap(): void {
+    this.playParts([
+      { kind: 'noise', at: 0, attack: 0.001, decay: 0.035, level: 0.5, from: 2600, to: 1900, q: 1.4 },
+      { kind: 'noise', at: 0.002, attack: 0.001, decay: 0.09, level: 0.14, from: 1100, to: 700, q: 3 },
+    ]);
+  }
+
   /**
    * A crate being opened: wood on the ground, wood rocking, the lid going, and a chord for what it was.
    * In the player's own head rather than in the world, which on a flat screen it is not in.
    */
   crate(beat: CrateBeat, rarity: CrateRarity): void {
+    this.playParts(crateSound(beat, rarity));
+  }
+
+  private playParts(parts: ReturnType<typeof crateSound>): void {
     const ctx = this.ctx;
     const bus = this.buses?.sfx;
     if (!ctx || !bus || !this.noiseBuffer || this.muted) return;
     const now = ctx.currentTime;
-    for (const part of crateSound(beat, rarity)) {
+    for (const part of parts) {
       const gain = ctx.createGain();
       const start = now + part.at;
       gain.gain.setValueAtTime(0.0001, start);

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 // The package entry: levels and modes register themselves when it loads.
 import { Bot, CAGE_FIGHT_DEF, CageFightMode, FIGHT_SECONDS, PhysicsWorld, SurfaceFlags, Simulation, arenaFor, buildLevel, createIntent, fightCard, outsideCage } from '../index.js';
 import type { PlayerState } from '../index.js';
-import { LOBBY_MODE_IDS } from '../world/level.js';
 import { LevelBuilder } from '../world/builder.js';
 import { Rand } from '../math/rand.js';
 import { vec3 } from '../math/vec3.js';
@@ -47,11 +46,6 @@ describe('the fight card', () => {
     expect(fightCard(3, 0)).toEqual([]);
     expect(CAGE_FIGHT_DEF.maxPlayers).toBe(2 * 4);
   });
-
-  it('has a door in every lobby', () => {
-    expect(LOBBY_MODE_IDS).toContain('cage-fight');
-    for (const id of MAPS) expect(buildLevel(id).portals.some((p) => p.modeId === 'cage-fight'), id).toBe(true);
-  });
 });
 
 describe('every map has a cage', () => {
@@ -93,12 +87,6 @@ describe('every map has a cage', () => {
           const point = { x: arena.center.x + Math.sin(angle) * r, y: arena.center.y + 1.2, z: arena.center.z + Math.cos(angle) * r };
           expect(world.isPointInsideSolid(point), `blocked cageside at ${point.x.toFixed(1)}, ${point.z.toFixed(1)}`).toBe(false);
         }
-      }
-
-      // No door stands on the cage or its floor.
-      const reach = (arena.radius + 1.2) * Math.SQRT2;
-      for (const portal of level.portals) {
-        expect(Math.hypot(portal.position.x - arena.center.x, portal.position.z - arena.center.z)).toBeGreaterThan(reach + portal.radius);
       }
     });
   }

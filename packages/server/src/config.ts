@@ -62,6 +62,8 @@ export interface ServerConfig {
   ice: IceConfig;
   /** Player ids with moderator powers (`KC_MODERATORS`). See `moderation.ts`. */
   moderators: ReadonlySet<string>;
+  /** Player ids of whoever runs this server (`KC_OWNERS`): moderators who can make others so. */
+  owners: ReadonlySet<string>;
 }
 
 function int(name: string, fallback: number): number {
@@ -106,5 +108,6 @@ export function loadConfig(): ServerConfig {
     databaseUrl: env.KC_DATABASE_URL ?? '',
     ice: parseIceConfig(env),
     moderators: parseModerators(env.KC_MODERATORS),
+    owners: parseModerators(env.KC_OWNERS),
   };
 }

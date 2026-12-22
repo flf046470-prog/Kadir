@@ -319,7 +319,35 @@ export const FURS: Readonly<Record<string, Fur>> = {
 
 export const DEFAULT_FUR = 'red';
 
+const mixed = new Map<string, Fur>();
+
+/** The coat a player mixed, from its one colour: darker along the back, pale underneath, as every kangaroo is. */
+function ownFur(hex: number): Fur {
+  const shade = (lightness: number, strength = 1): number => {
+    const hsl = { h: 0, s: 0, l: 0 };
+    next.set(hex).getHSL(hsl);
+    return next.setHSL(hsl.h, Math.min(1, hsl.s * strength), Math.min(0.94, Math.max(0.02, lightness < 1 ? hsl.l * lightness : hsl.l + (1 - hsl.l) * (lightness - 1)))).getHex();
+  };
+  const [back, pale, dark, hand] = [shade(0.72), shade(1.55, 0.6), shade(0.42), shade(0.22, 0.7)];
+  return {
+    ground: [back, hex, pale],
+    length: 0.018,
+    paint(at, face, c) {
+      redFace(at, face, c, pale, dark);
+      points(at, c, pale, hand, pale, back);
+    },
+  };
+}
+
+/** The coat id for a player's own colour, `#rrggbb`. */
+export const ownCoat = (colour: string): string => `own:${colour}`;
+
 export function furOf(id: string): Fur {
+  if (/^own:#[0-9a-f]{6}$/i.test(id)) {
+    const known = mixed.get(id) ?? ownFur(Number.parseInt(id.slice(5), 16));
+    mixed.set(id, known);
+    return known;
+  }
   return Object.hasOwn(FURS, id) ? FURS[id]! : FURS[DEFAULT_FUR]!;
 }
 

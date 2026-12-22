@@ -91,22 +91,6 @@ describe('every map', () => {
     }
   });
 
-  it('gives every mode portal ground to stand on', () => {
-    // The doors are placed on a ring by maths, not by hand, so a map whose lobby sits near an edge
-    // can put one of them over nothing.
-    for (const entry of listLevels()) {
-      const level = buildLevel(entry.id);
-      for (const portal of level.portals) {
-        const below = level.colliders.some(
-          (c) =>
-            inside(c, { x: portal.position.x, y: portal.position.y - 1.2, z: portal.position.z }) ||
-            inside(c, { x: portal.position.x, y: portal.position.y - 2.2, z: portal.position.z }),
-        );
-        expect(below, `${entry.id}: the ${portal.modeId} door has no floor under it`).toBe(true);
-      }
-    }
-  });
-
   it('has no edge a player can walk off into the kill plane', () => {
     /**
      * Six bots lost 19, 26 and 10 of themselves a round (jungle, glacier, outback) off floor edges,

@@ -31,7 +31,7 @@ file claimed 107 tests and 6 animals for a long time after both had moved.
 - [x] **8 · VR Boxing** — velocity-based punches (relative to body), stamina, knockback,
       head/body hit split, KO + respawn; button-driven on PC/Mobile
 - [x] **9 · Parkour Race** — ordered checkpoints, lap timing, personal + world best
-- [x] **10 · Lobby** — menu, mode select, portals, practice-with-bots, results screen
+- [x] **10 · Lobby** — menu, mode select, the finger-snap menu (map and game), practice-with-bots, results screen
 - [x] **11 · Animals** — the kangaroo and frog run as a real bound (planted feet, ballistic flight,
       a thump and dust per hop, stride read from the clip); **16 sculpted bodies** (Meshy text-to-3D, `assets/meshy/animals/`) rigged,
       painted and animated onto their body plan's skeleton by the Blender pipeline and tracked; every

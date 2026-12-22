@@ -1,4 +1,5 @@
-import { asSkyMoment, sanitizeName } from '@kc/core';
+import * as THREE from 'three';
+import { asSkyMoment, listLevels, listModes, sanitizeName } from '@kc/core';
 import type { CrateDraw, Settings } from '@kc/core';
 import { NEW_PRIVATE_ROOM } from '@kc/net';
 import { Api, localContent } from './net/Api.js';
@@ -21,10 +22,13 @@ import { vrCratesContent } from './ui/vrCrates.js';
 import { Hud } from './ui/Hud.js';
 import { resolveAssetUrl } from './render/AssetLibrary.js';
 import { PadMenuNavigator } from './ui/padNav.js';
-import { Shell } from './ui/Shell.js';
+import { Shell, wornBy } from './ui/Shell.js';
 import { TuningStore } from './game/TuningStore.js';
 import { SocialClient, parseSocialRow, vrSocialRows } from './social/SocialClient.js';
 import { VRMenu } from './ui/VRPanels.js';
+import { SnapMenu } from './ui/snapMenu.js';
+import type { SnapView } from './ui/snapMenu.js';
+import { VrIdentity } from './ui/vrIdentity.js';
 import { roomLine } from './ui/roomLine.js';
 import { vrResultsContent } from './ui/vrResults.js';
 import { VRWristHud } from './ui/VRWristHud.js';
@@ -238,6 +242,10 @@ async function main(): Promise<void> {
             ...(modeConfig === undefined ? {} : { modeConfig }),
             ...(levelId ? { levelId } : {}),
           }),
+        onRenamed: (name) => {
+          store.saveName(name);
+          game?.setName(name);
+        },
         onCosmeticsChanged: (cosmetics) => game?.setCosmetics(cosmetics),
         onSettingsChanged: (next) => {
           store.saveSettings(next);
@@ -275,6 +283,7 @@ async function main(): Promise<void> {
         safety: () => ({
           players: game?.safetyPlayers() ?? [],
           isModerator: game?.isModerator ?? false,
+          isOwner: game?.isOwner ?? false,
           reports: game?.moderatorReports ?? [],
         }),
         onSafetyAction: (action) => game?.safetyAction(action),
@@ -338,7 +347,7 @@ async function main(): Promise<void> {
   /** What a crate's opening needs to know, on a screen or in a headset. */
   const crateOptions = (draw: CrateDraw): Omit<CrateRevealOptions, 'onBeat' | 'lamp'> => ({
     draw,
-    wearing: (shell.account?.equipped.cosmetics ?? {}) as Record<string, string>,
+    wearing: shell.account ? wornBy(shell.account.equipped) : {},
     reduced: settings.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches,
     ...(game ? { model: game.body(), detail: game.fineBodies ? ('full' as const) : ('lite' as const) } : {}),
   });
@@ -357,6 +366,12 @@ async function main(): Promise<void> {
   let vrDrawn: CrateDraw | null = null;
   /** The end of a round in a headset: the flat results screen is DOM, which a headset never draws. */
   let resultsMenu: VRMenu | null = null;
+  /** Opened by a snap of the fingers, over the hand that snapped. */
+  let snapMenu: VRMenu | null = null;
+  const snapChoice = new SnapMenu();
+  /** The headset's name and colour. */
+  let identityMenu: VRMenu | null = null;
+  const identity = new VrIdentity();
   /** Which way a tap on a tuning row moves the value. Flipped from a row in the panel. */
   let tuningStep = 1;
 
@@ -393,7 +408,7 @@ async function main(): Promise<void> {
       shell.setProfile(bundle);
       foundSecrets = bundle.profile.secretsFound;
       animalId = bundle.profile.equipped.animalId;
-      cosmetics = bundle.profile.equipped.cosmetics as Record<string, string>;
+      cosmetics = wornBy(bundle.profile.equipped);
     } catch {
       // Offline: fall back to the free animal and no cosmetics.
     }
@@ -498,6 +513,7 @@ async function main(): Promise<void> {
           hud?.toggleShop();
         },
         // A report arriving, or a moderator action coming back, while the safety screen is open.
+        onStanding: () => void api.getProfile().then((bundle) => shell.setProfile(bundle)).catch(() => undefined),
         onModeration: () => {
           if (shell.currentScreen === 'players') shell.show('players');
         },
@@ -543,8 +559,9 @@ async function main(): Promise<void> {
         menu: vrMenu?.isVisible ?? false,
         results: resultsMenu?.isVisible ?? false,
         crates: cratesMenu?.isVisible ?? false,
+        snap: snapMenu?.isVisible ?? false,
         crate: vrCrate ? (vrCrate.finished ? 'open' : 'opening') : null,
-        hovered: resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? vrMenu?.hoveredId ?? null,
+        hovered: snapMenu?.hoveredId ?? resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? vrMenu?.hoveredId ?? null,
       });
       hooks.__kcEndRound = () => game?.endSoloRound();
     }
@@ -653,7 +670,7 @@ async function main(): Promise<void> {
     vrMenu?.setContent('Kangaroo Chase', notice, [
       { id: 'play', label: 'Play' },
       { id: 'practice', label: 'Practice with bots' },
-      ...(session?.token ? [{ id: 'friends', label: 'Friends & party' }, { id: 'crates', label: 'Crates' }] : []),
+      ...(session?.token ? [{ id: 'friends', label: 'Friends & party' }, { id: 'crates', label: 'Crates' }, { id: 'identity', label: 'Name and colour' }] : []),
       { id: 'tuning', label: 'Movement tuning' },
       { id: 'recenter', label: 'Recentre view' },
       { id: 'exit', label: 'Leave VR' },
@@ -705,6 +722,21 @@ async function main(): Promise<void> {
     drawCrates(true);
   }
 
+  /** What the snap menu can offer: a room full of people has a say, a practice round does not. */
+  function snapView(): SnapView {
+    return { maps: listLevels(), games: listModes(), online: inMatch && game !== null && !game.isSoloPractice };
+  }
+
+  function drawIdentity(): void {
+    const { title, subtitle, buttons, columns } = identity.content(shell.account?.equipped.colour);
+    identityMenu?.setContent(title, subtitle, buttons, columns);
+  }
+
+  function drawSnapMenu(): void {
+    const { title, subtitle, buttons } = snapChoice.content(snapView());
+    snapMenu?.setContent(title, subtitle, buttons);
+  }
+
   function setupVr(): void {
     const vrInput = input as VRInput;
     vrMenu = new VRMenu({
@@ -723,6 +755,12 @@ async function main(): Promise<void> {
           vrMenu?.hide();
           drawCrates();
           cratesMenu?.show();
+          return;
+        } else if (id === 'identity') {
+          vrMenu?.hide();
+          identity.open(shell.account?.name ?? '');
+          drawIdentity();
+          identityMenu?.show();
           return;
         } else if (id === 'friends') {
           vrMenu?.hide();
@@ -819,6 +857,60 @@ async function main(): Promise<void> {
         drawTuning();
       },
     });
+
+    identityMenu = new VRMenu({
+      renderer,
+      onSelect: (id) => {
+        const action = identity.choose(id);
+        drawIdentity();
+        if (action?.kind === 'colour') void shell.wearColour(action.colour).then(drawIdentity);
+        else if (action?.kind === 'name') {
+          void shell.rename(action.name).then((name) => {
+            identity.name = name ?? shell.account?.name ?? '';
+            drawIdentity();
+          });
+        } else if (action) {
+          identityMenu?.hide();
+          vrMenu?.show();
+        }
+      },
+    });
+
+    snapMenu = new VRMenu({
+      renderer,
+      scale: 0.27,
+      onSelect: (id) => {
+        const action = snapChoice.choose(id, snapView());
+        for (const hand of [0, 1]) vrInput.pulse(hand, 0.25, 20);
+        if (!action) {
+          drawSnapMenu();
+          return;
+        }
+        snapMenu?.hide();
+        if (action.kind === 'menu') vrMenu?.show();
+        else if (action.kind === 'vote') game?.vote(action.gameId);
+        else if (game && !game.isSoloPractice && inMatch) void startMatch({ modeId: action.gameId, levelId: action.mapId });
+        else void startPractice(action.gameId, action.mapId);
+      },
+    });
+    const panels = [vrMenu, tuningMenu, friendsMenu, cratesMenu, resultsMenu, snapMenu, identityMenu];
+    vrInput.pointing = () => panels.some((panel) => typeof panel?.hoveredId === 'string');
+    vrInput.onSnap = (hand) => {
+      game?.audio.snap();
+      vrInput.pulse(hand, 0.6, 25);
+      if (snapMenu?.isVisible) {
+        snapMenu.hide();
+        return;
+      }
+      if (!renderer.renderer.xr.isPresenting || !game || resultsMenu?.isVisible) return;
+      for (const panel of panels) panel?.hide();
+      snapChoice.open(game.currentLevelId, game.currentModeId);
+      drawSnapMenu();
+      const eye = renderer.renderer.xr.getCamera().position.clone();
+      renderer.rig.updateMatrixWorld();
+      renderer.rig.localToWorld(eye);
+      snapMenu?.showAt(vrInput.handPosition(hand, new THREE.Vector3()), eye);
+    };
 
     const enterButton = button(
       'Enter VR',
@@ -1002,7 +1094,7 @@ async function main(): Promise<void> {
         vrInput.updateTracking(dt, settings);
         // Every panel, or the one left out has no hover and its trigger selects nothing: the
         // friends panel was left out, and no row on it could be chosen.
-        for (const menu of [vrMenu, tuningMenu, friendsMenu, cratesMenu, resultsMenu]) menu?.update();
+        for (const menu of [vrMenu, tuningMenu, friendsMenu, cratesMenu, resultsMenu, snapMenu, identityMenu]) menu?.update();
         vrCrate?.update(dt);
         loop?.(time, frame);
       });

@@ -171,7 +171,21 @@ export function verifiedCosmetics(claimed: Record<string, string>, profile: Play
     if (!def || def.slot !== slot || !mayWear(def, profile, moderator)) continue;
     out[slot] = id;
   }
+  // From the profile and not the claim: it goes with the coat, and it is checked where it is set.
+  if (out.skin === OWN_COLOUR_SKIN) out.colour = profile.equipped.colour ?? DEFAULT_COLOUR;
   return out;
+}
+
+export const OWN_COLOUR_SKIN = 'skin_own';
+export const DEFAULT_COLOUR = '#a8714a';
+
+/** Mix a coat and put it on. Any colour there is: the server only insists that it is one. */
+export function wearColour(profile: PlayerProfile, colour: unknown): EquipOutcome {
+  if (typeof colour !== 'string' || !/^#[0-9a-f]{6}$/i.test(colour)) return { ok: false, error: 'unknown' };
+  profile.equipped.colour = colour.toLowerCase();
+  profile.equipped.cosmetics.skin = OWN_COLOUR_SKIN;
+  profile.updatedAt = Date.now();
+  return { ok: true };
 }
 
 export function equipCosmetic(profile: PlayerProfile, slot: CosmeticSlot, cosmeticId: string | null, moderator = false): EquipOutcome {

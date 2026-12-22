@@ -135,7 +135,7 @@ export function oneOf<T extends string>(value: unknown, allowed: readonly T[], f
 }
 
 const VOICE_KINDS = ['offer', 'answer', 'ice', 'leave'] as const;
-const MOD_ACTIONS = ['kick', 'mute', 'unmute', 'ban', 'unban'] as const;
+const MOD_ACTIONS = ['kick', 'mute', 'unmute', 'ban', 'unban', 'appoint', 'dismiss'] as const;
 const MODERATION_ACTIONS = ['mute', 'unmute', 'block', 'unblock'] as const;
 
 /**

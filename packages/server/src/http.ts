@@ -15,6 +15,7 @@ import {
   eventProgress,
   equipAnimal,
   verifiedCosmetics,
+  wearColour,
   equipCosmetic,
   equipGadgets,
   listGadgets,
@@ -298,9 +299,11 @@ async function handleApi(
   if (path === '/api/profile' && method === 'GET') {
     // Opening the game during an event joins it, so the challenges screen counts from here.
     const now = Date.now();
+    deps.rooms.moderation.know(profile);
     const moderator = deps.rooms.moderation.isModerator(playerId);
     // Somebody who moderates no longer is not left wearing the coat that says they do.
     const worn = verifiedCosmetics(profile.equipped.cosmetics as Record<string, string>, profile, moderator);
+    delete worn.colour; // kept beside the slots, not among them
     const undressed = Object.keys(worn).length !== Object.keys(profile.equipped.cosmetics).length;
     if (undressed) profile.equipped.cosmetics = worn;
     if (enterActiveEvents(profile, now) || undressed) await deps.accounts.save(profile);
@@ -319,7 +322,20 @@ async function handleApi(
     const body = await readJson(req);
     profile.name = sanitizeName(String(body.name ?? profile.name), profile.name);
     await deps.accounts.save(profile);
+    deps.rooms.roomOf(playerId)?.redress(playerId);
     json(res, 200, { profile });
+    return;
+  }
+
+  if (path === '/api/profile/colour' && method === 'POST') {
+    const outcome = wearColour(profile, (await readJson(req)).colour);
+    if (!outcome.ok) {
+      json(res, 400, { error: outcome.error });
+      return;
+    }
+    await deps.accounts.save(profile);
+    deps.rooms.roomOf(playerId)?.redress(playerId);
+    json(res, 200, { equipped: profile.equipped });
     return;
   }
 

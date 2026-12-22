@@ -33,6 +33,7 @@ const CONFIG = {
   databaseUrl: '',
   ice: { servers: [], turnUrls: [], turnSecret: '', turnTtlSeconds: 43200 },
   moderators: new Set<string>(),
+  owners: new Set<string>(),
 } as ServerConfig;
 
 const socket = (): ClientSocket & { json: ServerMessage[] } => {

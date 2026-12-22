@@ -11,6 +11,7 @@ import { asSkyMoment, skyAt,
   buildJungleWorld,
   buildLevel,
   copyIntent,
+  getModeDef,
   createIntent,
   depthAt,
   headOffset,
@@ -102,6 +103,8 @@ export interface GameCallbacks {
   /** The shop button was pressed. Opening a panel is a local decision, not a simulated one. */
   onShopToggle(): void;
   /** The moderator report queue changed, or a moderator action came back. Optional. */
+  /** Became a moderator, or stopped being one: the wardrobe has changed. */
+  onStanding?(): void;
   onModeration?(): void;
   /** Photo mode opened or closed, by the player or by a menu coming up over it. */
   onPhotoMode?(open: boolean): void;
@@ -247,6 +250,7 @@ export class GameClient {
   private drawnAlpha = 1;
   private remotes = new Map<string, RemotePlayer>();
   /** Set from `welcome`, which the server decides from the verified session. Draws buttons only. */
+  private owner = false;
   private moderator = false;
   private modReports: ModReportView[] = [];
   /** This player's own mute and block lists, as sent to the server this session. */
@@ -416,7 +420,6 @@ export class GameClient {
         this.modeMarkers.update(state.markers, this.settings.colorblindSafe);
         this.levelRenderer.setCheckpointsVisible(state.modeId === 'parkour');
         // Doors belong to the lobby; in a match they would be eight glowing rings nobody can explain.
-        this.levelRenderer.setPortalsVisible(state.modeId === 'training');
       },
       onGear: (gear) => {
         this.shop = gear.shop;
@@ -672,6 +675,11 @@ export class GameClient {
     }));
   }
 
+  /** Runs the server: may make moderators. */
+  get isOwner(): boolean {
+    return this.owner && this.online;
+  }
+
   get isModerator(): boolean {
     return this.moderator && this.online;
   }
@@ -748,6 +756,10 @@ export class GameClient {
         this.callbacks.onNotice(message.message);
         break;
       case 'sanctioned':
+        if (message.kind === 'moderator' || message.kind === 'member') {
+          this.moderator = message.kind === 'moderator';
+          this.callbacks.onStanding?.();
+        }
         this.callbacks.onNotice(message.message);
         this.callbacks.onChat('', message.message, 'system', true);
         break;
@@ -923,7 +935,6 @@ export class GameClient {
       });
     }
     this.levelRenderer.setCheckpointsVisible(modeId === 'parkour');
-    this.levelRenderer.setPortalsVisible(modeId === 'training');
     this.soloPractice = true;
     this.soloResultsSent = false;
     this.applyTuning();
@@ -1001,13 +1012,14 @@ export class GameClient {
     this.tuning.applyTo(this.sim);
   }
 
-  private handleWelcome(message: { playerId: string; serverTick: number; modeId: string; players: RosterEntry[]; roomCode: string; isPrivate: boolean; levelId: string; levelSeed: number; sky?: string; iceServers?: IceServerConfig[]; isModerator?: boolean }): void {
+  private handleWelcome(message: { playerId: string; serverTick: number; modeId: string; players: RosterEntry[]; roomCode: string; isPrivate: boolean; levelId: string; levelSeed: number; sky?: string; iceServers?: IceServerConfig[]; isModerator?: boolean; isOwner?: boolean }): void {
     // A real match starts: the server owns the configs from here on.
     this.soloPractice = false;
     // Before any call is placed: a relay configured on the server is what connects players behind
     // symmetric NAT at all.
     this.voice.setIceServers(message.iceServers);
     this.moderator = message.isModerator === true;
+    this.owner = message.isOwner === true;
     if (this.moderator) this.net.sendJson({ t: 'mod-reports' });
     this.soloResultsSent = false;
     this.localId = message.playerId;
@@ -1083,7 +1095,6 @@ export class GameClient {
       if (event.type === 'splash') this.throwWater(event);
       // The crocodile's: more water than a hand throws.
       if (event.type === 'splash' && event.magnitude >= 9) this.splash(event.position, event.magnitude);
-      if (isLocal && event.type === 'portal') this.enterPortal(String(event.data ?? ''));
       if (isLocal && event.type === 'land') this.applyLandingKick(event.magnitude);
       if (isLocal && event.type === 'secret') this.findSecret(String(event.data ?? ''));
       if (isLocal && event.type === 'placed' && typeof event.data === 'number') {
@@ -1100,27 +1111,11 @@ export class GameClient {
     }
   }
 
-  /**
-   * Walk into a door in the lobby, come out in that mode.
-   *
-   * The simulation only reports that this player crossed into a portal; choosing what that means
-   * is the room's job. Offline that is simply "start this mode", which is the whole point — a
-   * player who has never opened a menu can pick a game by walking at it, and it works the same in
-   * a headset, on a phone and at a desk because walking is the one input all three share.
-   *
-   * Online it is a request rather than an act: the server owns which mode a room is playing, and a
-   * client that could switch it by standing somewhere would be a client that can end everyone
-   * else's round.
-   */
-  private enterPortal(modeId: string): void {
-    if (!modeId || modeId === this.modeId) return;
-    if (this.soloPractice) {
-      this.callbacks.onNotice(`Entering ${modeId.replace(/-/g, ' ')}…`);
-      this.startSoloPractice(modeId);
-    } else {
-      this.net.sendJson({ t: 'vote', modeId });
-      this.callbacks.onNotice(`Voted for ${modeId.replace(/-/g, ' ')}`);
-    }
+  /** Ask for a game next round. The server owns what a room plays; everybody in it gets one vote. */
+  vote(modeId: string): void {
+    if (this.soloPractice) return;
+    this.net.sendJson({ t: 'vote', modeId });
+    this.callbacks.onNotice(`You asked for ${getModeDef(modeId)?.name ?? modeId} next round`);
   }
 
   /**
@@ -2056,6 +2051,13 @@ export class GameClient {
       this.renderer.camera.fov = fov;
       this.renderer.camera.updateProjectionMatrix();
     }
+  }
+
+  /** The player's name, changed. The room has it from the server; practice has it from here. */
+  setName(name: string): void {
+    this.options.profile.name = name;
+    const local = this.localPlayer;
+    if (local) local.name = name;
   }
 
   setCosmetics(cosmetics: Record<string, string>): void {

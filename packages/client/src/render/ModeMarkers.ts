@@ -8,7 +8,7 @@ import type { ModeMarkerView } from '@kc/core';
  * joins mid-round sees them at once. The hill used to exist only as a `checkpoint` event that
  * nothing drew — a mode about standing in a ring with no ring on screen.
  *
- * Unlit and additive where it glows, like the checkpoint rings and portal veils: stylised gameplay
+ * Unlit and additive where it glows, like the checkpoint rings: stylised gameplay
  * markers rather than physical objects, legible from across a map in any light and at any tier.
  */
 

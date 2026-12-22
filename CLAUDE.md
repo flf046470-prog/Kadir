@@ -527,7 +527,7 @@ include the art, because Docker reads `.dockerignore` rather than `.gitignore` �
 test on disagreed with the machine that ships, which is why it survived this long.
 
 **Two pipelines write to that one directory, and only one of them can be committed.** Ours —
-`tools/blender/{build,props,portal}.py` — generate every animal and every prop from `animals.json`
+`tools/blender/{build,props}.py` — generate every animal and every prop from `animals.json`
 and `assets/meshy/`, both tracked; that is output of tracked sources and ours to redistribute.
 (Deterministic in the geometry, **not** byte-for-byte — see "Blender *is* here" below before
 reading a rebuild's `git status` as a change to the art.) Theirs — `npm run assets:fetch` from `assets/packs.json` — is **five `source:
@@ -4325,7 +4325,6 @@ stay withheld by `conceals`. Bots, 8 rounds a map × 6: it caught 2–5 of 5, an
 
 - `render/bunyipDress.ts` is a coat over the player's own animal. **`Material.clone` drops
   `onBeforeCompile`**: copy it, or the fur comes back as plastic.
-- `addModePortals` holds the ring of doors to 12.4 m: at thirteen it grew into the cage.
 - `voiceLevel` comes from the client, so a modified one can talk unheard. It is not a security boundary.
 
 ## Skies: sunset, night, rain and snow
@@ -4469,3 +4468,41 @@ failed a test:
   said. Close code 4004 is an answer now: back to the room screen, the code in its box and the reason under it.
 - **The blink, the wall cover and the vignette stopped 50 degrees out**; a Quest 3 sees to about 55. Found in a
   screenshot of the headset. `Vignette.test.ts` holds the pane to 65.
+
+## Everybody gets about on their arms
+
+The owner, 2026-12-22: no WASD, arms as in the arm-locomotion games, VR first and only. `player/hands.ts`
+replaces every older note here about grips, palm push and "a hand holds the floor under its own feet".
+
+- An **open palm** holds whatever it touches with no button and only pushes; a **closed hand** grips what is
+  climbable from 0.28 m. The ground is never gripped. Below friction 0.6 (ice, water) a palm slides and drags;
+  on a smooth wall it only pushes off. A hand brushing forward over the ground does not hold (`skims`).
+- **Nobody's arms reach the ground they stand on** (an adult's palms stop at 0.77 m), so nobody could move in
+  the shipped game with open hands: 0.00 m/s. `stanceEyeHeight` puts eyes at 0.47 of their real height, and
+  `vr/stance.ts` sinks the room's floor by the rest. `person.fixture.ts` has four people's arms; test with them.
+- Players with tracked hands (`onArms`) fall at `armGravity` 12 and are as tall as their head is high.
+- **The body follows the head** (`walkAbout`, `InputIntent.walkX/Z`, protocol 6): a step in the room is not a
+  pull, so it is taken out of the hand's last pose before anything measures an arm by it.
+- `.probe/mut-hands.py` mutates all of it; every one is caught.
+
+## Online, the client and the server never agreed on which input was which
+
+The client took the server's tick for its own clock, so by the time a snapshot came every input was
+"acknowledged" and nothing was ever replayed: input took a round trip to stick, and somebody on their arms had
+the view moved 8 cm twenty times a second (30–55 at worst). Now a snapshot says which input it has in it (`ack`),
+`InputQueue` uses each once and in order (waiting up to 250 ms in all for a late one), and the client keeps its
+whole state before every input: if that agrees with the server nothing is touched. Corrections: 0.0 cm at any
+distance, uneven or not (`arms-prediction.test.ts`).
+
+- Predict with what `record` returns: the input rounded as the wire rounds it. Unrounded, the two drift.
+- `copyPlayerState` copies every field, so a new one on `PlayerState` cannot be the one a rewind forgets.
+- A player's own taps, grabs, jumps and landings come from the prediction (`FELT_AT_ONCE`), not a round trip later.
+
+## A snap of the fingers, a name, a colour, and who is a moderator
+
+- The ring of doors is gone. Y on the left controller, or a bare hand's own snap (`vr/snap.ts`), opens `SnapMenu`
+  over that hand: map, game, go. A panel with a `scale` can be touched as well as pointed at. Emote is B only.
+- `skin_own` is a coat of any colour (`EquippedLoadout.colour`, `/api/profile/colour`), and names can be changed:
+  in Customise, or in a headset from "Name and colour" (`vrIdentity.ts`).
+- **`KC_OWNERS`** (player ids) make and unmake moderators from Players & safety; it is kept on the profile, so on
+  a host without a disk it goes at every restart, where `KC_MODERATORS` does not. The code is shown on that screen.

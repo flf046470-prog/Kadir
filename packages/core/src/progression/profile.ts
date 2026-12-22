@@ -17,6 +17,8 @@ export interface EquippedLoadout {
   cosmetics: Partial<Record<CosmeticSlot, string>>;
   /** Chosen before the round. The server re-validates it against `ownedGadgets` every time. */
   gadgets: Partial<Record<GadgetSlot, string>>;
+  /** The colour this player mixed for themselves, `#rrggbb`. Worn as `skin_own`. */
+  colour?: string;
 }
 
 export interface PurchaseRecord {
@@ -92,6 +94,8 @@ export interface PlayerProfile {
    * absent or past = none. A permanent ban is `Number.MAX_SAFE_INTEGER`.
    */
   banUntil?: number;
+  /** Made a moderator by the owner, in the game (`moderation.ts`). Written only by the server. */
+  moderator?: boolean;
   muteUntil?: number;
   sanctionReason?: string;
 }

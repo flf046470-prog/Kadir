@@ -302,7 +302,9 @@ export function simControls(): SimControlLine[] {
       ? binding.action
       : key.button === SQUEEZE
         ? 'Grip: hold on to what the hand is touching'
-        : 'nothing in this game';
+        : key.button === FACE_UPPER
+          ? 'Snap your fingers: maps and games'
+          : 'nothing in this game';
     lines.push({ keys: key.label, does: `${side} ${name}: ${does}` });
   }
   lines.push(

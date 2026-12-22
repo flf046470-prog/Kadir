@@ -6,7 +6,6 @@ import { registerLevel } from './registry.js';
 import { heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '../physics/heightfield.js';
 import type { BoxCollider, HeightfieldCollider } from '../physics/types.js';
 import type { LevelDef, PropKind } from './level.js';
-import { LOBBY_MODE_IDS } from './level.js';
 
 export const JUNGLE_SEED = hashString('kangaroo-chase/jungle-world/v1');
 
@@ -41,7 +40,6 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
    * why it survived until a test went looking for spawns buried in scenery.
    */
   b.spawn(vec3(0, 0.5, 3), 0, 'jungle', 'lobby');
-  b.addModePortals(LOBBY_MODE_IDS, vec3(0, 0.5, 0));
   b.lobbyToys(vec3(0, 0.5, 0), 0);
   // Three boards on the river's west bank, over its deep southern reach.
   for (const [z, height] of [[33, 3], [40, 6], [47, 9]] as const) b.board(34.6, z, 0, -0.15, height, Math.PI / 2, 7.4, 'jungle');
@@ -95,7 +93,7 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
     // 12: vines to swing on, over the river and between tree-village platforms, and their four trees.
     // 14: diving boards over the pool, and an eleventh door (Cannonball).
     // 15: a raft on the pool and a rope bridge across the canyon.
-    version: 16,
+    version: 17,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every

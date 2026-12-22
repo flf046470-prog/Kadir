@@ -2,7 +2,7 @@ import { listCosmetics } from '@kc/core';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { FURS, furOf, hideAt, teamCoat, type Face, type Place } from './hides.js';
+import { FURS, furOf, hideAt, ownCoat, teamCoat, type Face, type Place } from './hides.js';
 import { blendSkin, refine, type Surface } from './refine.js';
 
 const face: Face = { eyes: new THREE.Vector3(0, 1.4, 0.2), nose: new THREE.Vector3(0, 1.28, 0.36), apart: 0.062 };
@@ -19,13 +19,15 @@ const light = (coat: string, at: Place): number => {
   const { r, g, b } = hideAt(furOf(coat), at, face).colour;
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
+/** `skin_own` is whatever colour its player mixed, and is told apart by that. */
 const COATS = listCosmetics().filter((c) => c.slot === 'skin');
+const coatOf = (shape: string): string => (shape === 'own' ? ownCoat('#3a7fd0') : shape);
 
 describe('a coat', () => {
   it('is painted for every skin in the catalog, and no two are the same', () => {
-    expect(COATS.map((c) => c.visual.shape).toSorted()).toEqual(Object.keys(FURS).toSorted());
+    expect(COATS.map((c) => c.visual.shape).filter((shape) => shape !== 'own').toSorted()).toEqual(Object.keys(FURS).toSorted());
     const seen = COATS.map((c) => {
-      const fur = furOf(c.visual.shape);
+      const fur = furOf(coatOf(c.visual.shape));
       const at = [on(0.05, 0.9, 0, [0, 1, 0]), on(0.1, 0.9, 0, [1, 0, 0]), on(0, 0.4, -0.3, [0, 0, -1], 'tail2')];
       return at.map((p) => hideAt(fur, p, face).colour.getHexString()).join();
     });
@@ -49,13 +51,13 @@ describe('a coat', () => {
 
   it('has bare skin on its nose, and hair on its back', () => {
     for (const c of COATS) {
-      expect(hideAt(furOf(c.visual.shape), on(0, 0.9, 0, [0, 1, 0]), face).fur, c.id).toBeGreaterThan(0.008);
-      expect(hideAt(furOf(c.visual.shape), on(0, 1.28, 0.36, [0, 0, 1], 'head'), face).bare, c.id).toBeGreaterThan(0.9);
+      expect(hideAt(furOf(coatOf(c.visual.shape)), on(0, 0.9, 0, [0, 1, 0]), face).fur, c.id).toBeGreaterThan(0.008);
+      expect(hideAt(furOf(coatOf(c.visual.shape)), on(0, 1.28, 0.36, [0, 0, 1], 'head'), face).bare, c.id).toBeGreaterThan(0.9);
     }
   });
 
   it('has light in it for moderators and for nobody else', () => {
-    for (const c of COATS) expect(furOf(c.visual.shape).glow !== undefined, c.id).toBe(c.unlock === 'moderator');
+    for (const c of COATS) expect(furOf(coatOf(c.visual.shape)).glow !== undefined, c.id).toBe(c.unlock === 'moderator');
   });
 
   it('is a red for a name it does not know, and the side’s in Conversion Duel', () => {

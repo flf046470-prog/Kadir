@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import type { AnimalDef, AnimalVisual, PlayerSnapshot } from '@kc/core';
-import { DEFAULT_MOVEMENT, EMOTE_CLIPS, SnapFlags, emoteClip, getAnimal, getCosmetic } from '@kc/core';
+import { DEFAULT_COLOUR, DEFAULT_MOVEMENT, EMOTE_CLIPS, SnapFlags, emoteClip, getAnimal, getCosmetic } from '@kc/core';
 import { AssetLibrary } from './AssetLibrary.js';
 import type { LoadedModel } from './AssetLibrary.js';
 import { measureFootprint } from './ContactShadows.js';
 import type { Footprint } from './ContactShadows.js';
 import { buildCosmetic, disposeCosmetic } from './cosmetics.js';
 import type { CosmeticBuild, CosmeticFrame } from './cosmetics.js';
-import { DEFAULT_FUR, furOf } from './hides.js';
+import { DEFAULT_FUR, furOf, ownCoat } from './hides.js';
 import { dressAsBunyip } from './bunyipDress.js';
 import { dressModel, type DressDetail, type Dressing } from './dressModel.js';
 import { HandRig, handQuaternion, reachQuaternion } from './HandRig.js';
@@ -1714,7 +1714,7 @@ export class Avatar {
     for (const [slot, id] of Object.entries(cosmetics)) {
       const def = getCosmetic(id);
       if (!def) continue;
-      if (slot === 'skin') this.ownCoat = def.visual.shape;
+      if (slot === 'skin') this.ownCoat = def.visual.shape === 'own' ? ownCoat(cosmetics.colour ?? DEFAULT_COLOUR) : def.visual.shape;
       if (slot === 'pouch') this.joeys = def.visual.shape === 'twins' ? 2 : 1;
       const parent = this.sockets[socketForSlot(slot)];
       if (!parent) continue;

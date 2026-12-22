@@ -37,7 +37,7 @@ this list on screen.
 | Space | A | Hop (Assisted mode) |
 | R | B | Emote |
 | F | X | Shop / board |
-| G | Y | Emote |
+| G | Y | Snap your fingers: the menu of maps and games |
 | Shift | right stick press | Sprint |
 | V | left stick press | Talk (held) |
 | Hold 1 / 2 + mouse | — | move the left / right hand instead of the head |

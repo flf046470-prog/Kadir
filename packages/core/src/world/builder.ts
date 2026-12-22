@@ -6,7 +6,7 @@ import { SurfaceFlags, makeRaycastResult, makeSurfaceQueryResult } from '../phys
 import { PhysicsWorld } from '../physics/world.js';
 import { colliderAabb, colliderBottom, colliderReach, colliderTop, makeAabb } from '../physics/geometry.js';
 import { heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '../physics/heightfield.js';
-import type { ArenaDef, BoardDef, BodyKind, CrossingDef, MoverDef, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PoolDef, PortalDef, PropInstance, PropKind, SecretDef, SpawnPoint, VineDef, ZoneDef } from './level.js';
+import type { ArenaDef, BoardDef, BodyKind, CrossingDef, MoverDef, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PoolDef, PropInstance, PropKind, SecretDef, SpawnPoint, VineDef, ZoneDef } from './level.js';
 
 /** A boomerang is a climb, not a hop: its top at least this far over the ground beside it… */
 const SECRET_MIN_HEIGHT = 3;
@@ -218,7 +218,6 @@ export class LevelBuilder {
   readonly spawns: SpawnPoint[] = [];
   readonly checkpoints: CheckpointDef[] = [];
   readonly zones: ZoneDef[] = [];
-  readonly portals: PortalDef[] = [];
   readonly arenas: ArenaDef[] = [];
   readonly boards: BoardDef[] = [];
   readonly crossings: CrossingDef[] = [];
@@ -400,7 +399,6 @@ export class LevelBuilder {
   private sites(): { position: Vec3; pad: number; anyHeight: boolean }[] {
     const out: { position: Vec3; pad: number; anyHeight: boolean }[] = [];
     for (const s of this.spawns) out.push({ position: s.position, pad: 2, anyHeight: false });
-    for (const p of this.portals) out.push({ position: p.position, pad: p.radius + 1.5, anyHeight: false });
     for (const c of this.checkpoints) out.push({ position: c.position, pad: Math.min(c.radius, 3), anyHeight: false });
     for (const body of this.bodies) out.push({ position: body.position, pad: 1, anyHeight: true });
     // The floor's corners, and a step's width round them where people stand to watch.
@@ -999,36 +997,6 @@ export class LevelBuilder {
   }
 
   /**
-   * Ring the lobby with a doorway per mode.
-   *
-   * Laid out in a circle around the lobby spawn and facing inwards, so a player who spawns in
-   * turns on the spot and reads every option — which is the job a mode menu used to do, done by
-   * standing somewhere instead.
-   *
-   * Radius grows with the number of doors rather than being fixed, or a big list would put them
-   * shoulder to shoulder and a player aiming for one would fall into its neighbour.
-   */
-  addModePortals(modeIds: readonly string[], centre: Vec3, portalRadius = 2.2): void {
-    if (modeIds.length === 0) return;
-    const spacing = portalRadius * 3.2;
-    // The cage, the trees and the crocodile's pool stand just outside this many metres: past eleven
-    // doors they draw together instead of the ring growing into them.
-    const ring = Math.min(12.4, Math.max(9, (spacing * modeIds.length) / (Math.PI * 2)));
-    modeIds.forEach((modeId, index) => {
-      const angle = (index / modeIds.length) * Math.PI * 2;
-      const x = centre.x + Math.sin(angle) * ring;
-      const z = centre.z + Math.cos(angle) * ring;
-      this.portals.push({
-        modeId,
-        position: { x, y: centre.y, z },
-        radius: portalRadius,
-        // Facing back at the lobby centre, so the arch is broadside to anyone walking out to it.
-        yaw: Math.atan2(centre.x - x, centre.z - z),
-      });
-    });
-  }
-
-  /**
    * Wall off every edge of standing ground that drops straight to the kill plane.
    *
    * Measured before this existed, six bots in a 90 s round of Kangaroo Chase: the jungle lost
@@ -1309,7 +1277,7 @@ export class LevelBuilder {
   }
 
   build(
-    meta: Omit<LevelDef, 'colliders' | 'props' | 'grips' | 'spawns' | 'checkpoints' | 'zones' | 'portals'>,
+    meta: Omit<LevelDef, 'colliders' | 'props' | 'grips' | 'spawns' | 'checkpoints' | 'zones'>,
   ): LevelDef {
     return {
       ...meta,
@@ -1320,7 +1288,6 @@ export class LevelBuilder {
       spawns: this.spawns,
       checkpoints: this.checkpoints,
       zones: this.zones,
-      portals: this.portals,
       arenas: this.arenas,
       ...(this.crossings[0] ? { crossing: this.crossings[0] } : {}),
       ...(this.boards.length > 0 ? { boards: this.boards } : {}),
