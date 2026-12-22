@@ -4282,3 +4282,22 @@ from the colliders of this client's own simulation.
   and where the bridge climbed each plank was that far above the one before: a runner sank through it.
   They are solid `wood` now; rafts and hoists stay one-way, so a hoist coming down passes you.
 - Bots never ride them: 12 seeds a map read identical to the commit before.
+
+## Croc Crossing, from Gilla's Don't Splash
+
+GILLA (gillavr.com, read 2026-12-21) has three modes: hauling loot past a monster that hears you talk,
+one player as the monster with sonar, and a flooded hall of sinking platforms with something in the
+water. Mechanics only were taken, never names, art or maps. `modes/crocodile.ts` is the third: seven
+crossings of `LevelBuilder.crossing`'s pool, 26 s for the first and 14 for the last.
+
+- **Pads sink by the clock, not under a foot** (`MoverDef.wave: 'dip'`), so nothing is on the wire, a
+  client predicts them exactly, and nobody is drowned by another player's hop. Two a row, half a lap
+  apart: a row always has one up.
+- **The crocodile is a `driven` body**: position on the ball channel, no physics. Balls are never removed
+  from the wire, so a finished round puts it at y −90 and the client does not draw it there.
+- It hears a swimmer after 1 s (`HEARD_SECONDS`). Without it, six bots lost two or three in the first two
+  seconds. It is slower than a swimmer on the first crossing only.
+- **A bot told to wait where it stands walks away**: an `arrive` objective at its own feet creeps at
+  2.5 m/s for ever. Give it a fixed place.
+- `LevelDef.pools` keeps the crossing's pool last; tests and Cannonball read `pools[0]` as the map's own.
+- `PROTOCOL_VERSION` 5 (a body kind was added).

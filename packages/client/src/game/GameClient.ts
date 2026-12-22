@@ -44,6 +44,7 @@ import { WaterContacts, faceRecipe, isDeep, isDrenched, splashRipples, throwReci
 import type { Swimmer } from '../render/WaterSurface.js';
 import { ModeMarkers } from '../render/ModeMarkers.js';
 import { SecretsView } from '../render/Secrets.js';
+import { CrocView } from '../render/Croc.js';
 import { MoversView } from '../render/MoversView.js';
 import { VinesView, vineGrip } from '../render/Vines.js';
 import type { VineGrip } from '../render/Vines.js';
@@ -223,6 +224,8 @@ export class GameClient {
   private effects: WorldEffects;
   /** Loose balls — the simulation's `bodies`, drawn with their roll. */
   private bodyView: BodyView;
+  private readonly croc: CrocView;
+  private crocWake = 0;
   /** The patch under each player and ball on tiers with no shadow map — see `ContactShadows.ts`. */
   private contactShadows = new ContactShadows();
   private shadowCasters: ShadowCaster[] = [];
@@ -327,6 +330,8 @@ export class GameClient {
     this.renderer.scene.add(this.effects.group);
     this.bodyView = new BodyView(this.levelRendererProfile.shadows);
     this.renderer.scene.add(this.bodyView.group);
+    this.croc = new CrocView(this.levelRendererProfile.shadows, this.levelRendererProfile.foliageBudget < 160);
+    this.renderer.scene.add(this.croc.mesh);
     this.renderer.scene.add(this.contactShadows.mesh);
     this.renderer.scene.add(this.modeMarkers.group);
     this.secrets = new SecretsView(this.level, this.assets, this.foundSecrets);
@@ -977,6 +982,8 @@ export class GameClient {
       this.effects.handleEvent(event, this.renderer.camera.getWorldPosition(this.tmpVec2));
       if (event.type === 'land' && event.material === 'water') this.splash(event.position, typeof event.data === 'number' ? event.data : event.magnitude);
       if (event.type === 'splash') this.throwWater(event);
+      // The crocodile's: more water than a hand throws.
+      if (event.type === 'splash' && event.magnitude >= 9) this.splash(event.position, event.magnitude);
       if (isLocal && event.type === 'portal') this.enterPortal(String(event.data ?? ''));
       if (isLocal && event.type === 'land') this.applyLandingKick(event.magnitude);
       if (isLocal && event.type === 'secret') this.findSecret(String(event.data ?? ''));
@@ -1279,7 +1286,7 @@ export class GameClient {
     this.updateAvatars(dt);
     this.vines.update(this.vineGrips, dt, time / 1000);
     this.moversView.update(this.sim.world.colliders);
-    this.updateGadgetEntities();
+    this.updateGadgetEntities(dt);
     this.updateContactShadows();
     this.updateWater(dt);
     this.effects.update(dt);
@@ -1552,11 +1559,19 @@ export class GameClient {
    * time the remote avatars beside them are drawn at — and solo reads the local simulation
    * directly rather than round-tripping through a socket that does not exist.
    */
-  private updateGadgetEntities(): void {
+  private updateGadgetEntities(dt: number): void {
     const entities = this.online ? this.interpolation.sampleEntities() : this.sim.snapshot().entities;
     // Balls ride the same channel and the same interpolation, and are drawn by their own view.
     this.gadgetEntities.update(entities.filter((e) => e.kind !== 'body'));
     this.bodyView.update(entities);
+    this.croc.update(entities, dt);
+    // It breaks the water as it goes, harder the faster it comes: the warning a swimmer gets.
+    const wake = this.croc.wake;
+    this.crocWake -= dt;
+    if (wake && wake.speed > 0.5 && this.crocWake <= 0) {
+      this.crocWake = 0.45;
+      this.levelRenderer.ripples.add(wake.at.x, wake.at.z, Math.min(0.3, 0.05 * wake.speed));
+    }
   }
 
   /**
@@ -1827,6 +1842,7 @@ export class GameClient {
     this.gadgetEntities.dispose();
     this.effects.dispose();
     this.bodyView.dispose();
+    this.croc.dispose();
     this.contactShadows.dispose();
     this.modeMarkers.dispose();
     this.secrets.dispose();

@@ -10,7 +10,7 @@
  * 4: entity kind `body` (loose balls), whose gadget byte carries a `BodyKind` instead. A version-3
  * client would have read every ball as a gadget-0 projectile.
  */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /**
  * `roomCode` value that asks the server to *create* a private room rather than join one.

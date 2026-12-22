@@ -44,6 +44,8 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
   // rink: one of two places where the floor is clear and there is room to stand round the fence
   // without a pressure ridge or the rim in the way; the other is the top of the crevasse's way out.
   b.cage(-2, 0, -27, 'shelf');
+  // Croc Crossing's pool, on open ground.
+  b.crossing(-18, 30, true, 0, 'shelf');
   // A hot spring walled with stone, and boards to jump into it off.
   const spring = b.tank(20, 20, 5, 0, 3, 'rock', 'shelf');
   for (const [x, height] of [[16.6, 3], [20, 6], [23.4, 9]] as const) b.board(x, 27.2, 0, spring.surfaceY, height, Math.PI, 5, 'shelf');
@@ -81,7 +83,7 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
     // 10: a hot spring with diving boards, and an eleventh door (Cannonball).
     // 11: a hoist to the top of the tallest serac.
-    version: 11,
+    version: 12,
     seed,
     killPlaneY,
     // Scales with the map: 54 puts the turn-back at 40.5 m, which is this rink's far rim, and

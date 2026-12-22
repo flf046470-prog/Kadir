@@ -57,6 +57,8 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
   buildSpawns(b);
   // The fight cage, out on the flat south-west of the doors (measured: the nearest clear 16 m disc).
   b.cage(-22, 0, -16, 'flat');
+  // Croc Crossing's pool, on open ground.
+  b.crossing(33, 3, false, 0, 'flat');
   // The station's stock tank, south of the road, with boards to jump off: the one deep water out here.
   const tank = b.tank(12, -46, 5, 0, 3, 'corrugatedIron', 'flat');
   for (const [x, height] of [[8.6, 3], [12, 6], [15.4, 9]] as const) b.board(x, -53.2, 0, tank.surfaceY, height, 0, 5, 'flat');
@@ -93,7 +95,7 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
     // 11: a stock tank with diving boards, and an eleventh door (Cannonball).
     // 12: a hoist up the windmill and a rope bridge over the gorge.
-    version: 12,
+    version: 13,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every

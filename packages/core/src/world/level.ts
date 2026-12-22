@@ -2,7 +2,7 @@ import type { Vec3 } from '../math/vec3.js';
 import type { Collider, SurfaceMaterial } from '../physics/types.js';
 
 /** What kind of loose physical object a level places. Behaviour lives in `bodies/`, not here. */
-export type BodyKind = 'football' | 'beachball' | 'rooball';
+export type BodyKind = 'football' | 'beachball' | 'rooball' | 'croc';
 
 export interface BodySpawn {
   kind: BodyKind;
@@ -55,6 +55,19 @@ export interface PoolDef {
   walled?: true;
 }
 
+/** The crocodile's pool of Croc Crossing: a bank at each end and lily pads between (`LevelBuilder.crossing`). */
+export interface CrossingDef {
+  pool: PoolDef;
+  /** Unit vector from the first bank to the second. */
+  along: { x: number; z: number };
+  /** Middle of each bank, at the height a player stands. */
+  banks: [Vec3, Vec3];
+  /** A bank's halves: along the pool, and across it. */
+  bankHalf: { along: number; across: number };
+  /** Indices into `LevelDef.movers`. */
+  pads: number[];
+}
+
 /**
  * A box that moves, as a sine of the simulation's tick about where it stands in the level
  * (`world/movers.ts`). The box itself is in `colliders`, marked `drawAs: 'mover'`.
@@ -68,7 +81,9 @@ export interface MoverDef {
   period: number;
   /** Where in it the first tick finds it, 0..1. */
   phase: number;
-  rig: 'raft' | 'hoist' | 'bridge';
+  rig: 'raft' | 'hoist' | 'bridge' | 'lily';
+  /** Held at rest and dropped by `amplitude` for part of each period, instead of a sine (`moverOffset`). */
+  wave?: 'dip';
   /** Movers of one bridge share it, in order from one end to the other. */
   group: string;
   /** Hoist: the height its ropes hang from. */
@@ -146,6 +161,7 @@ export const LOBBY_MODE_IDS = [
   'roo-ball',
   'cage-fight',
   'cannonball',
+  'croc-crossing',
 ] as const;
 
 export interface ZoneDef {
@@ -232,6 +248,7 @@ export interface LevelDef {
   arenas?: ArenaDef[];
   /** Rafts, hoists and rope bridges. */
   movers?: MoverDef[];
+  crossing?: CrossingDef;
   /** Diving boards, all over the same pool. Cannonball is played off them. */
   boards?: BoardDef[];
   /** Water to swim in. Absent on a map with nothing deeper than a wade. */

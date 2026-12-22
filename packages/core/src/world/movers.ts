@@ -16,9 +16,26 @@ const TICK_DT = 1 / 60;
  * snapshot it finds the raft where it was, because the simulation's tick is rewound with it.
  */
 
+/** A dipping mover's lap: at rest, trembling from here, sinking from here to here, rising again from here. */
+const DIP_WARN = 0.58;
+const DIP_FROM = 0.7;
+const DIP_DOWN = 0.8;
+const DIP_UP = 0.9;
+
+/** How far down a dipping mover is, 0 at rest and 1 at the bottom, `p` of the way round its lap. */
+function dip(p: number): number {
+  const ease = (t: number): number => t * t * (3 - 2 * t);
+  if (p < DIP_WARN) return 0;
+  // The warning: something is under it.
+  if (p < DIP_FROM) return 0.03 * Math.sin((p - DIP_WARN) * 210) ** 2;
+  if (p < DIP_DOWN) return ease((p - DIP_FROM) / (DIP_DOWN - DIP_FROM));
+  if (p < DIP_UP) return 1;
+  return 1 - ease((p - DIP_UP) / (1 - DIP_UP));
+}
+
 /** How far a mover is from its middle at `tick`: a sine, so it eases off at both ends by itself. */
 export function moverOffset(out: Vec3, mover: MoverDef, tick: number): Vec3 {
-  const s = Math.sin(((tick * TICK_DT) / mover.period + mover.phase) * Math.PI * 2);
+  const s = mover.wave === 'dip' ? dip(((((tick * TICK_DT) / mover.period + mover.phase) % 1) + 1) % 1) : Math.sin(((tick * TICK_DT) / mover.period + mover.phase) * Math.PI * 2);
   out.x = mover.amplitude.x * s;
   out.y = mover.amplitude.y * s;
   out.z = mover.amplitude.z * s;
@@ -28,6 +45,7 @@ export function moverOffset(out: Vec3, mover: MoverDef, tick: number): Vec3 {
 /** The fastest a mover ever goes, m/s. */
 export function moverSpeed(mover: MoverDef): number {
   const a = mover.amplitude;
+  if (mover.wave === 'dip') return (Math.hypot(a.x, a.y, a.z) * 1.5) / ((1 - DIP_UP) * mover.period);
   return (Math.hypot(a.x, a.y, a.z) * Math.PI * 2) / mover.period;
 }
 

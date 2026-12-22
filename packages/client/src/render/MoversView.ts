@@ -20,6 +20,7 @@ export class MoversView {
   private readonly movers: readonly MoverDef[];
   private readonly solids: { mesh: THREE.Object3D; mover: MoverDef }[] = [];
   private readonly planks: { mesh: THREE.InstancedMesh; movers: MoverDef[] }[] = [];
+  private readonly lilies: { mesh: THREE.InstancedMesh; movers: MoverDef[] } | null = null;
   private readonly ropes: THREE.InstancedMesh | null = null;
   private readonly disposables: { dispose(): void }[] = [];
   private readonly matrix = new THREE.Matrix4();
@@ -42,6 +43,7 @@ export class MoversView {
     const at0 = (m: MoverDef): BoxCollider => ({ ...box(m), center: { x: 0, y: 0, z: 0 }, yaw: 0 });
 
     const bridges = new Map<string, MoverDef[]>();
+    const lilies: MoverDef[] = [];
     let segments = 0;
     for (const m of this.movers) {
       if (m.rig === 'bridge') {
@@ -50,6 +52,10 @@ export class MoversView {
         bridges.set(m.group, list);
         // Two deck ropes and two rails a plank, and a hanger each side of it.
         segments += 6;
+        continue;
+      }
+      if (m.rig === 'lily') {
+        lilies.push(m);
         continue;
       }
       const geometry = m.rig === 'raft' ? raftGeometry(box(m), level.seed) : timberGeometry([at0(m)], level.seed);
@@ -74,6 +80,17 @@ export class MoversView {
       this.disposables.push(geometry);
       this.group.add(mesh);
       this.planks.push({ mesh, movers: list });
+    }
+    if (lilies.length > 0) {
+      const geometry = lilyGeometry(box(lilies[0] as MoverDef), level.seed);
+      const leaf = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0, side: THREE.DoubleSide });
+      const mesh = new THREE.InstancedMesh(geometry, leaf, lilies.length);
+      mesh.castShadow = shadows;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      this.disposables.push(geometry, leaf);
+      this.group.add(mesh);
+      this.lilies = { mesh, movers: lilies };
     }
     if (segments > 0) {
       const geometry = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
@@ -124,6 +141,16 @@ export class MoversView {
       });
       mesh.instanceMatrix.needsUpdate = true;
     }
+    if (this.lilies) {
+      const { mesh, movers } = this.lilies;
+      movers.forEach((m, i) => {
+        const b = box(m);
+        // No two lie with their notch the same way.
+        this.quaternion.setFromAxisAngle(this.up, i * 2.4);
+        mesh.setMatrixAt(i, this.matrix.compose(this.a.set(b.center.x, b.center.y + b.half.y, b.center.z), this.quaternion, this.b.set(1, 1, 1)));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
     if (this.ropes) {
       this.ropes.count = this.rope;
       this.ropes.instanceMatrix.needsUpdate = true;
@@ -143,6 +170,7 @@ export class MoversView {
     this.group.removeFromParent();
     for (const d of this.disposables) d.dispose();
     for (const { mesh } of this.planks) mesh.dispose();
+    this.lilies?.mesh.dispose();
     this.ropes?.dispose();
   }
 }
@@ -154,6 +182,55 @@ function corner(out: THREE.Vector3, b: BoxCollider, x: number, y: number, z: num
   const s = Math.sin(b.yaw);
   const c = Math.cos(b.yaw);
   return out.set(b.center.x + lx * c + lz * s, b.center.y + y * b.half.y, b.center.z - lx * s + lz * c);
+}
+
+/** Upturned rim of a giant lily's leaf, and how far past its box's middle it reaches: the circle between a square's sides and its corners. */
+const LILY_RIM = 0.11;
+const LILY_REACH = 1.2;
+
+/** A giant water lily, its top at y = 0: a notched disc with ribs from the middle and its edge turned up, red underneath. */
+export function lilyGeometry(box: BoxCollider, seed: number): THREE.BufferGeometry {
+  const R = box.half.x * LILY_REACH;
+  const spokes = 72;
+  const rings = [0, 0.1, 0.25, 0.42, 0.58, 0.74, 0.88, 0.95, 0.985, 1];
+  const notch = 0.1;
+  const rand = new Rand(seed ^ 0x6c696c79);
+  const [leaf, rib, edge] = [new THREE.Color(0x35561f), new THREE.Color(0x6b8440), new THREE.Color(0x6b3a2a)];
+  const c = new THREE.Color();
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const index: number[] = [];
+  const spots = Array.from({ length: 9 }, () => [rand.range(-R, R), rand.range(-R, R), rand.range(0.05, 0.16)] as const);
+  for (const f of rings) {
+    for (let i = 0; i <= spokes; i++) {
+      const a = notch + (i / spokes) * (Math.PI * 2 - notch * 2);
+      const r = f * R * (1 + 0.012 * Math.sin(a * 9));
+      const lift = f > 0.94 ? ((f - 0.94) / 0.06) * LILY_RIM * (0.85 + 0.15 * Math.sin(a * 5)) : 0;
+      const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
+      // Ribs fork on the way out: twelve near the middle, twenty-four past half way.
+      const forks = f > 0.5 ? 24 : 12;
+      const onRib = Math.abs((((a / (Math.PI * 2)) * forks + 0.5) % 1) - 0.5) < 0.09;
+      c.copy(leaf).multiplyScalar(0.85 + 0.25 * f);
+      if (onRib && f < 0.94) c.lerp(rib, 0.7);
+      for (const [sx, sz, sr] of spots) if (Math.hypot(x - sx, z - sz) < sr) c.lerp(edge, 0.35);
+      if (f > 0.94) c.lerp(edge, (f - 0.94) / 0.06);
+      positions.push(x, lift + (onRib && f > 0.05 ? 0 : -0.012), z);
+      colors.push(c.r, c.g, c.b);
+    }
+  }
+  const row = spokes + 1;
+  for (let r = 0; r < rings.length - 1; r++) {
+    for (let i = 0; i < spokes; i++) {
+      const a = r * row + i;
+      index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Seven logs lashed to two poles, filling the raft's box: the tops of the logs are its top. */

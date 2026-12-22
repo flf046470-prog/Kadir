@@ -42,6 +42,8 @@ export interface BodyDef {
   rolling: number;
   /** Whether a hand can pick it up. */
   holdable: boolean;
+  /** A creature a mode moves, not a ball: no gravity, no kicks, nothing pushes it. */
+  driven?: true;
 }
 
 /** Real sizes: a size-5 football is 22 cm across, a beach ball about 60 cm. */
@@ -59,9 +61,11 @@ export const BODY_DEFS: Readonly<Record<BodyKind, BodyDef>> = {
    * into the goal.
    */
   rooball: { radius: 0.55, mass: 0.8, restitution: 0.7, drag: 0.35, rolling: 0.6, holdable: false },
+  /** Croc Crossing's crocodile, 3.6 m of it. The radius is what the wire and the culling use. */
+  croc: { radius: 0.5, mass: 400, restitution: 0, drag: 0, rolling: 0, holdable: false, driven: true },
 };
 
-export const BODY_KINDS: readonly BodyKind[] = ['football', 'beachball', 'rooball'];
+export const BODY_KINDS: readonly BodyKind[] = ['football', 'beachball', 'rooball', 'croc'];
 
 /** Lower than a player's 24: a ball's arc is what the eye checks a game's gravity against. */
 export const BODY_GRAVITY = 12;
@@ -176,6 +180,7 @@ export class BodySystem {
     const list = [...players].filter((p) => p.active && p.alive);
     this.updateHolds(list, tick, events);
     for (const body of this.bodies) {
+      if (BODY_DEFS[body.kind].driven) continue;
       if (body.holder) {
         this.followHolder(body, list, dt);
         continue;

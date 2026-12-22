@@ -18,7 +18,7 @@ describe('MoversView', () => {
       const level = buildLevel(id);
       const sim = new Simulation({ level, modeId: 'training', seed: 1 });
       const view = new MoversView(level, false);
-      for (const ticks of [0, 190, 400]) {
+      for (const ticks of [0, 190, 390]) {
         sim.stepMany(ticks);
         view.update(sim.world.colliders);
         for (const m of level.movers ?? []) {

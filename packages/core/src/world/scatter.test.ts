@@ -74,6 +74,8 @@ describe('jungle world props', () => {
     // Scattered onto the ground as it finally is: a bush on a swell stands on the swell. A prop a
     // few centimetres into a hollow, or buried in a rise, is the defect this would show.
     const ground = level.props.filter((p) => {
+      // The sand laid over the terrain's south edge, its top at 0.2: a rock there lies on the sand.
+      if (p.position.z > 58 && Math.abs(p.position.y - 0.2) < 1e-6) return false;
       const t = terrains.find((c) => p.position.x >= c.minX && p.position.x <= heightfieldMaxX(c) && p.position.z >= c.minZ && p.position.z <= heightfieldMaxZ(c));
       return t && Math.abs(p.position.y - heightfieldHeight(t, p.position.x, p.position.z)) < 1.6 && p.kind !== 'tree' && p.kind !== 'vine' && p.kind !== 'banner';
     });

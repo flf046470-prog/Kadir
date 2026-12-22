@@ -109,6 +109,7 @@ const PORTAL_COLORS: Record<string, number> = {
   'roo-ball': 0x2fae5a,
   'cage-fight': 0xb8c1cc,
   cannonball: 0x2ec4d6,
+  'croc-crossing': 0x6a994e,
 };
 
 /**
@@ -132,6 +133,7 @@ const PORTAL_LABELS: Record<string, string> = {
   'roo-ball': 'Roo Ball',
   'cage-fight': 'Cage Fight',
   cannonball: 'Cannonball',
+  'croc-crossing': 'Croc Crossing',
 };
 
 export class LevelRenderer {

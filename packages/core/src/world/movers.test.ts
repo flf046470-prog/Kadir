@@ -50,7 +50,8 @@ describe('movers', () => {
       for (const m of level.movers ?? []) {
         // One plank of each bridge, from the middle, is enough.
         if (m.rig === 'bridge' && Math.hypot(m.amplitude.x, m.amplitude.z) < 0.19) continue;
-        if (seen.has(m.group)) continue;
+        // A lily pad sinks under whoever is on it: that is the point of it.
+        if (m.rig === 'lily' || seen.has(m.group)) continue;
         seen.add(m.group);
         const { drift, moved } = ride(level, m, m.period);
         expect(drift, `${level.id} ${m.group}`).toBeLessThan(0.12);
@@ -144,7 +145,7 @@ describe('movers', () => {
   });
 
   it('keeps time with the simulation', () => {
-    const m = levels[0]!.movers![0]!;
+    const m = levels[0]!.movers!.find((d) => d.rig === 'raft')!;
     const quarter = Math.round(((0.25 - m.phase) * m.period) / TICK_DT);
     const o = moverOffset(vec3(), m, quarter);
     expect(Math.hypot(o.x, o.y, o.z)).toBeCloseTo(Math.hypot(m.amplitude.x, m.amplitude.y, m.amplitude.z), 2);

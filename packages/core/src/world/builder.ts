@@ -6,7 +6,7 @@ import { SurfaceFlags, makeRaycastResult, makeSurfaceQueryResult } from '../phys
 import { PhysicsWorld } from '../physics/world.js';
 import { colliderAabb, colliderBottom, colliderReach, colliderTop, makeAabb } from '../physics/geometry.js';
 import { heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '../physics/heightfield.js';
-import type { ArenaDef, BoardDef, BodyKind, MoverDef, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PoolDef, PortalDef, PropInstance, PropKind, SecretDef, SpawnPoint, VineDef, ZoneDef } from './level.js';
+import type { ArenaDef, BoardDef, BodyKind, CrossingDef, MoverDef, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PoolDef, PortalDef, PropInstance, PropKind, SecretDef, SpawnPoint, VineDef, ZoneDef } from './level.js';
 
 /** A boomerang is a climb, not a hop: its top at least this far over the ground beside it… */
 const SECRET_MIN_HEIGHT = 3;
@@ -15,6 +15,8 @@ const SECRET_MAX_HEIGHT = 16;
 /** Two boomerangs on one map are never on neighbouring perches: this share of the search reach apart. */
 const SECRET_SPACING = 0.4;
 /** A scattered rock's sphere radius per unit of prop scale (the model is ~2 m across at scale 1). */
+/** Croc Crossing's pool, metres and seconds. A pad is `pad` metres to each side of its middle. */
+export const CROSSING = { length: 20, width: 9, height: 1.75, bank: 3.5, stair: 4, wall: 0.3, rows: 6, pad: 0.85, period: 8 } as const;
 const ROCK_RADIUS = 0.9;
 /**
  * The least clear ground a solid rock leaves round itself, so two never make a slot just wider
@@ -217,6 +219,7 @@ export class LevelBuilder {
   readonly portals: PortalDef[] = [];
   readonly arenas: ArenaDef[] = [];
   readonly boards: BoardDef[] = [];
+  readonly crossings: CrossingDef[] = [];
   /** By the box itself: an index would go stale the next time something loose is cleared away. */
   private readonly moving: { box: Collider; def: Omit<MoverDef, 'collider'> }[] = [];
   readonly secrets: SecretDef[] = [];
@@ -400,6 +403,15 @@ export class LevelBuilder {
     for (const body of this.bodies) out.push({ position: body.position, pad: 1, anyHeight: true });
     // The floor's corners, and a step's width round them where people stand to watch.
     for (const arena of this.arenas) out.push({ position: arena.center, pad: (arena.radius + CAGE_APRON) * Math.SQRT2 + 1.5, anyHeight: false });
+    for (const { banks, along, bankHalf } of this.crossings) {
+      // The foot of each stair, and down both sides, where whoever is out stands to watch.
+      for (const [bank, s] of [[banks[0], -1], [banks[1], 1]] as const) {
+        const out0 = s * (bankHalf.along + CROSSING.stair);
+        out.push({ position: vec3(bank.x + along.x * out0, bank.y - CROSSING.height, bank.z + along.z * out0), pad: 2.5, anyHeight: false });
+        out.push({ position: vec3(bank.x, bank.y - CROSSING.height, bank.z), pad: bankHalf.across + 3, anyHeight: false });
+      }
+      out.push({ position: vec3((banks[0].x + banks[1].x) / 2, banks[0].y - CROSSING.height, (banks[0].z + banks[1].z) / 2), pad: bankHalf.across + 3, anyHeight: false });
+    }
     for (const zone of this.zones) {
       for (const exit of zone.exits ?? []) {
         out.push({ position: exit.foot, pad: 2, anyHeight: true });
@@ -776,12 +788,12 @@ export class LevelBuilder {
   }
 
   /** Take the loose boulders and props out of a square something is about to stand in. */
-  private clearLoose(x: number, z: number, half: number, top: number, propTop: number): void {
+  private clearLoose(x: number, z: number, half: number, top: number, propTop: number, halfZ = half): void {
     const cleared: Vec3[] = [];
     for (let i = this.colliders.length - 1; i >= 0; i--) {
       const c = this.colliders[i] as Collider;
       if (c.kind !== 'sphere' || c.center.y - c.radius > top) continue;
-      if (Math.abs(c.center.x - x) <= half + c.radius && Math.abs(c.center.z - z) <= half + c.radius) {
+      if (Math.abs(c.center.x - x) <= half + c.radius && Math.abs(c.center.z - z) <= halfZ + c.radius) {
         this.colliders.splice(i, 1);
         cleared.push(c.center);
       }
@@ -794,7 +806,7 @@ export class LevelBuilder {
       prop.kind === 'rock' && cleared.some((c) => Math.abs(c.x - prop.position.x) < 0.01 && Math.abs(c.z - prop.position.z) < 0.01);
     for (let i = this.props.length - 1; i >= 0; i--) {
       const prop = this.props[i] as PropInstance;
-      const inside = Math.abs(prop.position.x - x) <= half + 0.5 && Math.abs(prop.position.z - z) <= half + 0.5 && prop.position.y < propTop;
+      const inside = Math.abs(prop.position.x - x) <= half + 0.5 && Math.abs(prop.position.z - z) <= halfZ + 0.5 && prop.position.y < propTop;
       if (inside || onCleared(prop)) this.props.splice(i, 1);
     }
     // Colliders were taken out as well as added, so a count no longer says the probe is current.
@@ -828,6 +840,52 @@ export class LevelBuilder {
     this.mover(vec3(x, surfaceY + 0.1, z), vec3(1.5, 0.18, 1.8), yaw, zone, {
       amplitude: vec3(Math.sin(yaw) * travel, 0, Math.cos(yaw) * travel), period, phase: 0, rig: 'raft', group: `raft-${this.moving.length}`,
     });
+  }
+
+  /**
+   * Croc Crossing's pool: `CROSSING.length` of water with a timber bank at each end, a stair up to
+   * each, and two lily pads a row between them, half a lap apart, so there is always a way over.
+   */
+  crossing(x: number, z: number, alongX: boolean, groundY: number, zone: string): CrossingDef {
+    const { length, width, height, bank, stair, wall, rows, pad, period } = CROSSING;
+    const ux = alongX ? 1 : 0;
+    const uz = alongX ? 0 : 1;
+    const at = (a: number, c: number, y: number): Vec3 => vec3(x + ux * a + uz * c, y, z + uz * a + ux * c);
+    const half = (a: number, c: number, y: number): Vec3 => vec3(ux * a + uz * c, y, uz * a + ux * c);
+    const reach = length / 2 + bank + stair;
+    const side = width / 2 + wall;
+    this.clearLoose(x, z, ux * reach + uz * side, groundY + 3, groundY + 4, uz * reach + ux * side);
+    const rim = groundY + height;
+    const foot = groundY - 0.7;
+    this.box(at(0, 0, groundY - 0.3), half(length / 2, width / 2, 0.4), 'rock', 0, zone);
+    for (const s of [-1, 1]) {
+      this.box(at(0, s * (width / 2 + wall / 2), (rim + foot) / 2), half(length / 2, wall / 2, (rim - foot) / 2), 'wood', 0, zone);
+      this.box(at(s * (length / 2 + bank / 2), 0, (rim + foot) / 2), half(bank / 2, side, (rim - foot) / 2), 'wood', 0, zone);
+      const mid = at(s * (length / 2 + bank + stair / 2), 0, 0);
+      this.ramp(mid.x, mid.z, 4, stair, groundY, rim, Math.atan2(-s * ux, -s * uz), zone);
+    }
+    const surfaceY = rim - 0.2;
+    const h = half(length / 2, width / 2, 0);
+    const pool: PoolDef = { minX: x - h.x, maxX: x + h.x, minZ: z - h.z, maxZ: z + h.z, surfaceY, bottomY: groundY + 0.1, walled: true };
+    this.pools.push(pool);
+    const pads: number[] = [];
+    for (let r = 0; r < rows; r++) {
+      for (const k of [0, 1]) {
+        pads.push(this.moving.length);
+        // Each row a little to one side of the last, so straight on is a choice and not the only way.
+        const across = (k === 0 ? -1.75 : 1.75) + (r % 2 === 0 ? -0.55 : 0.55);
+        this.mover(at(((r + 1) / (rows + 1) - 0.5) * length, across, surfaceY), half(pad, pad, 0.06), 0, zone, {
+          amplitude: vec3(0, -1.2, 0), period, phase: (r * 0.29 + k * 0.5) % 1, rig: 'lily', wave: 'dip', group: `lily-${this.pools.length}`,
+        });
+      }
+    }
+    const def: CrossingDef = {
+      pool, along: { x: ux, z: uz }, pads,
+      banks: [at(-(length + bank) / 2, 0, rim), at((length + bank) / 2, 0, rim)],
+      bankHalf: { along: bank / 2, across: side },
+    };
+    this.crossings.push(def);
+    return def;
   }
 
   /**
@@ -1260,10 +1318,12 @@ export class LevelBuilder {
       zones: this.zones,
       portals: this.portals,
       arenas: this.arenas,
+      ...(this.crossings[0] ? { crossing: this.crossings[0] } : {}),
       ...(this.boards.length > 0 ? { boards: this.boards } : {}),
       ...(this.moving.length > 0 ? { movers: this.moving.map(({ box, def }) => ({ collider: this.colliders.indexOf(box), ...def })) } : {}),
       secrets: this.secrets,
-      ...(this.pools.length > 0 ? { pools: this.pools } : {}),
+      ...(this.pools.length > 0 ? { // The crocodile's is a set for one mode: the map's own water is first.
+        pools: [...this.pools].sort((a, b) => Number(this.crossings.some((c) => c.pool === a)) - Number(this.crossings.some((c) => c.pool === b))) } : {}),
       ...(this.vines.length > 0 ? { vines: this.vines } : {}),
     };
   }

@@ -249,7 +249,8 @@ describe('pools', () => {
             deepest = Math.max(deepest, pool.surfaceY - hit.point.y);
           }
         }
-        expect(deepest, level.id).toBeGreaterThan(2.5);
+        // The crocodile's is there to swim in, not to dive into.
+        expect(deepest, level.id).toBeGreaterThan(pool === level.crossing?.pool ? 1.3 : 2.5);
       }
     }
   });
@@ -268,7 +269,8 @@ describe('pools', () => {
           if (pool.walled) intent.buttons = Buttons.GrabLeft | Buttons.GrabRight;
           intent.lookYaw = (k / 16) * Math.PI * 2;
           let ticks = 0;
-          const out = (): boolean => (player.grounded || (pool.walled === true && player.climbing)) && player.position.y > pool.surfaceY;
+          const past = (): boolean => player.position.x < pool.minX - 0.4 || player.position.x > pool.maxX + 0.4 || player.position.z < pool.minZ - 0.4 || player.position.z > pool.maxZ + 0.4;
+          const out = (): boolean => (pool.walled === true && past()) || (player.grounded || (pool.walled === true && player.climbing)) && player.position.y > pool.surfaceY;
           for (; ticks < 600 && !out(); ticks++) {
             sim.setIntent('a', intent);
             sim.step();

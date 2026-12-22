@@ -47,6 +47,8 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
   for (const [z, height] of [[33, 3], [40, 6], [47, 9]] as const) b.board(34.6, z, 0, -0.15, height, Math.PI / 2, 7.4, 'jungle');
   // The fight cage, south-west of the doors on open ground (measured: the nearest clear 16 m disc).
   b.cage(-18, 0, -19, 'jungle');
+  // Croc Crossing's pool, on open ground.
+  b.crossing(-12, -42, false, 0, 'jungle');
 
   // Everything that stands on the floor exists now, so the floor can take its shape round it; the
   // undergrowth is scattered after, onto the ground as it finally is.
@@ -93,7 +95,7 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
     // 12: vines to swing on, over the river and between tree-village platforms, and their four trees.
     // 14: diving boards over the pool, and an eleventh door (Cannonball).
     // 15: a raft on the pool and a rope bridge across the canyon.
-    version: 15,
+    version: 16,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every

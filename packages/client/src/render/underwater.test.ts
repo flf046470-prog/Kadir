@@ -42,7 +42,7 @@ describe("a pool's surface", () => {
     });
     expect(water).toHaveLength(1);
     const solid = level.colliders.filter((c) => c.surface.flags & SurfaceFlags.Water);
-    expect(water[0]!.count).toBe(solid.length + 1);
+    expect(water[0]!.count).toBe(solid.length + (level.pools ?? []).length);
 
     renderer.group.updateMatrixWorld(true);
     const cast = new THREE.Raycaster();
