@@ -304,11 +304,12 @@ const LAND_GLSL = /* glsl */ `
       float around = atan( vLand.x, vLand.z ) * 190.0;
       vec2 f = vec2( around, vLand.y );
       vec2 bend = vec2( landRough( f / 34.0 ), landRough( f / 34.0 + 9.0 ) ) - 0.5;
-      f += bend * 40.0;
+      // A little: bent as far as a rib is wide, the ribs curl round on themselves and it is marble.
+      f += bend * 9.0;
       // Ribs within ribs: one size of them, however bent, is the pattern of a zebra.
       float rib = 0.0;
       float share = 0.5;
-      vec2 r = vec2( f.x / 15.0, f.y / 40.0 );
+      vec2 r = vec2( ( f.x + f.y * 0.35 * clamp( ( landNoise( vec2( around / 70.0, 2.0 ) ) - 0.5 ) * 4.0, -1.0, 1.0 ) ) / 13.0, f.y / 52.0 );
       for ( int i = 0; i < 4; i++ ) {
         rib += ( 1.0 - abs( landNoise( r ) * 2.0 - 1.0 ) ) * share;
         share *= 0.52;
@@ -317,8 +318,8 @@ const LAND_GLSL = /* glsl */ `
       float ledge = landRough( vec2( f.x / 17.0, f.y / 2.4 ) );
       float grit = landRough( f / 1.6 );
       float flatness = normalize( vLandNormal ).y;
-      float bare = rib * 0.75 + ledge * 0.3 + grit * 0.22 - flatness * 0.5 + ( landNoise( vLand.xz / 60.0 ) - 0.5 ) * 0.3;
-      float snow = 1.0 - smoothstep( 0.4, 0.62, bare );
+      float bare = rib * 0.72 + ledge * 0.26 + grit * 0.34 - flatness * 0.5 + ( landNoise( vLand.xz / 60.0 ) - 0.5 ) * 0.3;
+      float snow = 1.0 - smoothstep( 0.46, 0.6, bare );
       vec3 rock = vec3( 0.15, 0.165, 0.19 ) * mix( 0.6, 1.5, ledge ) * mix( 0.75, 1.25, grit );
       color = mix( rock, vec3( 0.72, 0.79, 0.88 ) * mix( 1.06, 0.8, rib ), snow );
       lean = vec3( rib - 0.5, 0.0, 0.5 - rib ) * 0.7;
