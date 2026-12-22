@@ -9,7 +9,7 @@ import { buildCosmetic, disposeCosmetic } from './cosmetics.js';
 import type { CosmeticBuild, CosmeticFrame } from './cosmetics.js';
 import { coatOf } from './coat.js';
 import { dressAsBunyip } from './bunyipDress.js';
-import { dressModel } from './dressModel.js';
+import { dressModel, type DressDetail } from './dressModel.js';
 import { HandRig, handQuaternion, reachQuaternion } from './HandRig.js';
 import type { ArmPose } from './HandRig.js';
 import type { HandPose } from '../platform/handPose.js';
@@ -769,6 +769,7 @@ export class Avatar {
   /** The drawn hands and arms, left then right. Built when a hand is first shown: most avatars never do. */
   private rigs: [HandRig, HandRig] | null = null;
   private readonly castShadow: boolean;
+  private fur: THREE.Mesh | undefined;
   /**
    * How the local player's hands are held, left then right: the tracked pose where there is one, and
    * how closed the hand is where there is not. Remote players leave these alone; their hands cross
@@ -914,7 +915,7 @@ export class Avatar {
    * also means this can be called on an avatar that is already in a scene and already being
    * updated every frame, so it must leave a consistent object behind at every step.
    */
-  attachModel(loaded: LoadedModel): void {
+  attachModel(loaded: LoadedModel, detail: DressDetail = 'lite'): void {
     if (this.modelRoot) return; // already upgraded; a second call would stack two bodies
     // Hide rather than delete: `dispose()` walks `materials` and `geometries`.
     this.body.traverse((node) => {
@@ -922,7 +923,8 @@ export class Avatar {
     });
 
     this.modelRoot = loaded.scene;
-    dressModel(loaded.scene, this.animal.id);
+    dressModel(loaded.scene, this.animal.id, detail);
+    this.fur = loaded.scene.getObjectByName('fur') as THREE.Mesh | undefined;
     this.body.add(loaded.scene);
     this.moveSocketsOntoModel(loaded.scene);
     // The model alone, never `body`: the procedural meshes it replaces are only hidden, and a
@@ -2036,6 +2038,13 @@ export class Avatar {
       this.hideLimbs();
     }
     this.poseHands(snapshot);
+  }
+
+  /** Draw this many layers of hair (`furLayers`); none on a model that wears none. */
+  setFur(layers: number): void {
+    if (!this.fur) return;
+    this.fur.visible = layers > 0;
+    (this.fur.geometry as THREE.InstancedBufferGeometry).instanceCount = layers;
   }
 
   /** Take the name and the role ring out of a photo. `update` and `setDetailed` decide them again each frame. */

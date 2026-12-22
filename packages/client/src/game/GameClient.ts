@@ -38,6 +38,8 @@ import { VoiceChat } from '../audio/VoiceChat.js';
 import { NetClient } from '../net/NetClient.js';
 import type { NetStatus } from '../net/NetClient.js';
 import { Avatar } from '../render/Avatar.js';
+import { furLayers } from '../render/dressModel.js';
+import { treeDetailFor } from '../render/Trees.js';
 import { GadgetEntityView } from '../render/GadgetEntities.js';
 import { WorldEffects } from '../render/Effects.js';
 import { WaterContacts, faceRecipe, isDeep, isDrenched, splashRipples, throwRecipe } from '../render/WaterSurface.js';
@@ -1291,9 +1293,10 @@ export class GameClient {
       .load(ref)
       .then((loaded) => {
         if (!loaded) return;
-        const live = avatar === this.localAvatar || [...this.remotes.values()].some((r) => r.avatar === avatar);
-        if (!live) return;
-        avatar.attachModel(loaded);
+        // Whoever it is: a list of players left the yowie in its stand-in body for the whole round.
+        if (!avatar.group.parent) return;
+        const full = this.input.kind !== 'vr' && treeDetailFor(this.renderer.currentProfile.foliageBudget) === 'full';
+        avatar.attachModel(loaded, full ? 'full' : 'lite');
       })
       .catch(() => {
         /* AssetLibrary already logs once per URL; a second message per player would be noise. */
@@ -1562,6 +1565,7 @@ export class GameClient {
       this.localAvatar.update(snapshot, dt, cameraPosition);
       // Set every frame rather than once, so it survives the avatar being rebuilt (a new animal).
       this.localAvatar.group.visible = this.selfVisible;
+      this.localAvatar.setFur(this.furAt(this.localAvatar.group.position, cameraPosition));
       // A headset player's body is not drawn and they are not hopping: no thump under them.
       if (this.localAvatar.takeFootfalls() > 0 && this.input.kind !== 'vr') this.footfall(snapshot, cameraPosition);
       this.localAvatar.setRole(local.role, this.settings.colorblindSafe);
@@ -1596,6 +1600,7 @@ export class GameClient {
         remote.avatar.setRole(sample.role, this.settings.colorblindSafe);
         remote.avatar.setBunyip(this.modeId === 'bunyip' && sample.role === 'hunter');
         remote.avatar.setDetailed(rendered++ < detailBudget);
+        remote.avatar.setFur(this.furAt(remote.avatar.group.position, cameraPosition));
         voicePositions.set(id, { x: sample.x, y: sample.y + 1.2, z: sample.z });
       }
     } else {
@@ -1610,6 +1615,7 @@ export class GameClient {
         remote.avatar.setRole(player.role, this.settings.colorblindSafe);
         remote.avatar.setBunyip(this.modeId === 'bunyip' && player.role === 'hunter');
         remote.avatar.setDetailed(rendered++ < detailBudget);
+        remote.avatar.setFur(this.furAt(remote.avatar.group.position, cameraPosition));
       }
     }
 
@@ -1617,6 +1623,12 @@ export class GameClient {
     const listener = local ? { x: local.position.x, y: local.position.y + 1.6, z: local.position.z } : undefined;
     if (this.online) this.voice.updatePeers(voicePositions, listener);
     this.voice.updatePositions(voicePositions, listener);
+  }
+
+  /** Hair only where a hair can be seen, and only while the machine is keeping up. */
+  private furAt(at: THREE.Vector3, eye: THREE.Vector3): number {
+    const { foliageBudget } = this.renderer.currentProfile;
+    return treeDetailFor(foliageBudget) === 'lite' ? 0 : furLayers(at.distanceTo(eye), foliageBudget > 200);
   }
 
   /** Bend a vine to this player's hand if they are drawn on one. */
@@ -1695,6 +1707,7 @@ export class GameClient {
     this.yowie.update(entities, dt, eye);
     // Heard before it is seen, if you stand still and listen.
     const yowie = this.yowie.at;
+    if (yowie) this.yowie.setFur(this.furAt(yowie.position, eye));
     if (this.yowie.takeFootfalls() > 0 && yowie) this.footfall(yowie.position, eye);
     // It breaks the water as it goes, harder the faster it comes: the warning a swimmer gets.
     const wake = this.croc.wake;

@@ -28,8 +28,8 @@ export function coatOf(animalId: string): Coat {
 /** How each coat is laid: metres a tile covers, how deep its shading and relief are, and its fuzz. */
 const LAY: Readonly<Record<Coat, { tile: number; shade: number; relief: number; fuzz: number; roughness: number }>> = {
   fur: { tile: 0.3, shade: 0.4, relief: 0.0016, fuzz: 0.55, roughness: 0.92 },
-  scales: { tile: 0.3, shade: 0.34, relief: 0.004, fuzz: 0.08, roughness: 0.5 },
-  feathers: { tile: 0.36, shade: 0.3, relief: 0.003, fuzz: 0.25, roughness: 0.62 },
+  scales: { tile: 0.2, shade: 0.2, relief: 0.0014, fuzz: 0.08, roughness: 0.55 },
+  feathers: { tile: 0.17, shade: 0.16, relief: 0.0008, fuzz: 0.25, roughness: 0.66 },
   skin: { tile: 0.42, shade: 0.24, relief: 0.0012, fuzz: 0.05, roughness: 0.32 },
   cloth: { tile: 0.12, shade: 0.2, relief: 0.0012, fuzz: 0.2, roughness: 0.95 },
 };
@@ -121,14 +121,22 @@ export interface CoatOptions {
   limb?: boolean;
   /** Bands across the body, darkest along the back: metres from one to the next, and their colour. */
   stripe?: { every: number; colour: THREE.Color } | undefined;
+  /** The geometry says a point's own: `aHide` is hair in metres, bareness and how striped it is. */
+  hide?: boolean;
+  /** Hair standing off the skin: the same surface drawn `SHELLS` times, each further out and thinner. */
+  shell?: boolean;
 }
+
+/** Layers of hair, and hairs to the metre: about one to five millimetres, a tuft and not a strand. */
+export const SHELLS = 14;
+const HAIRS = 260;
 
 /**
  * Put a coat on a standard material. `coatPos` and `coatNormal` are the bind pose's, so it moves with
  * the skin; relief comes from the height's own screen derivatives, which needs no tangents. A `limb`
  * is modelled along Z, and its hair lies along it rather than down it.
  */
-export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { limb = false, stripe }: CoatOptions = {}): void {
+export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { limb = false, stripe, hide = false, shell = false }: CoatOptions = {}): void {
   const lay = LAY[coat];
   material.roughness = lay.roughness;
   material.onBeforeCompile = (shader) => {
@@ -140,8 +148,8 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
       shader.uniforms.uStripe = { value: new THREE.Vector4(...stripe.colour.toArray(), (Math.PI * 2) / stripe.every) };
     }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCoatPos;\nvarying vec3 vCoatNormal;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvCoatPos = ${limb ? 'position.xzy' : 'position'};\nvCoatNormal = ${limb ? 'normal.xzy' : 'normal'};`);
+      .replace('#include <common>', `#include <common>\nvarying vec3 vCoatPos;\nvarying vec3 vCoatNormal;${hide ? '\nattribute vec3 aHide;\nvarying vec3 vHide;' : ''}${shell ? '\nattribute float aShell;\nvarying float vShell;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvCoatPos = ${limb ? 'position.xzy' : 'position'};\nvCoatNormal = ${limb ? 'normal.xzy' : 'normal'};${hide ? '\nvHide = aHide;' : ''}${shell ? SHELL_VERTEX : ''}`);
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -150,6 +158,8 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
         varying vec3 vCoatNormal;
         uniform sampler2D uCoat;
         uniform vec4 uCoatLay;
+        ${hide ? 'varying vec3 vHide;' : ''}
+        ${shell ? 'varying float vShell;\nfloat furHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }' : ''}
         ${stripe ? 'uniform vec4 uStripe;' : ''}
         float coatHeight;`,
       )
@@ -166,10 +176,13 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
             + texture2D( uCoat, vec2( p.x, -p.y ) ).r * w.z;
           // No animal is one colour all over: broad patches a little darker and lighter.
           float patches = texture2D( uCoat, p.zy * 0.13 + p.xx * 0.07 ).r - 0.5;
+          ${hide ? 'coatHeight = mix( coatHeight, 0.55, vHide.y );' : ''}
           diffuseColor.rgb *= 1.0 + ( coatHeight - 0.55 ) * 2.0 * uCoatLay.y + patches * 0.22;
-          ${stripe ? STRIPE_GLSL : ''}
+          ${stripe ? STRIPE_GLSL.replace('STRIPED', hide ? 'vHide.z' : '1.0') : ''}
+          ${shell ? SHELL_FRAGMENT : ''}
         }`,
       )
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${hide ? '\nroughnessFactor = mix( roughnessFactor, 0.36, vHide.y );' : ''}`)
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
@@ -189,13 +202,43 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
           // Light caught in the hair along the outline. Taken from the light already falling here, so
           // it is not a glow: in a dark cave there is none.
           float rim = pow( 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 3.0 );
-          outgoingLight += ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.5 ) * rim * uCoatLay.w * ( 0.5 + coatHeight );
+          outgoingLight += ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.5 ) * rim * uCoatLay.w * ( 0.5 + coatHeight )${hide ? ' * ( 1.0 - vHide.y )' : ''};
         }
         #include <opaque_fragment>`,
       );
   };
-  material.customProgramCacheKey = () => `coat${limb ? '-limb' : ''}${stripe ? '-striped' : ''}`;
+  material.customProgramCacheKey = () => `coat${limb ? '-limb' : ''}${stripe ? '-striped' : ''}${hide ? '-hide' : ''}${shell ? '-shell' : ''}`;
 }
+
+/** Out along the skin's own normal, and laid over: back along the body and down with its weight. */
+const SHELL_VERTEX = /* glsl */ `
+  vShell = aShell;
+  {
+    vec3 lie = vec3( 0.0, -0.55, -0.85 );
+    lie -= normal * dot( lie, normal );
+    transformed += ( normal * aShell * 0.8 + lie * aShell * aShell * 0.75 ) * aHide.x;
+  }`;
+
+/**
+ * Each hair is a cell of a grid laid on the skin: a height of its own, and thinner the further out.
+ * Dark at the root, where no light gets in, and pale at the tip.
+ */
+const SHELL_FRAGMENT = /* glsl */ `
+  if ( vHide.x < 0.0015 ) discard;
+  vec3 facing = abs( vCoatNormal );
+  vec2 on = facing.x > facing.y && facing.x > facing.z ? vec2( vCoatPos.y * 0.84 - vCoatPos.z * 0.54, vCoatPos.z * 0.84 + vCoatPos.y * 0.54 ) : facing.y > facing.z ? vCoatPos.xz : vCoatPos.xy;
+  // Longer the way it lies than it is wide, so it reads as strokes and not as a towel's loops.
+  float lock = texture2D( uCoat, on * vec2( 1.6, 0.5 ) ).r - 0.5;
+  on = on * vec2( ${HAIRS.toFixed(1)}, ${(HAIRS * 0.36).toFixed(1)} ) + ( texture2D( uCoat, on * 2.3 ).rg - 0.5 ) * 2.2;
+  vec2 cell = floor( on );
+  float hair = furHash( cell );
+  vec2 root = fract( on ) - 0.5 - ( vec2( furHash( cell + 7.1 ), furHash( cell + 3.7 ) ) - 0.5 ) * 0.4;
+  float tall = 0.45 + 0.55 * hair;
+  float thick = 0.62 * ( 1.0 - vShell / tall );
+  // Hairs finer than a pixel: as many of them as cover it, instead of a crawl of dots.
+  float blur = clamp( length( fwidth( on ) ) * 0.7, 0.0, 1.0 );
+  if ( vShell > tall || length( root ) > mix( thick, 0.75 * step( furHash( cell + floor( vShell * 14.0 ) ), 1.0 - vShell * 1.15 ), blur * blur ) ) discard;
+  diffuseColor.rgb *= mix( 0.58, 1.12, smoothstep( 0.0, 0.75, vShell ) ) * ( 1.0 + lock * 0.5 + ( furHash( cell + 1.9 ) - 0.5 ) * 0.3 * ( 1.0 - blur ) );`;
 
 /** Bands that wander, fork and taper to points down the flanks, and leave the underside alone. */
 const STRIPE_GLSL = /* glsl */ `
@@ -203,4 +246,4 @@ const STRIPE_GLSL = /* glsl */ `
   float band = sin( vCoatPos.z * uStripe.w + wander * 2.6 + vCoatPos.y * 7.0 * sign( vCoatPos.z ) );
   float flank = smoothstep( -0.75, 0.55, normalize( vCoatNormal ).y );
   float edge = mix( 1.0, 0.45, flank ) + ( coatHeight - 0.5 ) * 0.35;
-  diffuseColor.rgb = mix( diffuseColor.rgb, uStripe.rgb, 0.93 * smoothstep( edge - 0.12, edge + 0.12, band ) );`;
+  diffuseColor.rgb = mix( diffuseColor.rgb, uStripe.rgb, 0.93 * STRIPED * smoothstep( edge - 0.12, edge + 0.12, band ) );`;

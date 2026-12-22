@@ -7,8 +7,8 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { describe, expect, it } from 'vitest';
 
 import type { Coat } from './coat.js';
-import { coatHeight } from './coat.js';
-import { dressModel } from './dressModel.js';
+import { SHELLS, coatHeight } from './coat.js';
+import { dressModel, furLayers } from './dressModel.js';
 
 const MODELS = new URL('../../public/models/', import.meta.url);
 function load(url: string): Promise<THREE.Group> {
@@ -74,7 +74,61 @@ describe('a dressed animal', () => {
         shades.add(shade);
       }
     });
-    expect(shades.size).toBeGreaterThan(20);
+    expect(shades.size).toBeGreaterThan(200);
+  });
+
+  it('is one mesh with a coat over it, rounder than the file, and only the skin where hair is not drawn', async () => {
+    const count = (o: THREE.Object3D): number[] => {
+      const out: number[] = [];
+      o.traverse((n) => n instanceof THREE.SkinnedMesh && out.push(n.geometry.getIndex()!.count / 3));
+      return out;
+    };
+    const file = await load('/models/bear.glb');
+    const triangles = count(file).reduce((a, b) => a + b, 0);
+    const lite = clone(file);
+    dressModel(lite, 'bear', 'lite');
+    expect(count(lite)).toHaveLength(1);
+    expect(count(lite)[0]).toBeLessThanOrEqual(triangles);
+    dressModel(file, 'bear', 'full');
+    const [skinned, hair] = count(file);
+    expect(skinned).toBeGreaterThan(triangles * 3.5);
+    expect(hair).toBe(skinned);
+    const fur = file.getObjectByName('fur') as THREE.SkinnedMesh<THREE.InstancedBufferGeometry>;
+    // The first half of the layers spans the whole depth, or a bear loses its outline as it walks off.
+    const shells = fur.geometry.getAttribute('aShell').array.slice(0, SHELLS / 2);
+    expect(Math.max(...shells)).toBe(1);
+    // Hair on the animals that have it, and on no other.
+    const frog = await load('/models/frog.glb');
+    dressModel(frog, 'frog', 'full');
+    expect(frog.getObjectByName('fur')).toBeUndefined();
+  });
+
+  it.each(['frog', 'dragon', 'raptor', 'kangaroo'])('%s has no threads hanging where its hidden legs were', async (id) => {
+    const scene = await load(`/models/${id}.glb`);
+    dressModel(scene, id);
+    const mesh = scene.getObjectByProperty('type', 'SkinnedMesh') as THREE.SkinnedMesh;
+    const lower = mesh.skeleton.bones.map((b) => /^(shin|foot)/.test(b.name));
+    const leg = mesh.skeleton.bones.map((b) => /^(thigh|shin|foot)/.test(b.name));
+    const index = mesh.geometry.getAttribute('skinIndex');
+    const weight = mesh.geometry.getAttribute('skinWeight');
+    let torn = 0;
+    for (let i = 0; i < index.count; i++) {
+      let [down, all] = [0, 0];
+      for (let k = 0; k < 4; k++) {
+        if (lower[index.getComponent(i, k)]) down += weight.getComponent(i, k);
+        if (leg[index.getComponent(i, k)]) all += weight.getComponent(i, k);
+      }
+      if (down > 0.31 && all < 0.999) torn++;
+    }
+    expect(torn).toBe(0);
+  });
+
+  it('draws every layer of hair within reach, half across a clearing and none beyond', () => {
+    expect(furLayers(1, true)).toBe(SHELLS);
+    expect(furLayers(1, false)).toBe(SHELLS / 2);
+    expect(furLayers(8, true)).toBe(SHELLS / 2);
+    expect(furLayers(8, false)).toBe(0);
+    expect(furLayers(20, true)).toBe(0);
   });
 
   it('is painted once for everybody who wears it, and each has eyes of their own', async () => {

@@ -36,6 +36,10 @@ export class YowieView {
     return this.group.visible ? (this.avatar?.takeFootfalls() ?? 0) : 0;
   }
 
+  setFur(layers: number): void {
+    this.avatar?.setFur(layers);
+  }
+
   update(entities: readonly EntitySnapshot[], dt: number, eye: THREE.Vector3): void {
     const it = entities.find((e) => e.kind === 'body' && e.gadgetId === 'yowie' && e.y > -60);
     this.group.visible = it !== undefined;

@@ -4400,3 +4400,17 @@ the canvas keeps nothing after a frame is shown. Names and role rings are left o
 
 The human was removed (owner, 2026-12-22): 15 animals. The Hunt's survivors and Conversion Duel's prey are raccoons
 (`SURVIVOR_ANIMAL`, `setSpecies`); a profile that wore the human loads as a kangaroo. Older sections still say human.
+
+"Gerçek hali gibi olsun" (owner, same day): the coats are the animals' own, from photographs.
+
+- `render/hides.ts` colours every vertex by where it is on the body: back, flank and belly, then each species'
+  marks. `AnimalVisual`'s colours are the same ones, since the hands, menus and stand-in body use them.
+- `render/refine.ts` welds the sculpt's four parts into one mesh and, at `full` detail, cuts each triangle in four
+  on the curve of its corners. A headset and the low tier get `lite`: same colours and eyes, the file's triangles.
+- Hair is 14 instanced layers (`fur` mesh), half of them past 3.5 m, none past 10; `furLayers`. Never in VR.
+- The tiger's head is turned in its sculpt, so faces are measured along the head and not along the body.
+- **A shrunk leg bone leaves threads**: a vertex only partly on a shin or a foot hung between the two. It goes wholly
+  to the leg now. Snapping the thighs as well opened a hole at the kangaroo's tail.
+- **The yowie never got its sculpt in the game**: `upgradeToModel` asked whether the avatar was a player's. It asks
+  whether it is still in the scene.
+- What is left is the sculpts' shapes (a bear, a panda and a lion standing upright); new ones need a Meshy key.
