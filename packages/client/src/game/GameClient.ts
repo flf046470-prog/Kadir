@@ -58,7 +58,7 @@ import { AssetLibrary } from '../render/AssetLibrary.js';
 import { Vignette } from '../render/Vignette.js';
 import { EYE_COVER_START, eyeCoverFor } from '../platform/vr/comfort.js';
 import { LevelRenderer } from '../render/LevelRenderer.js';
-import { practiceLevelFor } from './practice.js';
+import { practiceLevelFor, practiceSeed } from './practice.js';
 import { drawsFrame } from './backdrop.js';
 import { PhotoCamera, photoFileName, photoPixelRatio } from './photoMode.js';
 import { ViewHands, placedHandClosed } from './firstPerson.js';
@@ -253,6 +253,8 @@ export class GameClient {
   private weather: WeatherView;
   /** Practice rounds played: the server counts a room's, nobody counts these. */
   private soloRounds = 0;
+  /** Added to a practice round's number for its seed: the store capture's way to another start. */
+  seedOffset = 0;
   private vineGrips: VineGrip[] = [];
   private readonly lastVine = new Map<string, number>();
   private interpolation = new InterpolationBuffer();
@@ -862,8 +864,9 @@ export class GameClient {
       this.useLevel(practiceLevelFor(levelId, listLevels().map((l) => l.id), this.level.id));
     }
     this.modeId = modeId;
+    const seed = practiceSeed(this.soloRounds + this.seedOffset);
     this.setSky(skyAt(this.level.id, this.soloRounds++, modeId));
-    this.sim = new Simulation({ level: this.level, modeId, seed: 1234 });
+    this.sim = new Simulation({ level: this.level, modeId, seed });
     this.bodyMotion.reset();
     this.sceneMotion.reset();
     this.bots = [];
@@ -879,7 +882,7 @@ export class GameClient {
     for (let i = 0; i < botCount; i++) {
       const id = `bot${i}`;
       this.sim.addPlayer({ id, name: botName(i), animalId: BOT_ANIMALS[i % BOT_ANIMALS.length] as string });
-      this.bots.push(new Bot(id, { skill: 0.45 + (i % 4) * 0.15, seed: 900 + i * 17 }));
+      this.bots.push(new Bot(id, { skill: 0.45 + (i % 4) * 0.15, seed: seed - 334 + i * 17 }));
       this.addRemote({
         id,
         name: botName(i),

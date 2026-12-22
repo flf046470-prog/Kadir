@@ -257,6 +257,13 @@ const LAND_GLSL = /* glsl */ `
     return mix( mix( landHash( i ), landHash( i + vec2( 1.0, 0.0 ) ), f.x ),
                 mix( landHash( i + vec2( 0.0, 1.0 ) ), landHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
   }
+  /** Noise at three sizes at once, for anything with an edge that has to look grown or broken. */
+  float landRough( vec2 p ) {
+    #ifdef LAND_LITE
+      return landNoise( p );
+    #endif
+    return landNoise( p ) * 0.55 + landNoise( p * 2.3 + 4.7 ) * 0.29 + landNoise( p * 5.1 + 9.2 ) * 0.16;
+  }
   vec3 landDetail( inout vec3 color ) {
     vec3 lean = vec3( 0.0 );
     #ifdef LAND_FOREST
@@ -266,8 +273,8 @@ const LAND_GLSL = /* glsl */ `
       float radius = length( vLand.xz );
       vec2 p = vec2( atan( vLand.x, vLand.z ) * 190.0, vLand.y * 1.3 + radius * 0.75 ) / 7.5;
       float seen = 1.0 - smoothstep( 0.4, 1.3, length( vec2( length( dFdx( vLand ) ), length( dFdy( vLand ) ) ) ) / 7.5 );
-      // Leaves, so that no crown has a clean edge.
-      p += ( vec2( landNoise( p * 2.7 ), landNoise( p * 2.7 + 31.0 ) ) - 0.5 ) * 0.7;
+      // Branches and leaves, so that no crown has a clean edge: without them the hills were tiled.
+      p += ( vec2( landRough( p * 1.3 ), landRough( p * 1.3 + 31.0 ) ) - 0.5 ) * 1.5;
       vec2 cell = floor( p );
       float nearest = 9.0;
       vec2 toward = vec2( 0.0 );
@@ -277,30 +284,42 @@ const LAND_GLSL = /* glsl */ `
         float h = landHash( c );
         vec2 d = c + vec2( h, landHash( c + 17.3 ) ) - p;
         // Trees are not all one size.
-        float reach = dot( d, d ) / ( 0.45 + 0.9 * landHash( c + 5.1 ) );
+        float reach = dot( d, d ) / ( 0.3 + 1.2 * landHash( c + 5.1 ) );
         if ( reach < nearest ) { nearest = reach; toward = d; who = h; }
       }
-      float crown = 1.0 - smoothstep( 0.1, 0.75, nearest );
-      float lit = smoothstep( -0.55, 0.45, -toward.y );
-      float leaves = landNoise( p * 5.0 );
+      float crown = 1.0 - smoothstep( 0.02, 0.6, nearest );
+      float lit = smoothstep( -0.7, 0.6, -toward.y );
+      float leaves = landRough( p * 4.0 );
+      // Gaps in the canopy, where it is dark to the ground, and stands of older and younger trees.
+      float gap = smoothstep( 0.58, 0.8, landRough( p * 0.55 + 7.0 ) );
       float stand = landNoise( vLand.xz / 55.0 ) * 0.6 + landNoise( vLand.xz / 19.0 ) * 0.4;
-      vec3 leaf = color * mix( vec3( 0.8, 0.88, 0.76 ), vec3( 1.22, 1.1, 0.86 ), fract( who * 7.7 ) );
-      leaf *= mix( 0.5, 1.05, crown ) * mix( 0.62, 1.22, lit ) * mix( 0.82, 1.14, leaves );
+      vec3 leaf = color * mix( vec3( 0.7, 0.84, 0.72 ), vec3( 1.3, 1.12, 0.78 ), fract( who * 7.7 ) );
+      leaf *= mix( 0.62, 1.08, crown ) * mix( 0.78, 1.14, lit ) * mix( 0.5, 1.5, leaves ) * mix( 1.0, 0.5, gap );
       color = mix( color * 0.84, leaf, seen ) * mix( 0.68, 1.16, stand );
+      lean = vec3( toward.x, 0.0, -toward.x ) * 0.35 * seen;
     #endif
     #ifdef LAND_SNOW
       // Snow lies in the gullies and on the ledges; the ribs between them are bare rock, broken by
       // ledges that run across. Both are bent by a slower noise, or they hang in straight drips.
       float around = atan( vLand.x, vLand.z ) * 190.0;
-      vec2 bend = vec2( landNoise( vec2( around, vLand.y ) / 34.0 ), landNoise( vec2( around, vLand.y ) / 34.0 + 9.0 ) ) - 0.5;
-      vec2 f = vec2( around, vLand.y ) + bend * 46.0;
-      float rib = 1.0 - abs( landNoise( vec2( f.x / 13.0, f.y / 31.0 ) ) * 2.0 - 1.0 );
-      rib = rib * 0.6 + ( 1.0 - abs( landNoise( vec2( f.x / 4.6 + f.y / 11.0, f.y / 12.0 ) ) * 2.0 - 1.0 ) ) * 0.4;
-      float ledge = landNoise( vec2( f.x / 17.0, f.y / 2.4 ) );
+      vec2 f = vec2( around, vLand.y );
+      vec2 bend = vec2( landRough( f / 34.0 ), landRough( f / 34.0 + 9.0 ) ) - 0.5;
+      f += bend * 40.0;
+      // Ribs within ribs: one size of them, however bent, is the pattern of a zebra.
+      float rib = 0.0;
+      float share = 0.5;
+      vec2 r = vec2( f.x / 15.0, f.y / 40.0 );
+      for ( int i = 0; i < 4; i++ ) {
+        rib += ( 1.0 - abs( landNoise( r ) * 2.0 - 1.0 ) ) * share;
+        share *= 0.52;
+        r = r * 2.17 + 3.1;
+      }
+      float ledge = landRough( vec2( f.x / 17.0, f.y / 2.4 ) );
+      float grit = landRough( f / 1.6 );
       float flatness = normalize( vLandNormal ).y;
-      float bare = rib * 0.75 + ledge * 0.35 - flatness * 0.55 + landNoise( vLand.xz / 60.0 ) * 0.25;
-      float snow = 1.0 - smoothstep( 0.36, 0.5, bare );
-      vec3 rock = vec3( 0.12, 0.13, 0.15 ) * mix( 0.55, 1.55, ledge );
+      float bare = rib * 0.75 + ledge * 0.3 + grit * 0.22 - flatness * 0.5 + ( landNoise( vLand.xz / 60.0 ) - 0.5 ) * 0.3;
+      float snow = 1.0 - smoothstep( 0.4, 0.62, bare );
+      vec3 rock = vec3( 0.15, 0.165, 0.19 ) * mix( 0.6, 1.5, ledge ) * mix( 0.75, 1.25, grit );
       color = mix( rock, vec3( 0.72, 0.79, 0.88 ) * mix( 1.06, 0.8, rib ), snow );
       lean = vec3( rib - 0.5, 0.0, 0.5 - rib ) * 0.7;
     #endif
@@ -326,14 +345,15 @@ export class DistantLand {
   /** How far the camera must see to show the whole ring from anywhere on the map. */
   readonly reach: number;
 
-  constructor(level: LevelDef) {
+  /** `lite` gives each edge one size of noise instead of three: what a headset draws, twice a frame. */
+  constructor(level: LevelDef, lite = false) {
     const frame = distantLandFrame(level);
     const base = DISTANT_LAND_STYLES[level.id] ?? FALLBACK;
     const style = { ...base, height: Math.max(base.height, frame.minPeak) };
     const geometry = distantLandGeometry(frame, style, seedFor(level.id));
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
     material.onBeforeCompile = (shader) => {
-      shader.defines = { ...shader.defines, [LAND_DEFINE[style.shape]]: '' };
+      shader.defines = { ...shader.defines, [LAND_DEFINE[style.shape]]: '', ...(lite ? { LAND_LITE: '' } : {}) };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nvarying vec3 vLandNormal;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position;\nvLandNormal = normal;');
@@ -355,7 +375,7 @@ export class DistantLand {
         #endif`,
       );
     };
-    material.customProgramCacheKey = () => `distant-land:${style.shape}`;
+    material.customProgramCacheKey = () => `distant-land:${style.shape}:${lite}`;
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.name = 'distant-land';
     this.mesh.castShadow = false;

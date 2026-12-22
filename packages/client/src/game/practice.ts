@@ -1,4 +1,14 @@
 /**
+ * The seed of a practice round: where everybody starts and what the bots do with their turn.
+ *
+ * It was one number for every round, so "Play again" played the same arrangement again, for good.
+ * The first round of a session keeps it, which is the round the browser checks know.
+ */
+export function practiceSeed(round: number): number {
+  return 1234 + round * 7919;
+}
+
+/**
  * Which map a practice round plays.
  *
  * Practice used to play whatever map was loaded, and nothing offline ever loaded another: the map

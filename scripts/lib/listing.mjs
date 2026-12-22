@@ -502,7 +502,7 @@ export async function seekPlayers(page, steering, { maxSeconds = 30 } = {}) {
  * Returns the frame and how many players are in it, so a caller can tell a shot with nobody in it
  * from a good one: a run stuck against a ledge for its whole search used to hand back rock.
  */
-export async function captureBestHeldFrame(page, size, candidates = 6, log = () => {}) {
+export async function captureBestHeldFrame(page, size, candidates = 6, log = () => {}, { needsSomebody = false } = {}) {
   const small = page.viewportSize();
   const step = (ms) => page.evaluate((t) => window.__kcTime.step(t), ms);
   const steering = new Steering(page);
@@ -512,6 +512,8 @@ export async function captureBestHeldFrame(page, size, candidates = 6, log = () 
     await steering.calibrate();
     const found = await seekPlayers(page, steering);
     log(`    found somebody ${found === null ? 'never' : `after ${found.toFixed(1)} s`} (look ${steering.radPerPx.toFixed(4)} rad/px)`);
+    // Walled off from everybody: six frames of the wall are ten minutes, and another round is one.
+    if (found === null && needsSomebody) return null;
     await page.keyboard.down('ShiftLeft');
     await page.keyboard.down('KeyW');
     for (let c = 0; c < candidates; c++) {

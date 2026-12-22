@@ -92,7 +92,7 @@ const KEY_ART = [
  * judgement about them.
  */
 /** Rounds to try before giving up on a shot with another player in it. */
-const ATTEMPTS = 3;
+const ATTEMPTS = 6;
 const SHOTS = [
   // Maps as on Steam, chosen by measured share of time with somebody close and in sight
   // (CLAUDE.md, "Which map a screenshot is shot on is measured"). Meta wants first-person shots and
@@ -229,12 +229,14 @@ for (const shot of SHOTS.filter((s) => ONLY === null || s.file.startsWith(ONLY))
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
     await pinStoreQuality(context, shot.view);
     await context.addInitScript(timeControlSource());
+    // A practice round's seed is its number, so a new page would start the same round again.
+    await context.addInitScript(`window.__kcRound = ${attempt}`);
     const page = await context.newPage();
     page.setDefaultTimeout(180_000);
     try {
       await enterMatch(page, base, shot.mode, problem, shot.map, { held: true });
       if (!(await rollPastCountdown(page))) problem(`${shot.mode} on ${shot.map}: the round never left its countdown`);
-      const taken = await captureBestHeldFrame(page, SHOT_SIZE, 6, console.log);
+      const taken = await captureBestHeldFrame(page, SHOT_SIZE, 6, console.log, { needsSomebody: attempt < ATTEMPTS - 1 });
       if (taken && (!best || taken.score > best.score)) best = taken;
     } catch (error) {
       console.log(`    attempt ${attempt + 1}: ${String(error).split('\n')[0]}`);

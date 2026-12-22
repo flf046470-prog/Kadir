@@ -4382,7 +4382,9 @@ Carved, never built out; tops are the box's tops. The edge walls take the same c
   nothing, so it keeps `DRIP_CLEAR` (5 m) of air under its whole root. `columnGeometry` draws rock cylinders.
   All of it is in the one mesh a surface: jungle 78k triangles full, 27k in a headset.
 - `DistantLand`'s `LAND_GLSL` puts treetops, snow and rock ribs, or strata on the ring, worked out in the shader
-  round the ring and up the slope. Laid on the plan, each crown on a steep hill was drawn out into a scale.
+  round the ring and up the slope. Laid on the plan, each crown on a steep hill was drawn out into a scale; and with one size of noise the
+  forest was tiled and the snow a zebra, so edges use `landRough` (three sizes, one in a headset: `LAND_LITE`).
+- Practice was the same round for ever: one seed. `practiceSeed(round)`; the first of a session is still 1234.
 - `LevelBuilder.boulder` is what a map's loose rocks are made of: grey ones stood in the red gorge.
 
 ## Photo mode

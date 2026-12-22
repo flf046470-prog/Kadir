@@ -183,7 +183,7 @@ export class LevelRenderer {
     private readonly assets?: AssetLibrary,
   ) {
     this.buildBackdrop();
-    this.distantLand = new DistantLand(this.level);
+    this.distantLand = new DistantLand(this.level, treeDetailFor(profile.foliageBudget) === 'lite');
     this.group.add(this.distantLand.mesh);
     this.buildColliders();
     this.buildProps();

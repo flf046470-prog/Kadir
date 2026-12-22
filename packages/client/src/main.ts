@@ -449,6 +449,7 @@ async function main(): Promise<void> {
       const hooks = window as unknown as {
         __kcView?: () => unknown;
         __kcHideSelf?: (hidden: boolean) => void;
+        __kcRound?: number;
         __kcSelf?: () => unknown;
         __kcVr?: () => unknown;
         __kcEndRound?: () => void;
@@ -456,6 +457,7 @@ async function main(): Promise<void> {
         __kcContactShadows?: (enabled: boolean) => unknown;
         __kcSky?: (sky: unknown) => void;
       };
+      if (game && hooks.__kcRound) game.seedOffset = hooks.__kcRound;
       hooks.__kcView = () => game?.captureView() ?? null;
       hooks.__kcHideSelf = (hidden) => game?.setSelfVisible(!hidden);
       hooks.__kcSelf = () => game?.selfView() ?? null;
