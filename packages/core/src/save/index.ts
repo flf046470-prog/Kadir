@@ -87,6 +87,7 @@ export function migrateProfile(input: unknown, playerId: string, name = 'Roo'): 
     friendRequestsOut: uniqueStrings(raw.friendRequestsOut, []),
     // Absent before easter eggs; an empty list is right for every older save.
     secretsFound: uniqueStrings(raw.secretsFound, []),
+    crates: crateState(raw.crates),
     events: eventRecords(raw.events),
   };
 
@@ -114,6 +115,13 @@ export function migrateProfile(input: unknown, playerId: string, name = 'Roo'): 
   // inventory forever, silently occupying a slot the player cannot fill.
   profile.ownedGadgets = profile.ownedGadgets.filter((id) => getGadget(id) !== undefined);
   return profile;
+}
+
+/** Absent on every save written before crates; a count that is not one is none. */
+function crateState(value: unknown): PlayerProfile['crates'] {
+  const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const count = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+  return { unopened: count(raw.unopened), rounds: count(raw.rounds), opened: count(raw.opened), dry: count(raw.dry) };
 }
 
 /**

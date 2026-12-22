@@ -65,7 +65,7 @@ export function cosmeticsForSlot(slot: CosmeticSlot): CosmeticDef[] {
  * thing someone will eventually "fix" back. `rarity` survives as what it always should have
  * been: a label describing how flashy something looks, not how much it costs.
  */
-function cosmetic(
+export function cosmetic(
   id: string,
   name: string,
   slot: CosmeticSlot,
@@ -181,9 +181,9 @@ export const SEASON_ONE_COSMETICS: CosmeticDef[] = [
  * moderator who is one no longer is out of it at the next door.
  */
 export const MODERATOR_COSMETICS: CosmeticDef[] = [
-  cosmetic('skin_aurora', 'Aurora', 'skin', 'epic', 'aurora', 0x35e0a8, { unlock: 'moderator' }),
-  cosmetic('skin_magma', 'Magma', 'skin', 'epic', 'magma', 0xff5a1c, { unlock: 'moderator' }),
-  cosmetic('skin_nebula', 'Nebula', 'skin', 'epic', 'nebula', 0x8a5cff, { unlock: 'moderator' }),
+  cosmetic('skin_aurora', 'Aurora', 'skin', 'legendary', 'aurora', 0x35e0a8, { unlock: 'moderator' }),
+  cosmetic('skin_magma', 'Magma', 'skin', 'legendary', 'magma', 0xff5a1c, { unlock: 'moderator' }),
+  cosmetic('skin_nebula', 'Nebula', 'skin', 'legendary', 'nebula', 0x8a5cff, { unlock: 'moderator' }),
 ];
 
 registerCosmetics(LAUNCH_COSMETICS);

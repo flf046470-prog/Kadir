@@ -508,6 +508,160 @@ const RECIPES: Record<string, Recipe> = {
     };
   },
 
+  // --- Out of a crate (`content/crates.ts`) ---
+
+  // A swagman's felt hat with corks on strings round the brim, which swing as the wearer hops.
+  cork: (kit, c) => {
+    const node = new THREE.Group();
+    const felt = kit.mat(c.main, { roughness: 0.95 });
+    const profile = [[0, 0.17], [0.075, 0.172], [0.115, 0.15], [0.135, 0.1], [0.15, 0.03], [0.2, 0.012], [0.255, 0.02], [0.285, 0.042], [0.288, 0.034], [0.255, 0.006], [0.15, -0.002]];
+    const crown = kit.mesh(kit.geo(new THREE.LatheGeometry(profile.toReversed().map(([x, y]) => new THREE.Vector2(x, y)), 28)), felt);
+    crown.scale.set(1, 1, 1.08);
+    const band = kit.mesh(kit.geo(new THREE.CylinderGeometry(0.139, 0.152, 0.03, 24, 1, true)), kit.mat(shade(c.main, -0.22), { side: THREE.DoubleSide }), 0, 0.045, 0);
+    band.scale.set(1.01, 1, 1.09);
+    node.add(crown, band);
+    const string = kit.geo(new THREE.CylinderGeometry(0.0018, 0.0018, 0.085, 4));
+    const cork = kit.geo(new THREE.CylinderGeometry(0.011, 0.0135, 0.034, 8));
+    const twine = kit.mat(0xcfc4ae);
+    const bark = kit.mat(c.accent, { roughness: 0.9 });
+    const hung: THREE.Group[] = [];
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + 0.35;
+      const line = new THREE.Group();
+      line.position.set(Math.sin(a) * 0.278, 0.036, Math.cos(a) * 0.3);
+      line.add(kit.mesh(string, twine, 0, -0.042, 0), kit.mesh(cork, bark, 0, -0.1, 0));
+      hung.push(line);
+      node.add(line);
+    }
+    return {
+      node,
+      handNodes: [],
+      animate: ({ time, speed }) => {
+        const swing = 0.05 + Math.min(0.5, speed * 0.05);
+        for (let i = 0; i < hung.length; i++) hung[i]?.rotation.set(Math.sin(time * 6.2 + i * 1.9) * swing - Math.min(0.35, speed * 0.03), 0, Math.cos(time * 5.1 + i * 2.3) * swing * 0.7);
+      },
+    };
+  },
+
+  // Embers where the wearer ran: they leave the ground bright, rise, and go out.
+  ember: (kit, c) => {
+    const node = new THREE.Group();
+    const lifetime = 1.1;
+    const history = new TrailHistory(30, 0.14, lifetime);
+    const spark = kit.geo(new THREE.OctahedronGeometry(0.03));
+    const hot = new THREE.Color(0xfff0b0);
+    const warm = new THREE.Color(c.main);
+    const sparks = Array.from({ length: 30 }, () => {
+      const m = kit.basic({ color: c.main, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+      const mesh = kit.mesh(spark, m);
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      node.add(mesh);
+      return { mesh, m };
+    });
+    const local = new THREE.Vector3();
+    return {
+      node,
+      handNodes: [],
+      animate: ({ origin, dt, speed }) => {
+        history.step(origin, dt, speed > 1.2);
+        node.updateWorldMatrix(true, false);
+        for (const [i, { mesh, m }] of sparks.entries()) {
+          const point = history.points[i];
+          mesh.visible = point !== undefined;
+          if (!point) continue;
+          const life = point.age / lifetime;
+          // Scattered by where it was dropped, so each keeps its own path while it rises.
+          const at = point.position.x * 12.9 + point.position.z * 78.2;
+          toLocal(node, point.position, local);
+          mesh.position.set(local.x + Math.sin(at + life * 4) * 0.12, local.y + 0.08 + life * (0.4 + 0.35 * Math.abs(Math.sin(at * 3))), local.z + Math.cos(at * 1.7 + life * 3) * 0.12);
+          mesh.scale.setScalar((1 - life) * (0.7 + 0.6 * Math.abs(Math.sin(at * 5))));
+          m.color.copy(hot).lerp(warm, Math.min(1, life * 2.2)).multiplyScalar(1.6);
+          m.opacity = 1 - life * life;
+        }
+      },
+    };
+  },
+
+  // A cockatoo's wings, folded along the back: three rows of feathers, yellow under the longest.
+  wings: (kit, c) => {
+    const node = new THREE.Group();
+    const quill = (length: number, width: number): THREE.BufferGeometry => {
+      const g = new THREE.ExtrudeGeometry(leafShape(length, width), { depth: 0.004, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.002, bevelSegments: 1, curveSegments: 5 });
+      return kit.geo(g);
+    };
+    const white = [kit.mat(c.main, { roughness: 0.8, side: THREE.DoubleSide }), kit.mat(shade(c.main, -0.07), { roughness: 0.8, side: THREE.DoubleSide })];
+    const yellow = kit.mat(c.accent, { roughness: 0.8, side: THREE.DoubleSide });
+    const rows = [
+      { count: 7, geometry: quill(0.5, 0.13), material: (i: number) => (i < 5 ? white[i % 2] : yellow) },
+      { count: 6, geometry: quill(0.32, 0.12), material: (i: number) => white[i % 2] },
+      { count: 5, geometry: quill(0.17, 0.1), material: (i: number) => white[(i + 1) % 2] },
+    ];
+    const wings: THREE.Group[] = [];
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Group();
+      wing.position.set(side * 0.03, 0.12, 0.01);
+      for (const [r, row] of rows.entries()) {
+        for (let i = 0; i < row.count; i++) {
+          const t = i / (row.count - 1);
+          const feather = kit.mesh(row.geometry, row.material(i) as THREE.Material, side * (0.02 + t * 0.15), 0.03 + t * 0.09, -0.02 - r * 0.014 - i * 0.003);
+          // Hanging: the inner ones straight down, the outer ones fanned away from the body.
+          feather.rotation.set(-0.42, 0, Math.PI + side * (0.02 + t * 0.62));
+          wing.add(feather);
+        }
+      }
+      wings.push(wing);
+      node.add(wing);
+    }
+    return {
+      node,
+      handNodes: [],
+      // Settled on the ground, open in the air.
+      animate: ({ time, grounded, dt }) => {
+        for (const [i, wing] of wings.entries()) {
+          const side = i === 0 ? -1 : 1;
+          const open = grounded ? 0.12 + Math.sin(time * 1.6) * 0.03 : 0.85 + Math.sin(time * 14) * 0.3;
+          const now = Math.abs(wing.rotation.z);
+          wing.rotation.z = side * (now + (open - now) * Math.min(1, dt * 9));
+          wing.rotation.y = side * 0.25;
+        }
+      },
+    };
+  },
+
+  // The Southern Cross, turning slowly over the head on a thread of light.
+  cross: (kit, c) => {
+    const node = new THREE.Group();
+    const sky = new THREE.Group();
+    sky.position.y = 0.42;
+    const point = kit.geo(new THREE.ExtrudeGeometry(star(1, 0.42, 7), { depth: 0.25, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.16, bevelSegments: 1 }));
+    // Where the five of them stand on the flag, brightest at the foot.
+    const places = [[0, -0.15, 0.036], [0, 0.15, 0.03], [-0.1, 0.03, 0.031], [0.095, 0.05, 0.029], [0.045, -0.035, 0.017]] as const;
+    const stars = places.map(([x, y, size], i) => {
+      const m = kit.mat(i === 1 ? c.accent : c.main, { emissive: i === 1 ? c.accent : c.main, emissiveIntensity: 0.7, roughness: 0.3 });
+      const mesh = kit.mesh(point, m, x, y, 0);
+      mesh.scale.setScalar(size);
+      sky.add(mesh);
+      return { mesh, m, size };
+    });
+    const ring = kit.mesh(kit.geo(new THREE.TorusGeometry(0.2, 0.003, 5, 48)), kit.basic({ color: c.main, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+    sky.add(ring);
+    node.add(sky);
+    return {
+      node,
+      handNodes: [],
+      animate: ({ time }) => {
+        sky.rotation.y = time * 0.7;
+        sky.position.y = 0.42 + Math.sin(time * 1.4) * 0.015;
+        for (const [i, { mesh, m, size }] of stars.entries()) {
+          const twinkle = 0.75 + 0.25 * Math.sin(time * 3.1 + i * 2.4);
+          mesh.scale.setScalar(size * (0.85 + twinkle * 0.2));
+          m.emissiveIntensity = 0.2 + twinkle * 0.6;
+        }
+      },
+    };
+  },
+
   // --- Season 1: earned cosmetics, each its own object (cosmetics.test.ts holds that) ---
 
   // A beanie with a two-blade propeller that idles on the ground and spins up in the air.

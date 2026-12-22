@@ -234,6 +234,66 @@ export const FURS: Readonly<Record<string, Fur>> = {
       c.over(0x6a4210, at.bone('head', 'jaw') * near(at.p, face.nose, 0.1) * 0.5);
     },
   },
+  brindle: {
+    ground: [0x5f3b20, 0x94623a, 0xd8bd96],
+    length: 0.012,
+    paint(at, face, c) {
+      const { p, bone } = at;
+      redFace(at, face, c, 0xc9a57c, 0x2a1a10);
+      points(at, c, 0x8a5a34, 0x1c120c, 0xd8bd96, 0x7d5230);
+      // Thin, broken, dark licks that lean with the hair and never quite meet.
+      const lick = Math.sin((p.y * 0.8 - p.z * 0.6) * 95 + (mark(21, p, 0.16) - 0.5) * 9);
+      c.over(0x1c120c, bone('spine', 'hips', 'tail', 'thigh', 'arm') * (1 - at.belly) * ramp(lick, 0.2, 0.75) * ramp(mark(22, p, 0.05), 0.36, 0.6) * 0.9);
+    },
+  },
+  zebra: {
+    ground: [0xf0ece4, 0xf0ece4, 0xf6f3ec],
+    length: 0.012,
+    paint(at, face, c) {
+      const { p, bone } = at;
+      const head = bone('head', 'jaw');
+      const wander = (mark(23, p, 0.22) - 0.5) * 2.6;
+      const body = Math.sin((p.y - p.z * 0.55) * 58 + wander);
+      const rings = Math.sin(p.y * 92 + wander * 0.6);
+      c.over(0x141210, bone('spine', 'hips', 'thigh', 'tail') * (1 - at.belly * 0.9) * ramp(body, -0.05, 0.2));
+      c.over(0x141210, bone('arm', 'shin', 'foot') * ramp(rings, 0.0, 0.25));
+      c.over(0x141210, head * ramp(Math.sin((p.y + p.z * 0.5) * 105 + wander * 0.5), 0.1, 0.4));
+      c.over(0x141210, head * near(p, face.nose, 0.12) * 0.95);
+    },
+  },
+  galah: {
+    ground: [0x8d949c, 0xa7adb3, 0xe27f99],
+    length: 0.02,
+    iris: 0x7a3a3a,
+    paint(at, face, c) {
+      // The cockatoo's: grey over the back, rose from the cheeks down, a pale cap.
+      const { p, bone } = at;
+      const head = bone('head', 'jaw');
+      c.over(0xe27f99, head * ramp(face.eyes.y - p.y, -0.03, 0.03));
+      c.over(0xf3cdd4, head * ramp(p.y - face.eyes.y, 0.0, 0.06));
+      c.over(0xd9718c, bone('spine') * ramp(at.n.z, -0.1, 0.4) * ramp(p.y, 0.55, 0.8));
+      c.over(0xc7ccd0, bone('hips') * ramp(-at.n.z, 0.2, 0.7) * 0.7);
+      c.over(0x6b727a, bone('tail') * ramp(p.y, 0.45, 0.1) + at.accent * bone('arm') * 0.9);
+    },
+  },
+  opal: {
+    ground: [0x10202c, 0x1b3a4c, 0x3f7f8c],
+    length: 0.009,
+    metal: 0.35,
+    iris: 0xf0a040,
+    paint(at, face, c) {
+      // Black opal: flakes of green, blue, violet and fire, each with an edge, in the dark stone.
+      const { p } = at;
+      const flake = (seed: number, size: number, from: number): number => ramp(mark(seed, p, size), from, from + 0.05);
+      c.over(0x0fa3a0, flake(31, 0.09, 0.56) * 0.9);
+      c.over(0x2d63d8, flake(32, 0.07, 0.6) * 0.9);
+      c.over(0x1fc46a, flake(33, 0.055, 0.63) * 0.9);
+      c.over(0x8b3fd0, flake(34, 0.06, 0.66) * 0.9);
+      c.over(0xf0702a, flake(35, 0.045, 0.68));
+      c.over(0xf7d04a, flake(36, 0.03, 0.7));
+      c.over(0x0a1218, at.bone('head', 'jaw') * near(p, face.nose, 0.1) * 0.6);
+    },
+  },
   aurora: {
     ground: [0x07141c, 0x0c222b, 0x123a3c],
     length: 0.028,
@@ -275,7 +335,7 @@ export function hideAt(fur: Fur, at: Place, face: Face): Hide {
   // The face is short-haired from the eyes forward, or the nose is lost in it.
   extra.fur *= 1 - 0.75 * head * ramp(p.z, face.eyes.z - 0.03, face.eyes.z + 0.03);
   const pad = near(p, face.nose, 0.045);
-  c.over(fur.iris === 0x9c4a48 ? 0xc48a80 : 0x120f0e, pad);
+  c.over(fur.iris === 0x9c4a48 ? 0xc48a80 : 0x120f0e, ramp(pad, 0.12, 0.42));
   extra.bare = Math.max(extra.bare, ramp(pad, 0.3, 0.7));
   // Skin round an eye is dark on every one of them.
   const rim = Math.hypot(Math.abs(p.x) - face.apart, p.y - face.eyes.y, (p.z - face.eyes.z) * 0.7);

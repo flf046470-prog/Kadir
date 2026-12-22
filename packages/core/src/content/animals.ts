@@ -1,8 +1,8 @@
 import type { FeelProfile } from '../player/config.js';
 import { clampFeelProfile } from '../player/config.js';
 
-export type Rarity = 'free' | 'common' | 'rare' | 'epic';
-export type UnlockKind = 'free' | 'purchase' | 'achievement' | 'season' | 'event' | 'moderator';
+export type Rarity = 'free' | 'common' | 'rare' | 'epic' | 'legendary';
+export type UnlockKind = 'free' | 'purchase' | 'achievement' | 'season' | 'event' | 'moderator' | 'crate';
 
 /** Purely visual description — the renderer builds a stylised low-poly body from these. */
 export interface AnimalVisual {

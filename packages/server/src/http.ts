@@ -1,8 +1,11 @@
+import { randomInt } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
+  buyCrate,
+  openCrate,
   claimDaily,
   claimSeasonRewards,
   dailyPreview,
@@ -365,6 +368,27 @@ async function handleApi(
     const body = await readJson(req);
     const outcome = deps.purchases.purchaseWithCoins(profile, String(body.itemId));
     await finishPurchase(deps, res, profile, outcome);
+    return;
+  }
+
+  if (path === '/api/crates/buy' && method === 'POST') {
+    if (!buyCrate(profile)) {
+      json(res, 409, { error: 'insufficient-coins' });
+      return;
+    }
+    await deps.accounts.save(profile);
+    json(res, 200, { crates: profile.crates, coins: profile.coins });
+    return;
+  }
+
+  if (path === '/api/crates/open' && method === 'POST') {
+    const draw = openCrate(profile, () => randomInt(2 ** 32) / 2 ** 32);
+    if (!draw) {
+      json(res, 409, { error: 'no-crate' });
+      return;
+    }
+    await deps.accounts.save(profile);
+    json(res, 200, { draw, crates: profile.crates, coins: profile.coins });
     return;
   }
 

@@ -70,6 +70,7 @@ describe('nothing in this game is sold', () => {
     for (const cosmetic of listCosmetics()) {
       expect(cosmetic.priceCents, cosmetic.id).toBe(0);
       if (isStarterCosmetic(cosmetic) || cosmetic.unlock === 'moderator') expect(cosmetic.priceCoins, cosmetic.id).toBe(0);
+      else if (cosmetic.unlock === 'crate') expect(cosmetic.priceCoins, cosmetic.id).toBe(-1);
       else {
         expect(cosmetic.unlock, cosmetic.id).toBe('season');
         expect(cosmetic.seasonId, cosmetic.id).toBeDefined();

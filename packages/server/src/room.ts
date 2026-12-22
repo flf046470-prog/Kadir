@@ -9,6 +9,7 @@ import {
   Rand,
   hashString,
   computeMatchAward,
+  countRoundForCrate,
   grantAward,
   applyMatchStats,
   recordSecret,
@@ -603,6 +604,7 @@ export class Room {
         xp: award.xp,
         achievements: unlocked.map((u) => u.def.id),
         challenges: challenges.map((c) => c.challenge.id),
+        ...(countRoundForCrate(client.profile, result.durationTicks / 60) ? { crate: true } : {}),
       };
       this.submitLeaderboard(result, client);
       await this.accounts.save(client.profile);

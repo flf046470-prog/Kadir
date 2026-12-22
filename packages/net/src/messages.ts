@@ -198,6 +198,8 @@ export interface RoundRewards {
   achievements: string[];
   /** Event challenges this round completed (`EventChallenge.id`). Absent on older servers. */
   challenges?: string[];
+  /** This round was the one that earned a crate. */
+  crate?: boolean;
 }
 
 export interface ServerChat {

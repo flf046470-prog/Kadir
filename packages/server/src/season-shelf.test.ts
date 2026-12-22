@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
-import { MemorySaveStore, SEASON_SHELF } from '@kc/core';
+import { CRATE_PRICE_COINS, MemorySaveStore, SEASON_SHELF } from '@kc/core';
 import type { ServerMessage } from '@kc/net';
 import type { EventProgress } from '@kc/core';
 import { AccountService } from './accounts.js';
@@ -146,5 +146,29 @@ describe('the profile answers with the events', () => {
       s.close();
       vi.useRealTimers();
     }
+  });
+});
+
+describe('a crate', () => {
+  it('is opened by the server, once, and what it held is on the account', async () => {
+    const s = await server();
+    const guest = await s.accounts.createGuest('Opener');
+    expect((await s.call(guest.token, '/api/crates/open', {})).body.error).toBe('no-crate');
+    const profile = await s.accounts.loadOrCreate(guest.playerId);
+    profile.coins = CRATE_PRICE_COINS + 7;
+    await s.accounts.save(profile);
+    const bought = await s.call(guest.token, '/api/crates/buy', {});
+    expect(bought.body).toMatchObject({ coins: 7, crates: { unopened: 1 } });
+    expect((await s.call(guest.token, '/api/crates/buy', {})).status).toBe(409);
+
+    // What the client sends with it changes nothing.
+    const opened = await s.call(guest.token, '/api/crates/open', { rarity: 'legendary', cosmeticId: 'skin_opal' });
+    const draw = opened.body.draw as { rarity: string; cosmeticId?: string; coins: number };
+    const after = await s.accounts.loadOrCreate(guest.playerId);
+    expect(after.crates).toMatchObject({ unopened: 0, opened: 1 });
+    expect(after.coins).toBe(7 + draw.coins);
+    if (draw.cosmeticId) expect(after.ownedCosmetics).toContain(draw.cosmeticId);
+    expect((await s.call(guest.token, '/api/crates/open', {})).status).toBe(409);
+    s.close();
   });
 });

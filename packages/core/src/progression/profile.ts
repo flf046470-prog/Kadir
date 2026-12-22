@@ -4,6 +4,8 @@ import { DEFAULT_LOADOUT, freeGadgetIds } from '../gadgets/catalog.js';
 import { listAnimals } from './../content/animals.js';
 import { isStarterCosmetic, listCosmetics } from './../content/cosmetics.js';
 import type { GadgetSlot } from '../gadgets/types.js';
+import { emptyCrates } from './crates.js';
+import type { CrateState } from './crates.js';
 import type { EventRecord } from './events.js';
 
 export const SAVE_VERSION = 3;
@@ -79,6 +81,9 @@ export interface PlayerProfile {
    */
   secretsFound: string[];
 
+  /** Crates earned and opened (`progression/crates.ts`). Written only by the server. */
+  crates: CrateState;
+
   /** Per-event progress, keyed by event id — see `progression/events.ts`. */
   events: Record<string, EventRecord>;
 
@@ -142,6 +147,7 @@ export function createProfile(playerId: string, name: string, now = Date.now()):
     friendRequestsIn: [],
     friendRequestsOut: [],
     secretsFound: [],
+    crates: emptyCrates(),
     events: {},
   };
 }
