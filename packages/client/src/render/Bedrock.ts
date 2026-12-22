@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { PhysicsWorld, fractalNoise2, valueNoise2 } from '@kc/core';
-import type { BoxCollider, Collider, LevelDef, SurfaceMaterial } from '@kc/core';
+import { PhysicsWorld, fractalNoise2, makeRaycastResult, valueNoise2 } from '@kc/core';
+import type { BoxCollider, Collider, CylinderCollider, LevelDef, SurfaceMaterial } from '@kc/core';
 
 /**
  * The rock inside a map: cave walls, canyon walls, gorges, ledges and the slabs under them.
@@ -13,6 +13,8 @@ import type { BoxCollider, Collider, LevelDef, SurfaceMaterial } from '@kc/core'
  *  - **Carved, never built out**, and by no more than a hand's width or two (`BED_DEPTH`): these walls
  *    are climbed, and a hold has to be where the rock is.
  *  - **The top is the box's top.** It is stood on. Only its rim is worn.
+ *  - **A slab is not a sheet.** The roof of a cave is worn up into pockets and hung with dripstone; a floor
+ *    big enough to cross keeps its level and gets what a floor gathers: silt, damp, and shade by the walls.
  *  - **Everything is a function of the place, not of the box.** Two boxes that make one wall are cut by
  *    the same beds at the same depth and show no join, and a side against another solid is not cut.
  */
@@ -31,6 +33,15 @@ const BED_SALT = 0x62656473;
 const FACE_SALT = 0x66616365;
 const STAIN_SALT = 0x7374616e;
 const MOSS_SALT = 0x6d6f7373;
+const SILT_SALT = 0x73696c74;
+const DRIP_SALT = 0x64726970;
+
+/** A top or an underside of at least this many square metres is drawn as a floor or a roof. */
+const SLAB = 60;
+/** How far from a wall or a boulder the floor is still shaded by it. */
+const FOOT = 2.4;
+/** Air left under dripstone: nothing collides with it, so nobody on the ground may reach it. */
+export const DRIP_CLEAR = 5;
 
 export type RockDetail = 'full' | 'lite';
 const DETAIL: Record<RockDetail, { column: number; thin: number; thick: number }> = {
@@ -44,6 +55,11 @@ const ROCK: ReadonlySet<SurfaceMaterial> = new Set<SurfaceMaterial>(['rock', 'st
 /** A box drawn here: bare rock that nothing else draws as something in particular. */
 export function isBedrock(c: Collider): c is BoxCollider {
   return c.kind === 'box' && !c.drawAs && ROCK.has(c.surface.material);
+}
+
+/** A column of rock standing in a cave: a plain cylinder to the physics. */
+export function isRockColumn(c: Collider): c is CylinderCollider {
+  return c.kind === 'cylinder' && !c.drawAs && ROCK.has(c.surface.material);
 }
 
 /** A number in 0..1 that is always the same for the same bed. */
@@ -74,16 +90,18 @@ export interface RockPalette {
   warmth: number;
   /** Moss and lichen on what faces up and where water runs, 0..1. */
   moss: number;
+  /** What gathers on a floor, as a tint of the rock's own photograph. */
+  silt: readonly [number, number, number];
 }
 
 export function rockPalette(levelId: string): RockPalette {
   switch (levelId) {
     case 'outback-station':
-      return { banding: 0.24, warmth: 0.16, moss: 0 };
+      return { banding: 0.24, warmth: 0.16, moss: 0, silt: [1.3, 1.12, 0.92] };
     case 'glacier-world':
-      return { banding: 0.12, warmth: 0, moss: 0 };
+      return { banding: 0.12, warmth: 0, moss: 0, silt: [1.35, 1.42, 1.5] };
     default:
-      return { banding: 0.12, warmth: 0.03, moss: 0.75 };
+      return { banding: 0.12, warmth: 0.03, moss: 0.75, silt: [0.86, 0.68, 0.46] };
   }
 }
 
@@ -108,6 +126,28 @@ export function rockTint(out: THREE.Color, seed: number, p: RockPalette, bed: nu
   return out;
 }
 
+/**
+ * What a floor has gathered at a point, over the rock's own tint: silt in drifts and along the foot of
+ * the walls, damp dark hollows, and the shade of whatever stands there. `wall` is metres to it.
+ */
+export function floorTint(out: THREE.Color, seed: number, p: RockPalette, x: number, z: number, wall: number): THREE.Color {
+  const near = Math.max(0, 1 - Math.max(0, wall) / FOOT);
+  const drift = 0.5 + 0.5 * fractalNoise2(seed ^ SILT_SALT, x, z, 11, 4, 0.55) + near * 0.16;
+  const silt = smooth((drift - 0.46) / 0.16);
+  const damp = smooth((0.4 - drift) / 0.14);
+  const grain = 1 + 0.16 * fractalNoise2(seed ^ SILT_SALT, x + 91, z - 37, 2.7, 2, 0.6);
+  const shade = grain * (1 - 0.42 * damp) * (1 - 0.5 * near * near);
+  out.r = (out.r + (p.silt[0] - out.r) * silt * 0.8) * shade;
+  out.g = (out.g + (p.silt[1] - out.g) * silt * 0.8) * shade;
+  out.b = (out.b + (p.silt[2] - out.b) * silt * 0.8) * shade;
+  return out;
+}
+
+const smooth = (t: number): number => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+};
+
 interface Corner {
   /** On the box's plan, in its own frame. */
   x: number;
@@ -123,11 +163,17 @@ const INWARD = [
   [1, 0],
 ] as const;
 
+/** How many pieces each side of a box is cut into. */
+function divisions(hx: number, hz: number, spacing: number): [number, number] {
+  return [Math.max(1, Math.round((2 * hx) / spacing)), Math.max(1, Math.round((2 * hz) / spacing))];
+}
+
 /** Points round the plan of a box, in the order that puts its outside on the right. */
 function outline(hx: number, hz: number, spacing: number): Corner[] {
   const points: Corner[] = [];
+  const [nx, nz] = divisions(hx, hz, spacing);
   const side = (fromX: number, fromZ: number, toX: number, toZ: number, s: number): void => {
-    const n = Math.max(1, Math.round(Math.hypot(toX - fromX, toZ - fromZ) / spacing));
+    const n = s % 2 === 0 ? nx : nz;
     for (let i = 0; i < n; i++) {
       const t = i / n;
       points.push({ x: fromX + (toX - fromX) * t, z: fromZ + (toZ - fromZ) * t, sides: i === 0 ? [(s + 3) % 4, s] : [s] });
@@ -232,9 +278,11 @@ export function bedrockGeometry(level: LevelDef, boxes: readonly BoxCollider[], 
         p.under = 0.35 + 0.65 * Math.min(1, Math.max(0, (p.cut - (hangs[i] as Point).cut) / (BED_DEPTH * 0.5)));
       });
     }
+    let floor = false;
     const put = (p: Point, up: number): void => {
       positions.push(p.x, p.y, p.z);
       rockTint(tint, seed, palette, p.bed, p.x, p.y, p.z, p.cut, p.under, up);
+      if (floor) floorTint(tint, seed, palette, p.x, p.z, world.solidClearance({ x: p.x, y: p.y + 0.7, z: p.z }, FOOT));
       colors.push(tint.r, tint.g, tint.b);
     };
     const triangle = (a: Point, b: Point, c: Point, up = 0): void => {
@@ -257,11 +305,40 @@ export function bedrockGeometry(level: LevelDef, boxes: readonly BoxCollider[], 
       }
     }
     const shape = (ring: Point[]): number[][] => THREE.ShapeUtils.triangulateShape(ring.map((p) => new THREE.Vector2(p.x, p.z)), []);
-    const cap = rings.at(-1) as Point[];
-    // `triangulateShape` keeps the outline's turn, which on (x, z) seen from above is face down.
-    for (const [a, b, c] of shape(cap) as [number, number, number][]) up(cap, a, b, c, 1);
-    const base = rings[0] as Point[];
-    for (const [a, b, c] of shape(base) as [number, number, number][]) up(base, a, b, c, -1);
+    for (const facing of [1, -1] as const) {
+      const ring = (facing > 0 ? rings.at(-1) : rings[0]) as Point[];
+      const open = !solidAt(center.x, (facing > 0 ? top : bottom) + facing * 0.6, center.z);
+      if (open && half.x * half.z * 4 >= SLAB && Math.min(half.x, half.z) > 3) slab(ring, facing);
+      // `triangulateShape` keeps the outline's turn, which on (x, z) seen from above is face down.
+      else for (const [a, b, c] of shape(ring) as [number, number, number][]) up(ring, a, b, c, facing);
+    }
+    /** A floor or a roof: the same outline, filled with a grid instead of the fewest triangles. */
+    function slab(ring: Point[], facing: 1 | -1): void {
+      const [nx, nz] = divisions(half.x, half.z, column);
+      const at = (i: number, j: number): Point => {
+        // The outline's own points where the grid meets it, so the two share every vertex there.
+        if (j === 0 && i < nx) return ring[i] as Point;
+        if (i === nx && j < nz) return ring[nx + j] as Point;
+        if (j === nz && i > 0) return ring[nx + nz + (nx - i)] as Point;
+        if (i === 0 && j > 0) return ring[2 * nx + nz + (nz - j)] as Point;
+        const lx = -half.x + (2 * half.x * i) / nx;
+        const lz = -half.z + (2 * half.z * j) / nz;
+        const x = wx(lx, lz);
+        const z = wz(lx, lz);
+        const pocket = facing > 0 ? 0 : BED_DEPTH * smooth(0.5 + 0.95 * fractalNoise2(seed ^ FACE_SALT, x, z, 5.5, 3, 0.6));
+        return { x, y: facing > 0 ? top : bottom + pocket, z, covered: [], cut: pocket, under: pocket / BED_DEPTH, bed: (ring[0] as Point).bed };
+      };
+      const points = Array.from({ length: (nx + 1) * (nz + 1) }, (_, k) => at(k % (nx + 1), Math.floor(k / (nx + 1))));
+      floor = facing > 0;
+      for (let j = 0; j < nz; j++) {
+        for (let i = 0; i < nx; i++) {
+          const k = j * (nx + 1) + i;
+          up(points, k, k + 1, k + nx + 2, facing);
+          up(points, k, k + nx + 2, k + nx + 1, facing);
+        }
+      }
+      floor = false;
+    }
     function up(ring: Point[], a: number, b: number, c: number, facing: 1 | -1): void {
       const [p, q, r] = [ring[a], ring[b], ring[c]] as [Point, Point, Point];
       const turn = (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
@@ -276,6 +353,138 @@ export function bedrockGeometry(level: LevelDef, boxes: readonly BoxCollider[], 
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/**
+ * Columns of rock, for the same mesh as the walls round them. Drawn as the cylinders they are they
+ * were lengths of pipe. Waisted, ribbed and worn, inwards only and by no more than a wall is, so a
+ * hold is where the rock is and the top is the top that is stood on.
+ */
+export function columnGeometry(level: LevelDef, columns: readonly CylinderCollider[], detail: RockDetail): THREE.BufferGeometry | null {
+  if (columns.length === 0) return null;
+  const { seed } = level;
+  const palette = rockPalette(level.id);
+  const lines = bedLines(seed, -60, 60, detail);
+  const sides = detail === 'full' ? 16 : 9;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const tint = new THREE.Color();
+  type Point = { x: number; y: number; z: number; cut: number };
+  for (const c of columns) {
+    const rows = Math.max(3, Math.round((c.halfHeight * 2) / (detail === 'full' ? 0.4 : 1)));
+    const most = Math.min(BED_DEPTH, c.radius * 0.34);
+    const rings = Array.from({ length: rows + 1 }, (_, r) => {
+      const t = r / rows;
+      const y = c.center.y - c.halfHeight + t * c.halfHeight * 2;
+      return Array.from({ length: sides }, (__, s): Point => {
+        const a = (s / sides) * Math.PI * 2;
+        const [ux, uz] = [Math.cos(a), Math.sin(a)];
+        const [px, pz] = [c.center.x + ux * c.radius, c.center.z + uz * c.radius];
+        const waist = 0.4 * Math.sin(Math.PI * Math.min(1, t * 1.15)) ** 2;
+        const ribs = 0.5 + 0.5 * fractalNoise2(seed ^ FACE_SALT, px * 2.1 + y * 0.25, pz * 2.1 - y * 0.25, 1.1, 2, 0.6);
+        const lumps = 0.5 + 0.5 * fractalNoise2(seed ^ DRIP_SALT, px + y * 0.9, pz - y * 0.9, 1.3, 2, 0.5);
+        const cut = most * Math.min(1, waist + 0.4 * ribs + 0.35 * lumps);
+        const at = c.radius - Math.min(most + RIM * 0.5, cut + (r === rows ? RIM * 0.5 : 0));
+        return { x: c.center.x + ux * at, y: r === rows ? y : y + (r === 0 ? 0 : (lumps - 0.5) * 0.1), z: c.center.z + uz * at, cut };
+      });
+    });
+    const put = (p: Point, up: number): void => {
+      positions.push(p.x, p.y, p.z);
+      let bed = lines.findIndex((line) => line > p.y);
+      if (bed < 0) bed = lines.length;
+      rockTint(tint, seed, palette, bed, p.x, p.y, p.z, p.cut, 0, up);
+      // The foot stands in its own shade and in what the floor has gathered against it.
+      if (up === 0) tint.multiplyScalar(0.55 + 0.45 * smooth((p.y - c.center.y + c.halfHeight) / 0.7));
+      tint.toArray(colors, colors.length);
+    };
+    const top = rings.at(-1) as Point[];
+    const middle: Point = { x: c.center.x, y: c.center.y + c.halfHeight, z: c.center.z, cut: 0 };
+    for (let s = 0; s < sides; s++) {
+      const n = (s + 1) % sides;
+      for (let r = 0; r < rows; r++) {
+        const [a, b, d, e] = [rings[r]![s], rings[r]![n], rings[r + 1]![n], rings[r + 1]![s]] as [Point, Point, Point, Point];
+        for (const v of [a, e, d, a, d, b]) put(v, 0);
+      }
+      for (const v of [middle, top[n] as Point, top[s] as Point]) put(v, 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Dripstone under the roofs of a map's caves, for the same mesh as the rock it hangs from; null where
+ * there is no roof high enough. It hangs in clusters, as water finds the same cracks, and only where
+ * nobody can stand under it closer than `DRIP_CLEAR`: it is not in the physics.
+ */
+export function dripstoneGeometry(level: LevelDef, boxes: readonly BoxCollider[], detail: RockDetail): THREE.BufferGeometry | null {
+  const { seed } = level;
+  const world = new PhysicsWorld(level.colliders);
+  const palette = rockPalette(level.id);
+  const ray = makeRaycastResult();
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const normals: number[] = [];
+  const tint = new THREE.Color();
+  const step = detail === 'full' ? 1.7 : 2.4;
+  const sides = detail === 'full' ? 7 : 5;
+  const profile = detail === 'full' ? [1, 0.52, 0.27, 0.13] : [1, 0.36];
+  for (const box of boxes) {
+    const { center, half } = box;
+    if (half.x * half.z * 4 < SLAB || Math.min(half.x, half.z) <= 3 || box.yaw !== 0) continue;
+    const bottom = center.y - half.y;
+    for (let gx = -half.x + 2; gx < half.x - 2; gx += step) {
+      for (let gz = -half.z + 2; gz < half.z - 2; gz += step) {
+        const cell = (salt: number): number => 0.5 + 0.5 * Math.max(-1, Math.min(1, 1.6 * valueNoise2((seed ^ DRIP_SALT) + salt, (center.x + gx) * 9.7 + 0.5, (center.z + gz) * 9.7 + 0.5)));
+        const cluster = fractalNoise2(seed ^ DRIP_SALT, center.x + gx, center.z + gz, 7, 2, 0.5);
+        if (cluster < 0.1 || cell(1) < 0.35) continue;
+        const x = center.x + gx + (cell(2) - 0.5) * step;
+        const z = center.z + gz + (cell(3) - 0.5) * step;
+        // Asked at the edges of the widest root as well: a ledge may stand beside its middle.
+        let air = 60;
+        for (const [ox, oz] of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]] as const) {
+          world.raycast(ray, { x: x + ox, y: bottom - 0.05, z: z + oz }, { x: 0, y: -1, z: 0 }, 60);
+          air = Math.min(air, ray.hit ? ray.distance : 0);
+        }
+        const length = Math.min((0.5 + 6 * cell(4) * cell(5) * cell(5)) * (0.7 + cluster), air - DRIP_CLEAR);
+        if (length < 0.3) continue;
+        const radius = 0.16 + length * 0.15;
+        // Clear of the walls by its own width: half a cone in a wall reads as a mistake.
+        if (world.solidClearance({ x, y: bottom - 1.2, z }, 1.5) < Math.min(1.1, radius * 1.2 + 0.1)) continue;
+        const spin = cell(6) * 6;
+        const point = (r: number, s: number): [number, number, number, number, number] => {
+          const t = r / profile.length;
+          const a = spin + (s / sides) * Math.PI * 2;
+          const wide = r === profile.length ? 0 : (profile[r] as number) * radius * (0.8 + 0.4 * Math.abs(Math.sin(a * 2.3 + spin)));
+          // Rooted in the pockets of the roof, which go up by as much as a bed.
+          return [x + Math.cos(a) * wide, r === 0 ? bottom + BED_DEPTH : bottom - length * t, z + Math.sin(a) * wide, t, a];
+        };
+        const put = (v: [number, number, number, number, number]): void => {
+          positions.push(v[0], v[1], v[2]);
+          // Round, not faceted: it is made by running water.
+          normals.push(Math.cos(v[4]) * 0.97, -0.24, Math.sin(v[4]) * 0.97);
+          rockTint(tint, seed, palette, 0, v[0], v[1] * 0.2, v[2], 0, 0, 0);
+          // Wet and pale at the tip, where it is growing.
+          tint.multiplyScalar(0.45 + 0.6 * v[3]).toArray(colors, colors.length);
+        };
+        for (let r = 0; r < profile.length; r++) {
+          for (let s = 0; s < sides; s++) {
+            const [a, b, c, d] = [point(r, s), point(r, s + 1), point(r + 1, s + 1), point(r + 1, s)];
+            for (const v of r + 1 < profile.length ? [a, b, c, a, c, d] : [a, b, c]) put(v);
+          }
+        }
+      }
+    }
+  }
+  if (positions.length === 0) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   return geometry;
 }
 

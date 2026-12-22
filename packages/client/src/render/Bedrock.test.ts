@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { DEFAULT_SETTINGS, buildLevel, listLevels } from '@kc/core';
+import { DEFAULT_SETTINGS, PhysicsWorld, buildLevel, listLevels, makeRaycastResult } from '@kc/core';
 import type { BoxCollider, LevelDef } from '@kc/core';
-import { BED_DEPTH, bedLines, bedrockGeometry, isBedrock } from './Bedrock.js';
+import { BED_DEPTH, DRIP_CLEAR, bedLines, bedrockGeometry, columnGeometry, dripstoneGeometry, floorTint, isBedrock, isRockColumn, rockPalette } from './Bedrock.js';
 import { LevelRenderer } from './LevelRenderer.js';
 import { profileFor } from '../platform/Platform.js';
 
@@ -84,6 +84,84 @@ describe('the rock inside a map', () => {
     }
   });
 
+  it('keeps a floor level and wears a roof up into pockets, with no hole at the seam', () => {
+    const half = { x: 14, y: 2, z: 11 };
+    const slab = wall(1, 0, 20, half);
+    const mesh = new THREE.Mesh(bedrockGeometry(levelOf([slab]), [slab], 'full'), new THREE.MeshBasicMaterial({ side: THREE.FrontSide }));
+    const under: number[] = [];
+    for (let x = -13.4; x < 13.5; x += 1.13) {
+      for (let z = -10.4; z < 10.5; z += 1.07) {
+        const down = new THREE.Raycaster(new THREE.Vector3(x, 40, z), new THREE.Vector3(0, -1, 0)).intersectObject(mesh)[0];
+        expect(down?.point.y, `floor ${x} ${z}`).toBeCloseTo(22, 5);
+        const up = new THREE.Raycaster(new THREE.Vector3(x, 0, z), new THREE.Vector3(0, 1, 0)).intersectObject(mesh)[0];
+        expect(up, `roof ${x} ${z}`).toBeDefined();
+        under.push((up as THREE.Intersection).point.y);
+      }
+    }
+    expect(Math.min(...under)).toBeGreaterThanOrEqual(18 - 1e-4);
+    expect(Math.max(...under)).toBeLessThanOrEqual(18 + BED_DEPTH + 1e-4);
+    expect(Math.max(...under) - Math.min(...under)).toBeGreaterThan(BED_DEPTH * 0.7);
+  });
+
+  it('gathers silt on a floor and shades it at the foot of a wall', () => {
+    const palette = rockPalette('jungle-world');
+    const light = (wallAt: number): number => {
+      let sum = 0;
+      for (let i = 0; i < 400; i++) {
+        const c = floorTint(new THREE.Color(1, 1, 1), 5, palette, i * 1.7, (i * 7) % 90, wallAt);
+        sum += c.r + c.g + c.b;
+      }
+      return sum / 400;
+    };
+    expect(light(0.05)).toBeLessThan(light(10) * 0.8);
+    const warm = Array.from({ length: 400 }, (_, i) => floorTint(new THREE.Color(1, 1, 1), 5, palette, i * 1.7, (i * 7) % 90, 10)).map((c) => c.r / c.b);
+    // Bare rock in places and brown silt in others, not a wash of one over the whole floor.
+    expect(warm.filter((w) => w < 1.05).length).toBeGreaterThan(40);
+    expect(warm.filter((w) => w > 1.35).length).toBeGreaterThan(40);
+  });
+
+  it('hangs dripstone from the roof, out of reach of anybody under it', () => {
+    let hung = 0;
+    for (const level of maps) {
+      const geometry = dripstoneGeometry(level, rockOf(level), 'full');
+      if (!geometry) continue;
+      const world = new PhysicsWorld(level.colliders);
+      const ray = makeRaycastResult();
+      const p = geometry.getAttribute('position');
+      for (let i = 0; i < p.count; i += 3) {
+        const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+        world.raycast(ray, { x, y: y - 0.36, z }, { x: 0, y: -1, z: 0 }, 60);
+        expect(ray.hit, `${level.id} ${x} ${y} ${z}`).toBe(true);
+        expect(ray.distance + 0.36, `${level.id} ${x} ${y} ${z}`).toBeGreaterThan(DRIP_CLEAR - 0.1);
+        hung++;
+      }
+    }
+    expect(hung).toBeGreaterThan(1000);
+  });
+
+  it('draws a rock column inside its cylinder, up to the top that is stood on', () => {
+    const level = maps.find((m) => m.id === 'jungle-world') as LevelDef;
+    const columns = level.colliders.filter(isRockColumn);
+    expect(columns.length).toBeGreaterThan(15);
+    for (const column of columns) {
+      const geometry = columnGeometry(level, [column], 'full') as THREE.BufferGeometry;
+      const p = geometry.getAttribute('position');
+      let least = Infinity;
+      let top = -Infinity;
+      for (let i = 0; i < p.count; i++) {
+        const out = Math.hypot(p.getX(i) - column.center.x, p.getZ(i) - column.center.z);
+        expect(out).toBeLessThanOrEqual(column.radius + 1e-5);
+        if (out > 0.01) least = Math.min(least, out);
+        top = Math.max(top, p.getY(i));
+      }
+      expect(column.radius - least).toBeLessThan(BED_DEPTH + 0.07);
+      expect(top).toBeCloseTo(column.center.y + column.halfHeight, 5);
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.FrontSide }));
+      const hit = new THREE.Raycaster(new THREE.Vector3(column.center.x + 9, column.center.y, column.center.z), new THREE.Vector3(-1, 0, 0)).intersectObject(mesh)[0];
+      expect(hit && 9 - hit.distance).toBeGreaterThan(column.radius * 0.5);
+    }
+  });
+
   it('is cut in beds, the same beds everywhere, and is one mesh a surface within its budget', () => {
     const low = bedLines(9, -20, 30, 'full');
     expect(bedLines(9, 3, 30, 'full')).toEqual(low.filter((y) => y > 3));
@@ -105,8 +183,8 @@ describe('the rock inside a map', () => {
       };
       const full = count('pc', 'high');
       const lite = count('vr', 'medium');
-      expect(full, level.id).toBeLessThan(65_000);
-      expect(lite, level.id).toBeLessThan(26_000);
+      expect(full, level.id).toBeLessThan(86_000);
+      expect(lite, level.id).toBeLessThan(31_000);
     }
   }, 60_000);
 });

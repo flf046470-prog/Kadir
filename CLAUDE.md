@@ -4366,6 +4366,10 @@ Carved, never built out; tops are the box's tops. The edge walls take the same c
 - **Everything is a function of the place, not the box**, so two boxes that make one wall show no join. A side
   against another solid is not cut; ask that from just off a corner, because a point on a surface is in nothing.
 - Dead level lines read as masonry: `bedWander` bends them. Triangles, full / headset: 55k / 21k on the jungle.
+- A slab of 60 m² or more in the open is a floor (level, tinted with silt, damp and shade at the walls,
+  `floorTint`) or a roof (worn up by at most `BED_DEPTH`). `dripstoneGeometry` hangs from roofs and collides with
+  nothing, so it keeps `DRIP_CLEAR` (5 m) of air under its whole root. `columnGeometry` draws rock cylinders.
+  All of it is in the one mesh a surface: jungle 78k triangles full, 27k in a headset.
 - `DistantLand`'s `LAND_GLSL` puts treetops, snow and rock ribs, or strata on the ring, worked out in the shader
   round the ring and up the slope. Laid on the plan, each crown on a steep hill was drawn out into a scale.
 - `LevelBuilder.boulder` is what a map's loose rocks are made of: grey ones stood in the red gorge.

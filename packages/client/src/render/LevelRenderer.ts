@@ -4,7 +4,8 @@ import { PhysicsWorld, SURFACES, colliderBottom, heightfieldMaxX, heightfieldMax
 import type { BoxCollider, Collider, CylinderCollider, HeightfieldCollider, LevelDef, PropInstance, SurfaceMaterial } from '@kc/core';
 import { terrainGeometry } from './Terrain.js';
 import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from './groundOcclusion.js';
-import { bedrockGeometry, isBedrock, isRock, stainRock } from './Bedrock.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRock, isRockColumn, stainRock } from './Bedrock.js';
 import { cliffGeometry } from './Cliffs.js';
 import { buildCageDressing, buildCageFence } from './Cage.js';
 import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
@@ -432,6 +433,7 @@ export class LevelRenderer {
     const logs: BoxCollider[] = [];
     let trees = false;
     const pads: CylinderCollider[] = [];
+    const columns: CylinderCollider[] = [];
     const mounds: CylinderCollider[] = [];
     const fence: BoxCollider[] = [];
     const seracs: BoxCollider[] = [];
@@ -484,6 +486,13 @@ export class LevelRenderer {
         const list = bedrock.get(collider.surface.material) ?? [];
         list.push(collider);
         bedrock.set(collider.surface.material, list);
+        return;
+      }
+      // Widened again: the pads and mounds above are taken for every cylinder there is by the checker.
+      const column = collider as Collider;
+      if (isRockColumn(column)) {
+        columns.push(column);
+        if (!bedrock.has(column.surface.material)) bedrock.set(column.surface.material, []);
         return;
       }
       const key = `${collider.kind}:${collider.surface.material}`;
@@ -549,7 +558,7 @@ export class LevelRenderer {
     if (timber.length > 0) this.buildTimber(timber);
     if (mounds.length > 0) this.buildMounds(mounds);
     for (const [material, walls] of cliffs) this.buildCliffs(material, walls);
-    for (const [material, boxes] of bedrock) this.buildBedrock(material, boxes);
+    for (const [material, boxes] of bedrock) this.buildBedrock(material, boxes, columns.filter((c) => c.surface.material === material));
     if (fence.length > 0) {
       const cage = buildCageFence(fence, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
       this.group.add(cage.fence, cage.rails);
@@ -564,8 +573,12 @@ export class LevelRenderer {
   }
 
   /** The rock inside the map, as one mesh of weathered beds per surface. See `Bedrock.ts`. */
-  private buildBedrock(material: SurfaceMaterial, boxes: BoxCollider[]): void {
-    const geometry = bedrockGeometry(this.level, boxes, treeDetailFor(this.profile.foliageBudget));
+  private buildBedrock(material: SurfaceMaterial, boxes: BoxCollider[], columns: CylinderCollider[]): void {
+    const detail = treeDetailFor(this.profile.foliageBudget);
+    const rock = boxes.length > 0 ? bedrockGeometry(this.level, boxes, detail) : null;
+    const drips = dripstoneGeometry(this.level, boxes, detail);
+    const standing = columnGeometry(this.level, columns, detail);
+    const geometry = mergeGeometries([rock, drips, standing].filter((g) => g !== null));
     this.disposables.push(geometry);
     const mesh = new THREE.Mesh(geometry, this.material(material, true));
     mesh.castShadow = this.profile.shadows;
