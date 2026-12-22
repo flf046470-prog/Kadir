@@ -1,4 +1,4 @@
-import { sanitizeName } from '@kc/core';
+import { asSkyMoment, sanitizeName } from '@kc/core';
 import type { Settings } from '@kc/core';
 import { NEW_PRIVATE_ROOM } from '@kc/net';
 import { Api, localContent } from './net/Api.js';
@@ -438,6 +438,7 @@ async function main(): Promise<void> {
         __kcEndRound?: () => void;
         __kcAo?: (enabled: boolean) => boolean;
         __kcContactShadows?: (enabled: boolean) => unknown;
+        __kcSky?: (sky: unknown) => void;
       };
       hooks.__kcView = () => game?.captureView() ?? null;
       hooks.__kcHideSelf = (hidden) => game?.setSelfVisible(!hidden);
@@ -450,6 +451,9 @@ async function main(): Promise<void> {
       };
       // Contact shadows off and on, the same A/B for the shadowless tiers. Changes what this tab draws.
       hooks.__kcContactShadows = (enabled) => game?.setContactShadowsShown(enabled);
+      // The sky over this round, for `check:headset`: practice opens by day, and rain and night have a
+      // cost of their own. Looks only, as every sky is.
+      hooks.__kcSky = (sky) => game?.setSky(asSkyMoment(sky));
       // The headset's panels and wrist, and a round ended on demand, for `check:xrsim`'s end-of-round
       // check. The first only reads; the second ends a practice round, as its clock would.
       hooks.__kcVr = () => ({
@@ -687,7 +691,9 @@ async function main(): Promise<void> {
             vrFailed?.remove();
             shell.hide();
             hud?.setVisible(false);
-            vrMenu?.show();
+            // Put on in the middle of a round, the headset shows the round: the menu used to stand
+            // in front of the player's face over it.
+            if (!inMatch) vrMenu?.show();
           } else {
             showVrFailed(vrInput.lastError);
           }

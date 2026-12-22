@@ -217,9 +217,10 @@ export function disposeSurfaceTextures(): void {
 /** The weather as every surface of the world sees it: how wet it lies, 0..1. One object, so it is set once. */
 export const WETNESS = { value: 0 };
 
-function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, withNormal: boolean, varied: boolean, frost: boolean): void {
+function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, withNormal: boolean, varied: boolean, frost: boolean, broken = false): void {
   material.onBeforeCompile = (shader) => {
     if (varied) shader.defines = { ...shader.defines, TRI_VARIED: '' };
+    if (broken) shader.defines = { ...shader.defines, TRI_BROKEN: '' };
     if (varied && frost) shader.defines = { ...shader.defines, TRI_FROST: '' };
     shader.uniforms.uTriplanarScale = { value: 1 / tile };
     shader.uniforms.uWet = WETNESS;
@@ -284,7 +285,7 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
          // Set by the colour block, read by roughness and normal: how much frost lies here.
          float triFrostAmt = 0.0;
 
-         #ifdef TRI_VARIED
+         #if defined( TRI_VARIED ) || defined( TRI_BROKEN )
            // Breaking the tile. One texture repeated every few metres is a grid the eye finds at
            // once on a floor eighty metres long, and no real ground is a grid.
            //
@@ -323,6 +324,8 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
            float triFar() {
              return smoothstep( 18.0, 55.0, distance( vTriWorld, cameraPosition ) );
            }
+         #endif
+         #ifdef TRI_VARIED
            vec4 triTex( sampler2D tex, vec2 uv, float cross ) {
              vec4 a = texture2D( tex, uv );
              vec4 b = texture2D( tex, mat2( 0.788, 0.616, -0.616, 0.788 ) * uv + vec2( 0.37, 0.71 ) );
@@ -330,7 +333,9 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
              return mix( mix( a, b, cross ), c, triFar() * 0.75 );
            }
          #else
-           float triCross() { return 0.0; }
+           #ifndef TRI_BROKEN
+             float triCross() { return 0.0; }
+           #endif
            vec4 triTex( sampler2D tex, vec2 uv, float cross ) { return texture2D( tex, uv ); }
          #endif
 
@@ -340,13 +345,41 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
            vec4 y = triTex( tex, vTriWorld.xz * scale, cross );
            vec4 z = triTex( tex, vTriWorld.xy * scale, cross );
            return x * w.x + y * w.y + z * w.z;
-         }`,
+         }
+
+         #ifdef TRI_BROKEN
+           // The same three reads for a headset, which cannot pay for eighteen: the turned one and the
+           // far one are taken only off the side a fragment mostly faces, and fade out towards a
+           // corner, where it would be one side's here and the other's a pixel along.
+           vec2 triSide( vec3 p, vec3 w ) {
+             return w.x > w.y && w.x > w.z ? p.zy : w.y > w.z ? p.xz : p.xy;
+           }
+           vec4 triBroken( sampler2D tex, vec3 w, float scale ) {
+             vec4 laid = triSample( tex, w, scale );
+             float sure = smoothstep( 0.55, 0.85, max( w.x, max( w.y, w.z ) ) );
+             vec2 uv = triSide( vTriWorld, w ) * scale;
+             vec4 b = texture2D( tex, mat2( 0.788, 0.616, -0.616, 0.788 ) * uv + vec2( 0.37, 0.71 ) );
+             vec4 c = texture2D( tex, mat2( 0.423, -0.906, 0.906, 0.423 ) * uv * 0.29 + vec2( 0.53, 0.19 ) );
+             return mix( mix( laid, b, triCross() * sure ), c, triFar() * 0.75 * sure );
+           }
+           // One read where there were three pays for them. The slopes are handed over because the side
+           // changes between two pixels at a corner, and the chip would read that as a huge slope.
+           vec4 triOne( sampler2D tex, vec3 w, float scale ) {
+             vec3 p = vTriWorld * scale;
+             return textureGrad( tex, triSide( p, w ), triSide( dFdx( p ), w ), triSide( dFdy( p ), w ) );
+           }
+         #endif`,
       )
       .replace(
         '#include <map_fragment>',
         `#ifdef USE_MAP
            vec3 triW = triWeights();
-           vec4 sampledDiffuseColor = triSample( map, triW, uTriplanarScale );
+           #ifdef TRI_BROKEN
+             vec4 sampledDiffuseColor = triBroken( map, triW, uTriplanarScale );
+             sampledDiffuseColor.rgb *= mix( 0.84, 1.12, triNoise( triPlace() / 27.0 + 7.3 ) );
+           #else
+             vec4 sampledDiffuseColor = triSample( map, triW, uTriplanarScale );
+           #endif
            #ifdef TRI_VARIED
              // Broad swells of brightness, what a few hundred metres of real ground has — drier
              // here, damper there — and what a single tile cannot.
@@ -383,7 +416,9 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
          // pays for reading every map twice above.
          vec4 triOrm = vec4( 1.0 );
          #if defined( USE_ROUGHNESSMAP ) || defined( USE_METALNESSMAP )
-           #ifdef USE_ROUGHNESSMAP
+           #if defined( TRI_BROKEN ) && defined( USE_ROUGHNESSMAP )
+             triOrm = triOne( roughnessMap, triWeights(), uTriplanarScale );
+           #elif defined( USE_ROUGHNESSMAP )
              triOrm = triSample( roughnessMap, triWeights(), uTriplanarScale );
            #else
              triOrm = triSample( metalnessMap, triWeights(), uTriplanarScale );
@@ -478,7 +513,7 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
   };
 
   // Changing the shader after a material has been compiled needs a new program.
-  material.customProgramCacheKey = () => `triplanar:${tile}:${withNormal ? 1 : 0}:${varied ? 1 : 0}:${frost ? 1 : 0}`;
+  material.customProgramCacheKey = () => `triplanar:${tile}:${withNormal ? 1 : 0}:${varied ? 1 : broken ? 2 : 0}:${frost ? 1 : 0}`;
   material.needsUpdate = true;
 }
 
@@ -566,11 +601,11 @@ export function createSurfaceMaterial(
 
   if (quality.triplanar) {
     // Varied only at the full tier and on the world, not on props: a prop is a few metres across
-    // and never shows its tile twice, and the second read of every map is a cost a headset at the
-    // basic tier does not pay.
+    // and never shows its tile twice. A headset runs the basic tier, which cannot pay for every map
+    // read three ways and breaks its tile with two reads more and two fewer (`TRI_BROKEN`).
     const full = quality.normalMap && !options.detailOnly;
     // Ribs run one way: the turned second read that hides other tiles would weave them.
-    applyTriplanar(standard, TILE_METRES[material] ?? 3, full, full && material !== 'metal', material === 'ice');
+    applyTriplanar(standard, TILE_METRES[material] ?? 3, full, full && material !== 'metal', material === 'ice', !full && !options.detailOnly && material !== 'metal');
   }
   textures.users.add(standard);
   standard.addEventListener('dispose', () => textures.users.delete(standard));

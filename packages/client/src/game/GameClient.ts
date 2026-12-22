@@ -56,8 +56,7 @@ import { ContactShadows } from '../render/ContactShadows.js';
 import type { ShadowCaster } from '../render/ContactShadows.js';
 import { AssetLibrary } from '../render/AssetLibrary.js';
 import { Vignette } from '../render/Vignette.js';
-import { EYE_COVER_START, easeRigHeight, eyeCoverFor, isTeleport } from '../platform/vr/comfort.js';
-import type { RigHeightState } from '../platform/vr/comfort.js';
+import { EYE_COVER_START, eyeCoverFor } from '../platform/vr/comfort.js';
 import { LevelRenderer } from '../render/LevelRenderer.js';
 import { practiceLevelFor } from './practice.js';
 import { drawsFrame } from './backdrop.js';
@@ -69,6 +68,7 @@ import { Renderer } from '../render/Renderer.js';
 import { worldNeedsRebuild } from '../render/surfaces.js';
 import type { PerformanceProfile, PlatformInput } from '../platform/Platform.js';
 import { StreamerMask } from '../ui/streamer.js';
+import { BodyMotion, OwnHands, SceneMotion, frameAlpha } from './tickMotion.js';
 import { TickResampler, tickAlpha } from './tickResample.js';
 
 export interface GameCallbacks {
@@ -212,9 +212,12 @@ export class GameClient {
   private readonly eyeWorld = new THREE.Vector3();
   private eyeClearance = Infinity;
   /** VR rig height, eased over vertical snaps; and where the body was last frame, for teleports. */
-  private rigHeight: RigHeightState = { y: 0, ready: false };
-  private rigLast = new THREE.Vector3();
-  private rigPlaced = false;
+  /** Where the body, the hands and everybody else are drawn between two ticks. See `tickMotion.ts`. */
+  private readonly bodyMotion = new BodyMotion();
+  private readonly sceneMotion = new SceneMotion();
+  private readonly ownHands = new OwnHands();
+  private readonly drawn = { x: 0, y: 0, z: 0, rig: 0 };
+  private drawnAlpha = 1;
   private remotes = new Map<string, RemotePlayer>();
   /** Set from `welcome`, which the server decides from the verified session. Draws buttons only. */
   private moderator = false;
@@ -818,6 +821,8 @@ export class GameClient {
     this.modeId = modeId;
     this.setSky(skyAt(this.level.id, this.soloRounds++, modeId));
     this.sim = new Simulation({ level: this.level, modeId, seed: 1234 });
+    this.bodyMotion.reset();
+    this.sceneMotion.reset();
     this.bots = [];
     this.clearRemotes();
 
@@ -947,6 +952,8 @@ export class GameClient {
 
     // Rebuild the local simulation to match the server's world and clock exactly.
     this.sim = new Simulation({ level: this.level, modeId: message.modeId, seed: message.levelSeed });
+    this.bodyMotion.reset();
+    this.sceneMotion.reset();
     this.sim.tick = message.serverTick;
     this.prediction.clear();
     this.interpolation.clear();
@@ -1304,7 +1311,9 @@ export class GameClient {
       this.audio.setPaused(paused);
     }
     // Fixed-step simulation with a bounded catch-up, so a hitch cannot spiral.
-    this.accumulator = paused ? 0 : this.accumulator + dt;
+    // Paused, what is left of a tick stays, so the view does not step back to the last one; a slow
+    // frame's backlog of whole ticks does not, or the paused round went on running through it.
+    this.accumulator = paused ? Math.min(this.accumulator, TICK_DT * 0.999) : this.accumulator + dt;
     let steps = 0;
     while (this.accumulator >= TICK_DT && steps < 5) {
       this.accumulator -= TICK_DT;
@@ -1313,10 +1322,13 @@ export class GameClient {
       this.stepSimulation();
     }
     if (resample) this.tickPoses.endFrame(this.intent);
+    this.drawnAlpha = frameAlpha(this.accumulator);
+    if (!this.bodyMotion.ready && this.localPlayer) this.noteTick();
+    this.bodyMotion.at(this.drawn, this.drawnAlpha);
 
     this.updateAvatars(dt);
     this.vines.update(this.vineGrips, dt, time / 1000);
-    this.moversView.update(this.sim.world.colliders);
+    this.moversView.update(this.sim.world.colliders, this.sim.tick, 1 - this.drawnAlpha);
     this.updateGadgetEntities(dt);
     this.updateContactShadows();
     this.updateWater(dt);
@@ -1380,6 +1392,14 @@ export class GameClient {
       this.sim.events.drain();
     }
     this.prediction.decaySmoothing();
+    this.noteTick();
+  }
+
+  /** Where everything is at the end of a tick, for the frames drawn before the next one. */
+  private noteTick(): void {
+    const local = this.localPlayer;
+    if (local) this.bodyMotion.push(local.position, local.velocity, this.prediction.smoothingOffset);
+    if (!this.online) this.sceneMotion.push(this.sim.snapshot());
   }
 
   /**
@@ -1462,9 +1482,13 @@ export class GameClient {
         hold.pose = tracked ? (this.input.handPose?.(i) ?? null) : null;
         hold.closed = tracked ? null : placedHandClosed(local, i as 0 | 1);
       });
-      snapshot.x += this.prediction.smoothingOffset.x;
-      snapshot.y += this.prediction.smoothingOffset.y;
-      snapshot.z += this.prediction.smoothingOffset.z;
+      snapshot.x = this.drawn.x;
+      snapshot.y = this.drawn.y;
+      snapshot.z = this.drawn.z;
+      if (tracked && this.input.kind === 'vr') {
+        snapshot.hands = this.ownHands.update(local, this.intent, this.drawn, dt) ?? snapshot.hands;
+        snapshot.yaw = this.intent.lookYaw;
+      }
       this.noteVineGrip(snapshot);
       this.localAvatar.update(snapshot, dt, cameraPosition);
       // Set every frame rather than once, so it survives the avatar being rebuilt (a new animal).
@@ -1510,7 +1534,7 @@ export class GameClient {
         const player = this.sim.players.get(id);
         if (!player) continue;
         remote.avatar.group.visible = true;
-        const snapshot = snapshotPlayer(player);
+        const snapshot = this.sceneMotion.player(id, this.drawnAlpha) ?? snapshotPlayer(player);
         remote.avatar.update(snapshot, dt, cameraPosition);
         this.noteVineGrip(snapshot);
         if (remote.avatar.takeFootfalls() > 0) this.footfall(snapshot, cameraPosition);
@@ -1593,7 +1617,7 @@ export class GameClient {
    * directly rather than round-tripping through a socket that does not exist.
    */
   private updateGadgetEntities(dt: number): void {
-    const entities = this.online ? this.interpolation.sampleEntities() : this.sim.snapshot().entities;
+    const entities = this.online ? this.interpolation.sampleEntities() : this.sceneMotion.entities(this.drawnAlpha);
     // Balls ride the same channel and the same interpolation, and are drawn by their own view.
     this.gadgetEntities.update(entities.filter((e) => e.kind !== 'body'));
     this.bodyView.update(entities);
@@ -1689,25 +1713,18 @@ export class GameClient {
     const local = this.localPlayer;
     if (!local) return;
 
-    const px = local.position.x + this.prediction.smoothingOffset.x;
-    const py = local.position.y + this.prediction.smoothingOffset.y;
-    const pz = local.position.z + this.prediction.smoothingOffset.z;
+    const { x: px, y: py, z: pz, rig: rigY } = this.drawn;
 
     // Decayed every frame regardless of platform, so a value armed just before a VR session ends
     // (or a platform switch mid-session) cannot resurface later as a stale dip.
     this.landingKick = Math.max(0, this.landingKick - dt * 6);
 
     // A respawn, a kickoff, a cage corner: the body moved further than it could have by moving.
-    const teleported =
-      this.rigPlaced && isTeleport(px - this.rigLast.x, py - this.rigLast.y, pz - this.rigLast.z, Math.hypot(local.velocity.x, local.velocity.y, local.velocity.z), dt);
-    this.rigLast.set(px, py, pz);
-    this.rigPlaced = true;
+    const teleported = this.bodyMotion.takeCut();
 
     if (this.input.kind === 'vr') {
       // Teleports are cut to black and faded in; vertical snaps the body's own velocity does not
-      // explain (a step, a push out of a collider) are eased. See `easeRigHeight`.
-      if (teleported) this.rigHeight.ready = false;
-      const rigY = easeRigHeight(this.rigHeight, py, local.velocity.y, dt);
+      // explain (a step, a push out of a collider) are eased. See `easeRigHeight` and `BodyMotion`.
       this.renderer.rig.position.set(px, rigY, pz);
       this.audio.updateListener({ x: px, y: py + 1.6, z: pz }, { x: Math.sin(local.yaw), y: 0, z: Math.cos(local.yaw) });
 

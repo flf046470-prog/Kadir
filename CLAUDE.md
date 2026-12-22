@@ -4339,3 +4339,20 @@ room). It goes to a voice (45 m), a sprint, a hard landing or thrown gold, and c
   stopped them sprinting.
 - `render/Yowie.ts` is an `Avatar` fed a made-up snapshot, scaled up. Sounds of a monster calling must not
   throw `checkpoint` sparks: they pointed at it.
+
+## Every headset frame, stepped: the view stuttered twelve times a second
+
+`npm run check:headset` runs the built game in the emulated headset (`?xrsim=stereo`) on a held clock, one
+frame per 1/72 s (`--hz 90`, `--shots <dir>`, `--only rain`), and counts what each frame would hand a Quest.
+Draws are counted and not made, except into textures and for photographs, so 1,700 frames take a minute.
+It cannot say a Quest's frame rate. Over both eyes, worst scene: 238 calls, 640k triangles; rain adds 4 and 7k.
+
+- **The view was drawn where the last 60 Hz tick left it**: walking at 72 Hz, 36 frames of 216 stood dead
+  still. `game/tickMotion.ts` draws the body, bots, balls and movers between the last two ticks (0 frames now,
+  speed change 41 % → 0.4 % a frame). A free hand is this frame's controller, a holding one stays on its
+  hold. Anything new drawn from `sim` directly will shake beside them: go through `drawn`/`sceneMotion`.
+- Steps are eased by the tick, not the frame, or an interpolated landing reads as an unexplained snap.
+- `TRI_BROKEN` hides the tile at the basic tier (what a headset runs) in the reads it already made.
+- **A shader that fails to compile passes every number**: the ground was missing and all six scenes were
+  green. The check counts console errors; and look at the pictures.
+- A probe that skips draws must not skip those into a framebuffer: the sky map is made once, and was black.

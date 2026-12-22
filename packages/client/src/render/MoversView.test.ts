@@ -20,7 +20,7 @@ describe('MoversView', () => {
       const view = new MoversView(level, false);
       for (const ticks of [0, 190, 390]) {
         sim.stepMany(ticks);
-        view.update(sim.world.colliders);
+        view.update(sim.world.colliders, sim.tick, 0);
         for (const m of level.movers ?? []) {
           const c = sim.world.colliders[m.collider] as BoxCollider;
           const top = c.center.y + c.half.y;
@@ -36,5 +36,25 @@ describe('MoversView', () => {
       }
       view.dispose();
     }
+  });
+
+  it('draws a raft where it was a part of a tick ago, for a rider drawn there too', () => {
+    const level = buildLevel('jungle-world');
+    const sim = new Simulation({ level, modeId: 'training', seed: 1 });
+    const view = new MoversView(level, false);
+    const raft = level.movers!.find((m) => m.rig === 'raft')!;
+    const at = (): THREE.Vector3 => view.group.children[level.movers!.filter((m) => m.rig === 'raft' || m.rig === 'hoist').indexOf(raft)]!.position.clone();
+    sim.stepMany(100);
+    view.update(sim.world.colliders, sim.tick, 0);
+    const before = at();
+    sim.stepMany(1);
+    view.update(sim.world.colliders, sim.tick, 0);
+    const now = at();
+    expect(before.distanceTo(now)).toBeGreaterThan(1e-3);
+    view.update(sim.world.colliders, sim.tick, 1);
+    expect(at().distanceTo(before)).toBeLessThan(1e-6);
+    view.update(sim.world.colliders, sim.tick, 0.5);
+    expect(at().distanceTo(before.add(now).multiplyScalar(0.5))).toBeLessThan(1e-4);
+    view.dispose();
   });
 });

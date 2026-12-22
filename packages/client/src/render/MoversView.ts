@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Rand } from '@kc/core';
+import { Rand, moverOffset } from '@kc/core';
 import type { BoxCollider, Collider, LevelDef, MoverDef } from '@kc/core';
 import { grainTextures, timberGeometry } from './Timber.js';
 import { barkTexture } from './barkRope.js';
@@ -28,6 +28,8 @@ export class MoversView {
   private readonly a = new THREE.Vector3();
   private readonly b = new THREE.Vector3();
   private readonly up = new THREE.Vector3(0, 1, 0);
+  private readonly now = { x: 0, y: 0, z: 0 };
+  private readonly past = { x: 0, y: 0, z: 0 };
   private rope = 0;
 
   constructor(level: LevelDef, shadows: boolean) {
@@ -100,12 +102,22 @@ export class MoversView {
       this.disposables.push(geometry);
       this.group.add(this.ropes);
     }
-    this.update(level.colliders);
+    this.update(level.colliders, 0, 0);
   }
 
-  update(colliders: readonly Collider[]): void {
+  /**
+   * `behind` is how many ticks before `tick` this frame is drawn at (0 to 1): the player riding one is
+   * drawn between two ticks (`tickMotion.ts`), and a raft that was not would shake under their feet.
+   */
+  update(colliders: readonly Collider[], tick: number, behind: number): void {
     if (this.movers.length === 0) return;
-    const box = (m: MoverDef): BoxCollider => colliders[m.collider] as BoxCollider;
+    const box = (m: MoverDef): BoxCollider => {
+      const b = colliders[m.collider] as BoxCollider;
+      if (behind <= 0) return b;
+      const now = moverOffset(this.now, m, tick);
+      const past = moverOffset(this.past, m, tick - behind);
+      return { ...b, center: { x: b.center.x + past.x - now.x, y: b.center.y + past.y - now.y, z: b.center.z + past.z - now.z } };
+    };
     this.rope = 0;
     for (const { mesh, mover } of this.solids) {
       const b = box(mover);

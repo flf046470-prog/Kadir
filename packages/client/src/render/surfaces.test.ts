@@ -203,8 +203,8 @@ describe('the triplanar shader patch', () => {
     /**
      * One texture every few metres is a grid the eye finds at once on an eighty-metre floor. At
      * the top tier every map is read twice, at two scales crossed by a world-space noise, with a
-     * broad brightness swell. The middle tier is what a Quest runs, and props never show their
-     * tile twice, so neither pays for the second read.
+     * broad brightness swell. The middle tier is what a Quest runs: it breaks the tile off the side a
+     * fragment faces, in as many reads as it always made. Props never show their tile twice.
      */
     const high = surfaceQualityFor(profile('high'));
     const world = patch(createSurfaceMaterial('dirt', high, { color: 0xffffff }));
@@ -215,6 +215,10 @@ describe('the triplanar shader patch', () => {
     expect(prop.defines.TRI_VARIED).toBeUndefined();
     const medium = patch(createSurfaceMaterial('dirt', surfaceQualityFor(profile('medium')), { color: 0xffffff }));
     expect(medium.defines.TRI_VARIED).toBeUndefined();
+    expect(medium.defines.TRI_BROKEN).toBe('');
+    expect(world.defines.TRI_BROKEN).toBeUndefined();
+    const mediumProp = patch(createSurfaceMaterial('foliage', surfaceQualityFor(profile('medium')), { color: 0xffffff, detailOnly: true, vertexColors: true }));
+    expect(mediumProp.defines.TRI_BROKEN).toBeUndefined();
 
     // The variant is part of the program's identity, or the two would share one compiled program.
     const keyHigh = createSurfaceMaterial('rock', high, { color: 0xffffff }).customProgramCacheKey();

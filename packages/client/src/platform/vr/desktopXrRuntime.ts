@@ -31,6 +31,11 @@ export function wantsDesktopXr(search: string): boolean {
   return value !== null && value !== '0' && value !== 'false';
 }
 
+/** `?xrsim=stereo`: both eyes, as a headset draws them. What `check:headset` counts. */
+export function wantsStereo(search: string): boolean {
+  return new URLSearchParams(search).get('xrsim') === 'stereo';
+}
+
 /** The same page without `?xrsim`: the way back to the game as it normally runs. */
 export function withoutDesktopXr(href: string): string {
   const url = new URL(href);
@@ -90,7 +95,7 @@ export async function startDesktopXr(): Promise<DesktopXrStart> {
     const { XRDevice, metaQuest3 } = await import('iwer');
     // Mono: one view filling the window is what a desktop tester wants to look at. Stereo is the
     // same session with two viewports, and nothing in the game depends on which.
-    const device = new XRDevice(metaQuest3, { stereoEnabled: false }) as unknown as IwerDevice;
+    const device = new XRDevice(metaQuest3, { stereoEnabled: wantsStereo(location.search) }) as unknown as IwerDevice;
     // A desktop Chrome has a `navigator.xr` that cannot present, and IWER declines to replace a
     // native one unless forced. It was just asked whether it can present, and it cannot.
     device.installRuntime({ forceInstall: true });
