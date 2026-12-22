@@ -209,6 +209,8 @@ export const TERRAIN_BLEND = 5;
  * seed metadata instead of a mesh download.
  */
 export class LevelBuilder {
+  /** What this map's loose boulders are made of: they came off its own cliffs. */
+  boulder: SurfaceName = 'rock';
   readonly colliders: Collider[] = [];
   readonly props: PropInstance[] = [];
   readonly bodies: BodySpawn[] = [];
@@ -557,7 +559,7 @@ export class LevelBuilder {
     const ground = ray.point.y;
     const r = ROCK_RADIUS * scale;
     if (this.footprintBlocked(x, z, yaw, r, r, ground, ground + 0.1, ground + r * 1.55, SOLID_ROCK_GAP)) return false;
-    this.sphere(vec3(x, ground + r * 0.55, z), r, 'rock', zone);
+    this.sphere(vec3(x, ground + r * 0.55, z), r, this.boulder, zone);
     this.prop('rock', vec3(x, ground, z), yaw, r, 1);
     return true;
   }
@@ -675,7 +677,7 @@ export class LevelBuilder {
       const r = this.rand.range(scale * 0.5, scale);
       const px = x + Math.sin(angle) * dist;
       const pz = z + Math.cos(angle) * dist;
-      this.sphere(vec3(px, floorY + r * 0.55, pz), r, 'rock', zone);
+      this.sphere(vec3(px, floorY + r * 0.55, pz), r, this.boulder, zone);
       this.prop('rock', vec3(px, floorY, pz), angle, r, 1);
     }
   }

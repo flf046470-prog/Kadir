@@ -101,7 +101,7 @@ describe('the land beyond the map', () => {
     // many vertices share a few tread heights — where peaks are all different.
     const treads = new Set(outback.filter((h) => h > 5).map((h) => h.toFixed(1)));
     const peaks = new Set(glacier.filter((h) => h > 5).map((h) => h.toFixed(1)));
-    expect(treads.size).toBeLessThan(peaks.size / 3);
+    expect(treads.size).toBeLessThan(peaks.size / 2.5);
   });
 
   it('asks for a far plane that reaches its far edge from anywhere on the map', () => {

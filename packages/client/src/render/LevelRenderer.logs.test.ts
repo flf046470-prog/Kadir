@@ -1,3 +1,4 @@
+import { isBedrock } from './Bedrock.js';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
@@ -58,7 +59,7 @@ describe('fallen logs', () => {
       if (obj instanceof THREE.InstancedMesh && obj.geometry instanceof THREE.BoxGeometry) boxes += obj.count;
     });
     // And one sheet for each pool's surface, which no collider stands for.
-    expect(boxes).toBe(level.colliders.filter((c) => c.kind === 'box' && !c.drawAs && c.surface.material !== 'wood').length + (level.pools?.length ?? 0));
+    expect(boxes).toBe(level.colliders.filter((c) => c.kind === 'box' && !c.drawAs && c.surface.material !== 'wood' && !isBedrock(c)).length + (level.pools?.length ?? 0));
     renderer.dispose();
   });
 

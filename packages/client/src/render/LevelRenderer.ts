@@ -4,6 +4,7 @@ import { PhysicsWorld, SURFACES, colliderBottom, heightfieldMaxX, heightfieldMax
 import type { BoxCollider, Collider, CylinderCollider, HeightfieldCollider, LevelDef, PropInstance, SurfaceMaterial } from '@kc/core';
 import { terrainGeometry } from './Terrain.js';
 import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from './groundOcclusion.js';
+import { bedrockGeometry, isBedrock, isRock, stainRock } from './Bedrock.js';
 import { cliffGeometry } from './Cliffs.js';
 import { buildCageDressing, buildCageFence } from './Cage.js';
 import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
@@ -396,7 +397,7 @@ export class LevelRenderer {
    * triplanar shader either. Everywhere else the colour is carried by the generated albedo and this
    * value only shades it.
    */
-  private material(material: SurfaceMaterial): THREE.Material {
+  private material(material: SurfaceMaterial, vertexColors = false): THREE.Material {
     const color = MATERIAL_COLORS[material] ?? 0x888888;
     const isWater = material === 'water';
     const quality = surfaceQualityFor(this.profile);
@@ -407,6 +408,7 @@ export class LevelRenderer {
             color,
             ...(isWater ? { transparent: true, opacity: WATER_OPACITY } : {}),
             flatShading: true,
+            vertexColors,
           });
     this.disposables.push(mat);
     if (isWater) {
@@ -435,6 +437,7 @@ export class LevelRenderer {
     const seracs: BoxCollider[] = [];
     const timber: BoxCollider[] = [];
     const cliffs = new Map<SurfaceMaterial, BoxCollider[]>();
+    const bedrock = new Map<SurfaceMaterial, BoxCollider[]>();
     this.level.colliders.forEach((collider, index) => {
       if (collider.kind === 'heightfield') {
         this.buildTerrain(collider);
@@ -475,6 +478,12 @@ export class LevelRenderer {
         const list = cliffs.get(collider.surface.material) ?? [];
         list.push(collider);
         cliffs.set(collider.surface.material, list);
+        return;
+      }
+      if (isBedrock(collider)) {
+        const list = bedrock.get(collider.surface.material) ?? [];
+        list.push(collider);
+        bedrock.set(collider.surface.material, list);
         return;
       }
       const key = `${collider.kind}:${collider.surface.material}`;
@@ -540,6 +549,7 @@ export class LevelRenderer {
     if (timber.length > 0) this.buildTimber(timber);
     if (mounds.length > 0) this.buildMounds(mounds);
     for (const [material, walls] of cliffs) this.buildCliffs(material, walls);
+    for (const [material, boxes] of bedrock) this.buildBedrock(material, boxes);
     if (fence.length > 0) {
       const cage = buildCageFence(fence, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
       this.group.add(cage.fence, cage.rails);
@@ -553,11 +563,24 @@ export class LevelRenderer {
     }
   }
 
+  /** The rock inside the map, as one mesh of weathered beds per surface. See `Bedrock.ts`. */
+  private buildBedrock(material: SurfaceMaterial, boxes: BoxCollider[]): void {
+    const geometry = bedrockGeometry(this.level, boxes, treeDetailFor(this.profile.foliageBudget));
+    this.disposables.push(geometry);
+    const mesh = new THREE.Mesh(geometry, this.material(material, true));
+    mesh.castShadow = this.profile.shadows;
+    mesh.receiveShadow = true;
+    mesh.userData.kind = 'bedrock';
+    this.group.add(mesh);
+  }
+
   /** The walls round the map, as one mesh of carved rock per surface. See `Cliffs.ts`. */
   private buildCliffs(material: SurfaceMaterial, walls: BoxCollider[]): void {
     const geometry = cliffGeometry(walls, this.level.seed);
+    const rock = isRock(material);
+    if (rock) stainRock(geometry, this.level);
     this.disposables.push(geometry);
-    const mesh = new THREE.Mesh(geometry, this.material(material));
+    const mesh = new THREE.Mesh(geometry, this.material(material, rock));
     mesh.castShadow = this.profile.shadows;
     mesh.receiveShadow = true;
     mesh.userData.kind = 'cliff';

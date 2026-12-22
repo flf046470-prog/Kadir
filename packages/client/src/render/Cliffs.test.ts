@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { DEFAULT_SETTINGS, buildLevel, listLevels } from '@kc/core';
 import type { BoxCollider, Collider } from '@kc/core';
 import { CARVE, CLIFF_CELL, SKYLINE_FALL, cliffCrest, cliffGeometry, faceCarve } from './Cliffs.js';
+import { isBedrock } from './Bedrock.js';
 import { LevelRenderer } from './LevelRenderer.js';
 import { profileFor } from '../platform/Platform.js';
 
@@ -113,11 +114,15 @@ describe('the cliffs round every map', () => {
       let rock = 0;
       renderer.group.traverse((obj) => {
         if (obj instanceof THREE.InstancedMesh && obj.geometry instanceof THREE.BoxGeometry) boxes += obj.count;
-        if (obj instanceof THREE.Mesh && obj.userData.kind === 'cliff') rock += (obj.geometry.getAttribute('position').count / 3);
+        if (obj instanceof THREE.Mesh && obj.userData.kind === 'cliff') {
+          rock += obj.geometry.getAttribute('position').count / 3;
+          // Stained and banded like the rock inside the map; ice is neither.
+          expect(Boolean(obj.geometry.getAttribute('color')), level.id).toBe(level.id !== 'glacier-world');
+        }
       });
       // Plain boxes, plus the glacier's ice towers, which are drawn as their boxes until the serac
       // models load (there is no `AssetLibrary` here), and a sheet for each pool. No cliff is among them.
-      expect(boxes, level.id).toBe(level.colliders.filter((c) => c.kind === 'box' && ((!c.drawAs && c.surface.material !== 'wood') || c.drawAs === 'serac')).length + (level.pools?.length ?? 0));
+      expect(boxes, level.id).toBe(level.colliders.filter((c) => c.kind === 'box' && ((!c.drawAs && c.surface.material !== 'wood' && !isBedrock(c)) || c.drawAs === 'serac')).length + (level.pools?.length ?? 0));
       expect(rock, `${level.id} cliff triangles`).toBeGreaterThan(0);
       expect(rock, `${level.id} cliff triangles`).toBeLessThan(40_000);
       renderer.dispose();

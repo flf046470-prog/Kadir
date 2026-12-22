@@ -39,6 +39,7 @@ export const OUTBACK_SEED = hashString('kangaroo-chase/outback-station/v1');
 export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
   const rand = new Rand(seed);
   const b = new LevelBuilder(rand);
+  b.boulder = 'redRock';
 
   const apron = buildApron(b, rand);
   buildGumFlat(b, rand);

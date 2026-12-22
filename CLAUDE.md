@@ -4356,3 +4356,16 @@ It cannot say a Quest's frame rate. Over both eyes, worst scene: 238 calls, 640k
 - **A shader that fails to compile passes every number**: the ground was missing and all six scenes were
   green. The check counts console errors; and look at the pictures.
 - A probe that skips draws must not skip those into a framebuffer: the sky map is made once, and was black.
+
+## Bedrock: the rock inside a map is laid in beds, and the land beyond it has something on it
+
+`render/Bedrock.ts` draws every unmarked rock, stone or red-rock box (`isBedrock`) as one mesh a surface:
+beds set back by up to 0.3 m with a line of shade under each, worn rims, stains, and moss on the jungle.
+Carved, never built out; tops are the box's tops. The edge walls take the same colours (`stainRock`).
+
+- **Everything is a function of the place, not the box**, so two boxes that make one wall show no join. A side
+  against another solid is not cut; ask that from just off a corner, because a point on a surface is in nothing.
+- Dead level lines read as masonry: `bedWander` bends them. Triangles, full / headset: 55k / 21k on the jungle.
+- `DistantLand`'s `LAND_GLSL` puts treetops, snow and rock ribs, or strata on the ring, worked out in the shader
+  round the ring and up the slope. Laid on the plan, each crown on a steep hill was drawn out into a scale.
+- `LevelBuilder.boulder` is what a map's loose rocks are made of: grey ones stood in the red gorge.
