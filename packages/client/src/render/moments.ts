@@ -32,7 +32,7 @@ export const SKY_LOOKS: Readonly<Record<SkyMoment, SkyLook>> = {
   day: { photo: null, light: DAY_LIGHT, colour: 0xfff2d0, sky: 0xbfe6ff, sun: 1, hemi: 1, fog: 1, dim: 0, tint: [1, 1, 1], wet: 0 },
   // Low, but over the walls: at the photograph's own 2° every map's floor is in its cliffs' shadow.
   sunset: { photo: { file: '/sky/belfast_sunset_puresky.hdr', exposure: 0.5 }, light: { x: 66, y: 28, z: 34 }, colour: 0xff9a55, sky: 0xd9b8c4, sun: 1.25, hemi: 0.5, fog: 1.1, dim: 0.25, tint: [0.95, 0.68, 0.58], wet: 0 },
-  night: { photo: { file: '/sky/kloppenheim_02_puresky.hdr', exposure: 0.95 }, light: { x: 54, y: 50, z: 28 }, colour: 0xa9c0f0, sky: 0x5f78b0, sun: 0.62, hemi: 0.3, fog: 0.9, dim: 0.75, tint: [0.13, 0.17, 0.27], wet: 0 },
+  night: { photo: { file: '/sky/kloppenheim_02_puresky.hdr', exposure: 0.95 }, light: { x: 54, y: 50, z: 28 }, colour: 0xa9c0f0, sky: 0x5f78b0, sun: 0.62, hemi: 0.3, fog: 0.9, dim: 1, tint: [0.13, 0.17, 0.27], wet: 0 },
   rain: { photo: { file: '/sky/overcast_soil_puresky.hdr', exposure: 0.42 }, light: { x: 40, y: 62, z: 21 }, colour: 0xdfe6ea, sky: 0xaebbc2, sun: 0.3, hemi: 0.75, fog: 1.9, dim: 0.3, tint: [0.62, 0.66, 0.68], wet: 1 },
   snow: { photo: { file: '/sky/overcast_soil_puresky.hdr', exposure: 0.5 }, light: { x: 40, y: 62, z: 21 }, colour: 0xe6ecf2, sky: 0xc4d0da, sun: 0.35, hemi: 0.8, fog: 1.7, dim: 0.2, tint: [0.8, 0.84, 0.88], wet: 0 },
 };

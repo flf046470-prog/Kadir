@@ -1325,7 +1325,7 @@ export class GameClient {
     this.updateZone(dt);
     this.updateMood();
     this.levelRenderer.animate(time / 1000);
-    this.modeMarkers.animate(time / 1000, this.renderer.camera.getWorldPosition(this.tmpVec2));
+    this.modeMarkers.animate(time / 1000, this.renderer.camera.getWorldPosition(this.tmpVec2), SKY_LOOKS[this.renderer.currentMoment].dim);
     this.secrets.animate(time / 1000);
 
     const local = this.localPlayer;

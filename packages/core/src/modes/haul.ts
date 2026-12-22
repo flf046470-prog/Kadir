@@ -141,7 +141,8 @@ export class NightHaulMode extends RoundMode {
       this.finish(ctx, 'hauled');
       return;
     }
-    if (this.roundTicks % 60 === 0) {
+    // What there is to do stays up long enough to be read.
+    if (this.roundTicks % 60 === 0 && this.roundTicks > 6 * 60) {
       const lead = this.keen === 'chase' ? 'It has seen someone! ' : this.keen === 'seek' ? 'It heard that. ' : '';
       this.headline = `${lead}${this.home} of ${this.goal} home`;
     }

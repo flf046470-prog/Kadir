@@ -63,8 +63,13 @@ export class ModeMarkers {
     for (let i = list.length; i < this.slots.length; i++) (this.slots[i] as Slot).group.visible = false;
   }
 
-  /** A slow breath on the glow, so a marker reads as live rather than painted on. */
-  animate(time: number, eye?: THREE.Vector3): void {
+  /**
+   * `dim`: how dark the sky is, 0..1. The beam is light added to what is behind it, and enough to show
+   * by day whited out a night sky from inside the ring.
+   *
+   * A slow breath on the glow, so a marker reads as live rather than painted on.
+   */
+  animate(time: number, eye?: THREE.Vector3, dim = 0): void {
     const pulse = 0.75 + 0.25 * Math.sin(time * 2.4);
     for (const slot of this.slots) {
       if (slot.kind === 'pitch') continue;
@@ -80,7 +85,7 @@ export class ModeMarkers {
         continue;
       }
       (slot.ring.material as THREE.MeshBasicMaterial).opacity = 0.85 * pulse;
-      if (slot.beam) (slot.beam.material as THREE.MeshBasicMaterial).opacity = 0.16 * pulse;
+      if (slot.beam) (slot.beam.material as THREE.MeshBasicMaterial).opacity = 0.16 * pulse * (1 - 0.8 * dim);
     }
   }
 
