@@ -21,5 +21,7 @@
   "fallbackType": "customtabs",
   "minSdkVersion": 29,
   "horizonOSAppMode": "immersive",
-  "applicationId": "0"
+  "applicationId": "0",
+  "alphaDependencies": { "enabled": true },
+  "features": { "horizonBilling": { "enabled": true, "horizonOSAppMode": "immersive" } }
 }

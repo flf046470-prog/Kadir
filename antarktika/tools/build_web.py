@@ -44,7 +44,9 @@ gate = ("<script>(function(){var P='android-app://com.antarktika.whiteout',k='aw
         "||/^(localhost|127\\.0\\.0\\.1)$/.test(location.hostname);}catch(e){}"
         "if(ok){try{sessionStorage.setItem(k,'1')}catch(e){}return}"
         "try{window.stop()}catch(e){}location.replace('/kilit.html')})();</script>")
-s = s.replace("<title>", gate + tag + "<title>", 1)
+# Free game + one-time add-on (js/store.js). The SKU must exist as a durable add-on in the Meta dashboard.
+iap = "<script>window.ANTARKTIKA_IAP={sku:'tam_oyun'};</script>"
+s = s.replace("<title>", gate + iap + tag + "<title>", 1)
 open(os.path.join(out, "kilit.html"), "w", encoding="utf-8").write("""<!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ANTARKTIKA WHITEOUT</title><link rel="icon" href="icons/icon-192.png">

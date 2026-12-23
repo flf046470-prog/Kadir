@@ -259,18 +259,25 @@ p=sk*p;n=sk*n;t=sk*t;
 vec4 w=uModel*p;vPos=w.xyz;vNorm=(uModel*n).xyz;vTan=vec4((uModel*t).xyz,aTan.w==0.?1.:aTan.w);vUV=aUV;
 vSh=uShadowM*w;vec4 e=uView*w;vDist=length(e.xyz);gl_Position=uProj*e;}`;
   const FS = `
+#ifndef NL
+#define NL 4
+#endif
 precision highp float;
 varying vec3 vPos,vNorm;varying vec2 vUV;varying vec4 vTan;varying float vDist;varying vec4 vSh;
 uniform sampler2D uBaseTex,uOrmTex,uNrmTex,uEmiTex,uShadow;uniform float uShadowOn,uShadowTx;
 uniform vec4 uBase;uniform vec3 uEmissive;uniform vec4 uHas;uniform float uRough,uMetal,uInterior,uIce,uDecal,uAlpha;
 uniform vec3 uCam,uCamF,uAmbient,uFogC,uTorchP,uTorchD;uniform float uTime,uFlash,uFogD;
 uniform vec4 uLP[4];uniform vec3 uLC[4];uniform vec4 uScan;uniform float uScanAmt,uScanSel;
+#ifdef NOSHADOW
+float sunShadow(float ndl){return 1.;}
+#else
 float unpackD(vec4 c){return dot(c,vec4(1.,1./255.,1./65025.,1./16581375.));}
 float sTap(vec2 uv,float z){vec2 px=uv/uShadowTx-.5;vec2 f=fract(px);vec2 b=(floor(px)+.5)*uShadowTx;float a=step(z,unpackD(texture2D(uShadow,b))),c=step(z,unpackD(texture2D(uShadow,b+vec2(uShadowTx,0.)))),d=step(z,unpackD(texture2D(uShadow,b+vec2(0.,uShadowTx)))),e=step(z,unpackD(texture2D(uShadow,b+vec2(uShadowTx))));return mix(mix(a,c,f.x),mix(d,e,f.x),f.y);}
 float sPCF(vec2 uv,float z){float o=uShadowTx*.75;return (sTap(uv+vec2(-o,-o),z)+sTap(uv+vec2(o,-o),z)+sTap(uv+vec2(-o,o),z)+sTap(uv+vec2(o,o),z))*.25;}
 float sunShadow(float ndl){if(uShadowOn<.01)return 1.;vec3 s=vSh.xyz/vSh.w;if(s.x<.0||s.x>1.||s.y<.0||s.y>1.||s.z>1.)return 1.;
 float bias=.0008+.0025*(1.-ndl);float t=sPCF(s.xy,s.z-bias);
 float edge=smoothstep(0.,.06,min(min(s.x,1.-s.x),min(s.y,1.-s.y)));return mix(1.,t,edge*uShadowOn);}
+#endif
 void main(){
 vec4 base=uBase;if(uHas.x>.5)base*=texture2D(uBaseTex,vUV);
 float fog=clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98);
@@ -293,8 +300,10 @@ spec+=min(D*Vis,30.)*F*ndl*sunC*sh*1.9;
 vec3 R=reflect(-V,n);vec3 env=mix(vec3(.80,.85,.86),vec3(.46,.57,.68),clamp(R.y*1.6,0.,1.));
 vec3 Fv=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);spec+=Fv*env*ao*(1.-rough*.75)*.55;}
 else{col=dif*uAmbient*ao;vec3 Fv=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);spec+=Fv*uAmbient*ao*(1.-rough*.8)*.6;}
-for(int i=0;i<4;i++){vec3 d=uLP[i].xyz-vPos;float dist=length(d);float att=clamp(1.-dist/max(uLP[i].w,.01),0.,1.);att*=att;vec3 l=d/max(dist,.001);
+#if NL>0
+for(int i=0;i<NL;i++){vec3 d=uLP[i].xyz-vPos;float dist=length(d);float att=clamp(1.-dist/max(uLP[i].w,.01),0.,1.);att*=att;vec3 l=d/max(dist,.001);
 float nl=max(dot(n,l),0.);col+=alb*uLC[i]*nl*att*(1.-metal*.5);vec3 H=normalize(l+V);spec+=F0*uLC[i]*pow(max(dot(n,H),0.),shin)*nl*att*(1.-rough)*2.;}
+#endif
 vec3 dv=vPos-uTorchP;float len=length(dv);float cone=dot(dv/max(len,.001),uTorchD);
 float spot=smoothstep(.86,.975,cone)*(1.-smoothstep(9.,42.,len));col+=alb*vec3(1.,.95,.86)*spot*uFlash*(.35+.65*max(dot(n,-dv/max(len,.001)),0.))*1.25;
 col+=spec;
@@ -304,6 +313,12 @@ float sd=length(vPos-uScan.xyz);col+=vec3(.25,.95,1.)*exp(-pow((sd-uScan.w)*1.3,
 col=mix(col,uFogC,fog);col=col/(vec3(.70)+col*.38);
 gl_FragColor=vec4(clamp(pow(max(col,0.),vec3(.95)),0.,1.),base.a*uAlpha);}`;
 
+  // lit < 0: flat screen (4 light slots, shadow map). VR compiles for the exact number of active lights and without shadow code.
+  function defsFor(q, skin, lit) {
+    const d = []; if (skin) d.push('SKIN'); if (q.normalMap) d.push('NORMALMAP');
+    if (lit >= 0) d.push('NOSHADOW', 'NL ' + lit);
+    return d;
+  }
   function compile(defs) {
     const key = defs.join(',');
     if (programs[key]) return programs[key];
@@ -733,7 +748,7 @@ gl_FragColor=vec4(clamp(pow(max(col,0.),vec3(.95)),0.,1.),base.a*uAlpha);}`;
         return 'BİRLİK UPLINK · 3/8 uydu bağlı · Görev bekleniyor';
       case 'glyph':
         if (pro?.active && pro.summary().stage === 3) return null;
-        if (S.ch2) return enterHall();
+        if (S.ch2) return window.ANTARKTIKA_STORE?.locked() ? fullGameGate() : enterHall();
         if (S.caveSolved) return 'HELIKON İŞARETİ · Duvarın ardında boşluk var · “Cevap kapının ardında” — önce kara kutu kaydını birleştir';
         if (!S.glyphRead) { S.glyphRead = true; journal('BUZ MAĞARASI — HELIKON İŞARETİ', 'İşaretin çevresinde üç kristal var. Tarayıcı sinyali şiiri çözdü: “Önce su, sonra yıldız, en son karanlık.”'); }
         return 'HELIKON İŞARETİ · “Önce su, sonra yıldız, en son karanlık.” · Kristalleri sırayla uyandır';
@@ -1244,7 +1259,7 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
     }
     FX.frost.style.opacity = (a * 0.9).toFixed(3);
   }
-  function drawFX(view, proj, opts, fogD) {
+  function fxQuads(opts) {
     const quads = [];
     const push = (x, y, z, size, alpha, kind, stretch) => { for (const [cx, cy] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) quads.push(x, y, z, cx, cy, size, alpha, kind, stretch); };
     for (const b of FX.breath) { if (b.age < 0) continue; const t = b.age / b.life; push(b.x, b.y, b.z, b.s0 + t * 0.32, b.a * Math.sin(Math.PI * Math.min(1, t * 1.6 + 0.08)) * (1 - t), 0, 1); }
@@ -1258,6 +1273,12 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
         if (inBeam > 0.02) push(m.x, m.y, m.z, 0.018, inBeam * (0.55 + 0.45 * Math.sin(time * 9 + m.ph * 3)), 2, 1);
       }
     }
+    return quads;
+  }
+  function drawFX(view, proj, opts, fogD) {
+    const id = opts.xr ? opts.xr.frame : -1, fresh = id < 0 || FX.frame !== id; FX.frame = id;
+    if (fresh) FX.quads = fxQuads(opts);
+    const quads = FX.quads;
     if (!quads.length) return;
     if (!FX.prog) {
       const mk = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o)); return o; };
@@ -1269,7 +1290,7 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
     const P = FX.prog; gl.useProgram(P.p);
     gl.uniformMatrix4fv(P.uView, false, view); gl.uniformMatrix4fv(P.uProj, false, proj);
     gl.uniform3f(P.uRight, view[0], view[4], view[8]); gl.uniform3f(P.uUp, view[1], view[5], view[9]); gl.uniform3fv(P.uWind, WIND); gl.uniform1f(P.uFogD, fogD);
-    gl.bindBuffer(gl.ARRAY_BUFFER, FX.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(quads), gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, FX.buf); if (fresh) gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(quads), gl.DYNAMIC_DRAW);
     const st9 = 36;
     gl.enableVertexAttribArray(P.aC); gl.vertexAttribPointer(P.aC, 3, gl.FLOAT, false, st9, 0);
     gl.enableVertexAttribArray(P.aQ); gl.vertexAttribPointer(P.aQ, 4, gl.FLOAT, false, st9, 12);
@@ -1281,22 +1302,15 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
     A.stats.fx = quads.length / 54;
   }
 
-  function draw(view, proj, eye, fwd, opts) {
-    if (!A.ready) return;
-    const q = curQ();
-    A.stats.draws = 0; A.stats.tris = 0; A.stats.culled = 0;
-    const vp = M4.mul(proj, view), P = planes(vp);
-    const storm = opts.storm, hall = A.zone === 'hall' || A.zone === 'city' || A.zone === 'grid' || A.zone === 'camp';
-    const fogD = hall ? 0.009 : 0.0015 + storm * 0.0100, fogC = hall ? [0.07, 0.12, 0.16] : [0.72 + (0.81 - 0.72) * storm * 0.65, 0.80 + (0.85 - 0.80) * storm * 0.65, 0.83 + (0.85 - 0.83) * storm * 0.65];
+  const ambient = () => (curLayer() ? [0.20, 0.26, 0.32] : A.zone === 'cave' ? [0.10, 0.17, 0.22] : A.state.power ? [0.30, 0.31, 0.32] : [0.11, 0.115, 0.13]);
+  const FC = { frame: -1, lights: [], items: [], LP: null, LC: null };   // what the current frame draws
+  function collect(q, frusta, eye) {
+    A.stats.culled = 0;
     // lights: nearest active N
     const lights = world.lights.filter(live).map((L) => ({ L, k: lightState(L), d: Math.hypot(L.x - eye[0], L.y - eye[1], L.z - eye[2]) }))
       .filter((o) => o.k > 0.01 && o.d < o.L.range + 45).sort((a, b) => a.d - b.d).slice(0, q.lights);
     const LP = new Float32Array(16), LC = new Float32Array(12);
     lights.forEach((o, i) => { LP.set([o.L.x, o.L.y, o.L.z, o.L.range], i * 4); LC.set(o.L.color.map((c) => c * o.k), i * 3); });
-    A.stats.lights = lights.length;
-    const scanAge = time - scan.t, scanR = scanAge * 22, scanAmt = scanAge < 3.2 ? (1 - scanAge / 3.2) * 1.4 : 0;
-    const indoorAmb = hall ? [0.20, 0.26, 0.32] : A.zone === 'cave' ? [0.10, 0.17, 0.22] : A.state.power ? [0.30, 0.31, 0.32] : [0.11, 0.115, 0.13];
-
     const items = [];
     for (const e of world.draw) {
       if (!live(e)) continue;
@@ -1326,8 +1340,8 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
         if (ex.a3d_cull && dist > ex.a3d_cull * q.lod) { A.stats.culled++; continue; }
         if (ex.a3d_lod_far && dist > ex.a3d_lod_far * q.lod) continue;
         if (ex.a3d_lod_near && dist <= ex.a3d_lod_near * q.lod) continue;
-        let out = false;
-        for (const pl of P) if (pl[0] * c[0] + pl[1] * c[1] + pl[2] * c[2] + pl[3] < -pr.radius) { out = true; break; }
+        let out = true;   // hidden only when it is outside every eye's frustum
+        for (const P of frusta) { let o = false; for (const pl of P) if (pl[0] * c[0] + pl[1] * c[1] + pl[2] * c[2] + pl[3] < -pr.radius) { o = true; break; } if (!o) { out = false; break; } }
         if (out) { A.stats.culled++; continue; }
         items.push({ e, pr, m, d: Math.hypot(dx, dz), decal: !!ex.a3d_decal, blend: pr.mat.blend || ex.a3d_group === 'glyph', additive: ex.a3d_group === 'glyph' });
       }
@@ -1343,17 +1357,35 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
       }
     }
     items.sort((a, b) => (a.decal - b.decal) || (a.blend - b.blend) || (a.blend ? b.d - a.d : (a.decal ? 0 : a.d - b.d)));
-    A.stats.shadowDraws = 0;
-    try { renderShadows(eye, q, items, storm); drawCatcher(view, proj, fogD); } catch (err) { SH.on = 0; if (!A.shadowError) { A.shadowError = String(err && err.message || err); console.warn('A3D gölge kapatıldı:', err); } }
+    FC.lights = lights; FC.LP = LP; FC.LC = LC; FC.items = items;
+  }
+
+  const TEX_UNITS = [['baseTex', 2], ['orm', 3], ['nrm', 4], ['emiTex', 5]];
+  function bindMaps(mat) { for (const [k, unit] of TEX_UNITS) if (mat[k]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, mat[k]); } }
+  function draw(view, proj, eye, fwd, opts) {
+    if (!A.ready) return;
+    const q = curQ(), xr = opts.xr || null, late = opts.pass === 'late', all = !opts.pass;
+    if (!late) { A.stats.draws = 0; A.stats.tris = 0; }
+    const views = xr ? xr.cull : [M4.mul(proj, view)];
+    const storm = opts.storm, hall = A.zone === 'hall' || A.zone === 'city' || A.zone === 'grid' || A.zone === 'camp';
+    const fogD = hall ? 0.009 : 0.0015 + storm * 0.0100, fogC = hall ? [0.07, 0.12, 0.16] : [0.72 + (0.81 - 0.72) * storm * 0.65, 0.80 + (0.85 - 0.80) * storm * 0.65, 0.83 + (0.85 - 0.83) * storm * 0.65];
+    if (!xr || FC.frame !== xr.frame) { FC.frame = xr ? xr.frame : -1; collect(q, views.map(planes), xr ? xr.head : eye); }
+    const { lights, LP, LC, items } = FC;
+    A.stats.lights = lights.length;
+    const scanAge = time - scan.t, scanR = scanAge * 22, scanAmt = scanAge < 3.2 ? (1 - scanAge / 3.2) * 1.4 : 0;
+    const indoorAmb = ambient();
+
+    if (!late) A.stats.shadowDraws = 0;
+    if (!xr) try { renderShadows(eye, q, items, storm); drawCatcher(view, proj, fogD); } catch (err) { SH.on = 0; if (!A.shadowError) { A.shadowError = String(err && err.message || err); console.warn('A3D gölge kapatıldı:', err); } }
+    if (xr) SH.on = 0;
     if (SH.on) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, SH.tex); }
 
     let cur = null;
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+    const progs = [null, null];
     for (const it of items) {
-      const defs = [];
-      if (it.skin) defs.push('SKIN');
-      if (q.normalMap) defs.push('NORMALMAP');
-      const prog = compile(defs);
+      if (!all && late !== !!(it.blend || it.decal)) continue;   // VR: opaque models before the terrain, blended ones after the sky
+      const prog = progs[it.skin ? 1 : 0] || (progs[it.skin ? 1 : 0] = compile(defsFor(q, !!it.skin, xr ? lights.length : -1)));
       if (prog !== cur) {
         cur = prog; gl.useProgram(prog.p);
         const u = prog.u;
@@ -1378,7 +1410,7 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
       gl.uniform1f(u.uInterior, mat.interior ? 1 : 0); gl.uniform1f(u.uIce, mat.ice ? 1 : 0);
       gl.uniform1f(u.uDecal, it.decal ? 1 : 0); gl.uniform1f(u.uAlpha, 1);
       gl.uniform1f(u.uScanSel, it.e && it.e.ex.a3d_scan ? 1 : 0);
-      [[mat.baseTex, 2], [mat.orm, 3], [mat.nrm, 4], [mat.emiTex, 5]].forEach(([t, unit]) => { if (t) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); } });
+      bindMaps(mat);
       const b = it.pr.bufs;
       bindAttr(cur, 'aPos', b.aPos, 3); bindAttr(cur, 'aNorm', b.aNorm, 3); bindAttr(cur, 'aUV', b.aUV, 2); bindAttr(cur, 'aTan', b.aTan, 4);
       if (it.skin) { bindAttr(cur, 'aJoint', b.aJoint, 4); bindAttr(cur, 'aWeight', b.aWeight, 4); }
@@ -1392,8 +1424,8 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
       A.stats.draws++; A.stats.tris += it.pr.tris;
     }
     FX.storm = storm;
-    try { drawFX(view, proj, { ...opts, eye, fwd }, fogD); } catch (err) { if (!A.fxError) { A.fxError = String(err && err.message || err); console.warn('A3D efekt:', err); } }
-    drawHands(eye, fwd, opts, view, proj);
+    if (all || late) try { drawFX(view, proj, { ...opts, eye, fwd }, fogD); } catch (err) { if (!A.fxError) { A.fxError = String(err && err.message || err); console.warn('A3D efekt:', err); } }
+    if (!late) drawHands(eye, fwd, opts, view, proj);
     for (const loc of attribsOn) gl.disableVertexAttribArray(loc);
     attribsOn.clear();
     gl.activeTexture(gl.TEXTURE0);
@@ -1431,9 +1463,10 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
     const hp = new Float32Array([q / asp, 0, 0, 0, 0, q, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]);
     if (!xr) gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
-    const progH = compile(curQ().normalMap === false ? [] : ['NORMALMAP']);
+    const progH = compile(defsFor(curQ(), false, xr ? FC.lights.length : -1));
     gl.useProgram(progH.p);
     const U = progH.u;
+    if (xr) { gl.uniform4fv(U.uLP, FC.LP); gl.uniform3fv(U.uLC, FC.LC); gl.uniform3fv(U.uAmbient, ambient()); }   // drawn first in VR: nothing set these yet
     gl.uniformMatrix4fv(U.uView, false, view); gl.uniformMatrix4fv(U.uProj, false, xr ? worldProj : hp);
     gl.uniform3fv(U.uCam, eye); gl.uniform3fv(U.uCamF, fwd); gl.uniform3fv(U.uTorchP, eye); gl.uniform3fv(U.uTorchD, fwd); gl.uniform1f(U.uFlash, 0); gl.uniform1f(U.uFogD, 0);
     gl.uniform1f(U.uScanAmt, 0); gl.uniform1f(U.uShadowOn, 0); gl.uniform1i(U.uBaseTex, 2); gl.uniform1i(U.uOrmTex, 3); gl.uniform1i(U.uNrmTex, 4); gl.uniform1i(U.uEmiTex, 5);
@@ -1458,7 +1491,7 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
         gl.uniform4f(U.uHas, mat.baseTex ? 1 : 0, mat.orm ? 1 : 0, mat.nrm ? 1 : 0, mat.emiTex ? 1 : 0);
         gl.uniform1f(U.uRough, mat.rough); gl.uniform1f(U.uMetal, mat.metal);
         gl.uniform1f(U.uInterior, A.zone ? 1 : 0); gl.uniform1f(U.uIce, 0); gl.uniform1f(U.uDecal, 0); gl.uniform1f(U.uAlpha, 1); gl.uniform1f(U.uScanSel, 0);
-        [[mat.baseTex, 2], [mat.orm, 3], [mat.nrm, 4], [mat.emiTex, 5]].forEach(([t, unit]) => { if (t) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); } });
+        bindMaps(mat);
         const b = pr.bufs;
         bindAttr(progH, 'aPos', b.aPos, 3); bindAttr(progH, 'aNorm', b.aNorm, 3); bindAttr(progH, 'aUV', b.aUV, 2); bindAttr(progH, 'aTan', b.aTan, 4);
         if (pr.index) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pr.index); gl.drawElements(gl.TRIANGLES, pr.count, pr.itype, 0); } else gl.drawArrays(gl.TRIANGLES, 0, pr.count);
@@ -2162,6 +2195,19 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
     const a = anchor(id);
     return { text, d: a ? Math.hypot(a.x - p.x, a.z - p.z) : 0, ch: 7 };
   }
+  // Meta Horizon build only (js/store.js): chapters 3-7 belong to the one-time full-game purchase.
+  function fullGameGate() {
+    const store = window.ANTARKTIKA_STORE, open = () => { if (!A.state.inHall && document.getElementById('a3dChoice') === null) E.toast(enterHall() || 'HELIKON SALONU'); };
+    E.save?.();
+    choice('BÖLÜM 1–2 TAMAMLANDI. Buzun altındaki şehir, kış ablukası ve üç son tam oyunda (Bölüm 3–7). Tek seferlik satın alma; kaydın aynen sürer.',
+      [['al', 'TAM OYUNU AÇ' + (store.price ? ' · ' + store.price : '')], ['geri', 'SATIN ALMAYI GERİ YÜKLE'], ['sonra', 'SONRA']], async (k) => {
+        if (k === 'sonra') return;
+        const owned = await (k === 'al' ? store.buy() : store.refresh());
+        if (owned || !store.locked()) open();
+        else E.toast(store.state === 'unavailable' ? 'MAĞAZAYA ULAŞILAMADI · İnternet bağlantını kontrol edip yeniden dene' : k === 'al' ? 'SATIN ALMA TAMAMLANMADI · Ücret alınmadıysa yeniden deneyebilirsin' : 'BU HESAPTA SATIN ALMA BULUNAMADI');
+      });
+    return null;
+  }
   function enterHall() {
     const S = A.state, sp = anchor('hall_spawn'), p = E.player; if (!sp) return null;
     S.inHall = true; p.x = sp.x; p.z = sp.z; p.yaw = 0; p.pitch = 0; p.spdX = 0; p.spdZ = 0;
@@ -2274,6 +2320,7 @@ if(vK>1.5)a=pow(a,3.);a*=vA*(1.-clamp(1.-exp(-pow(vDist*uFogD,1.32)),0.,.98));if
   }
 
   Object.assign(A, {
+    prepareVR() { for (const normalMap of [true, false]) for (const n of [0, 1, 2]) for (const skin of [false, true]) if (normalMap || n < 2) compile(defsFor({ normalMap }, skin, n)); },
     init(engine) {
       E = engine; gl = engine.gl;
       ext.uint = gl.getExtension('OES_element_index_uint');

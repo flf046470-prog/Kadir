@@ -58,6 +58,19 @@ Depoda hazır olanlar:
 5. APK'yı gerçek bir Quest'e kurup deneyin (`metavr app install`), sonra `ovr-platform-util upload-quest-build --channel ALPHA`.
    İlk yüklemede kuruluş yöneticisinin Developer Distribution Agreement'ı imzalaması gerekir.
 
+## 4. Gelir modeli: ücretsiz oyun + tek seferlik satın alma
+
+Meta, sürükleyici (WebXR) PWA'larda uygulama içi satın almayı Digital Goods API ile destekler
+(`developers.meta.com/vr/documentation/web/ps-iap`, 23.12.2026'da okundu). Bölüm 1–2 ücretsiz; Bölüm 3–7 "Tam Oyun" eklentisiyle açılır.
+
+1. Developer Dashboard'da uygulamayı oluşturun; Horizon App ID'yi `quest/twa-manifest.json` → `applicationId` alanına yazın.
+2. Monetization ▸ Add-ons: SKU **`tam_oyun`**, tür **durable**, fiyatı siz seçin. SKU yokken oyun hiçbir şeyi kilitlemez.
+3. Requirements ▸ Data Use Checkup: "In-app purchases and/or downloadable content" özelliğini isteyin.
+4. `appVersionCode` artırılıp APK aynı anahtarla yeniden derlenmeli (faturalama bileşeni native tarafta: `features.horizonBilling`).
+5. Uygulamayı ALPHA kanalından kurup test kullanıcısıyla satın alma, iptal ve geri yüklemeyi deneyin.
+
+Kilit cihaz tarafındadır (sunucu doğrulaması yok): gündelik kullanım için yeterlidir, kopya koruması değildir.
+
 **Durum (05.12.2026):**
 - Site: https://antarktika-whiteout.netlify.app (Netlify projesi `antarktika-whiteout`; üretim adresi girişsiz, önizlemeler takım girişli)
 - Paket adı `com.antarktika.whiteout`; imza sertifikası SHA-256 `8D:05:87:B1:5D:45:31:91:66:6D:FA:B8:8E:0B:59:C6:C0:E4:CA:23:21:5F:BA:F7:B3:05:24:C2:DA:FA:DE:FF`

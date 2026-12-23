@@ -10,35 +10,7 @@ const serve = require('./serve.cjs');
 const out = path.resolve(process.argv[2] || path.join(__dirname, '..', 'docs', 'test-output'));
 fs.mkdirSync(out, { recursive: true });
 
-const MOCK = () => {
-  const persp = (fovy, asp, n, f) => { const q = 1 / Math.tan(fovy / 2), o = new Float32Array(16); o[0] = q / asp; o[5] = q; o[10] = -(f + n) / (f - n); o[11] = -1; o[14] = -2 * f * n / (f - n); return o; };
-  const T = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
-  const pad = (axes, buttons) => ({ axes, buttons: buttons.map((p) => ({ pressed: p, value: p ? 1 : 0 })) });
-  const left = { handedness: 'left', gripSpace: { id: 'L' }, targetRaySpace: { id: 'L' }, gamepad: pad([0, 0, 0, -1], [false, false, false, false, false, false]) };
-  const right = { handedness: 'right', gripSpace: { id: 'R' }, targetRaySpace: { id: 'R' }, gamepad: pad([0, 0, 0, 0], [false, false, false, false, false, false]) };
-  window.__xrMock = { left, right, frames: 0 };
-  class Layer { constructor(s, gl, o = {}) { this.scale = o.framebufferScaleFactor; this.fixedFoveation = 0; window.__xrMock.layers = (window.__xrMock.layers || 0) + 1; this.framebuffer = null; this.w = gl.drawingBufferWidth; this.h = gl.drawingBufferHeight; } getViewport(v) { const w = this.w / 2; return { x: v.eye === 'left' ? 0 : w, y: 0, width: w, height: this.h }; } }
-  window.XRWebGLLayer = Layer;
-  const session = {
-    inputSources: [left, right], renderState: {}, listeners: {},
-    updateRenderState(s) { Object.assign(this.renderState, s); },
-    async requestReferenceSpace() { return { type: 'local-floor' }; },
-    requestAnimationFrame(cb) { return requestAnimationFrame((t) => { window.__xrMock.frames++; cb(t, frame); }); },
-    addEventListener(n, f) { this.listeners[n] = f; },
-    end() { this.listeners.end && this.listeners.end(); },
-  };
-  const frame = {
-    session,
-    getViewerPose() {
-      const asp = (session.renderState.baseLayer.w / 2) / session.renderState.baseLayer.h;
-      return { transform: { matrix: T(0, 1.65, 0) }, views: ['left', 'right'].map((eye, i) => ({ eye, transform: { matrix: T(i ? 0.032 : -0.032, 1.65, 0) }, projectionMatrix: persp(1.6, asp, 0.05, 900) })) };
-    },
-    getPose(space) { return { transform: { matrix: space.id === 'R' ? T(0.22, 1.25, -0.38) : T(-0.22, 1.25, -0.38) } }; },
-  };
-  Object.defineProperty(navigator, 'xr', { value: { isSessionSupported: async () => true, requestSession: async () => session } });
-  const proto = WebGLRenderingContext.prototype;
-  proto.makeXRCompatible = function () { return Promise.resolve(); };
-};
+const MOCK = require('./xr_mock.cjs');
 
 (async () => {
   const srv = await serve(8768);
