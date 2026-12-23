@@ -12,6 +12,7 @@ import { WETNESS } from './surfaces.js';
 import { underwaterLook } from './underwater.js';
 import { SKY_PHOTOS, loadSkyPhoto, skyRotation } from './hdriSky.js';
 import { untilReady } from './ready.js';
+import { LightVolume, installLight } from './lightVolume.js';
 
 export interface RendererOptions {
   container: HTMLElement;
@@ -20,9 +21,12 @@ export interface RendererOptions {
   pixelRatio: number;
 }
 
+installLight();
+
 /** Base light intensities, so darkness scales *these* rather than whatever was set last frame. */
 const HEMI_BASE = 1.15;
 const SUN_BASE = 1.9;
+const EXPOSURE = 1.05;
 
 /**
  * The sun's offset from whatever it is currently focused on (constructor and `updateShadowFocus`
@@ -39,6 +43,25 @@ const SUN_BASE = 1.9;
  * direction.
  */
 const SUN_OFFSET = new THREE.Vector3(DAY_LIGHT.x, DAY_LIGHT.y, DAY_LIGHT.z);
+
+/**
+ * The lights where the map's own light has been worked out (`lightVolume.ts`). The sky only reaches
+ * what sees it then, and the sun only what it shines on, so the two can stand as far apart as they do
+ * on a clear day: about three to one, where before they were the same and nothing had a shaded side.
+ */
+export const BAKED_LIGHT = {
+  hemi: 0.95,
+  sun: 3.4,
+  sky: 1.05,
+  /** The baked light off the walls counts an open sky as 1; this is what one comes to here. */
+  bounce: 1.6,
+  /** What there is to see by at the back of a cave, where nothing from outside arrives. */
+  least: 0.3,
+  /** And how much more than that a player has: they stand out a little from the rock behind them. */
+  body: 0.15,
+  /** An eye used to a cave lets in this much more. */
+  opening: 2.6,
+} as const;
 
 interface Offset {
   x: number;
@@ -200,6 +223,7 @@ export class Renderer {
    * true on the high profile — and had no consumer anywhere in the codebase. It switched nothing.
    */
   private post: PostChain | null = null;
+  readonly places: LightVolume;
 
   private profile: PerformanceProfile;
   /** Kept so a settings change can recompute the profile — `profileFor` needs the platform. */
@@ -242,7 +266,7 @@ export class Renderer {
     // washed out rather than bright. ACES rolls those values off instead, and it is the curve the
     // rest of the industry grades against, so colours chosen here look the same elsewhere.
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = EXPOSURE;
     this.renderer.setPixelRatio(this.pixelRatio * options.profile.renderScale);
     this.renderer.setSize(options.container.clientWidth || 1, options.container.clientHeight || 1, false);
     this.renderer.shadowMap.enabled = options.profile.shadows;
@@ -278,6 +302,7 @@ export class Renderer {
     this.sun.shadow.radius = 1.6;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
+    this.places = new LightVolume(this.renderer, this.scene);
 
     globalThis.addEventListener('resize', this.onResize);
     this.buildComposer();
@@ -365,6 +390,11 @@ export class Renderer {
     this.skyLevelId = level.id;
     this.light();
     void this.applySkyPhoto(level.id);
+    void this.places.use(level.id, () => this.moment).then((lit) => {
+      if (!lit || this.disposed) return;
+      this.light();
+      this.setDarkness(this.darkness);
+    });
     this.setDarkness(0);
   }
 
@@ -387,6 +417,8 @@ export class Renderer {
     this.hemi?.color.setHex(look.sky);
     const at = sunPositionFor(this.sun.target.position.x, this.sun.target.position.z, look.light);
     this.sun.position.set(at.x, at.y, at.z);
+    this.places.setMoment(this.moment);
+    this.places.setStrength(BAKED_LIGHT.bounce, BAKED_LIGHT.least, BAKED_LIGHT.body);
     WETNESS.value = look.wet;
     RAIN_ON_WATER.value = look.wet;
   }
@@ -443,6 +475,24 @@ export class Renderer {
     // a cave is simply a room with thicker fog. Missing this is how the first build with IBL threw
     // away the whole darkness feature without changing a line of it.
     this.scene.environmentIntensity = values.envIntensity;
+    this.renderer.toneMappingExposure = EXPOSURE;
+    if (this.places.lit) this.bakedDarkness(values);
+  }
+
+  /**
+   * The same place where the light is baked: the rock is already dark, so nothing is dimmed. The eye
+   * opens instead, and the air in the cave takes the cave's own colour and not the sky's.
+   */
+  private bakedDarkness(values: DarknessValues): void {
+    const look = SKY_LOOKS[this.moment];
+    const t = values.amount * values.amount * (3 - 2 * values.amount);
+    if (this.hemi) this.hemi.intensity = BAKED_LIGHT.hemi * look.hemi;
+    this.sun.intensity = BAKED_LIGHT.sun * look.sun;
+    this.scene.environmentIntensity = BAKED_LIGHT.sky;
+    this.scene.backgroundIntensity = 1;
+    this.renderer.toneMappingExposure = EXPOSURE * (1 + (BAKED_LIGHT.opening - 1) * t);
+    const fog = this.scene.fog;
+    if (fog instanceof THREE.FogExp2) fog.density = this.baseFogDensity * look.fog * (1 + t * 1.5);
   }
 
   /**
@@ -693,6 +743,7 @@ export class Renderer {
     globalThis.removeEventListener('resize', this.onResize);
     if (this.post) disposePostChain(this.post);
     this.environment?.dispose();
+    this.places.dispose();
     this.renderer.setAnimationLoop(null);
     this.renderer.dispose();
     this.renderer.domElement.remove();
