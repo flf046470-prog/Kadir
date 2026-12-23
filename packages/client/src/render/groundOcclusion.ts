@@ -20,6 +20,8 @@ import type { HeightfieldCollider, PhysicsWorld } from '@kc/core';
 export const GROUND_AO_REACH = 8;
 /** How much of the indirect light a fully enclosed point loses. */
 export const GROUND_AO_STRENGTH = 0.8;
+/** How much of it is left where the light volume darkens the same ground. */
+export const GROUND_AO_WITH_LIGHT = 0.3;
 /** Rays start this far above the ground so the surface does not occlude itself. */
 const LIFT = 0.06;
 
@@ -127,8 +129,10 @@ export function withGroundOcclusion(material: THREE.MeshStandardMaterial): THREE
     ).replace(
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>
-       reflectedLight.indirectDiffuse *= vGroundAo;
-       reflectedLight.indirectSpecular *= mix( 1.0, vGroundAo, 0.6 );`,
+       // Where the map's own light is on (lightVolume.ts) it knows about the wall already: what is left is the touch of it.
+       float groundAoHere = uLight.x > 0.5 ? mix( 1.0, vGroundAo, ${GROUND_AO_WITH_LIGHT.toFixed(2)} ) : vGroundAo;
+       reflectedLight.indirectDiffuse *= groundAoHere;
+       reflectedLight.indirectSpecular *= mix( 1.0, groundAoHere, 0.6 );`,
     );
   };
   material.customProgramCacheKey = () => `${previousKey()}:groundAo`;

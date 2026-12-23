@@ -55,8 +55,10 @@ export const BAKED_LIGHT = {
   sky: 1.05,
   /** The baked light off the walls counts an open sky as 1; this is what one comes to here. */
   bounce: 1.6,
-  /** What a player is seen by where nothing else reaches: a little over the rock behind them. */
-  body: 0.1,
+  /** What there is to see by at the back of a cave, where nothing from outside arrives. */
+  least: 0.3,
+  /** And how much more than that a player has: they stand out a little from the rock behind them. */
+  body: 0.15,
   /** An eye used to a cave lets in this much more. */
   opening: 2.6,
 } as const;
@@ -416,7 +418,7 @@ export class Renderer {
     const at = sunPositionFor(this.sun.target.position.x, this.sun.target.position.z, look.light);
     this.sun.position.set(at.x, at.y, at.z);
     this.places.setMoment(this.moment);
-    this.places.setStrength(BAKED_LIGHT.bounce, BAKED_LIGHT.body);
+    this.places.setStrength(BAKED_LIGHT.bounce, BAKED_LIGHT.least, BAKED_LIGHT.body);
     WETNESS.value = look.wet;
     RAIN_ON_WATER.value = look.wet;
   }

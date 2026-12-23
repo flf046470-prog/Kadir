@@ -60,7 +60,7 @@ export const LIGHT_UNIFORMS = {
   uLightSky: shared(gridTexture()),
   uLightBounce: shared(gridTexture()),
   uLightSun: shared(sunTexture()),
-  /** x: on. y: how much of the sun comes from one place (an overcast sky's comes from all of it). z: the least light a body is seen by. */
+  /** x: on. y: how much of the sun comes from one place (an overcast sky's comes from all of it). z: how much more a body is seen by than the rock behind it. w: the least light there is anywhere. */
   uLight: shared(new THREE.Vector4(0, 1, 0, 0)),
   uLightFrom: shared(new THREE.Vector3()),
   uLightOver: shared(new THREE.Vector3(1, 1, 1)),
@@ -153,7 +153,11 @@ const HEMISPHERE = 'irradiance += getHemisphereLightIrradiance( hemisphereLights
 const HEMISPHERE_HERE = 'irradiance += placed ? hemisphereLights[ i ].skyColor * place.sky : getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );';
 
 const BOUNCE = /* glsl */ `
-	if ( placed ) irradiance += place.bounce + uLight.z * vLightBody;
+	if ( placed ) {
+		// Where neither sky nor wall sends anything there is still enough to see a shape by, and it leans towards the way out.
+		float least = ( uLight.w + uLight.z * vLightBody ) * ( 1.0 - place.overhead );
+		irradiance += place.bounce + least * ( 0.7 + 0.3 * dot( inverseTransformDirection( geometryNormal, viewMatrix ), normalize( place.from + vec3( 0.0, 0.3, 0.0 ) ) ) );
+	}
 `;
 
 /** The sky's photograph, let in as far as it is seen from here; where rock hides it, the rock's own light is what a wet stone shows. */
@@ -296,10 +300,11 @@ export class LightVolume {
     this.upload();
   }
 
-  /** How bright the light off the walls is against the baked sky, and the least a body is seen by. */
-  setStrength(bounce: number, body: number): void {
+  /** How bright the light off the walls is against the baked sky, the least light there is, and how much over that a body has. */
+  setStrength(bounce: number, least: number, body: number): void {
     LIGHT_UNIFORMS.uLightTint.value.multiplyScalar(bounce);
     LIGHT_UNIFORMS.uLight.value.z = body;
+    LIGHT_UNIFORMS.uLight.value.w = least;
   }
 
   /** three.js makes room for a depth texture and never fills one, so the numbers are handed over here. */
