@@ -19,6 +19,7 @@ import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
 import { packStill } from './pack.js';
 import type { Pack } from './pack.js';
+import { plantUndergrowth } from './Undergrowth.js';
 
 /**
  * Tones laid over the sculpted plants' own paint, which is a cartoon's green: beside bark and leaves
@@ -143,6 +144,7 @@ export class LevelRenderer {
     this.buildColliders();
     this.buildProps();
     this.buildCheckpoints();
+    this.disposables.push(...plantUndergrowth(this.group, this.level, this.profile));
     if (this.assets) this.arriving = Promise.all([this.upgradeProps(this.assets), this.upgradeRockSpheres(this.assets), this.upgradeLogs(this.assets), this.upgradeSeracs(this.assets)]);
   }
 
