@@ -115,6 +115,12 @@ export const ASSET_PACK_CREDITS: readonly Credit[] = [
  * unlike the packs above. Each one's licence was read at its source before it went in.
  */
 export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
+  { work: 'Marble Cliff 03 — cliffs, walls and caves', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/marble_cliff_03' },
+  { work: 'Rock Face 03 — cliffs, walls and caves', author: 'Dario Barresi, Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_face_03' },
+  { work: 'Cliff Side — cliffs, walls and caves', author: 'James Ray Cock, Dario Barresi, Jenelle van Heerden (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/cliff_side' },
+  { work: 'Rock Face — cliffs, walls and caves', author: 'Greg Zaal, Dario Barresi (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_face' },
+  { work: 'Dark Rock 02 — cliffs, walls and caves', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/dark_rock_02' },
+  { work: 'Dark Rock — cliffs, walls and caves', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/dark_rock' },
   { work: 'rock_moss_set_01 — boulders and what grows on them', author: 'Kless Gyzen (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_moss_set_01' },
   { work: 'rock_moss_set_02 — boulders and what grows on them', author: 'Kless Gyzen (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_moss_set_02' },
   { work: 'boulder_01 — boulders and what grows on them', author: 'Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/boulder_01' },

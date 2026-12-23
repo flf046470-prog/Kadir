@@ -5,9 +5,10 @@ import type { BoxCollider, Collider, CylinderCollider, HeightfieldCollider, Leve
 import { terrainGeometry } from './Terrain.js';
 import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from './groundOcclusion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRock, isRockColumn, stainRock } from './Bedrock.js';
+import { bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRockColumn } from './Bedrock.js';
 import { boulderMaterial, boulderMeshes, boulderPlace, boulderShapes, isBoulder } from './Boulders.js';
 import { cliffGeometry } from './Cliffs.js';
+import { rockFaceMaterial } from './rockFace.js';
 import { buildCageDressing, buildCageFence } from './Cage.js';
 import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
 import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
@@ -112,6 +113,8 @@ export class LevelRenderer {
    * touch its `map`.
    */
   private disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
+  /** One material for all the rock of the map (`rockFace.ts`). */
+  private rock: THREE.Material | null = null;
   private cageDisposers: (() => void)[] = [];
   private instanced: THREE.InstancedMesh[] = [];
   private checkpointRings: THREE.Mesh[] = [];
@@ -521,8 +524,8 @@ export class LevelRenderer {
     if (pads.length > 0) this.buildPads(pads);
     if (timber.length > 0) this.buildTimber(timber);
     if (mounds.length > 0) this.buildMounds(mounds);
-    for (const [material, walls] of cliffs) this.buildCliffs(material, walls);
-    for (const [material, boxes] of bedrock) this.buildBedrock(material, boxes, columns.filter((c) => c.surface.material === material));
+    for (const walls of cliffs.values()) this.buildCliffs(walls);
+    for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material));
     if (fence.length > 0) {
       const cage = buildCageFence(fence, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
       this.group.add(cage.fence, cage.rails);
@@ -537,27 +540,30 @@ export class LevelRenderer {
   }
 
   /** The rock inside the map, as one mesh of weathered beds per surface. See `Bedrock.ts`. */
-  private buildBedrock(material: SurfaceMaterial, boxes: BoxCollider[], columns: CylinderCollider[]): void {
+  private buildBedrock(boxes: BoxCollider[], columns: CylinderCollider[]): void {
     const detail = treeDetailFor(this.profile.foliageBudget);
     const rock = boxes.length > 0 ? bedrockGeometry(this.level, boxes, detail) : null;
     const drips = dripstoneGeometry(this.level, boxes, detail);
     const standing = columnGeometry(this.level, columns, detail);
     const geometry = mergeGeometries([rock, drips, standing].filter((g) => g !== null));
     this.disposables.push(geometry);
-    const mesh = new THREE.Mesh(geometry, this.material(material, true));
+    const mesh = new THREE.Mesh(geometry, this.rockFace());
     mesh.castShadow = this.profile.shadows;
     mesh.receiveShadow = true;
     mesh.userData.kind = 'bedrock';
     this.group.add(mesh);
   }
 
+  private rockFace(): THREE.Material {
+    if (!this.rock) this.disposables.push((this.rock = rockFaceMaterial(this.level.id, this.profile)));
+    return this.rock;
+  }
+
   /** The walls round the map, as one mesh of carved rock per surface. See `Cliffs.ts`. */
-  private buildCliffs(material: SurfaceMaterial, walls: BoxCollider[]): void {
-    const geometry = cliffGeometry(walls, this.level.seed);
-    const rock = isRock(material);
-    if (rock) stainRock(geometry, this.level);
+  private buildCliffs(walls: BoxCollider[]): void {
+    const geometry = cliffGeometry(this.level, walls, treeDetailFor(this.profile.foliageBudget));
     this.disposables.push(geometry);
-    const mesh = new THREE.Mesh(geometry, this.material(material, rock));
+    const mesh = new THREE.Mesh(geometry, this.rockFace());
     mesh.castShadow = this.profile.shadows;
     mesh.receiveShadow = true;
     mesh.userData.kind = 'cliff';
