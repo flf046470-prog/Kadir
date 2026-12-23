@@ -117,7 +117,7 @@ def locks(P, N, F, B, cell, length, width, seed):
                 on = (edge > 0) & (t > -0.12) & (t < 1) & (over < cell * 0.62) & (h > best)
                 best[on] = h[on]
                 own[on] = b[on]
-    best[best < 0] = 0.12
+    best[best < 0] = 0.3
     return best, own
 
 
@@ -199,16 +199,16 @@ def marks(P, N):
     ink(smooth(nostril, 1.15, 0.7))
     # The split from the nose to the lip, and the lips running back to a corner under the cheek.
     ink(smooth(np.hypot(x, 0), 0.0028, 0.0008) * smooth(y, 1.40, 1.405) * smooth(y, 1.445, 1.435) * smooth(z, 0.63, 0.64) * 0.95)
-    lip = near_line(yz, (1.4005, 0.668), [(1.4, 0.645), (1.4015, 0.625), (1.408, 0.602), (1.421, 0.579)]) + rough * 0.0015
-    ink(smooth(lip, 0.0032, 0.0012) * 0.97)
-    ink(smooth(lip, 0.011, 0.002) * 0.45)
+    lip = near_line(yz, (1.4005, 0.668), [(1.4, 0.645), (1.4, 0.625), (1.402, 0.605), (1.407, 0.588)]) + rough * 0.0015
+    ink(smooth(lip, 0.0026, 0.0008) * 0.85 * smooth(z, 0.585, 0.62))
+    ink(smooth(lip, 0.012, 0.002) * 0.4)
     # A black smudge behind the nostril, and rows of dark spots the whiskers grow from.
     smudge = near_line(yz, (1.437, 0.643), [(1.424, 0.632), (1.411, 0.622)]) + rough * 0.006 + broad * 0.006
-    ink(smooth(smudge, 0.0055, 0.002) * 0.85 * smooth(x, 0.015, 0.022))
+    ink(smooth(smudge, 0.0085, 0.001) * 0.6 * smooth(x, 0.015, 0.022))
     for row in range(4):
         for k in range(6):
             at = (1.4105 + row * 0.0072 + k * 0.0011, 0.612 + k * 0.0064 - row * 0.002 + (row % 2) * 0.003)
-            ink(smooth(np.hypot(y - at[0], z - at[1]) + rough * 0.0012, 0.0022, 0.001) * 0.8 * smooth(x, 0.012, 0.018))
+            ink(smooth(np.hypot(y - at[0], z - at[1]) + rough * 0.0012, 0.0022, 0.001) * 0.45 * smooth(x, 0.012, 0.018))
     # Skin round the eye, a tear line towards the nose and a crease behind.
     eye = np.sqrt((x - EYE[0]) ** 2 * 0.25 + (y - EYE[1]) ** 2 * 1.35 + (z - EYE[2]) ** 2)
     ink(smooth(eye + rough * 0.003, 0.030, 0.0225) * 0.92)
@@ -243,10 +243,10 @@ def hair(P, N):
         w = np.where(long <= s, np.clip((long - lo) / (s - lo), 0, 1) if i else 1.0, np.clip((hi - long) / (hi - s), 0, 1) if hi < 9 else 1.0)
         on = np.nonzero(w > 0)[0]
         p, n, f, b = P[on], N[on], F[on], B[on]
-        big, _ = locks(p, n, f, b, 0.010 * s, 0.026 * s, 0.0052 * s, 3 + i)
-        small, tone = locks(p, n, f, b, 0.0042 * s, 0.0125 * s, 0.0019 * s, 13 + i)
-        single = strands(p, f, 0.0009, 0.011 * max(s, 0.5), 23 + i)
-        out[on] += w[on] * (0.44 * big + 0.36 * small + 0.055 * single + 0.1 * (tone - 0.5) + 0.05)
+        big, _ = locks(p, n, f, b, 0.0085 * s, 0.036 * s, 0.0040 * s, 3 + i)
+        small, tone = locks(p, n, f, b, 0.0040 * s, 0.021 * s, 0.0016 * s, 13 + i)
+        single = strands(p, f, 0.0008, 0.016 * max(s, 0.5), 23 + i)
+        out[on] += w[on] * (0.36 * big + 0.36 * small + 0.075 * single + 0.12 * (tone - 0.5) + 0.05)
     return out
 
 
@@ -361,8 +361,10 @@ def main():
     h = h * (1 - bare) + (0.4 + 0.25 * pebble) * bare
     h = h * (1 - 0.6 * inside) + 0.62 * 0.6 * inside
     broad = noise(p, 0.05, 81) * 0.6 + noise(p, 0.018, 82) * 0.4
-    shade = np.clip((h - 0.12) / 0.62, 0, 1) ** 1.15
-    shade = (0.2 + 0.8 * shade) * (0.84 + 0.32 * broad)
+    # Most of a coat is in the middle: only the gaps between locks are dark, and only their tips catch the light.
+    low, mid, high = np.percentile(h, (2, 50, 98.5))
+    shade = np.interp(h, (low, mid, high), (0.24, 0.6, 1.0))
+    shade = shade * (0.84 + 0.32 * broad)
     shade *= 0.35 + 0.65 * np.clip(ao[hit], 0, 1) ** 1.3
     shade *= 1 - 0.93 * dark
     print(f"mean {shade.mean():.3f}, spread {shade.std():.3f}")

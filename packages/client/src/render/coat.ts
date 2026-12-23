@@ -2,14 +2,16 @@ import * as THREE from 'three';
 
 import type { Glow } from './hides.js';
 import { fbm, valueNoise } from './noise.js';
+import { loadScan } from './scan.js';
 
 /**
  * What a body is covered in: fur, or the crocodile's scales.
  *
  * The sculpts carry a handful of flat colours and nothing else, so a kangaroo was painted plastic,
- * and close to — which is where tag is played — plastic is all it looked like. They have no texture
- * coordinates to paint into, and need none: a coat is the same stuff all over, so it is laid on by where a point is on the body *at rest* (the bind pose, before the bones
- * move it), which carries it along with the skin through every stride.
+ * and close to — which is where tag is played — plastic is all it looked like. The kangaroo and its hands
+ * wear a picture of their own hair (`pelt`), laid on by the texture coordinates `characters.py` and `paw.py`
+ * cut for them. Anything else has none, and its coat is laid on by where a point is on the body *at rest*
+ * (the bind pose, before the bones move it), which carries it along with the skin through every stride.
  */
 export type Coat = 'fur' | 'scales';
 
@@ -106,7 +108,12 @@ export interface CoatOptions {
   metal?: number;
   /** Hair standing off the skin: the same surface drawn `SHELLS` times, each further out and thinner. */
   shell?: boolean;
+  /** A picture of this body's own hair, grey, on its texture coordinates (`tools/blender/pelt.py`). */
+  pelt?: string | undefined;
 }
+
+/** The middle of a pelt's picture is 0.6; this brings what it covers back to the coat's own colour. */
+const PELT_GAIN = 1.35;
 
 /** Seconds, one clock for every coat with light in it. `GameClient` moves it. */
 export const COAT_TIME = { value: 0 };
@@ -164,11 +171,20 @@ const HAIRS = 430;
  * the skin; relief comes from the height's own screen derivatives, which needs no tangents. A `limb`
  * is modelled along Z, and its hair lies along it rather than down it.
  */
-export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { limb = false, stripe, hide = false, shell = false, glow, metal = 0 }: CoatOptions = {}): void {
+export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { limb = false, stripe, hide = false, shell = false, glow, metal = 0, pelt }: CoatOptions = {}): void {
   const lay = LAY[coat];
   material.metalness = metal;
   material.roughness = metal > 0 ? 0.42 : lay.roughness;
+  // The tile stands in until the picture is here, and for good if it never comes.
+  const picture = { value: coatTexture(coat) as THREE.Texture };
+  const repeat = { value: 9 };
+  if (pelt) {
+    void loadScan(pelt, 'data', { repeat: false }).then((loaded) => {
+      if (loaded) [picture.value, repeat.value] = [loaded, 1];
+    });
+  }
   material.onBeforeCompile = (shader) => {
+    if (pelt) Object.assign(shader.uniforms, { uPelt: picture, uPeltRepeat: repeat });
     Object.assign(shader.uniforms, {
       uCoat: { value: coatTexture(coat) },
       uCoatLay: { value: new THREE.Vector4(1 / lay.tile, lay.shade, lay.relief, lay.fuzz) },
@@ -178,8 +194,8 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
       shader.uniforms.uStripe = { value: new THREE.Vector4(...stripe.colour.toArray(), (Math.PI * 2) / stripe.every) };
     }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vCoatPos;\nvarying vec3 vCoatNormal;${hide ? '\nattribute vec3 aHide;\nvarying vec3 vHide;' : ''}${shell ? '\nattribute float aShell;\nvarying float vShell;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvCoatPos = ${limb ? 'position.xzy' : 'position'};\nvCoatNormal = ${limb ? 'normal.xzy' : 'normal'};${hide ? '\nvHide = aHide;' : ''}${shell ? SHELL_VERTEX : ''}`);
+      .replace('#include <common>', `#include <common>\nvarying vec3 vCoatPos;\nvarying vec3 vCoatNormal;${hide ? '\nattribute vec3 aHide;\nvarying vec3 vHide;' : ''}${shell ? '\nattribute float aShell;\nvarying float vShell;' : ''}${pelt ? '\nvarying vec2 vPeltAt;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvCoatPos = ${limb ? 'position.xzy' : 'position'};\nvCoatNormal = ${limb ? 'normal.xzy' : 'normal'};${hide ? '\nvHide = aHide;' : ''}${pelt ? '\nvPeltAt = uv;' : ''}${shell ? SHELL_VERTEX : ''}`);
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -192,23 +208,14 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
         ${shell ? 'varying float vShell;\nfloat furHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }' : ''}
         ${stripe ? 'uniform vec4 uStripe;' : ''}
         ${glow ? GLOW_NOISE : ''}
+        ${pelt ? 'varying vec2 vPeltAt;\nuniform sampler2D uPelt;\nuniform float uPeltRepeat;\nvec2 coatSlope;' : ''}
         float coatHeight;`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         {
-          // Hair lies down the sides and back along the top, so each axis reads the tile its own way.
-          vec3 w = pow( abs( normalize( vCoatNormal ) ), vec3( 4.0 ) );
-          w /= w.x + w.y + w.z;
-          vec3 p = vCoatPos * uCoatLay.x;
-          coatHeight = texture2D( uCoat, vec2( p.z, -p.y ) ).r * w.x
-            + texture2D( uCoat, vec2( p.x, -p.z ) ).r * w.y
-            + texture2D( uCoat, vec2( p.x, -p.y ) ).r * w.z;
-          // No animal is one colour all over: broad patches a little darker and lighter.
-          float patches = texture2D( uCoat, p.zy * 0.13 + p.xx * 0.07 ).r - 0.5;
-          ${hide ? 'coatHeight = mix( coatHeight, 0.55, vHide.y );' : ''}
-          diffuseColor.rgb *= 1.0 + ( coatHeight - 0.55 ) * 2.0 * uCoatLay.y + patches * 0.22;
+${pelt ? PELT_FRAGMENT : TILE_FRAGMENT(hide)}
           ${stripe ? STRIPE_GLSL.replace('STRIPED', hide ? 'vHide.z' : '1.0') : ''}
           ${shell ? SHELL_FRAGMENT : ''}
         }`,
@@ -224,7 +231,8 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
           vec3 rx = cross( sy, normal );
           vec3 ry = cross( normal, sx );
           float det = dot( sx, rx );
-          vec3 grad = sign( det ) * ( dFdx( coatHeight ) * rx + dFdy( coatHeight ) * ry ) * uCoatLay.z;
+          ${pelt ? '' : 'vec2 coatSlope = vec2( dFdx( coatHeight ), dFdy( coatHeight ) );'}
+          vec3 grad = sign( det ) * ( coatSlope.x * rx + coatSlope.y * ry ) * uCoatLay.z;
           normal = normalize( abs( det ) * normal - grad );
         }`,
       )
@@ -239,8 +247,34 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
         #include <opaque_fragment>`,
       );
   };
-  material.customProgramCacheKey = () => `coat${limb ? '-limb' : ''}${stripe ? '-striped' : ''}${hide ? '-hide' : ''}${shell ? '-shell' : ''}${glow ? `-${glow}` : ''}`;
+  material.customProgramCacheKey = () => `coat${limb ? '-limb' : ''}${stripe ? '-striped' : ''}${hide ? '-hide' : ''}${shell ? '-shell' : ''}${glow ? `-${glow}` : ''}${pelt ? '-pelt' : ''}`;
 }
+
+/** The tile, where there is no picture to read. */
+const TILE_FRAGMENT = (hide: boolean): string => /* glsl */ `
+          // Hair lies down the sides and back along the top, so each axis reads the tile its own way.
+          vec3 w = pow( abs( normalize( vCoatNormal ) ), vec3( 4.0 ) );
+          w /= w.x + w.y + w.z;
+          vec3 p = vCoatPos * uCoatLay.x;
+          coatHeight = texture2D( uCoat, vec2( p.z, -p.y ) ).r * w.x
+            + texture2D( uCoat, vec2( p.x, -p.z ) ).r * w.y
+            + texture2D( uCoat, vec2( p.x, -p.y ) ).r * w.z;
+          // No animal is one colour all over: broad patches a little darker and lighter.
+          float patches = texture2D( uCoat, p.zy * 0.13 + p.xx * 0.07 ).r - 0.5;
+          ${hide ? 'coatHeight = mix( coatHeight, 0.55, vHide.y );' : ''}
+          diffuseColor.rgb *= 1.0 + ( coatHeight - 0.55 ) * 2.0 * uCoatLay.y + patches * 0.22;`;
+
+/**
+ * The picture is how high the hair stands and how much light gets into it, so it is the shade as well as
+ * the shape. Between locks a coat is darker and redder: light there has been through other hairs. Read
+ * three times, here and one pixel along each way, which gives the slope without the blocks that
+ * differences of one reading have.
+ */
+const PELT_FRAGMENT = /* glsl */ `
+          vec2 peltAt = vPeltAt * uPeltRepeat;
+          coatHeight = texture2D( uPelt, peltAt ).r;
+          coatSlope = vec2( texture2D( uPelt, peltAt + dFdx( peltAt ) ).r, texture2D( uPelt, peltAt + dFdy( peltAt ) ).r ) - coatHeight;
+          diffuseColor.rgb *= mix( vec3( 1.0, 0.84, 0.7 ), vec3( 1.0 ), smoothstep( 0.25, 0.8, coatHeight ) ) * coatHeight * ${PELT_GAIN.toFixed(2)};`;
 
 /** Out along the skin's own normal, and laid over: back along the body and down with its weight. */
 const SHELL_VERTEX = /* glsl */ `

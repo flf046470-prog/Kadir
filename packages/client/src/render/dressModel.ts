@@ -19,6 +19,7 @@ const DARK_IRIS = 0x1c0f07;
 
 interface Triangle {
   part: number;
+  uv: number[];
   corners: [number, number, number];
   area: number;
 }
@@ -38,7 +39,12 @@ interface Sculpt {
   eyes: Eye[];
   names: string[];
   coats: Map<string, Dressed>;
+  /** The place each vertex stands for: one, or several where the pelt's picture is cut. */
+  places: Uint32Array;
 }
+
+/** The hair, shade and face marks of the sculpt, on its own texture coordinates (`tools/blender/pelt.py`). */
+export const PELT = '/textures/kangaroo/pelt.ktx2';
 
 /** One coat of it, made once and shared by everybody who wears it. */
 interface Dressed {
@@ -186,14 +192,20 @@ function pouchOf({ points }: Surface, x: number): THREE.Vector3 {
 }
 
 /** The head off the same sculpt in the same coat: a joey is a small kangaroo. */
-function joeyGeometry({ surface, names }: Sculpt, dressed: Dressed): THREE.BufferGeometry {
+function joeyGeometry({ geometry, surface, names, places }: Sculpt, dressed: Dressed): THREE.BufferGeometry {
   const cached = dressed.geometry.userData as { joey?: THREE.BufferGeometry };
   if (cached.joey) return cached.joey;
   const held = holder(surface, names);
   const isHead = surface.points.map((p, i) => held(i, ['head', 'jaw']) > 0.35 && p.y > 1.3);
   const g = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'color', 'aHide']) g.setAttribute(name, dressed.geometry.getAttribute(name));
-  g.setIndex(surface.triangles.filter((t) => t.every((i) => isHead[i])).flat());
+  for (const name of ['position', 'normal', 'uv', 'color', 'aHide']) g.setAttribute(name, dressed.geometry.getAttribute(name));
+  const all = geometry.getIndex()!.array;
+  const some: number[] = [];
+  for (let i = 0; i < all.length; i += 3) {
+    const corners = [all[i]!, all[i + 1]!, all[i + 2]!];
+    if (corners.every((v) => isHead[places[v]!])) some.push(...corners);
+  }
+  g.setIndex(some);
   return (cached.joey = g);
 }
 
@@ -252,13 +264,14 @@ function measure(parts: THREE.Mesh[], detail: DressDetail): Sculpt {
   const ac = new THREE.Vector3();
   parts.forEach(({ geometry }, part) => {
     const index = geometry.getIndex();
+    const uv = geometry.getAttribute('uv');
     const count = index ? index.count : geometry.getAttribute('position').count;
     for (let i = 0; i < count; i += 3) {
-      const corner = (k: number): number => placeOf[part]![index ? index.getX(i + k) : i + k]!;
-      const corners: Triangle['corners'] = [corner(0), corner(1), corner(2)];
+      const at = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
+      const corners = at.map((v) => placeOf[part]![v]!) as Triangle['corners'];
       ab.subVectors(points[corners[1]]!, points[corners[0]]!);
       ac.subVectors(points[corners[2]]!, points[corners[0]]!);
-      triangles.push({ part, corners, area: ab.cross(ac).length() / 2 });
+      triangles.push({ part, uv: at.flatMap((v) => (uv ? [uv.getX(v), uv.getY(v)] : [0, 0])), corners, area: ab.cross(ac).length() / 2 });
     }
   });
 
@@ -309,21 +322,38 @@ function measure(parts: THREE.Mesh[], detail: DressDetail): Sculpt {
       weights[place] = Float32Array.from([0, 1, 2, 3], (k) => (weight ? weight.getComponent(i, k) : k === 0 ? 1 : 0));
     });
   });
-  const surface = refine({ points, normals, triangles: triangles.filter((t) => t.area > 0).map((t) => t.corners), bones, weights, extra: shares }, detail === 'full' ? 1 : 0);
+  const drawn = triangles.filter((t) => t.area > 0);
+  const surface = refine({ points, normals, triangles: drawn.map((t) => t.corners), uvs: drawn.map((t) => t.uv), bones, weights, extra: shares }, detail === 'full' ? 1 : 0);
   holdLegs(surface, skeleton?.bones.map((b) => b.name) ?? []);
-  return { geometry: bare(surface), surface, eyes, names: skeleton?.bones.map((b) => b.name) ?? [], coats: new Map() };
+  return { ...bare(surface), surface, eyes, names: skeleton?.bones.map((b) => b.name) ?? [], coats: new Map() };
 }
 
-/** What every coat of a sculpt shares: its shape and its bones. */
-function bare({ points, normals, bones, weights, triangles }: Surface): THREE.BufferGeometry {
+/** What every coat of a sculpt shares: its shape and its bones. A place on a cut of the picture is a vertex a side. */
+function bare({ points, normals, bones, weights, triangles, uvs }: Surface): { geometry: THREE.BufferGeometry; places: Uint32Array } {
+  const known = new Map<string, number>();
+  const places: number[] = [];
+  const uv: number[] = [];
+  const index = triangles.flatMap((corners, t) =>
+    corners.map((place, k) => {
+      const [u, v] = [uvs[t]![k * 2]!, uvs[t]![k * 2 + 1]!];
+      const key = `${place},${Math.round(u * 8192)},${Math.round(v * 8192)}`;
+      let vertex = known.get(key);
+      if (vertex === undefined) {
+        known.set(key, (vertex = places.push(place) - 1));
+        uv.push(u, v);
+      }
+      return vertex;
+    }),
+  );
   const g = new THREE.BufferGeometry();
-  const flat = (from: THREE.Vector3[]): THREE.BufferAttribute => new THREE.BufferAttribute(Float32Array.from(from.flatMap((v) => v.toArray())), 3);
+  const flat = (from: THREE.Vector3[]): THREE.BufferAttribute => new THREE.BufferAttribute(Float32Array.from(places.flatMap((i) => from[i]!.toArray())), 3);
   g.setAttribute('position', flat(points));
   g.setAttribute('normal', flat(normals));
-  g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(bones.flatMap((b) => [...b])), 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(weights.flatMap((w) => [...w])), 4));
-  g.setIndex(triangles.flat());
-  return g;
+  g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(uv), 2));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(places.flatMap((i) => [...bones[i]!])), 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(places.flatMap((i) => [...weights[i]!])), 4));
+  g.setIndex(index);
+  return { geometry: g, places: Uint32Array.from(places) };
 }
 
 const LOWER_LEGS = ['shin', 'foot'];
@@ -354,7 +384,7 @@ function holdLegs(surface: Surface, names: string[]): void {
 }
 
 /** Colour a sculpt by `hideAt`, and make what draws it. */
-function paint({ geometry: shape, surface, eyes, names }: Sculpt, fur: Fur, detail: DressDetail): Dressed {
+function paint({ geometry: shape, surface, eyes, names, places }: Sculpt, fur: Fur, detail: DressDetail): Dressed {
   const { points, normals, extra } = surface;
   const held = holder(surface, names);
   const between = eyes.reduce((v, e) => v.add(e.at), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, eyes.length));
@@ -384,10 +414,11 @@ function paint({ geometry: shape, surface, eyes, names }: Sculpt, fur: Fur, deta
   });
   const geometry = new THREE.BufferGeometry();
   for (const name of Object.keys(shape.attributes)) geometry.setAttribute(name, shape.getAttribute(name));
-  geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  geometry.setAttribute('aHide', new THREE.BufferAttribute(hide, 3));
+  const spread = (from: Float32Array): THREE.BufferAttribute => new THREE.BufferAttribute(Float32Array.from({ length: places.length * 3 }, (_, i) => from[places[Math.floor(i / 3)]! * 3 + (i % 3)]!), 3);
+  geometry.setAttribute('color', spread(color));
+  geometry.setAttribute('aHide', spread(hide));
   geometry.setIndex(shape.getIndex());
-  const options = { hide: true, glow: fur.glow, metal: fur.metal ?? 0, stripe: fur.stripe && { every: fur.stripe.every, colour: new THREE.Color(fur.stripe.colour) } };
+  const options = { hide: true, pelt: PELT, glow: fur.glow, metal: fur.metal ?? 0, stripe: fur.stripe && { every: fur.stripe.every, colour: new THREE.Color(fur.stripe.colour) } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true });
   wearCoat(material, 'fur', options);
   let hair: Dressed['hair'] = null;

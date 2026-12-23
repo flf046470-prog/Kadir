@@ -18,6 +18,8 @@ export interface Surface {
   weights: Float32Array[];
   /** What else is known a point, carried through the cuts as a mean. */
   extra: Float32Array[];
+  /** Where each triangle's corners are in the pelt's picture: u and v, three times. A place on a cut has two. */
+  uvs: number[][];
 }
 
 const CURVE = 0.62;
@@ -83,6 +85,12 @@ export function refine(surface: Surface, rounds: number): Surface {
       middles.set(key, i);
       return i;
     };
+    const half = (uv: number[], i: number, j: number): [number, number] => [(uv[i * 2]! + uv[j * 2]!) / 2, (uv[i * 2 + 1]! + uv[j * 2 + 1]!) / 2];
+    surface.uvs = surface.uvs.flatMap((uv) => {
+      const [a, b, c] = [uv.slice(0, 2), uv.slice(2, 4), uv.slice(4, 6)] as [number[], number[], number[]];
+      const [ab, bc, ca] = [half(uv, 0, 1), half(uv, 1, 2), half(uv, 2, 0)];
+      return [[...a, ...ab, ...ca], [...ab, ...b, ...bc], [...ca, ...bc, ...c], [...ab, ...bc, ...ca]];
+    });
     surface.triangles = surface.triangles.flatMap(([a, b, c]): [number, number, number][] => {
       const [ab, bc, ca] = [middle(a, b), middle(b, c), middle(c, a)];
       return [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]];

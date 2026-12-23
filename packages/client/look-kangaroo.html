@@ -12,7 +12,8 @@ import { profileFor } from '/src/platform/Platform.ts';
 import { AssetLibrary } from '/src/render/AssetLibrary.ts';
 import { Avatar } from '/src/render/Avatar.ts';
 import { COAT_TIME } from '/src/render/coat.ts';
-import { furLayers } from '/src/render/dressModel.ts';
+import { furLayers, PELT } from '/src/render/dressModel.ts';
+import { loadScan } from '/src/render/scan.ts';
 import { Renderer } from '/src/render/Renderer.ts';
 
 const q = new URLSearchParams(location.search);
@@ -41,6 +42,7 @@ window.shoot = async (s) => {
   avatar.setLegless(s.legs !== true);
   if (s.wear) avatar.setCosmetics(s.wear);
   avatar.attachModel(await assets.load(url), detail);
+  avatar.setFirstPerson(s.first === true);
   r.scene.add(avatar.group);
   // A chat rather than a picture of one frame: the clip and whatever eases have settled.
   const hands = s.hands ? s.hands.map(([x, y, z]) => ({ x, y, z })) : null;
@@ -56,7 +58,6 @@ window.shoot = async (s) => {
     h.pose = { palm: new THREE.Quaternion().setFromEuler(new THREE.Euler(...e, 'YXZ')).multiply(new THREE.Quaternion(0, 1, 0, 0)), joints: [], jointed: false, curl };
   });
   if (s.palm) avatar.update(snapshot, 1 / 60, cam);
-  avatar.setFirstPerson(s.first === true);
   COAT_TIME.value = 3;
   avatar.setMarks(false);
   avatar.setFur(furLayers(cam.length(), !vr && tier === 'high'));
@@ -66,12 +67,15 @@ window.shoot = async (s) => {
   r.camera.lookAt(new THREE.Vector3(...s.at));
   r.camera.updateMatrixWorld();
   r.updateShadowFocus(0, 0, 0);
+  // A picture that is already here is still handed over a moment later.
+  await new Promise((f) => setTimeout(f, 50));
   if (s.wait) await new Promise((f) => setTimeout(f, s.wait));
   r.renderer?.info?.reset?.();
   r.render();
   return document.querySelector('canvas').toDataURL('image/png');
 };
 await assets.load(url);
+await loadScan(PELT, 'data', { repeat: false });
 await new Promise((f) => setTimeout(f, Number(q.get('wait') ?? 2500)));
 document.title = 'ready';
 </script></body>
