@@ -47,3 +47,8 @@ Sonlar: 6 son, hepsi kesin; önceki oyunun sonuyla birlikte 7 × 6 kombinasyon d
 
 ## Sıradaki adım
 Bölüm 1 (İSTASYON) için oynanabilir dikey kesit: istasyonun iki binası, halat, fırtına, jeneratör kararı ve aktarım okuması. Onaydan sonra.
+
+## Yapılanın plandan farkı
+- Yeni Dünya: kamera vizöründe fazladan “sızıntı” yok; fark telsizde ve Göl'deki avcıda.
+- Son Bekçi: oyun geçidin öbür ucundan başlamıyor; fark telsizde, Göl'deki avcıda (öteki Ekin) ve BEŞİNCİ MÜHÜR sonunun metninde.
+- Telsizdeki seçilebilir yanıtlar tek yerde: Kuyu'daki telefon (adını söyle / sus).

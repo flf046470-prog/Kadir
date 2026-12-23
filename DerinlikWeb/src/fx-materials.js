@@ -196,7 +196,7 @@ const FLOOR_RULES = [
 ];
 FX.on('build', (i) => {
   uFrost.value = (i === 2 || FX.frost) && uFrostMap.value ? 1 : 0;   // FX.frost: a game whose every chapter is frozen (DERİNLİK II)
-  const rule = FLOOR_RULES[i];
+  const rule = (FX.floorRules || FLOOR_RULES)[i];   // FX.floorRules, FX.dress: another game's places (DERİNLİK II)
   if (!rule) return;
   for (const o of W.group.children) {
     if (!o.isMesh || o.userData.surface !== 'floor') continue;
@@ -322,5 +322,5 @@ const DRESS = [
 FX.on('chapter', (i) => {
   dressing = new THREE.Group(); dressing.name = 'fx-materials dressing'; W.group.add(dressing);
   dressing.visible = FX.quality !== 'low';
-  try { DRESS[i]?.(); } catch (e) { console.error('fx-materials dressing', e); }
+  try { (FX.dress || DRESS)[i]?.({ flat, icicles, assets: getAssets() }); } catch (e) { console.error('fx-materials dressing', e); }
 });

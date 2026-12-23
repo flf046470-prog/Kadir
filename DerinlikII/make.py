@@ -2,12 +2,13 @@
 """Builds DERİNLİK II on the first game's engine.
 
 Takes DerinlikWeb/game.html (core: renderer, player, camcorder, audio, menus, save) and swaps the story:
-the chapter registry, the title screen, the save key. src/chapters.js holds the new levels. The page is written to
+the chapter registry, the title screen, the save key. src/ holds the new game: systems.js (cold, battery, figures, the first
+game's legacy) and one file per chapter; i18n/en.json its English text. The page is written to
 DerinlikII/build/game2.html, then DerinlikWeb/build.py bundles it with the shared fx-* modules, models and textures.
 
 Usage (repository root): python3 DerinlikII/make.py [--offline] [--out DerinlikII/dist/index.html]
 """
-import argparse, pathlib, re, subprocess, sys
+import argparse, json, pathlib, re, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
 web = here.parent / "DerinlikWeb"
@@ -17,7 +18,8 @@ ap.add_argument("--out", default=str(here / "dist" / "index.html"))
 args = ap.parse_args()
 
 src = (web / "game.html").read_text(encoding="utf-8")
-chapters = (here / "src" / "chapters.js").read_text(encoding="utf-8")
+PARTS = ["systems.js", "chapters.js", "kuyu.js", "gol.js", "kaynak.js"]   # in this order: each may use the ones before it
+chapters = "\n".join((here / "src" / f).read_text(encoding="utf-8") for f in PARTS)
 
 
 def swap(old, new, count=1, regex=False):
@@ -28,12 +30,22 @@ def swap(old, new, count=1, regex=False):
     src = re.sub(old, new, src, count=count, flags=re.S) if regex else src.replace(old, new, count)
 
 
-# story: the new chapters ahead of the registry, and a registry with only them
-swap("/* ================================================================ chapters and transitions */",
-     chapters + "\n/* ================================================================ chapters and transitions */")
+# story: the new chapters after the core's stalker class (they extend it), and a registry with only them
+swap("/* ================================================================ CHAPTER 1 — SAKARYA: KAPI */",
+     chapters + "\n/* ================================================================ (first game) CHAPTER 1 — SAKARYA: KAPI */")
 swap(r"const CHAPTERS = \[.*?\n\];",
-     "const CHAPTERS = [\n  { place: 'KERGUELEN-78', title: 'İSTASYON', year: '2029', build: () => buildIstasyon() },\n];", regex=True)
-# chapter 1 is the last one so far: its lift ends the slice (sliceEnd), never goChapter(1)
+     """const CHAPTERS = [
+  { place: 'KERGUELEN-78', title: 'İSTASYON', year: '2029', build: () => buildIstasyon() },
+  { place: 'KUYU', title: '3.712 M', year: '2029', build: () => buildKuyu() },
+  { place: 'GÖL', title: 'BEŞİNCİ YAPI', year: '2029', build: () => buildGol() },
+  { place: 'KAYNAK', title: 'HİÇ DOĞMAMIŞ OLANLAR', year: '----', build: () => buildKaynak() },
+];""", regex=True)
+# no save of the first game on this device: three questions before a new game (a headset starts straight away)
+swap("$('startBtn').addEventListener('click', () => ready.then(() => begin(null)));", "$('startBtn').addEventListener('click', () => ready.then(() => askPast(() => begin(null))));")
+# languages: Turkish and English until the new story is translated into the others
+swap(r"const LANGS = \{.*?\n.*?\};", "const LANGS = { tr: 'Türkçe', en: 'English' };", regex=True)
+en = {**json.loads((web / "i18n" / "en.json").read_text(encoding="utf-8")), **json.loads((here / "i18n" / "en.json").read_text(encoding="utf-8"))}
+swap("{/*I18N*/}", json.dumps({"en": en}, ensure_ascii=False).replace("</", "<\\/"))
 # saves and storage: its own key; never touch the first game's keys
 swap("const SAVE_KEY = 'derinlik.save.v2';", "const SAVE_KEY = 'derinlik2.save.v1';")
 swap("try { localStorage.removeItem('derinlik.save.v1'); } catch (_) {} // the old story's saves do not fit the new one", "")
@@ -41,7 +53,7 @@ swap("localStorage.setItem('derinlik.legacy.v1'", "void ('derinlik.legacy.v1'")
 # title screen
 swap("card('03.17\\'den önce oraya var.<br>Bundan sonra kimse sana inanmayacak.', 4200);", "card('78° GÜNEY · 03.17<br>Son sinyal buradan geldi.', 4200);")
 swap("<title>Derinlik · The Depths</title>", "<title>DERİNLİK II · 78° Güney</title>")
-swap('<div class="eyebrow">Birinci şahıs psikolojik korku · 4 bölüm · 7 son</div>', '<div class="eyebrow">Birinci şahıs psikolojik korku · Bölüm 1 (erken sürüm)</div>')
+swap('<div class="eyebrow">Birinci şahıs psikolojik korku · 4 bölüm · 7 son</div>', '<div class="eyebrow">Birinci şahıs psikolojik korku · 4 bölüm · 6 son</div>')
 swap("<h1>DERİNLİK</h1>", "<h1>DERİNLİK II</h1>")
 swap('<p class="sub">THE DEPTHS: ECHOES OF THE FORGOTTEN</p>', '<p class="sub">78° GÜNEY</p>')
 swap(r'<p class="lede">2028\. Ekin Yalın.*?</p>',

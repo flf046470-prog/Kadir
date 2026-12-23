@@ -100,7 +100,7 @@ FX.on('init', applyQuality);
 FX.on('quality', applyQuality);
 FX.on('resize', (w, h) => { if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); bloomPass.resolution.set(w / 2, h / 2); } });
 FX.on('chapter', (i) => {
-  const g = GRADES[i] || GRADES[0];
+  const g = (FX.grades || GRADES)[i] || GRADES[0];   // FX.grades: another game's places (DERİNLİK II)
   if (!gradePass) return;
   gradePass.uniforms.uLift.value.set(...g.lift); gradePass.uniforms.uGain.value.set(...g.gain); gradePass.uniforms.uSat.value = g.sat;
 });

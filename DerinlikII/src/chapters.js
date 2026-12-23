@@ -1,16 +1,4 @@
-/* ================================================================ DERİNLİK II — 78° GÜNEY
-   Inserted into the first game's core by DerinlikII/make.py, ahead of its chapter registry. Everything the core offers
-   (room, box, Door, bulb, note, zone, camTarget, confirmChoice, say, sfx…) is used as is; only story and levels are new. */
-FX.frost = true;   // fx-materials: rime frost on painted walls, tiles and metal in every chapter
-// procedural fallbacks for the new surfaces (the baked PBR sets 'snow' and 'ice' replace them through fx-materials)
-Object.assign(SURF, { snow: [[.86, .89, .93], 4, .12, 181], ice: [[.55, .68, .78], 3, .18, 193] });
-
-// The world the first game left behind (DerinlikWeb game.html ending(): derinlik.legacy.v1). No legacy: the quiet default.
-// read when a chapter is built (ENDINGS is declared further down the core, so not at load time)
-function legacy() {
-  try { const l = JSON.parse(localStorage.getItem('derinlik.legacy.v1') || 'null'); return l && ENDINGS[l.ending] ? l : null; } catch (_) { return null; }
-}
-
+/* ================================================================ DERİNLİK II — story text and CHAPTER 1 (KERGUELEN-78: İSTASYON) */
 Object.assign(EVIDENCE, {
   stationLog: { cat: 'Belgeler', title: 'Kerguelen-78 nöbet defteri', text: '2 Mart — Sondaj 3.712 m. Matkap boşluğa düştü. Kuyudan sıcak hava geliyor. 3 Mart — Telsizde kendi seslerimizi duyuyoruz, bir gün gecikmeli. 4 Mart — Yakıt bitiyor. Ya jeneratör ya asansör. Hartmann aşağı inmek istiyor.' },
   whiteout: { cat: 'Kayıtlar', title: 'Fırtınadaki figür', text: 'Halat boyunca, kar perdesinin içinde biri duruyordu. Yalnızca vizörde. Kar onun üstüne yağmıyordu.' },
@@ -32,22 +20,6 @@ function radioLines() {
   }
 }
 
-function sliceEnd() {
-  if (state.ended) return;
-  state.ended = true; player.enabled = false; if (state.camRaised) toggleCam();
-  try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
-  $('fade').style.opacity = '1'; $('hud').hidden = true; $('touch').hidden = true; try { document.exitPointerLock(); } catch (_) {}
-  sfx.rumble(null, 3);
-  later(2600, () => {
-    $('endEyebrow').textContent = t('BÖLÜM 1 SONU'); $('endTitle').textContent = 'DERİNLİK II';
-    $('endText').textContent = t(state.choices.fuel === 'lift'
-      ? 'Asansör karanlıkta hızla indi. Yukarıda istasyonun son ışığı söndü; telsizden kimse sana seslenemeyecek. Kuyu 3.712 metre derinde bir boşluğa açılıyor.'
-      : 'Asansör jeneratörün son nefesiyle, yavaşça indi. Telsiz hâlâ açık; yukarıda biri seni dinliyor. Kuyu 3.712 metre derinde bir boşluğa açılıyor.');
-    $('endStats').textContent = t('Bölüm 2 · KUYU yapım aşamasında.') + (legacy() ? ` · ${t('Önceki son')}: ${t(ENDINGS[legacy().ending][1])}` : '');
-    showTape(); $('end').hidden = false;
-  });
-}
-
 /* ================================================================ CHAPTER 1 — KERGUELEN-78: İSTASYON */
 function buildIstasyon() {
   // 01 Hut A (arrival / airlock): x -3..3, z 0..7; the airlock door in the north wall
@@ -58,8 +30,9 @@ function buildIstasyon() {
   note(paper([2.0, .785, 3.1], .2), 'stationLog');
   prop('radio', [1.7, .78, 3.55], .3);
   prop('chair', [1.9, 0, 4.3], 3.0, { collide: true });
+  heater(-1.4, 6.3, { rot: Math.PI });
   const hutLamp = bulb([0, 2.25, 3.5], 0xc8d8ff, 1.4, 7);
-  decal(textTexture(['KERGUELEN-78', 'SONDAJ İSTASYONU · 78° G'], { font: '60px VT323, monospace', fg: '#d8dde4' }), 1.4, .5, [0, 1.75, 6.97], Math.PI);
+  decal(textTexture(['KERGUELEN-78', 'SONDAJ İSTASYONU · 78° G'], { font: '60px VT323, monospace', fg: '#d8dde4' }), 1.3, .34, [0, 2.3, 6.97], Math.PI);
 
   // 02 Outside: the rope line through the blizzard, z 7.2..22; snow banks fence it, cold drives you on
   const ground = box([-6, -.1, 7.2], [6, 0, 22], M.snow); ground.userData.surface = 'floor';
@@ -77,7 +50,7 @@ function buildIstasyon() {
     const out = player.z > 7.3 && player.z < 21.9;
     const fd = out ? .2 : .06; scene.fog.density += (fd - scene.fog.density) * Math.min(1, dt * 1.5);
     if (state.transit || state.ended) return;
-    cold = out ? cold + dt : Math.max(0, cold - dt * 3);
+    cold = out ? cold + dt : Math.max(0, cold - dt * 3); body.cold = cold / 40;
     if (cold > 18 && warned < 1) { warned = 1; toast('Parmakların hissizleşiyor. Jeneratör salonuna yetiş.'); }
     if (cold > 30 && warned < 2) { warned = 2; say([['Ekin', 'Nefes… alamıyorum…', 2000]]); }
     if (cold > 40) { cold = 0; warned = 0; respawn('Soğuktan bayıldın. Kulübeye geri sürüklendin.'); }
@@ -90,6 +63,7 @@ function buildIstasyon() {
   box([-3.7, 0, 23.6], [-1.9, 1.4, 27.2], M.rust); box([-3.4, 1.4, 24], [-2.2, 1.8, 26.8], M.metal);   // the generator
   const lamps = [bulb([-2, 2.9, 25], 0xffe2b8, 1.8, 8), bulb([2, 2.9, 28.5], 0xffe2b8, 1.8, 8)];
   for (const b of lamps) b.set(false);
+  const hallHeat = heater(-3.4, 28.4, { on: false, rot: Math.PI / 2 });
   const emergency = bulb([3.6, 2.6, 22.6], 0xff3a22, .9, 6, { shade: false });
   every(1.6, () => { if (!state.choices.fuel) emergency.set(!emergency.on); });
   const hart = makeFigure({ h: 1.82 }); hart.position.set(3.55, 0, 26.2); hart.rotation.y = -Math.PI / 2; W.group.add(hart);
@@ -116,7 +90,7 @@ function buildIstasyon() {
   function applyFuel(v, instant) {
     carrying = false; emergency.set(false); liftReady = true;
     if (v === 'generator') {
-      for (const b of lamps) b.set(true); hutLamp.set(true);
+      for (const b of lamps) b.set(true); hutLamp.set(true); hallHeat.set(true);
       if (!instant) { sfx.rumble({ x: -2.8, y: .8, z: 25.4 }, 3); later(1800, () => { sfx.static(.9, .12); say(radioLines()).then(() => objective('Asansör kafesine gir ve inişi başlat.')); }); }
     } else {
       hutLamp.set(false);
@@ -125,8 +99,8 @@ function buildIstasyon() {
     if (instant) objective('Asansör kafesine gir ve inişi başlat.');
   }
   box([-1.12, 1.15, 30.3], [-1.02, 1.45, 30.7], M.metal, { collide: false, tile: .3 });   // the lift's control box, on the cage's west post side
-  addInteract(hitPlane(.4, .3, [-1.01, 1.3, 30.5], Math.PI / 2), { prompt: 'İnişi başlat', enabled: () => liftReady && !state.ended && Math.abs(player.x) < 1.1 && player.z > 29.4 && player.z < 31.6, interact() {
-    sfx.rattle({ x: 0, y: 1, z: 30.5 }); FX.emit('slam', new THREE.Vector3(0, 1, 30.5)); later(state.choices.fuel === 'lift' ? 800 : 2400, sliceEnd);
+  addInteract(hitPlane(.4, .3, [-1.01, 1.3, 30.5], Math.PI / 2), { prompt: 'İnişi başlat', enabled: () => liftReady && !state.transit && !state.ended && Math.abs(player.x) < 1.1 && player.z > 29.4 && player.z < 31.6, interact() {
+    sfx.rattle({ x: 0, y: 1, z: 30.5 }); FX.emit('slam', new THREE.Vector3(0, 1, 30.5)); later(state.choices.fuel === 'lift' ? 800 : 2400, () => goChapter(1));
   } });
   zone([-4, 0, 22.2], [4, 3, 24], () => { if (!state.choices.fuel) objective('Jeneratör sustu. Salonda yakıt olmalı.'); });
   if (state.choices.fuel) { drum.visible = false; applyFuel(state.choices.fuel, true); }
