@@ -1,3 +1,4 @@
+import { prepareScans } from './scan.js';
 import * as THREE from 'three';
 import type { LevelDef, QualityTier, Settings, SkyMoment } from '@kc/core';
 import { profileFor } from '../platform/Platform.js';
@@ -233,6 +234,7 @@ export class Renderer {
       stencil: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    prepareScans(this.renderer);
     // ACES filmic, replacing three.js's default of no tone mapping at all.
     //
     // Without it, anything brighter than white is clipped flat — which is most of a snowfield lit

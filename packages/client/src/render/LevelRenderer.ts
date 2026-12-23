@@ -17,6 +17,8 @@ import { createWaterMaterial } from './Water.js';
 import { RippleField } from './WaterSurface.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
+import { packStill } from './pack.js';
+import type { Pack } from './pack.js';
 
 /**
  * Tones laid over the sculpted plants' own paint, which is a cartoon's green: beside bark and leaves
@@ -127,6 +129,8 @@ export class LevelRenderer {
   /** The clock the tree leaves sway by (`Trees.ts`); null on a map with none. */
   private leafWind: { value: number } | null = null;
   private disposed = false;
+  /** Once the game has asked for it (`pack`), everything still, as what is in view of it. */
+  private packs: Pack[] | null = null;
 
   constructor(
     private readonly level: LevelDef,
@@ -139,12 +143,24 @@ export class LevelRenderer {
     this.buildColliders();
     this.buildProps();
     this.buildCheckpoints();
-    if (this.assets) {
-      void this.upgradeProps(this.assets);
-      void this.upgradeRockSpheres(this.assets);
-      void this.upgradeLogs(this.assets);
-      void this.upgradeSeracs(this.assets);
-    }
+    if (this.assets) this.arriving = Promise.all([this.upgradeProps(this.assets), this.upgradeRockSpheres(this.assets), this.upgradeLogs(this.assets), this.upgradeSeracs(this.assets)]);
+  }
+
+  private arriving: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Draw only what is in view (`pack.ts`), from when the models that replace a stand-in have arrived:
+   * packed sooner, a stand-in could no longer be taken out.
+   */
+  async pack(): Promise<void> {
+    await this.arriving;
+    if (this.disposed || this.packs) return;
+    this.packs = [packStill(this.group)];
+  }
+
+  /** Where the eyes are this frame: what is far off is drawn plainer, and small things not at all. */
+  see(eye: THREE.Vector3): void {
+    for (const pack of this.packs ?? []) pack.see(eye);
   }
 
   /**
@@ -946,6 +962,7 @@ export class LevelRenderer {
       ring.rotation.x = Math.PI / 2;
       ring.visible = false; // shown only in parkour
       this.group.add(ring);
+      ring.userData.loose = true; // It spins, and is only there in a race.
       this.checkpointRings.push(ring);
     }
   }
@@ -983,6 +1000,7 @@ export class LevelRenderer {
   dispose(): void {
     // Read by `upgradeProps`, which can still be awaiting a download when a player leaves.
     this.disposed = true;
+    for (const pack of this.packs ?? []) pack.dispose();
     this.distantLand.dispose();
     for (const mesh of this.instanced) mesh.dispose();
     for (const item of this.disposables) item.dispose();

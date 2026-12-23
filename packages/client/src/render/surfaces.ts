@@ -241,6 +241,9 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
          #ifdef USE_INSTANCING
            triWorld = modelMatrix * instanceMatrix * vec4( transformed, 1.0 );
          #endif
+         #ifdef USE_BATCHING
+           triWorld = modelMatrix * batchingMatrix * vec4( transformed, 1.0 );
+         #endif
          vTriWorld = triWorld.xyz;
          // Instances carry their own rotation, so the normal has to go through it as well or every
          // rotated box samples as though it were axis-aligned. A plain mat3 rather than the inverse
@@ -250,6 +253,9 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
          vec3 triRawN = mat3( modelMatrix ) * objectNormal;
          #ifdef USE_INSTANCING
            triRawN = mat3( modelMatrix ) * mat3( instanceMatrix ) * objectNormal;
+         #endif
+         #ifdef USE_BATCHING
+           triRawN = mat3( modelMatrix ) * mat3( batchingMatrix ) * objectNormal;
          #endif
          // Guarded, because some geometry genuinely has no normals. The authored props ship without
          // a normal attribute on purpose — the glTF spec makes a renderer compute flat ones when it

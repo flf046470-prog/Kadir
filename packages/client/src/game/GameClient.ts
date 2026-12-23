@@ -373,6 +373,7 @@ export class GameClient {
     this.level = buildJungleWorld();
     this.levelRendererProfile = options.profileForQuality;
     this.levelRenderer = new LevelRenderer(this.level, this.levelRendererProfile, this.assets);
+    void this.levelRenderer.pack();
     this.renderer.setViewReach(this.levelRenderer.viewReach);
     this.renderer.scene.add(this.levelRenderer.group);
     this.renderer.applyLevel(this.level);
@@ -883,6 +884,7 @@ export class GameClient {
     this.renderer.scene.remove(this.levelRenderer.group);
     this.levelRendererProfile = this.renderer.currentProfile;
     this.levelRenderer = new LevelRenderer(this.level, this.levelRendererProfile, this.assets);
+    void this.levelRenderer.pack();
     this.renderer.setViewReach(this.levelRenderer.viewReach);
     this.renderer.scene.add(this.levelRenderer.group);
   }
@@ -1479,7 +1481,8 @@ export class GameClient {
     this.updateZone(dt);
     this.updateMood();
     this.levelRenderer.animate(time / 1000);
-    this.modeMarkers.animate(time / 1000, this.renderer.camera.getWorldPosition(this.tmpVec2), SKY_LOOKS[this.renderer.currentMoment].dim);
+    this.levelRenderer.see(this.renderer.camera.getWorldPosition(this.tmpVec2));
+    this.modeMarkers.animate(time / 1000, this.tmpVec2, SKY_LOOKS[this.renderer.currentMoment].dim);
     this.secrets.animate(time / 1000);
 
     const local = this.localPlayer;

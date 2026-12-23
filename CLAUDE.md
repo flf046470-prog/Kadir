@@ -4506,3 +4506,17 @@ distance, uneven or not (`arms-prediction.test.ts`).
   in Customise, or in a headset from "Name and colour" (`vrIdentity.ts`).
 - **`KC_OWNERS`** (player ids) make and unmake moderators from Players & safety; it is kept on the profile, so on
   a host without a disk it goes at every restart, where `KC_MODERATORS` does not. The code is shown on that screen.
+
+## Drawn only where it is looked at, and pictures the chip keeps squeezed
+
+`render/pack.ts` turns everything still and opaque in a map into one `BatchedMesh` a material, cut into 14 m
+pieces, each tested against the view: the jungle's worst headset frame went 721k triangles / 214 calls to 628k /
+186, and 241k / 87 on average. Add plain meshes to the level's group and it does the rest; it reads
+`userData.far = { geometry, from }`, `until` (metres) and `loose` (leave alone: it moves). It runs after the
+models have replaced their stand-ins (`LevelRenderer.pack`); a shader of ours needs `USE_BATCHING` beside
+`USE_INSTANCING`. `scan.ts` / `scripts/scan.mjs` are KTX2: 1024² is about 0.25 MB, against 5.6 MB of memory as a
+JPEG. Make a file with `--flip` for the world's surfaces, without for a model's own UVs.
+
+- `scripts/look.mjs` takes pictures of a map from fixed cameras (`packages/client/look.html`, never built).
+- **Push a commit the moment it is made.** A container was replaced with a day's work in it: one commit, the
+  crate models and six agents' folders. What was got back came from the commands in the conversation.

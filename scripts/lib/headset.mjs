@@ -16,7 +16,7 @@
 export function drawCounterSource() {
   return `(() => {
     const real = performance.now.bind(performance);
-    const gl = { calls: 0, triangles: 0, draw: true, now: real };
+    const gl = { calls: 0, triangles: 0, pieces: 0, draw: true, now: real };
     window.__kcGl = gl;
     const proto = WebGL2RenderingContext.prototype;
     let toTexture = false;
@@ -36,6 +36,23 @@ export function drawCounterSource() {
         if (gl.draw || toTexture) return original.apply(this, args);
       };
     }
+    // Many pieces in one call (three.js's BatchedMesh): one call, and the pieces' corners added up.
+    const getExtension = proto.getExtension;
+    proto.getExtension = function (name) {
+      const ext = getExtension.call(this, name);
+      if (name !== 'WEBGL_multi_draw' || !ext || ext.kcCounted) return ext;
+      ext.kcCounted = true;
+      for (const [call, counts, pieces] of [['multiDrawElementsWEBGL', 1, 6], ['multiDrawArraysWEBGL', 3, 5]]) {
+        const original = ext[call];
+        ext[call] = (...args) => {
+          gl.calls++;
+          gl.pieces += args[pieces];
+          for (let i = 0; i < args[pieces]; i++) gl.triangles += triangles(args[0], args[counts][args[counts + 1] + i]);
+          if (gl.draw || toTexture) return original.apply(ext, args);
+        };
+      }
+      return ext;
+    };
   })();`;
 }
 

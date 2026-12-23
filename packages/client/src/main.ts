@@ -536,6 +536,7 @@ async function main(): Promise<void> {
         __kcAo?: (enabled: boolean) => boolean;
         __kcContactShadows?: (enabled: boolean) => unknown;
         __kcSky?: (sky: unknown) => void;
+        __kcScene?: () => unknown;
       };
       if (game && hooks.__kcRound) game.seedOffset = hooks.__kcRound;
       hooks.__kcView = () => game?.captureView() ?? null;
@@ -552,6 +553,8 @@ async function main(): Promise<void> {
       // The sky over this round, for `check:headset`: practice opens by day, and rain and night have a
       // cost of their own. Looks only, as every sky is.
       hooks.__kcSky = (sky) => game?.setSky(asSkyMoment(sky));
+      // What is standing in the scene, to see where a frame's triangles go. Reads only.
+      hooks.__kcScene = () => renderer.scene;
       // The headset's panels and wrist, and a round ended on demand, for `check:xrsim`'s end-of-round
       // check. The first only reads; the second ends a practice round, as its clock would.
       hooks.__kcVr = () => ({

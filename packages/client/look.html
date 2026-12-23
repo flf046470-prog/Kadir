@@ -1,0 +1,46 @@
+<!doctype html>
+<!--
+  A map through the game's real Renderer from fixed cameras, for judging how it looks. A tool: the build
+  takes only index.html, so this never ships. Driven by scripts/look.mjs.
+  ?level=&tier=low|medium|high&plat=pc|vr&sky=day|sunset|night|rain|snow&pack=0&wait=ms
+-->
+<body style="margin:0;background:#000"><div id="c" style="position:fixed;inset:0"></div>
+<script type="module">
+import { buildLevel, DEFAULT_SETTINGS } from '@kc/core';
+import * as THREE from 'three';
+import { profileFor } from '/src/platform/Platform.ts';
+import { AssetLibrary } from '/src/render/AssetLibrary.ts';
+import { LevelRenderer } from '/src/render/LevelRenderer.ts';
+import { Renderer } from '/src/render/Renderer.ts';
+
+const q = new URLSearchParams(location.search);
+const vr = q.get('plat') === 'vr';
+const tier = q.get('tier') ?? 'high';
+const level = buildLevel(q.get('level') ?? 'jungle-world');
+const profile = profileFor(vr ? 'vr' : 'pc', tier, DEFAULT_SETTINGS);
+if (vr) profile.renderScale = 1;
+const r = new Renderer({ container: document.getElementById('c'), platform: vr ? 'vr' : 'pc', profile, pixelRatio: 1 });
+r.setGovernorEnabled(false);
+r.applyLevel(level);
+const lr = new LevelRenderer(level, profile, new AssetLibrary());
+r.setViewReach(lr.viewReach);
+r.scene.add(lr.group);
+lr.setCheckpointsVisible(false);
+if (q.get('sky')) r.setMoment(q.get('sky'));
+if (q.get('pack') !== '0') await lr.pack();
+await new Promise((f) => setTimeout(f, Number(q.get('wait') ?? 4000)));
+window.scene = r.scene;
+window.shoot = ([cx, cy, cz], [tx, ty, tz], t = 1, dark = 0) => {
+  r.camera.position.set(cx, cy, cz);
+  r.camera.fov = vr ? 90 : 70;
+  r.camera.updateProjectionMatrix();
+  r.camera.lookAt(new THREE.Vector3(tx, ty, tz));
+  r.camera.updateMatrixWorld();
+  r.setDarkness(dark);
+  lr.animate(t);
+  lr.see(r.camera.position);
+  r.updateShadowFocus(cx, cz, Math.atan2(tx - cx, tz - cz));
+  r.render();
+};
+document.title = 'ready';
+</script></body>

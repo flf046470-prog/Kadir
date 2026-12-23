@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ktx2Loader } from './scan.js';
 
 export interface ModelRef {
   /** URL of a .glb/.gltf file, relative to the client's public root. */
@@ -91,6 +92,8 @@ export class AssetLibrary {
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
       this.loader ??= new GLTFLoader();
       const loader = this.loader as InstanceType<typeof GLTFLoader>;
+      const squeezed = await ktx2Loader();
+      if (squeezed) loader.setKTX2Loader(squeezed as Parameters<typeof loader.setKTX2Loader>[0]);
       const gltf = await loader.loadAsync(resolveAssetUrl(ref.url));
       const scene = gltf.scene;
       scene.traverse((node) => {
