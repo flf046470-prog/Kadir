@@ -45,7 +45,7 @@ export type RockDetail = 'full' | 'lite';
 /** Metres between columns and rows; `far` is for a wall round the map, `floor` for a slab. */
 const CELL: Record<RockDetail, { near: number; far: number; floor: number }> = {
   full: { near: 0.8, far: 1.3, floor: 1.8 },
-  lite: { near: 1.75, far: 3.4, floor: 5 },
+  lite: { near: 1.9, far: 3.6, floor: 5 },
 };
 /** The thinnest and the thickest bed, metres. */
 const THIN = 1.3;
