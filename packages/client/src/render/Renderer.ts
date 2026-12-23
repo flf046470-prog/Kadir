@@ -587,7 +587,28 @@ export class Renderer {
     });
   }
 
+  /**
+   * A room of its own, drawn in place of the world and not in it: only what the player carries (the rig, its
+   * hands and panels) is seen, against black, lit by `environment`. The world goes on behind it.
+   */
+  room: { environment: THREE.Texture } | null = null;
+
   render(): void {
+    const { room, scene } = this;
+    if (!room) {
+      this.draw();
+      return;
+    }
+    const world = scene.children.filter((o) => o !== this.rig && o.visible);
+    const { background, fog, environment, environmentIntensity } = scene;
+    for (const o of world) o.visible = false;
+    Object.assign(scene, { background: null, fog: null, environment: room.environment, environmentIntensity: 1 });
+    this.draw();
+    Object.assign(scene, { background, fog, environment, environmentIntensity });
+    for (const o of world) o.visible = true;
+  }
+
+  private draw(): void {
     // `isPresenting` is checked as well as the profile because a session can begin after the
     // renderer was built — the player enters VR from a desktop page — and a composer left running
     // into an XR frame renders one eye of the wrong buffer.

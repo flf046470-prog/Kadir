@@ -4430,9 +4430,7 @@ if coins are ever sold, the rating answers in `docs/STORES.md` change with it. T
 something the player lacks while there is any.
 
 - `render/CrateReveal.ts` is a `THREE.Group` that knows nothing of where it stands: `ui/CrateStage.ts` gives it
-  its own canvas on a flat screen, `main.ts` stands it beside the panel in a headset with `lamp: false` (one
-  light more has every material in the world compiled again). `.probe/crates.mjs` and `crates-vr.mjs` opened
-  one against a real server both ways.
+  its own canvas on a flat screen, `main.ts` puts it in front of the player in a headset; see "The hut a crate is opened in".
 - **Every hat, pack and wing vanished a few seconds after joining.** `attachModel` hid every mesh of the
   stand-in body, and the cosmetics already hung on it; the game always dresses first and loads second. Every
   test and probe did it the other way round. Test the order the game uses.
@@ -4520,3 +4518,20 @@ JPEG. Make a file with `--flip` for the world's surfaces, without for a model's 
 - `scripts/look.mjs` takes pictures of a map from fixed cameras (`packages/client/look.html`, never built).
 - **Push a commit the moment it is made.** A container was replaced with a day's work in it: one commit, the
   crate models and six agents' folders. What was got back came from the commands in the conversation.
+
+## The hut a crate is opened in
+
+`tools/treasure/` builds it from Poly Haven scans (CC0) with Cycles (`python3.11`, bpy 5.0.1): chest, coins, and a
+hut whose light is worked out once, into two pictures a piece: `lamp` (lantern and moon) and `glow` (a white light in
+the open chest, multiplied by the rarity's colour). `render/treasure.ts` adds the two, so a headset draws bounced
+light for two texture reads: 44 calls and 102k triangles over both eyes, held by `check:headset`'s two crate scenes.
+
+- **Nothing in it may move but the chest, the coins and the kangaroo.** The chest used to be dropped in; in the air it
+  showed the black patch baked under it. It stands there now, and the lantern comes up.
+- Delete faces nobody indoors can see before unwrapping: the outside of the posts was half the picture and bled in.
+- `filled()` spreads each piece's colour into the gaps, or small copies of the picture darken at every seam.
+- Coins fall through a sheet: give them a thick floor (820 dropped, 543 left, and a hole in the middle).
+- `Renderer.room` hides the world while it is up. `scripts/look.mjs crate` takes the pictures; `EXPOSURE`, `ROOM`
+  and the shader's toe set the mood. `window.__kcShowCrate(draw)` (webdriver only) shows one and grants nothing.
+- Sounds are Kenney's RPG pack (CC0), with the old synthesis where they have not arrived.
+- **Six agents at once spend the account's five-hour limit in a quarter of an hour.** Two at a time.

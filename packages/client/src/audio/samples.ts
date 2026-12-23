@@ -12,7 +12,7 @@ import type { SurfaceMaterial, ZoneDef } from '@kc/core';
  * synthesis still plays, so a missing file is a quieter game, never a silent one.
  */
 
-export type SampleFamily = 'dirt' | 'leaves' | 'snow' | 'hard' | 'tag';
+export type SampleFamily = 'dirt' | 'leaves' | 'snow' | 'hard' | 'tag' | 'knock' | 'latch' | 'lid' | 'coins' | 'lantern';
 export type LoopName = 'outback' | 'jungle' | 'glacier' | 'gorge' | 'cave';
 
 /** Variants per family: playing the same file on every hop is what makes a sound read as a loop. */
@@ -22,6 +22,12 @@ export const SAMPLE_FILES: Record<SampleFamily, readonly string[]> = {
   snow: ['land-snow-1', 'land-snow-2'],
   hard: ['land-hard-1', 'land-hard-2'],
   tag: ['tag-1'],
+  // A crate opening; Kenney's RPG sounds, CC0.
+  knock: ['crate-knock-1', 'crate-knock-2', 'crate-knock-3'],
+  latch: ['crate-latch'],
+  lid: ['crate-lid'],
+  coins: ['crate-coins'],
+  lantern: ['crate-lantern'],
 };
 
 export const LOOP_FILES: Record<LoopName, string> = {

@@ -115,6 +115,16 @@ export const ASSET_PACK_CREDITS: readonly Credit[] = [
  * unlike the packs above. Each one's licence was read at its source before it went in.
  */
 export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
+  { work: 'Treasure Chest — the hut a crate is opened in', author: 'Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/treasure_chest' },
+  { work: 'Lantern 01 — the hut a crate is opened in', author: 'Rajil Jose Macatangay (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/Lantern_01' },
+  { work: 'Wine Barrel 01 — the hut a crate is opened in', author: 'James Ray Cock (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wine_barrel_01' },
+  { work: 'Wooden Crate 01 — the hut a crate is opened in', author: 'James Ray Cock (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wooden_crate_01' },
+  { work: 'Wooden Bucket 01 — the hut a crate is opened in', author: 'James Ray Cock (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wooden_bucket_01' },
+  { work: 'Wooden Axe 02 — the hut a crate is opened in', author: 'Ulan Cabanilla (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wooden_axe_02' },
+  { work: 'Wooden Stool 01 — the hut a crate is opened in', author: 'Kuutti Siitonen (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wooden_stool_01' },
+  { work: 'Dark Wooden Planks — the hut a crate is opened in', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/dark_wooden_planks' },
+  { work: 'Weathered Brown Planks — the hut a crate is opened in', author: 'Dimitrios Savva, Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/weathered_brown_planks' },
+  { work: 'RPG Sounds — the chest: knocks, hasp, lid, coins and lantern', author: 'Kenney (www.kenney.nl)', licence: 'CC0-1.0', sourceUrl: 'https://opengameart.org/content/50-rpg-sound-effects' },
   {
     work: 'Kloofendal 48d Partly Cloudy (Pure Sky) — jungle sky',
     author: 'Greg Zaal; sky edits by Jarod Guest (Poly Haven)',
