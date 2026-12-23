@@ -227,6 +227,7 @@ describe('the trees as a whole', () => {
     const level = buildLevel('jungle-world');
     const asked: string[] = [];
     const assets = {
+      loadMeshes: async () => new Map(),
       loadGeometry: (url: string) => {
         asked.push(url);
         return Promise.resolve(new THREE.BufferGeometry().copy(new THREE.BoxGeometry(1, 1, 1)));

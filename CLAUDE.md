@@ -4535,3 +4535,11 @@ light for two texture reads: 44 calls and 102k triangles over both eyes, held by
   and the shader's toe set the mood. `window.__kcShowCrate(draw)` (webdriver only) shows one and grants nothing.
 - Sounds are Kenney's RPG pack (CC0), with the old synthesis where they have not arrived.
 - **Six agents at once spend the account's five-hour limit in a quarter of an hour.** Two at a time.
+
+## Photographed ground and boulders
+
+`render/ground.ts` lays two photographed grounds on every dirt, sand, red-earth and snow floor (`tools/ground/pack.py`),
+mixed by which stands higher, in at most five reads a pixel; `layGround(levelId)` must run before a map's materials are
+made. `render/Boulders.ts` draws every rock sphere as one of four scans a map (`tools/blender/scans.py`), at most 6.5 %
+of its radius outside its collider, and replaces the `rockball-N` models older sections name. `userData.far` may be a
+list, nearest first, and `pack.ts` measures to where a piece is drawn. Sources: `assets/scans/*.json`, all CC0.

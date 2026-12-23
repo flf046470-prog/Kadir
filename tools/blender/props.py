@@ -76,7 +76,6 @@ PALETTES = {
 # The player is 1.5 m. Every number here is chosen against that.
 SIZES = {
     "rock": 2.0,
-    "rockball": 2.0,
     "boulder-tall": 3.0,
     "log": 4.0,
     "stump": 1.4,
@@ -97,10 +96,6 @@ SIZES = {
 # Props whose top surface is meant to be stood on. Their upper colour is not applied by height,
 # because a landable top painted like moss hides the one thing a player needs to read: that it is
 # flat and they can land on it.
-# Extra low-poly builds of a prop, named separately: `rock` also becomes `rockball`, which the
-# renderer draws for rock sphere colliders in place of a smooth ball.
-LOW_VARIANTS = {"rock": ("rockball", 320)}
-
 FLAT_TOPPED = {"boulder-tall", "canyon-spire", "ledge", "platform"}
 
 
@@ -318,14 +313,6 @@ def main() -> int:
             continue
         rows.append(row)
         print(f"ok   {row['name']:20s} {row['triangles']:5d} tris  {row['bytes'] / 1024:6.1f} KB")
-        if base in LOW_VARIANTS:
-            # The same rock again at a fraction of the triangles, for the renderer to draw every
-            # boulder *collider* with: glacier-world alone has 144 of them, and at the prop budget
-            # that would be 167k triangles of Quest frame spent on rocks.
-            low_base, low_tris = LOW_VARIANTS[base]
-            low = build_prop(os.path.join(CACHE, file), f"{low_base}-{name.rsplit('-', 1)[1]}", palette_of[base], low_tris)
-            rows.append(low)
-            print(f"ok   {low['name']:20s} {low['triangles']:5d} tris  {low['bytes'] / 1024:6.1f} KB")
 
     if rows:
         total = sum(r["bytes"] for r in rows)

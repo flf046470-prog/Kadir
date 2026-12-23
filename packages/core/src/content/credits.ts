@@ -115,6 +115,18 @@ export const ASSET_PACK_CREDITS: readonly Credit[] = [
  * unlike the packs above. Each one's licence was read at its source before it went in.
  */
 export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
+  { work: 'rock_moss_set_01 — boulders and what grows on them', author: 'Kless Gyzen (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_moss_set_01' },
+  { work: 'rock_moss_set_02 — boulders and what grows on them', author: 'Kless Gyzen (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_moss_set_02' },
+  { work: 'boulder_01 — boulders and what grows on them', author: 'Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/boulder_01' },
+  { work: 'moon_rock_03 — boulders and what grows on them', author: 'Greg Zaal, Rico Cilliers, Jenelle van Heerden (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/moon_rock_03' },
+  { work: 'moon_rock_02 — boulders and what grows on them', author: 'Rico Cilliers, Greg Zaal, Jenelle van Heerden (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/moon_rock_02' },
+  { work: 'namaqualand_boulder_04 — boulders and what grows on them', author: 'Jenelle van Heerden (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/namaqualand_boulder_04' },
+  { work: 'namaqualand_boulder_03 — boulders and what grows on them', author: 'Jenelle van Heerden, Dario Barresi (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/namaqualand_boulder_03' },
+  { work: 'namaqualand_boulder_06 — boulders and what grows on them', author: 'Greg Zaal, Jenelle van Heerden (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/namaqualand_boulder_06' },
+  { work: 'rock_pitted_mossy — boulders and what grows on them', author: 'Dimitrios Savva, Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_pitted_mossy' },
+  { work: 'Moss001 — boulders and what grows on them', author: 'ambientCG', licence: 'CC0-1.0', sourceUrl: 'https://ambientcg.com/view?id=Moss001' },
+  { work: 'Snow006 — boulders and what grows on them', author: 'ambientCG', licence: 'CC0-1.0', sourceUrl: 'https://ambientcg.com/view?id=Snow006' },
+  { work: 'red_laterite_soil_stones — boulders and what grows on them', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/red_laterite_soil_stones' },
   { work: 'Treasure Chest — the hut a crate is opened in', author: 'Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/treasure_chest' },
   { work: 'Lantern 01 — the hut a crate is opened in', author: 'Rajil Jose Macatangay (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/Lantern_01' },
   { work: 'Wine Barrel 01 — the hut a crate is opened in', author: 'James Ray Cock (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wine_barrel_01' },
