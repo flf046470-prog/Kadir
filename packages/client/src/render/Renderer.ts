@@ -50,15 +50,15 @@ const SUN_OFFSET = new THREE.Vector3(DAY_LIGHT.x, DAY_LIGHT.y, DAY_LIGHT.z);
  * on a clear day: about three to one, where before they were the same and nothing had a shaded side.
  */
 export const BAKED_LIGHT = {
-  hemi: 0.42,
-  sun: 3.7,
-  sky: 0.62,
+  hemi: 0.95,
+  sun: 3.4,
+  sky: 1.05,
   /** The baked light off the walls counts an open sky as 1; this is what one comes to here. */
-  bounce: 1.05,
+  bounce: 1.6,
   /** What a player is seen by where nothing else reaches: a little over the rock behind them. */
-  body: 0.07,
+  body: 0.1,
   /** An eye used to a cave lets in this much more. */
-  opening: 2.4,
+  opening: 2.6,
 } as const;
 
 interface Offset {

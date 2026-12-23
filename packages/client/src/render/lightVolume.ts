@@ -26,6 +26,12 @@ export const LOOKUP_OFF = 0.9;
  */
 export const SUN_SLACK = 0.38;
 
+/**
+ * Light is read a little less steeply than it falls: a tenth of the sky shows as a fifth. A cave is
+ * hundreds of times darker than the clearing outside it, an eye takes both in and a screen does not.
+ */
+export const SHADE_LIFT = 0.7;
+
 /** A texture or a vector that is the same one in every material: three.js copies a material's uniforms by `clone`. */
 function shared<T extends { clone(): unknown }>(value: T): { value: T } {
   value.clone = () => value;
@@ -85,6 +91,8 @@ uniform vec3 uLightOver;
 uniform mat4 uLightSunAt;
 uniform vec3 uLightTint;
 
+#define PLACE_LIFT ${(2 * SHADE_LIFT).toFixed(2)}
+
 struct PlaceLight {
   // Share of an open sky's light on a face turned this way, and on level ground here.
   float sky;
@@ -104,11 +112,11 @@ PlaceLight placeLight( vec3 world, vec3 face, vec3 n ) {
   // Past the edge walls there is only open country.
   vec2 past = abs( at.xz - 0.5 ) - 0.5;
   float out_ = smoothstep( 0.0, 0.03, max( past.x, past.y ) );
-  here.share = mix( 0.5 * sky.r * sky.r, 0.5, out_ );
+  here.share = mix( 0.5 * pow( sky.r, PLACE_LIFT ), 0.5, out_ );
   here.from = mix( sky.gba * 2.0 - 1.0, vec3( 0.0, 0.5, 0.0 ), out_ );
   here.sky = max( 0.0, here.share * ( 1.0 + 2.0 * dot( here.from, n ) ) );
   here.overhead = clamp( here.share * ( 1.0 + 2.0 * here.from.y ), 0.0, 1.0 );
-  here.bounce = bounce.rgb * bounce.rgb * ${BOUNCE_RANGE.toFixed(1)} * ( 1.0 + n.y * ( bounce.a * 2.0 - 1.0 ) ) * uLightTint;
+  here.bounce = pow( bounce.rgb, vec3( PLACE_LIFT ) ) * ${Math.pow(BOUNCE_RANGE, SHADE_LIFT).toFixed(3)} * ( 1.0 + n.y * ( bounce.a * 2.0 - 1.0 ) ) * uLightTint;
   vec3 sunAt = ( uLightSunAt * vec4( world + face * 0.04, 1.0 ) ).xyz;
   here.sun = textureLod( uLightSun, sunAt, 0.0 );
   vec2 off = abs( sunAt.xy - 0.5 );
