@@ -190,8 +190,9 @@ describe('the rock inside a map', () => {
       };
       const full = count('pc', 'high');
       const lite = count('vr', 'medium');
-      expect(full, level.id).toBeLessThan(86_000);
-      expect(lite, level.id).toBeLessThan(31_000);
+      // Whole maps. In a headset's view that is under 45k with the walls round the map: `pack.ts` cuts it up.
+      expect(full, level.id).toBeLessThan(140_000);
+      expect(lite, level.id).toBeLessThan(42_000);
     }
   }, 60_000);
 });

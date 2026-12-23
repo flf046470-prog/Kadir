@@ -119,7 +119,7 @@ describe('the cliffs round every map', () => {
       // models load (there is no `AssetLibrary` here), and a sheet for each pool. No cliff is among them.
       expect(boxes, level.id).toBe(level.colliders.filter((c) => c.kind === 'box' && ((!c.drawAs && c.surface.material !== 'wood' && !isBedrock(c)) || c.drawAs === 'serac')).length + (level.pools?.length ?? 0));
       expect(rock, `${level.id} cliff triangles`).toBeGreaterThan(0);
-      expect(rock, `${level.id} cliff triangles`).toBeLessThan(40_000);
+      expect(rock, `${level.id} cliff triangles`).toBeLessThan(75_000);
       renderer.dispose();
     }
     // Three whole level renderers at the high tier: 4.3 s on its own, past the 5 s default in a full run.

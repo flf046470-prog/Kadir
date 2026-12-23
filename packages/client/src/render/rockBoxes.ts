@@ -45,7 +45,7 @@ export type RockDetail = 'full' | 'lite';
 /** Metres between columns and rows; `far` is for a wall round the map, `floor` for a slab. */
 const CELL: Record<RockDetail, { near: number; far: number; floor: number }> = {
   full: { near: 0.8, far: 1.3, floor: 1.8 },
-  lite: { near: 1.25, far: 2.2, floor: 3.2 },
+  lite: { near: 1.75, far: 3.4, floor: 5 },
 };
 /** The thinnest and the thickest bed, metres. */
 const THIN = 1.3;
@@ -425,8 +425,8 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
         const [a, b, c, d] = [node(r, i), node(r, i + 1), node(r + 1, i + 1), node(r + 1, i)];
         // Against another solid from corner to corner: nobody can ever see it.
         if (a.covered[s] && b.covered[s] && c.covered[s] && d.covered[s] && hidden(s, i, (a.y + b.y + c.y + d.y) / 4)) continue;
-        // Over the crest at both ends: all four corners are on it.
-        if (d.y - a.y < 1e-4 && c.y - b.y < 1e-4) break;
+        // Nothing between them: over the crest, or a wandering row laid flat on the bottom one.
+        if (d.y - a.y < 1e-4 && c.y - b.y < 1e-4) continue;
         lean(a, d, c);
         lean(a, c, b);
         seen.push([i, r, r + 1]);
