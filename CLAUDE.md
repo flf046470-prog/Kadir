@@ -4543,3 +4543,13 @@ mixed by which stands higher, in at most five reads a pixel; `layGround(levelId)
 made. `render/Boulders.ts` draws every rock sphere as one of four scans a map (`tools/blender/scans.py`), at most 6.5 %
 of its radius outside its collider, and replaces the `rockball-N` models older sections name. `userData.far` may be a
 list, nearest first, and `pack.ts` measures to where a piece is drawn. Sources: `assets/scans/*.json`, all CC0.
+
+## Scanned rock, and light worked out once
+
+- `render/rockFace.ts` draws bedrock, columns, dripstone and edge cliffs with one material a map: two scans, far and
+  near, over geometry (`rockBoxes.ts`) cracked and carved at most 0.45 m into its collider. The glacier's edge walls are
+  snowy rock to look at and still ice to touch (they cannot be held either way).
+- `render/lightVolume.ts` reads `public/light/<level>.light`: a grid of sky and bounced light and a sun depth picture,
+  put into three.js's own lighting chunks, for three reads a pixel. **Change a map's solids and its test fails until
+  `node_modules/.bin/tsx scripts/bake-light.ts <level id>` is run** (18–101 s a map). `&light=0` in `look.html` shows it off.
+- Worst headset frame after ground, boulders, rock and light: 182 calls, 603k triangles over both eyes (budget 265, 750k).
