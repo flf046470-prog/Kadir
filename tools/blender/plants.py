@@ -4,7 +4,7 @@ The undergrowth's pictures: one atlas a map, cut and rendered from Poly Haven's 
     python3.11 tools/blender/plants.py <scans> <out> [jungle outback glacier] [--reuse]
 
 `<scans>/<id>/` holds a model as Poly Haven serves it (`m.gltf` with its `textures/`), with its
-`alpha_*.png` beside it. Writes `<out>/<map>.png` and rewrites `undergrowthAtlas.ts`, which says where
+`alpha_*.png` beside it. `--reuse` renders only what is not in `<out>/parts` yet. Writes `<out>/<map>.png` and rewrites `undergrowthAtlas.ts`, which says where
 each picture is, how tall the real thing is, and how wide it is at each height, so a card can be cut
 close to it. Squeeze the pictures afterwards:
 
@@ -187,6 +187,9 @@ def scan(plant, dry=False):
 
 def shoot(scene, objects, top, px, name, frame=None):
     """Looks at `objects` level from the front, or straight down, `px` pixels to the metre."""
+    path = f"{OUT}/parts/{name}.png"
+    if REUSE and os.path.exists(path):
+        return path
     corners = [o.matrix_world @ v.co for o in objects for v in o.data.vertices] if frame is None else []
     if frame is None:
         a = np.array([tuple(c) for c in corners])
@@ -211,7 +214,6 @@ def shoot(scene, objects, top, px, name, frame=None):
     for o in scene.objects:
         if o.type == "MESH":
             o.hide_render = o not in objects
-    path = f"{OUT}/parts/{name}.png"
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
     bpy.data.objects.remove(cam)
@@ -264,6 +266,8 @@ def patch(scene, rng, radius, things, name, px, lobes=0.28):
     def reach(a):
         return radius * (0.72 + lobes * 0.5 * (math.sin(2 * a + phase[0]) * 0.5 + math.sin(3 * a + phase[1]) * 0.35 + math.sin(5 * a + phase[2]) * 0.25))
 
+    if REUSE and os.path.exists(f"{OUT}/parts/{name}.png"):
+        return
     placed = []
     for source, count, scale, flat in things:
         for _ in range(count):
@@ -274,10 +278,32 @@ def patch(scene, rng, radius, things, name, px, lobes=0.28):
             if flat and rng.random() < 0.4:
                 tilt = (tilt[0] + math.pi, tilt[1])
             placed.append(lifted(source, rng.random() * math.tau, scale * rng.uniform(0.7, 1.25), (math.cos(a) * r, math.sin(a) * r, z), tilt))
-    path = shoot(scene, placed, True, px, name, frame=radius * 0.95)
+    shoot(scene, placed, True, px, name, frame=radius * 0.95)
     for o in placed:
         bpy.data.objects.remove(o)
-    return path
+
+
+def tall_of(o):
+    return max(v.co.z for v in o.data.vertices)
+
+
+def bank(scene, rng, half, deep, things, name, px, tallest=0.33):
+    """
+    A bank of plants grown into one another, seen level from the front, lower towards its ends: `things`
+    are (piece, how many, how tall in metres).
+    """
+    if REUSE and os.path.exists(f"{OUT}/parts/{name}.png"):
+        return
+    placed = []
+    for source, count, tall in things:
+        for i in range(count):
+            t = ((i + rng.random()) / count) * 2 - 1
+            low = 1 - 0.65 * abs(t) ** 2.2
+            size = min(tallest, tall * rng.uniform(0.7, 1.15)) * low / tall_of(source)
+            placed.append(lifted(source, rng.random() * math.tau, size, (t * half, rng.uniform(-deep, deep), -0.004), (rng.uniform(-0.12, 0.12), rng.uniform(-0.12, 0.12))))
+    shoot(scene, placed, False, px, name)
+    for o in placed:
+        bpy.data.objects.remove(o)
 
 
 # --- the atlases ----------------------------------------------------------------------------------
@@ -354,7 +380,7 @@ DEAD = [(92, 62, 38), (112, 80, 48), (74, 52, 36), (128, 98, 60)]
 
 
 def jungle():
-    atlas = Atlas("jungle", 2048, 2048, 0.88)
+    atlas = Atlas("jungle", 2048, 2816, 0.88)
     fern = [((0.166, 0.95), (0.182, 0.11), 0.08), ((0.39, 0.76), (0.375, 0.02), 0.075), ((0.605, 0.495), (0.603, 0.02), 0.06), ((0.785, 0.9), (0.775, 0.105), 0.07)]
     for i, (base, tip, half) in enumerate(fern):
         atlas.add(f"fern{i}", tone(cut("fern_02", base, tip, half), None, saturation=0.82), 0.5, 760 if i != 2 else 480)
@@ -383,34 +409,42 @@ def jungle():
     atlas.add("dead1", dead[3], 0.09, 190)
     atlas.add("dead2", dead[2], 0.14, 240)
 
-    if not REUSE:
-        scene = fresh()
-        rng = random.Random(7)
-        g = scan("grass_medium_01")
-        for name, piece in [("tuft0", "large_a"), ("tuft1", "mid_a"), ("tuft2", "large_b"), ("blades0", "tall_a"), ("blades1", "tall_c")]:
-            shoot(scene, [g[piece]], False, 2200, name)
-        c = scan("celandine_01")
-        shoot(scene, [c["c"]], False, 1800, "celandine0")
-        shoot(scene, [c["d"]], False, 1800, "celandine1")
-        n = scan("nettle_plant")
-        shoot(scene, [n["tall_a"]], False, 2400, "nettle0")
-        shoot(scene, [n["medium_a"]], False, 2800, "nettle1")
-        s = scan("shrub_sorrel_01")
-        shoot(scene, [s["d"]], False, 5000, "sorrel")
-        b = scan("dry_branches_medium_01")
-        for name, piece in [("stick0", "a"), ("stick1", "b"), ("stick2", "c")]:
-            shoot(scene, [b[piece]], True, 1100, name)
-        d = scan("bark_debris_01")
-        shoot(scene, [d["a"]], True, 1100, "bark0")
-        shoot(scene, [d["d"]], True, 1100, "bark1")
-        leaves = [leaf_mesh(f"j{i}", image, length, curl) for i, (image, length, curl) in enumerate(zip(dead, [0.09, 0.08, 0.15, 0.08, 0.07, 0.13, 0.12], [0.5, 0.35, 0.4, 0.6, 0.7, 0.35, 0.6]))]
-        litter = [(leaf, 58, 1, True) for leaf in leaves] + [(b["c"], 3, 0.22, False), (b["b"], 3, 0.2, False), (d["b"], 2, 0.25, False)]
-        patch(scene, rng, 0.45, litter, "litter0", 900)
-        patch(scene, rng, 0.45, litter, "litter1", 900)
-        m = scan("moss_01")
-        sprigs = [(o, 900, 1.5, False) for k, o in m.items() if not k.startswith("tall")]
-        patch(scene, rng, 0.2, sprigs, "moss0", 1800, lobes=0.45)
-        patch(scene, rng, 0.2, sprigs, "moss1", 1800, lobes=0.45)
+    scene = fresh()
+    rng = random.Random(7)
+    g = scan("grass_medium_01")
+    for name, piece in [("tuft0", "large_a"), ("tuft1", "mid_a"), ("tuft2", "large_b"), ("blades0", "tall_a"), ("blades1", "tall_c")]:
+        shoot(scene, [g[piece]], False, 2200, name)
+    c = scan("celandine_01")
+    shoot(scene, [c["c"]], False, 1800, "celandine0")
+    shoot(scene, [c["d"]], False, 1800, "celandine1")
+    n = scan("nettle_plant")
+    shoot(scene, [n["tall_a"]], False, 2400, "nettle0")
+    shoot(scene, [n["medium_a"]], False, 2800, "nettle1")
+    s = scan("shrub_sorrel_01")
+    shoot(scene, [s["d"]], False, 5000, "sorrel")
+    b = scan("dry_branches_medium_01")
+    for name, piece in [("stick0", "a"), ("stick1", "b"), ("stick2", "c")]:
+        shoot(scene, [b[piece]], True, 1100, name)
+    d = scan("bark_debris_01")
+    shoot(scene, [d["a"]], True, 1100, "bark0")
+    shoot(scene, [d["d"]], True, 1100, "bark1")
+    leaves = [leaf_mesh(f"j{i}", image, length, curl) for i, (image, length, curl) in enumerate(zip(dead, [0.09, 0.08, 0.15, 0.08, 0.07, 0.13, 0.12], [0.5, 0.35, 0.4, 0.6, 0.7, 0.35, 0.6]))]
+    litter = [(leaf, 58, 1, True) for leaf in leaves] + [(b["c"], 3, 0.22, False), (b["b"], 3, 0.2, False), (d["b"], 2, 0.25, False)]
+    patch(scene, rng, 0.45, litter, "litter0", 900)
+    patch(scene, rng, 0.45, litter, "litter1", 900)
+    m = scan("moss_01")
+    sprigs = [(o, 900, 1.5, False) for k, o in m.items() if not k.startswith("tall")]
+    patch(scene, rng, 0.2, sprigs, "moss0", 1800, lobes=0.45)
+    patch(scene, rng, 0.2, sprigs, "moss1", 1800, lobes=0.45)
+    # Plants grown together: from above, and from the front.
+    ferns, docks, lions = list(scan("fern_02").values()), list(scan("weed_plant_02").values()), list(scan("dandelion_01").values())
+    sorrels, tufts, vinca = [s["d"]], [g["large_a"], g["mid_a"], g["large_b"]], list(scan("periwinkle_plant").values())
+    for i in range(2):
+        carpet = [(leaf, 26, 0.8, True) for leaf in leaves[:4]]
+        carpet += [(p, max(1, round(n / len(ps))), tall / tall_of(p), False) for ps, n, tall in [(sorrels, 90, 0.07), (lions, 26, 0.07), (tufts, 40, 0.12), (docks, 8, 0.12), ([c["c"], c["d"]], 24, 0.08), (vinca, 14, 0.08)] for p in ps]
+        patch(scene, rng, 0.6, carpet, f"cover{i}", 800, lobes=0.5)
+        rows = [(p, max(1, round(n / len(ps))), tall) for ps, n, tall in [(ferns, 7 if i == 0 else 3, 0.33), (docks, 5 if i == 0 else 9, 0.24), (tufts, 26, 0.24), ([n["tall_a"], n["medium_a"]], 6 if i == 0 else 12, 0.3), (sorrels, 24, 0.1), (lions, 10, 0.12)] for p in ps]
+        bank(scene, rng, 0.52, 0.14, rows, f"bank{i}", 1100)
     part = lambda n: f"{OUT}/parts/{n}.png"
     height = lambda n, px: Image.open(part(n)).height / px
     for n, px in [("tuft0", 330), ("tuft1", 380), ("tuft2", 330), ("blades0", 460), ("blades1", 400)]:
@@ -420,6 +454,10 @@ def jungle():
     atlas.add("nettle0", part("nettle0"), height("nettle0", 2400), 460)
     atlas.add("nettle1", part("nettle1"), height("nettle1", 2800), 300)
     atlas.add("sorrel", part("sorrel"), height("sorrel", 5000), 220)
+    for n in ["cover0", "cover1"]:
+        atlas.add(n, tone(Image.open(part(n)).convert("RGBA"), (74, 82, 42), 0.35, 0.9), height(n, 800), 560)
+    for n in ["bank0", "bank1"]:
+        atlas.add(n, tone(Image.open(part(n)).convert("RGBA"), (76, 90, 44), 0.35, 0.9), height(n, 1100), 340)
     for n in ["stick0", "stick1", "stick2"]:
         im = Image.open(part(n)).convert("RGBA")
         if im.height > im.width:
@@ -437,38 +475,41 @@ def jungle():
 
 
 def outback():
-    atlas = Atlas("outback", 2048, 1024, 0.84)
+    atlas = Atlas("outback", 2048, 1536, 0.84)
     gum = [((0.575, 0.85), (0.56, 0.31), 0.055), ((0.775, 0.82), (0.685, 0.405), 0.05), ((0.265, 0.84), (0.235, 0.3), 0.07), ((0.42, 0.79), (0.385, 0.41), 0.05), ((0.375, 0.43), (0.35, 0.085), 0.045)]
     colours = [(132, 108, 78), (118, 92, 66), (106, 84, 64), (122, 78, 50), (138, 120, 92)]
     dead = [tone(cut("shrub_02", *g), colours[i], 1, 0.6, 1.25) for i, g in enumerate(gum)]
     for i in (0, 1, 3):
         atlas.add(f"gum{i}", dead[i], 0.13, 220)
-    if not REUSE:
-        scene = fresh()
-        rng = random.Random(11)
-        g = scan("grass_medium_02", dry=True)
-        for name, piece in [("straw0", "e"), ("straw1", "d"), ("straw2", "c"), ("straw3", "b")]:
-            shoot(scene, [g[piece]], False, 1700, name)
-        # A tussock is several plants grown into one.
-        crowd = [lifted(g[rng.choice(["b", "c", "d"])], rng.random() * math.tau, rng.uniform(0.8, 1.1), (rng.uniform(-0.12, 0.12), rng.uniform(-0.1, 0.1), 0)) for _ in range(9)]
-        shoot(scene, crowd, False, 1500, "tussock0")
-        crowd = [lifted(g[rng.choice(["a", "b", "c"])], rng.random() * math.tau, rng.uniform(0.7, 1.1), (rng.uniform(-0.16, 0.16), rng.uniform(-0.1, 0.1), 0)) for _ in range(11)]
-        shoot(scene, crowd, False, 1500, "tussock1")
-        r = scan("wild_rooibos_bush")
-        shoot(scene, [r["d"]], False, 1300, "rooibos0")
-        shoot(scene, [r["e"]], False, 1400, "rooibos1")
-        s = scan("searsia_lucida")
-        shoot(scene, [s["g"]], False, 700, "searsia0")
-        b = scan("dry_branches_medium_01")
-        for name, piece in [("ostick0", "a"), ("ostick1", "b"), ("ostick2", "c")]:
-            shoot(scene, [b[piece]], True, 1100, name)
-        d = scan("bark_debris_01")
-        shoot(scene, [d["c"]], True, 1100, "obark0")
-        shoot(scene, [d["b"]], True, 1100, "obark1")
-        leaves = [leaf_mesh(f"o{i}", image, 0.13, 0.5) for i, image in enumerate(dead)]
-        litter = [(leaf, 24, 1, True) for leaf in leaves] + [(b["c"], 5, 0.2, False), (b["b"], 5, 0.2, False), (d["c"], 5, 0.3, False)]
-        patch(scene, rng, 0.45, litter, "olitter0", 900)
-        patch(scene, rng, 0.45, litter, "olitter1", 900)
+    scene = fresh()
+    rng = random.Random(11)
+    g = scan("grass_medium_02", dry=True)
+    for name, piece in [("straw0", "e"), ("straw1", "d"), ("straw2", "c"), ("straw3", "b")]:
+        shoot(scene, [g[piece]], False, 1700, name)
+    # A tussock is several plants grown into one.
+    crowd = [lifted(g[rng.choice(["b", "c", "d"])], rng.random() * math.tau, rng.uniform(0.8, 1.1), (rng.uniform(-0.12, 0.12), rng.uniform(-0.1, 0.1), 0)) for _ in range(9)]
+    shoot(scene, crowd, False, 1500, "tussock0")
+    crowd = [lifted(g[rng.choice(["a", "b", "c"])], rng.random() * math.tau, rng.uniform(0.7, 1.1), (rng.uniform(-0.16, 0.16), rng.uniform(-0.1, 0.1), 0)) for _ in range(11)]
+    shoot(scene, crowd, False, 1500, "tussock1")
+    r = scan("wild_rooibos_bush")
+    shoot(scene, [r["d"]], False, 1300, "rooibos0")
+    shoot(scene, [r["e"]], False, 1400, "rooibos1")
+    s = scan("searsia_lucida")
+    shoot(scene, [s["g"]], False, 700, "searsia0")
+    b = scan("dry_branches_medium_01")
+    for name, piece in [("ostick0", "a"), ("ostick1", "b"), ("ostick2", "c")]:
+        shoot(scene, [b[piece]], True, 1100, name)
+    d = scan("bark_debris_01")
+    shoot(scene, [d["c"]], True, 1100, "obark0")
+    shoot(scene, [d["b"]], True, 1100, "obark1")
+    leaves = [leaf_mesh(f"o{i}", image, 0.13, 0.5) for i, image in enumerate(dead)]
+    litter = [(leaf, 24, 1, True) for leaf in leaves] + [(b["c"], 5, 0.2, False), (b["b"], 5, 0.2, False), (d["c"], 5, 0.3, False)]
+    patch(scene, rng, 0.45, litter, "olitter0", 900)
+    patch(scene, rng, 0.45, litter, "olitter1", 900)
+    grasses = [g[k] for k in ["a", "b", "c", "d", "e"]]
+    for i in range(2):
+        bank(scene, rng, 0.6, 0.12, [(p, 9, 0.3 if k > 1 else 0.2) for k, p in enumerate(grasses)] + ([(r["e"], 2, 0.24)] if i else []), f"obank{i}", 1000)
+    patch(scene, rng, 0.55, [(p, 26, 0.16 / tall_of(p), False) for p in grasses] + [(leaf, 12, 1, True) for leaf in leaves] + [(b["c"], 5, 0.2, False)], "othatch", 800, lobes=0.5)
     part = lambda n: f"{OUT}/parts/{n}.png"
     height = lambda n, px: Image.open(part(n)).height / px
     straw = (158, 136, 92)
@@ -476,6 +517,9 @@ def outback():
         atlas.add(n, tone(Image.open(part(n)).convert("RGBA"), straw, 0.8), height(n, 1700), px)
     for n, px in [("tussock0", 320), ("tussock1", 300)]:
         atlas.add(n, tone(Image.open(part(n)).convert("RGBA"), straw, 0.8), height(n, 1500), px)
+    for n in ["obank0", "obank1"]:
+        atlas.add(n[1:], tone(Image.open(part(n)).convert("RGBA"), straw, 0.8), height(n, 1000), 330)
+    atlas.add("thatch", tone(Image.open(part("othatch")).convert("RGBA"), (146, 122, 84), 0.7), height("othatch", 800), 460)
     atlas.add("rooibos0", part("rooibos0"), height("rooibos0", 1300), 340)
     atlas.add("rooibos1", part("rooibos1"), height("rooibos1", 1400), 300)
     atlas.add("searsia0", part("searsia0"), height("searsia0", 700), 380)
