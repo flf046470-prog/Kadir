@@ -4,16 +4,17 @@ Boulders from photographed rocks (Poly Haven, CC0), cut down to what a headset c
 
 A boulder is a sphere to the physics, so a rock is a skin over that sphere: along every direction from
 the middle, how far out the stone is. That is also how it is textured. The whole rock is one round
-picture looking straight down on it, with the ground's edge at its rim and no seam anywhere, and a near shape, a far one and a pebble all read the same
-one. Nothing but positions has to be stored: `Boulders.ts` works out the rest from the direction.
+picture looking straight down on it, with the ground's edge at its rim and no seam anywhere, and every
+shape reads the same one. Nothing but positions has to be stored: `Boulders.ts` works out the rest from
+the direction.
 
 For each rock of a map this writes its shapes, and for the map three pictures of 2 x 2 rocks: colour,
 the scan's own relief as a normal map, and occlusion and roughness.
 
-    python3.11 tools/blender/scans.py <folder of downloads> <folder for the pictures> [map ...]
+    python3.11 tools/blender/scans.py <folder of downloads> <folder for the pictures> [map ...] [--shapes]
 
 The downloads are the glTF files named below, each in a folder of its own name. The pictures are PNG;
-`scripts/scan.mjs` squeezes them (see `assets/scans/things.json`).
+with `--shapes` they are left as they are. `scripts/scan.mjs` squeezes them (see `assets/scans/things.json`).
 """
 
 import os
@@ -38,7 +39,7 @@ FOOT = -0.55
 # at the sphere.
 PROUD = 0.05
 HOLLOW = 0.17
-CLOSE, NEAR, FAR, PEBBLE = 2800, 900, 130, 36
+CLOSE, NEAR, FAR, PEBBLE = 5600, 900, 130, 36
 
 # (glTF, object, turn about the vertical, average colour or None for the scan's own, saturation kept)
 MAPS = {
@@ -275,18 +276,20 @@ def picture(scan, mean, saturation):
     return color.reshape(shape), (local * 0.5 + 0.5).reshape(shape), arm.reshape(shape)
 
 
-def build(folder, pictures, place):
+def build(folder, pictures, place, paint=True):
     sheets = [np.zeros((CELL * 2, CELL * 2, 3)) for _ in range(3)]
     made = []
     for i, (gltf, name, turn, mean, saturation) in enumerate(MAPS[place]):
         scan = Scan(folder, gltf, name, turn)
         print(place, name)
         made += shapes(scan, f"boulder-{i + 1}")
+        if not paint:
+            continue
         y, x = (i // 2) * CELL, (i % 2) * CELL
         for sheet, cell in zip(sheets, picture(scan, mean, saturation)):
             sheet[y : y + CELL, x : x + CELL] = cell
     os.makedirs(pictures, exist_ok=True)
-    for sheet, tag in zip(sheets, ("color", "normal", "arm")):
+    for sheet, tag in zip(sheets, ("color", "normal", "arm")) if paint else ():
         write(os.path.join(pictures, f"boulders-{place}-{tag}.png"), sheet)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name, verts, faces in made:
@@ -300,6 +303,7 @@ def build(folder, pictures, place):
 
 
 if __name__ == "__main__":
-    downloads, pictures, *places = sys.argv[1:]
+    paint = "--shapes" not in sys.argv
+    downloads, pictures, *places = [a for a in sys.argv[1:] if a != "--shapes"]
     for place in places or MAPS:
-        build(downloads, pictures, place)
+        build(downloads, pictures, place, paint)

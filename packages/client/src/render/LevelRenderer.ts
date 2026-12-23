@@ -1040,11 +1040,6 @@ function rockSphereSites(level: LevelDef): Set<string> {
   return sites;
 }
 
-/**
- * A copy of `source` centred on the origin and stretched to fill [-1, 1] on every axis, so that
- * scaling it by a sphere collider's radius makes its extremes the sphere's. Vertex colours are
- * dropped: the collider's material colours it.
- */
 /** The model a fallen log is drawn with. Its siblings have root flares and stubs a box cannot follow. */
 export const LOG_MODEL = 'log-1';
 /** The ice tower models, `serac-1` to `serac-3`, made by `tools/blender/serac.py`. */
@@ -1123,6 +1118,11 @@ export function fitLogBody(source: THREE.BufferGeometry): THREE.BufferGeometry {
   return geometry;
 }
 
+/**
+ * A copy of `source` centred on the origin and stretched to fill [-1, 1] on every axis, so that
+ * scaling it by a collider's half extents makes its extremes the box's. Vertex colours are
+ * dropped: the collider's material colours it.
+ */
 export function fillUnitCube(source: THREE.BufferGeometry): THREE.BufferGeometry {
   const geometry = source.clone();
   geometry.deleteAttribute('color');

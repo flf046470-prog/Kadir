@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PhysicsWorld, buildLevel, DEFAULT_SETTINGS, makeRaycastResult, vec3 } from '@kc/core';
 import type { SphereCollider } from '@kc/core';
 import { LevelRenderer, fillUnitCube } from './LevelRenderer.js';
-import { boulderGeometry, boulderPlace, boulderShapes, isBoulder } from './Boulders.js';
+import { BIG_RELIEF, SMALL_RELIEF, boulderGeometry, boulderPlace, boulderShapes, isBoulder, sunk } from './Boulders.js';
 import type { BoulderPlace, BoulderShapes } from './Boulders.js';
 import { trianglesSeen } from './pack.js';
 import { profileFor } from '../platform/Platform.js';
@@ -73,7 +73,7 @@ describe('rock sphere colliders', () => {
   it.each(Object.keys(MAPS) as BoulderPlace[])('keeps the %s rocks to the sphere a hand meets', (place) => {
     shapesOf(place).forEach((shape, v) => {
       // A big rock's share of its radius is a longer way, so it is held closer.
-      for (const [source, relief, proud, hollow] of [[shape.near, 1, 0.12, 0.22], [shape.close, 0.65, 0.08, 0.15]] as const) {
+      for (const [source, relief, proud, hollow] of [[shape.near, SMALL_RELIEF, 0.11, 0.18], [shape.close, BIG_RELIEF, 0.08, 0.14]] as const) {
         const probe = new THREE.Mesh(boulderGeometry(source, v, relief), new THREE.MeshBasicMaterial());
         const box = probe.geometry.boundingBox as THREE.Box3;
         expect(box.max.y).toBeCloseTo(1, 5);
@@ -94,9 +94,20 @@ describe('rock sphere colliders', () => {
           deep += Math.abs(r - 1);
           n++;
         }
-        expect(deep / n).toBeLessThan(relief === 1 ? 0.08 : 0.055);
+        expect(deep / n).toBeLessThan(relief === SMALL_RELIEF ? 0.07 : 0.055);
       }
     });
+  });
+
+  it('knows how deep a boulder stands, so what creeps up it starts at its own ground', () => {
+    const flat = { friction: 1, bounciness: 0, flags: 0, material: 'dirt' as const };
+    const floor = { id: 0, kind: 'box' as const, center: vec3(0, -1, 0), half: vec3(20, 1, 20), yaw: 0, surface: flat };
+    const ball = (y: number): SphereCollider => ({ id: 1, kind: 'sphere', center: vec3(0, y, 0), radius: 2, surface: { ...flat, material: 'rock' } });
+    for (const deeper of [0, 0.2, 0.5]) {
+      const rock = ball(1.1 - deeper);
+      const world = new PhysicsWorld([floor, rock] as never);
+      expect(sunk(rock, world)).toBeCloseTo(deeper, 3);
+    }
   });
 
   it('gives every direction of a rock its own place inside its own cell', () => {
@@ -212,7 +223,6 @@ describe('rock sphere colliders', () => {
     }
     expect(worst).toBeGreaterThan(500);
     expect(worst).toBeLessThan(28_000);
-    console.log(id, 'boulders, worst eye', worst);
     renderer.dispose();
   });
 });

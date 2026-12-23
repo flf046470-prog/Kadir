@@ -28,9 +28,11 @@ const RIM = 2.36;
 const FOOT = 0.55;
 /** From this radius up, in metres, a rock keeps closer to its sphere: the same share is a longer way. */
 const BIG = 1.3;
-const BIG_RELIEF = 0.65;
+/** How much of its measured relief a rock keeps. A hand stops at the sphere, so the rest is left to the light. */
+export const SMALL_RELIEF = 0.75;
+export const BIG_RELIEF = 0.55;
 /** Where a boulder takes a plainer shape, small and big, and where the stones round them stop. Metres. */
-const CLOSE_BIG = 6;
+const CLOSE_BIG = 5;
 const FAR_SMALL = 11;
 const FAR_BIG = 24;
 const PEBBLES_UNTIL = 20;
@@ -108,6 +110,23 @@ const share = (seed: number): number => {
   return s - Math.floor(s);
 };
 
+/** How much higher the ground really is round a boulder than 0.55 of its radius under its middle, in metres. */
+export function sunk({ center, radius }: SphereCollider, world: PhysicsWorld): number {
+  const hit = makeRaycastResult();
+  const heights: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    const angle = (i * Math.PI) / 4;
+    const from = vec3(center.x + Math.sin(angle) * radius * 1.03, center.y, center.z + Math.cos(angle) * radius * 1.03);
+    world.raycast(hit, from, vec3(0, -1, 0), radius * 1.2);
+    // Another rock beside it is not its ground.
+    if (hit.hit && hit.distance > 0 && hit.normal.y > 0.7) heights.push(hit.point.y);
+  }
+  if (heights.length < 3) return 0;
+  heights.sort((a, b) => a - b);
+  const ground = heights[Math.floor(heights.length / 2)] as number;
+  return Math.max(-0.2 * radius, ground - (center.y - FOOT * radius));
+}
+
 /** Small stones that came off a boulder and lie round its foot, each on the ground under it. */
 export function pebblesRound(boulders: readonly SphereCollider[], shapes: readonly THREE.BufferGeometry[], world: PhysicsWorld): THREE.BufferGeometry | null {
   const stones: THREE.BufferGeometry[] = [];
@@ -155,12 +174,13 @@ export function pebblesRound(boulders: readonly SphereCollider[], shapes: readon
 
 /**
  * What lies on a map's rocks. `top`: how level a face must be to hold it, `over`: how quickly it takes
- * over from there, `amount`: how much of the rock it hides at most; `climb`: how far up from the ground, metres.
+ * over from there, `amount`: how much of the rock it hides at most; `climb`: how far up from the ground, metres;
+ * `even`: how far the rock's own colours, which squeezing made blotchy, are drawn to those of its `stone`.
  */
-const COVER: Record<BoulderPlace, { top: number; over: number; amount: number; climb: number; tile: number; flat: number; rough: number }> = {
-  jungle: { top: 0.58, over: 0.3, amount: 0.9, climb: 0.2, tile: 0.7, flat: 0.15, rough: 0.95 },
-  glacier: { top: 0.62, over: 0.16, amount: 1, climb: 0.16, tile: 1.3, flat: 0.75, rough: 0.7 },
-  outback: { top: 0.8, over: 0.4, amount: 0.35, climb: 0.14, tile: 0.9, flat: 0.3, rough: 0.95 },
+const COVER: Record<BoulderPlace, { top: number; over: number; amount: number; climb: number; tile: number; flat: number; rough: number; even: number; stone: readonly [number, number, number] }> = {
+  jungle: { top: 0.46, over: 0.34, amount: 0.88, climb: 0.32, tile: 0.7, flat: 0.15, rough: 0.95, even: 0.5, stone: [1.1, 1, 0.76] },
+  glacier: { top: 0.62, over: 0.16, amount: 1, climb: 0.2, tile: 1.3, flat: 0.75, rough: 0.7, even: 0.6, stone: [1, 1, 0.97] },
+  outback: { top: 0.8, over: 0.4, amount: 0.35, climb: 0.14, tile: 0.9, flat: 0.3, rough: 0.95, even: 0.35, stone: [2.1, 0.8, 0.36] },
 };
 
 /** The material every rock of a map wears, once its pictures are here; null when one never comes. */
@@ -200,10 +220,15 @@ export async function boulderMaterial(place: BoulderPlace): Promise<THREE.MeshSt
          #ifdef USE_BATCHING
            rockMatrix = modelMatrix * batchingMatrix;
          #endif
+         // How much further up than usual it finds its ground, in its colour's red, over 1 (see \`sunk\`).
+         float rockSunk = 0.0;
+         #if defined( USE_INSTANCING_COLOR ) || defined( USE_BATCHING_COLOR )
+           rockSunk = 1.0 - vColor.r;
+         #endif
          vRockAt = ( rockMatrix * vec4( transformed, 1.0 ) ).xyz;
          vRockOut = mat3( rockMatrix ) * objectNormal;
          // Metres over the ground it stands on; and no two rocks quite the same shade.
-         vRockFoot = vec2( foot * length( rockMatrix[1].xyz ), 0.8 + 0.4 * fract( sin( dot( rockMatrix[3].xz, vec2( 12.9, 78.2 ) ) ) * 437.5 ) );`,
+         vRockFoot = vec2( foot * length( rockMatrix[1].xyz ) + rockSunk, 0.8 + 0.4 * fract( sin( dot( rockMatrix[3].xz, vec2( 12.9, 78.2 ) ) ) * 437.5 ) );`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -237,6 +262,8 @@ export async function boulderMaterial(place: BoulderPlace): Promise<THREE.MeshSt
          float rockCover;
          float rockWet;`,
       )
+      // The colour of an instance is a height here, not a colour.
+      .replace('#include <color_fragment>', '')
       .replace(
         '#include <map_fragment>',
         `{
@@ -254,14 +281,18 @@ export async function boulderMaterial(place: BoulderPlace): Promise<THREE.MeshSt
            // The grain under a hand, finer than the scan of a whole rock can be.
            vec3 w = pow( abs( n ), vec3( 4.0 ) );
            w /= w.x + w.y + w.z;
-           vec3 gx = texture2D( uGrain, vRockAt.zy * 1.0 ).xyz * 2.0 - 1.0;
-           vec3 gy = texture2D( uGrain, vRockAt.xz * 1.0 ).xyz * 2.0 - 1.0;
-           vec3 gz = texture2D( uGrain, vRockAt.xy * 1.0 ).xyz * 2.0 - 1.0;
-           stone += 0.8 * ( w.x * vec3( 0.0, -gx.y, gx.x ) + w.y * vec3( gy.x, 0.0, -gy.y ) + w.z * vec3( gz.x, -gz.y, 0.0 ) );
+           vec3 gx = texture2D( uGrain, vRockAt.zy * 1.7 ).xyz * 2.0 - 1.0;
+           vec3 gy = texture2D( uGrain, vRockAt.xz * 1.7 ).xyz * 2.0 - 1.0;
+           vec3 gz = texture2D( uGrain, vRockAt.xy * 1.7 ).xyz * 2.0 - 1.0;
+           stone += 1.0 * ( w.x * vec3( 0.0, -gx.y, gx.x ) + w.y * vec3( gy.x, 0.0, -gy.y ) + w.z * vec3( gz.x, -gz.y, 0.0 ) );
            rockNormal = normalize( stone );
            float grain = gx.z * w.x + gy.z * w.y + gz.z * w.z;
            rockArm = texture2D( uArm, vMapUv ).xyz;
-           vec3 color = texture2D( map, vMapUv ).rgb * ( 1.0 + 0.9 * grain ) * vRockFoot.y;
+           vec3 color = texture2D( map, vMapUv ).rgb;
+           float light = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
+           // Pale lichen is no brighter than sunlit stone.
+           color = mix( color, light * vec3( ${lies.stone.map(f).join(', ')} ), ${f(lies.even)} ) * min( 1.0, 0.34 / max( light, 1e-3 ) );
+           color *= max( 0.3, 1.0 + 1.7 * grain ) * vRockFoot.y;
 
            // What lies on it: on what faces up, and climbing from the ground.
            float patchy = rockNoise( vRockAt * 2.3 ) * 0.65 + rockNoise( vRockAt * 9.0 ) * 0.35;
@@ -316,11 +347,12 @@ export function boulderMeshes(
   const meshes: THREE.Mesh[] = [];
   const matrix = new THREE.Matrix4();
   const up = new THREE.Vector3(0, 1, 0);
+  const color = new THREE.Color();
   shapes.forEach((shape, v) => {
     for (const big of [false, true]) {
       const mine = boulders.filter(({ collider, seed }) => seed % shapes.length === v && collider.radius >= BIG === big);
       if (mine.length === 0) continue;
-      const relief = big ? BIG_RELIEF : 1;
+      const relief = big ? BIG_RELIEF : SMALL_RELIEF;
       const mesh = new THREE.InstancedMesh(rock(big ? shape.close : shape.near, v, relief), material, mine.length);
       mesh.userData.kind = 'boulder';
       const far: FarShape[] = [{ geometry: rock(shape.far, v, relief), from: big ? FAR_BIG : FAR_SMALL }];
@@ -334,6 +366,7 @@ export function boulderMeshes(
           new THREE.Vector3(radius, radius, radius),
         );
         mesh.setMatrixAt(i, matrix);
+        if (!plain) mesh.setColorAt(i, color.setRGB(1 + sunk(collider, world), 1, 1));
       });
       meshes.push(mesh);
     }
@@ -342,7 +375,10 @@ export function boulderMeshes(
   const pebbles = pebblesRound(boulders.map((b) => b.collider), stones, world);
   for (const stone of stones) stone.dispose();
   if (pebbles) {
-    const mesh = new THREE.Mesh(pebbles, material);
+    // One instance, so it is laid out like the rocks and drawn in the same call.
+    const mesh = new THREE.InstancedMesh(pebbles, material, 1);
+    mesh.setMatrixAt(0, matrix.identity());
+    if (!plain) mesh.setColorAt(0, color.setRGB(1, 1, 1));
     mesh.userData.kind = 'pebbles';
     mesh.userData.until = PEBBLES_UNTIL;
     meshes.push(mesh);
