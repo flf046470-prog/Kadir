@@ -29,8 +29,10 @@ const FOOT = 0.55;
 /** From this radius up, in metres, a rock keeps closer to its sphere: the same share is a longer way. */
 const BIG = 1.3;
 /** How much of its measured relief a rock keeps. A hand stops at the sphere, so the rest is left to the light. */
-export const SMALL_RELIEF = 0.75;
-export const BIG_RELIEF = 0.55;
+export const SMALL_RELIEF = 0.8;
+export const BIG_RELIEF = 0.6;
+/** The furthest any of a rock may stand out of its sphere, as a share of the radius. */
+const PROUD = 0.06;
 /** Where a boulder takes a plainer shape, small and big, and where the stones round them stop. Metres. */
 const CLOSE_BIG = 5;
 const FAR_SMALL = 11;
@@ -76,7 +78,19 @@ export function boulderGeometry(source: THREE.BufferGeometry, variant: number, r
     p.setLength(1 + (p.length() - 1) * relief);
     at.setXYZ(i, p.x, p.y, p.z);
   }
-  const box = new THREE.Box3().setFromBufferAttribute(at);
+  // Filling the cube pushes some of a rock further out than its relief does, so that is drawn back in between.
+  const box = new THREE.Box3();
+  for (let pass = 0; ; pass++) {
+    box.setFromBufferAttribute(at);
+    for (let i = 0; i < from.count; i++) {
+      p.fromBufferAttribute(at, i);
+      p.set(p.x / (p.x > 0 ? box.max.x : -box.min.x), p.y / (p.y > 0 ? box.max.y : -box.min.y), p.z / (p.z > 0 ? box.max.z : -box.min.z));
+      const over = p.length() - PROUD / 2;
+      if (pass < 6 && over > 1) p.setLength(1 + PROUD / 2 + (PROUD / 2) * Math.tanh((over - 1) / (PROUD / 2)));
+      at.setXYZ(i, p.x, p.y, p.z);
+    }
+    if (pass === 6) break;
+  }
   const normal = new THREE.BufferAttribute(new Float32Array(from.count * 3), 3);
   const uv = new THREE.BufferAttribute(new Float32Array(from.count * 2), 2);
   const foot = new THREE.BufferAttribute(new Float32Array(from.count), 1);
@@ -84,8 +98,6 @@ export function boulderGeometry(source: THREE.BufferGeometry, variant: number, r
   const cellY = Math.floor(variant / 2);
   for (let i = 0; i < from.count; i++) {
     p.fromBufferAttribute(at, i);
-    p.set(p.x / (p.x > 0 ? box.max.x : -box.min.x), p.y / (p.y > 0 ? box.max.y : -box.min.y), p.z / (p.z > 0 ? box.max.z : -box.min.z));
-    at.setXYZ(i, p.x, p.y, p.z);
     foot.setX(i, p.y + FOOT);
     p.normalize();
     normal.setXYZ(i, p.x, p.y, p.z);
@@ -149,7 +161,7 @@ export function pebblesRound(boulders: readonly SphereCollider[], shapes: readon
       world.raycast(hit, vec3(x, ground + 0.6, z), vec3(0, -1, 0), 1.2);
       if (!hit.hit || hit.distance <= 0 || hit.surface.material === 'water' || hit.normal.y < 0.8) continue;
       if (boulders.some((b) => (b.center.x - hit.point.x) ** 2 + (b.center.y - hit.point.y) ** 2 + (b.center.z - hit.point.z) ** 2 < (b.radius + 0.02) ** 2)) continue;
-      const size = 0.02 + share(s + 5) ** 3 * 0.09;
+      const size = 0.02 + share(s + 5) ** 3 * 0.085;
       const tall = size * (0.5 + share(s + 6) * 0.35);
       const stone = shapes[Math.floor(share(s + 7) * shapes.length)]!.clone();
       matrix.compose(

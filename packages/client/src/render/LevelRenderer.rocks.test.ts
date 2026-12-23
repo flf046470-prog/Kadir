@@ -73,7 +73,7 @@ describe('rock sphere colliders', () => {
   it.each(Object.keys(MAPS) as BoulderPlace[])('keeps the %s rocks to the sphere a hand meets', (place) => {
     shapesOf(place).forEach((shape, v) => {
       // A big rock's share of its radius is a longer way, so it is held closer.
-      for (const [source, relief, proud, hollow] of [[shape.near, SMALL_RELIEF, 0.11, 0.18], [shape.close, BIG_RELIEF, 0.08, 0.14]] as const) {
+      for (const [source, relief, proud, hollow] of [[shape.near, SMALL_RELIEF, 0.065, 0.18], [shape.close, BIG_RELIEF, 0.065, 0.14]] as const) {
         const probe = new THREE.Mesh(boulderGeometry(source, v, relief), new THREE.MeshBasicMaterial());
         const box = probe.geometry.boundingBox as THREE.Box3;
         expect(box.max.y).toBeCloseTo(1, 5);
