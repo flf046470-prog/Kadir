@@ -703,7 +703,10 @@ SOURCE_MESHES = {
         "path": os.path.join(SOURCES, "kangaroo.glb"),
         "plan": "hopper",
         "height": 1.75,
-        "triangles": 3900,
+        "triangles": 5600,
+        # Most of the triangles go where people look: a face lost its nostrils, its lips and its eyelids
+        # when it was thinned as hard as its back. Legs are hardly ever drawn (`Avatar.setLegless`).
+        "keep": "kangaroo",
         "spine": ((0, -0.10, 0.74), (0, 0.0, 0.92), (0, 0.26, 1.30)),
         "head": ((0, 0.31, 1.32), (0, 0.42, 1.62)),
         "jaw": ((0, 0.47, 1.47), (0, 0.66, 1.43)),
@@ -810,7 +813,7 @@ def _import_source(src):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
     bm.to_mesh(ob.data)
     bm.free()
-    while ob.data.uv_layers:
+    while ob.data.uv_layers:  # Meshy's own map of the skin has a piece for every third triangle
         ob.data.uv_layers.remove(ob.data.uv_layers[0])
     ob.data.materials.clear()
 
@@ -824,12 +827,146 @@ def _import_source(src):
                                           -min(v.co.z for v in ob.data.vertices))))
 
     bpy.context.view_layer.objects.active = ob
+    if src.get("keep") == "kangaroo":
+        _long_ears(ob)
+        _thin_by_part(ob, src["triangles"])
+        _unwrap_by_part(ob)
+        return ob
     decimate = ob.modifiers.new("decimate", "DECIMATE")
     decimate.ratio = min(1.0, src["triangles"] / max(1, len(ob.data.polygons)))
     decimate.use_symmetry = True
     decimate.symmetry_axis = "X"
     bpy.ops.object.modifier_apply(modifier=decimate.name)
     return ob
+
+
+# A kangaroo's parts, by where they are: what share of its source triangles each keeps, and how much
+# larger than life it lies in the pelt's picture (`pelt.py`).
+PARTS = {
+    "face": (1.0, 1.9),
+    "ear": (0.95, 1.3),
+    "arm": (0.5, 1.0),
+    "body": (0.42, 1.0),
+    "tail": (0.3, 0.9),
+    "leg": (0.12, 0.35),
+}
+
+
+def kangaroo_part(c):
+    """Which part of the kangaroo's sculpt a point (+Y forwards, Z up) is on."""
+    if c.z > 1.6 and c.y < 0.48:
+        return "ear"
+    if c.z > 1.33 and c.y > 0.3:
+        return "face"
+    if c.z < 0.5:
+        return "leg" if c.y > -0.13 or abs(c.x) > 0.11 else "tail"
+    if c.y > 0.27 and c.z > 0.75:
+        return "arm"
+    return "body"
+
+
+def _long_ears(ob):
+    """A third as long again, narrower and further apart: Meshy's were a hare's, and its own are half its head."""
+    for v in ob.data.vertices:
+        up = v.co.z - 1.605
+        if up <= 0 or v.co.y > 0.5 or abs(v.co.x) < 0.012:
+            continue
+        side = 1 if v.co.x > 0 else -1
+        ease = min(1.0, up / 0.05)
+        middle = side * (0.062 + up * 0.12)
+        v.co.x = middle + (v.co.x - middle) * (1 - 0.16 * ease) + side * up * 0.24
+        v.co.z = 1.605 + up * 1.22
+
+
+def _thin_by_part(ob, triangles):
+    """Thin each part to its own share. Edges between two parts are never collapsed, so no gap opens."""
+    group = ob.vertex_groups.new(name="thin")
+    for part, (share, _) in PARTS.items():
+        if share >= 1:
+            continue
+        inside = {v.index for v in ob.data.vertices if kangaroo_part(v.co) == part}
+        everywhere = [v.index for v in ob.data.vertices]
+        group.add(everywhere, 0.0, "REPLACE")
+        group.add(list(inside), 1.0, "REPLACE")
+        faces = sum(1 for p in ob.data.polygons if all(i in inside for i in p.vertices))
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_mode(type="FACE")
+        bpy.ops.mesh.select_all(action="DESELECT")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        for p in ob.data.polygons:
+            p.select = all(i in inside for i in p.vertices)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.decimate(ratio=share)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        print(f"  {part}: {faces} -> {sum(1 for p in ob.data.polygons if kangaroo_part(p.center) == part)}")
+    ob.vertex_groups.clear()
+    if len(ob.data.polygons) > triangles:
+        raise AssertionError(f"{len(ob.data.polygons)} triangles, meant to be at most {triangles}")
+
+
+def _unwrap_by_part(ob):
+    """
+    Lay the skin out flat for its picture: each part cut in two like a hide, the face largest, the legs
+    smallest. Cutting by angle left 350 pieces, and every edge between two is a place the picture blurs.
+    """
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.normal_update()
+
+    def side(f):
+        c, n = f.calc_center_median(), f.normal
+        part = kangaroo_part(c)
+        if part == "ear":
+            # The scoop of an ear faces forwards and out; its back is the rest.
+            return part, c.x > 0, n.y + n.x * (0.5 if c.x > 0 else -0.5) > 0.1
+        if part in ("arm", "leg"):
+            return part, c.x > 0, n.x * (1 if c.x > 0 else -1) > 0
+        return part, c.x > 0
+
+    chart = {f: side(f) for f in bm.faces}
+    for _ in range(6):
+        # A stray triangle joins whatever most of its neighbours are.
+        after = {}
+        for f in bm.faces:
+            near = [chart[g] for e in f.edges for g in e.link_faces if g is not f]
+            best = max(set(near), key=near.count) if near else chart[f]
+            after[f] = best if near.count(best) >= 2 else chart[f]
+        chart = after
+    for e in bm.edges:
+        e.seam = len({chart[f] for f in e.link_faces}) > 1
+    size = {f.index: PARTS[chart[f][0]][1] for f in bm.faces}
+    pieces, seen = 0, set()
+    for start in bm.faces:
+        if start in seen:
+            continue
+        pieces += 1
+        edge = [start]
+        seen.add(start)
+        while edge:
+            for e in edge.pop().edges:
+                for g in () if e.seam else e.link_faces:
+                    if g not in seen:
+                        seen.add(g)
+                        edge.append(g)
+    bm.to_mesh(ob.data)
+    bm.free()
+    ob.data.uv_layers.new(name="pelt")
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.unwrap(method="ANGLE_BASED", margin=0.0)
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    uv = ob.data.uv_layers.active.data
+    for poly in ob.data.polygons:
+        for i in poly.loop_indices:
+            uv[i].uv = uv[i].uv * size[poly.index]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=0.003)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    print(f"  {pieces} pieces of skin")
 
 
 def _paint_source(ob, src, mats):
@@ -2135,7 +2272,7 @@ def build_animal(spec, out_path, capsule):
     bpy_update()
 
     tris = lib.triangle_count(mesh)
-    # Normals stay: they have to follow the bones on a skinned mesh. UVs go — nothing here
-    # samples a texture, so they are coordinates into an image that does not exist.
-    size = lib.export_glb(out_path, animated=True, uvs=False)
+    # Normals stay: they have to follow the bones on a skinned mesh. UVs only where a pelt was
+    # painted for them (`pelt.py`).
+    size = lib.export_glb(out_path, animated=True, uvs=bool(source and source.get("keep")))
     return {"id": spec["id"], "plan": plan, "triangles": tris, "bytes": size, "height": round(height, 3)}

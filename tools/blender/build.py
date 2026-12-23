@@ -44,7 +44,7 @@ SPEC = os.path.join(HERE, "animals.json")
 
 # A character is the most-instanced thing on screen — up to sixteen at once in a full room, each
 # with a skeleton being posed every frame. Quest and mid-range phones are the budget.
-TRIANGLE_BUDGET = 4000
+TRIANGLE_BUDGET = 5700
 
 
 def main() -> int:
