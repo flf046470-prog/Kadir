@@ -117,7 +117,9 @@ PlaceLight placeLight( vec3 world, vec3 face, vec3 n ) {
   here.sky = max( 0.0, here.share * ( 1.0 + 2.0 * dot( here.from, n ) ) );
   here.overhead = clamp( here.share * ( 1.0 + 2.0 * here.from.y ), 0.0, 1.0 );
   here.bounce = pow( bounce.rgb, vec3( PLACE_LIFT ) ) * ${Math.pow(BOUNCE_RANGE, SHADE_LIFT).toFixed(3)} * ( 1.0 + n.y * ( bounce.a * 2.0 - 1.0 ) ) * uLightTint;
-  vec3 sunAt = ( uLightSunAt * vec4( world + face * 0.04, 1.0 ) ).xyz;
+  // A face the sun only grazes is a flight of steps to the sun's map, and stands off by a step so as not to shade itself.
+  float slant = 1.0 + dot( face, normalize( vec3( uLightSunAt[ 0 ].z, uLightSunAt[ 1 ].z, uLightSunAt[ 2 ].z ) ) );
+  vec3 sunAt = ( uLightSunAt * vec4( world + face * ( 0.04 + 0.35 * clamp( slant, 0.0, 1.0 ) ), 1.0 ) ).xyz;
   here.sun = textureLod( uLightSun, sunAt, 0.0 );
   vec2 off = abs( sunAt.xy - 0.5 );
   if ( max( off.x, off.y ) > 0.5 ) here.sun = 1.0;
