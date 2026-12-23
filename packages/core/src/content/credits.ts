@@ -161,6 +161,17 @@ export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
     licence: 'CC0-1.0',
     sourceUrl: 'https://polyhaven.com/a/overcast_soil_puresky',
   },
+  ...(
+    [
+      ['Forest Leaves 03', 'jungle leaf litter', 'Dimitrios Savva, Rob Tuytel (Poly Haven)', 'https://polyhaven.com/a/forest_leaves_03'],
+      ['Mud Forest', 'jungle mud', 'eye-candy.xyz (Poly Haven)', 'https://polyhaven.com/a/mud_forest'],
+      ['Gravelly Sand', 'sand', 'Dario Barresi (Poly Haven)', 'https://polyhaven.com/a/gravelly_sand'],
+      ['Red Mud Stones', 'red earth', 'Rob Tuytel (Poly Haven)', 'https://polyhaven.com/a/red_mud_stones'],
+      ['Red Dirt Mud 01', 'red gravel', 'Rob Tuytel (Poly Haven)', 'https://polyhaven.com/a/red_dirt_mud_01'],
+      ['Snow010A', 'wind-blown snow', 'Lennart Demes (ambientCG)', 'https://ambientcg.com/view?id=Snow010A'],
+      ['Snow008A', 'snow crust', 'Lennart Demes (ambientCG)', 'https://ambientcg.com/view?id=Snow008A'],
+    ] as const
+  ).map(([work, use, author, sourceUrl]): Credit => ({ work: `${work} — ${use}`, author, licence: 'CC0-1.0', sourceUrl })),
   // Credited whatever the account's tier: Meshy licenses free-tier output under CC BY 4.0, and the
   // props shipped for weeks without this line, which is exactly the attribution that licence asks for.
   {
@@ -173,13 +184,9 @@ export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
   // Photographed surface sets, regraded to each map's palette (`public/textures/`).
   ...(
     [
-      ['Ground085', 'dirt'],
       ['Rock030', 'rock'],
       ['Rock051', 'cut stone'],
-      ['Ground080', 'sand'],
       ['Bark012', 'wood'],
-      ['Snow006', 'snow'],
-      ['Ground067', 'red earth'],
       ['Rock029', 'red rock'],
     ] as const
   ).map(([id, use]): Credit => ({

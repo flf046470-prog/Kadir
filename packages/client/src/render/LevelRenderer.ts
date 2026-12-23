@@ -13,6 +13,7 @@ import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, m
 import type { PlantKind } from './Plants.js';
 import { grainTextures, isTimber, timberGeometry } from './Timber.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
+import { layGround } from './ground.js';
 import { createWaterMaterial } from './Water.js';
 import { RippleField } from './WaterSurface.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
@@ -137,6 +138,7 @@ export class LevelRenderer {
     private readonly profile: PerformanceProfile,
     private readonly assets?: AssetLibrary,
   ) {
+    layGround(this.level.id);
     this.buildBackdrop();
     this.distantLand = new DistantLand(this.level, treeDetailFor(profile.foliageBudget) === 'lite');
     this.group.add(this.distantLand.mesh);
