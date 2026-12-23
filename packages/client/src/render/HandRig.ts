@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import type { HandPose } from '../platform/handPose.js';
+import { resolveAssetUrl } from './AssetLibrary.js';
 import { wearCoat } from './coat.js';
 import type { Fur } from './hides.js';
 
@@ -13,9 +15,12 @@ import type { Fur } from './hides.js';
  * decide whether the hand was closed and never drawn, and a ball floating in the air says nothing
  * about whose it is. This draws the hand the runtime reports, and joins it to a shoulder.
  *
- * One draw call an arm: every part is rigidly weighted to one bone. The hand's own frame is the
- * game's: +Z towards the fingers, +Y out of the back of the hand, the palm at the origin — the
- * same frame the glove cosmetics are modelled in.
+ * One draw call an arm. The hand's own frame is the game's: +Z towards the fingers, +Y out of the
+ * back of the hand, the palm at the origin — the same frame the glove cosmetics are modelled in.
+ *
+ * What is drawn is `paw.glb`, modelled and painted by `tools/blender/paw.py` round these same bones:
+ * a kangaroo's forepaw, with leather pads, folds at the joints and long worn claws. Until it is here,
+ * and if it never comes, it is a plain hand of capsules, each part carried by one bone.
  */
 
 /** The arm, for `poseArm`: where it starts, in the same space as the hand group's position. */
@@ -56,6 +61,51 @@ const FORE = 17;
 
 /** WebXR's joint frame (-Z along the bone) to the hand's (+Z along it): half a turn about Y. */
 const XR_TO_HAND = new THREE.Quaternion(0, 1, 0, 0);
+
+/** The forepaw's shape and its grey picture (`npm run assets:paw`). */
+const PAW = '/models/paw.glb';
+export const PAW_PICTURE = '/textures/kangaroo/paw.ktx2';
+/** What is under the hair is the same on every kangaroo: dark skin, black pads, claws of dark horn. */
+const SKIN = new THREE.Color(0x5e4a40);
+const LEATHER = new THREE.Color(0x4a3c36);
+const HORN = new THREE.Color(0x5a4c40);
+
+let paw: Promise<THREE.BufferGeometry | null> | null = null;
+/** The right hand, fetched once; null under Node and where the file is missing. */
+export function loadPaw(): Promise<THREE.BufferGeometry | null> {
+  paw ??=
+    typeof document === 'undefined'
+      ? Promise.resolve(null)
+      : new GLTFLoader()
+          .loadAsync(resolveAssetUrl(PAW))
+          .then((gltf) => (gltf.scene.getObjectByProperty('type', 'Mesh') as THREE.Mesh).geometry)
+          .catch((error: unknown) => {
+            console.warn(`${PAW} did not load`, error);
+            return null;
+          });
+  return paw;
+}
+
+const mirrored = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+/** The same paw for the other side of the body. */
+function mirror(right: THREE.BufferGeometry): THREE.BufferGeometry {
+  let left = mirrored.get(right);
+  if (left) return left;
+  left = right.clone();
+  for (const name of ['position', 'normal']) {
+    const a = left.getAttribute(name);
+    for (let i = 0; i < a.count; i++) a.setX(i, -a.getX(i));
+  }
+  const index = left.getIndex()!;
+  for (let i = 0; i < index.count; i += 3) {
+    const b = index.getX(i + 1);
+    index.setX(i + 1, index.getX(i + 2));
+    index.setX(i + 2, b);
+  }
+  mirrored.set(right, left);
+  return left;
+}
+
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
@@ -73,11 +123,12 @@ const AY = new THREE.Vector3();
 export class HandRig {
   readonly mesh: THREE.SkinnedMesh;
   readonly bones: THREE.Bone[] = [];
-  private readonly material: THREE.MeshStandardMaterial;
+  private material: THREE.MeshStandardMaterial;
+  private disposed = false;
   /** +1 where the thumb is on the hand's +X side (the right hand), -1 for the left. */
   private readonly thumbSide: 1 | -1;
 
-  constructor(index: 0 | 1, colors: HandColors, castShadow: boolean, coat?: Pick<Fur, 'glow' | 'metal'>) {
+  constructor(index: 0 | 1, private readonly colors: HandColors, castShadow: boolean, private readonly coat?: Pick<Fur, 'glow' | 'metal'>) {
     this.thumbSide = index === 1 ? 1 : -1;
     const side = this.thumbSide;
     const parts: THREE.BufferGeometry[] = [];
@@ -135,6 +186,56 @@ export class HandRig {
     // Every part is modelled in its own bone's frame, so the inverse bind matrices are identities.
     this.mesh.bind(new THREE.Skeleton(this.bones, this.bones.map(() => new THREE.Matrix4())), new THREE.Matrix4());
     this.curl([0.3, 0.25, 0.3, 0.35, 0.4]);
+    void loadPaw().then((shape) => {
+      if (shape && !this.disposed) this.wearPaw(shape);
+    });
+  }
+
+  /** Draw the modelled paw (`paw.glb`, a right hand) in place of the capsules. */
+  wearPaw(right: THREE.BufferGeometry): void {
+    const shape = this.thumbSide === 1 ? right : mirror(right);
+    const made = shape.getAttribute('color');
+    const at = shape.getAttribute('position');
+    const count = at.count;
+    const color = new Float32Array(count * 3);
+    const hide = new Float32Array(count * 3);
+    const [arm, hand] = [new THREE.Color(this.colors.arm), new THREE.Color(this.colors.hand)];
+    // A kangaroo's hands are the darkest thing on it, whatever it wears.
+    hand.multiplyScalar(0.62);
+    const c = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      const [bare, pad, horn] = [made.getX(i), made.getY(i), made.getZ(i)];
+      c.copy(arm).lerp(hand, THREE.MathUtils.smoothstep(at.getZ(i), -0.2, 0.03));
+      c.lerp(SKIN, bare * 0.75).lerp(LEATHER, pad).lerp(HORN, horn).toArray(color, i * 3);
+      hide.set([0, Math.max(pad * 0.55, horn), 0], i * 3);
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) geometry.setAttribute(name, shape.getAttribute(name));
+    geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    geometry.setAttribute('aHide', new THREE.BufferAttribute(hide, 3));
+    geometry.setIndex(shape.getIndex());
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true });
+    wearCoat(material, 'fur', { limb: true, hide: true, pelt: PAW_PICTURE, glow: this.coat?.glow, metal: this.coat?.metal ?? 0 });
+    this.mesh.geometry.dispose();
+    this.material.dispose();
+    this.mesh.geometry = geometry;
+    this.mesh.material = this.material = material;
+    // It is modelled whole and straight, so each bone takes away where it stood then.
+    const inverses = this.mesh.skeleton.boneInverses;
+    const stood = new THREE.Matrix4();
+    const along = new THREE.Vector3();
+    const chain = (first: number, x: number, y: number, z: number, lengths: readonly number[], splay: number): void => {
+      along.set(0, 0, 0);
+      lengths.forEach((length, k) => {
+        inverses[first + k]!.makeRotationY(splay).setPosition(x + along.x, y, z + along.z).invert();
+        along.x += Math.sin(splay) * length;
+        along.z += Math.cos(splay) * length;
+      });
+    };
+    const side = this.thumbSide;
+    chain(1, side * THUMB.x, THUMB.y, THUMB.z, THUMB.lengths, side * THUMB.splay);
+    FINGERS.forEach((f, i) => chain(4 + i * 3, side * f.x, 0, f.z, f.lengths, 0));
+    [UPPER, FORE].forEach((bone, i) => inverses[bone]!.copy(stood.makeScale(1, 1, ARM_BONE).setPosition(0, 0, -WRIST_BACK - ARM_BONE * (2 - i))).invert());
   }
 
   /** Bend the fingers, thumb first: 0 straight, 1 in a fist. */
@@ -201,6 +302,7 @@ export class HandRig {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.mesh.geometry.dispose();
     this.mesh.skeleton.dispose();
     this.material.dispose();

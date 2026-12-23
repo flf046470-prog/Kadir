@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { SHELLS, wearCoat } from './coat.js';
 import { DEFAULT_FUR, furOf, hideAt, type Face, type Fur } from './hides.js';
@@ -210,10 +209,10 @@ function joeyGeometry({ geometry, surface, names, places }: Sculpt, dressed: Dre
 }
 
 /** The patches of paint are wider than the eyes they stand for. */
-const LARGEST_EYE = 0.031;
+const LARGEST_EYE = 0.024;
 const LID_BRIGHTEST = 0.09;
 /** How much of a ball's radius is set into the head. */
-const SINK = 0.5;
+const SINK = 0.62;
 const UP = new THREE.Vector3(0, 1, 0);
 
 function layered(from: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
@@ -470,29 +469,61 @@ function eyePatches(triangles: Triangle[], points: THREE.Vector3[], normals: THR
   ]);
 }
 
+/** How far round the ball from straight ahead the lids open, in radians: wide, and lower than it is wide. */
+const opening = (angle: number): number => {
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  // The upper lid cuts across; the lower one hangs in a curve.
+  return 1.16 * Math.pow(Math.abs(c) ** 2.4 + Math.abs(s * (s > 0 ? 1.62 : 1.8)) ** 2.4, -1 / 2.4);
+};
+
 /**
- * The ball and its lids in one mesh. Without lids a whole ring of iris showed, and an animal that
- * shows all of its iris is a toy or terrified. The lids are its own skin: they read the texture's last row,
- * which is white and dry, and their colour is on their vertices.
+ * The ball and its lids in one mesh, only the part of each that can be seen. Without lids a whole ring
+ * of iris showed, and an animal that shows all of its iris is a toy or terrified. The lids are its own
+ * skin: they read the texture's last row, which is white and dry, and their colour is on their vertices,
+ * wet and black at the edge.
  */
 function eyeGeometry(skin: THREE.Color): THREE.BufferGeometry {
-  // The pole faces forward, so the rings of the sphere are the rings of the eye.
-  const globe = new THREE.SphereGeometry(1, 20, 16).rotateX(Math.PI / 2);
-  const lid = (covers: number, lean: number): THREE.BufferGeometry => {
-    const cap = new THREE.SphereGeometry(1.1, 18, 7, 0, Math.PI * 2, 0, covers).rotateX(lean);
-    const uv = cap.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.5 / EYE_ROWS);
-    return coloured(cap, skin);
+  const ROUND = 20;
+  const edge = new THREE.Color(0x0b0807);
+  const position: number[] = [];
+  const uv: number[] = [];
+  const color: number[] = [];
+  const index: number[] = [];
+  const ring = (radius: number, from: (open: number) => number, tint: THREE.Color | null): void => {
+    for (let i = 0; i <= ROUND; i++) {
+      const a = (i / ROUND) * Math.PI * 2;
+      const polar = from(opening(a));
+      position.push(Math.cos(a) * Math.sin(polar) * radius, Math.sin(a) * Math.sin(polar) * radius, Math.cos(polar) * radius);
+      // V says how far round the ball a place is; the texture's last row is the lids'.
+      uv.push(0.5, tint ? 0.5 / EYE_ROWS : 1 - polar / Math.PI);
+      color.push(...(tint ?? WHITE).toArray());
+    }
+    const start = position.length / 3 - 2 * (ROUND + 1);
+    if (start < 0) return;
+    for (let i = 0; i < ROUND; i++) {
+      const [p, q] = [start + i, start + ROUND + 1 + i];
+      index.push(p, q, q + 1, p, q + 1, p + 1);
+    }
   };
-  return mergeGeometries([coloured(globe, new THREE.Color(1, 1, 1)), lid(1.12, 0.06), lid(0.88, Math.PI)])!;
+  ring(1, () => 0.001, null);
+  ring(1, (open) => open * 0.4, null);
+  ring(1, (open) => open * 0.75, null);
+  ring(1, (open) => open + 0.06, null);
+  ring(1, (open) => open + 0.06, edge);
+  ring(1.05, (open) => open, edge);
+  ring(1.11, (open) => open + 0.09, edge);
+  ring(1.13, (open) => open + 0.3, skin);
+  ring(1.02, () => 1.75, skin);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
 }
 
-function coloured(geometry: THREE.BufferGeometry, colour: THREE.Color): THREE.BufferGeometry {
-  const data = new Float32Array(geometry.getAttribute('position').count * 3);
-  for (let i = 0; i < data.length; i += 3) colour.toArray(data, i);
-  return geometry.setAttribute('color', new THREE.BufferAttribute(data, 3));
-}
-
+const WHITE = new THREE.Color(1, 1, 1);
 const EYE_ROWS = 128;
 
 const irises = new Map<number, THREE.MeshStandardMaterial>();
@@ -509,11 +540,11 @@ function eyeMaterial(iris: number): THREE.MeshStandardMaterial {
     // V is 1 at the front of the eye; the visible cap is the first third.
     const angle = (1 - (y + 0.5) / height) * Math.PI;
     if (y < 2) c.set(0xffffff);
-    else if (angle < 0.46) c.set(0x050403);
-    else if (angle < 1.05) c.set(iris).multiplyScalar(1.1 - 0.75 * ((angle - 0.46) / 0.59) ** 2);
+    else if (angle < 0.42) c.set(0x050403);
+    else if (angle < 0.95) c.set(iris).multiplyScalar(1.7 - 1.3 * ((angle - 0.42) / 0.53) ** 2);
     else c.set(0x120d0a);
     c.convertLinearToSRGB();
-    dry.fill(y < 2 ? 210 : 16, y * width * 4, (y + 1) * width * 4);
+    dry.fill(y < 2 ? 210 : 24, y * width * 4, (y + 1) * width * 4);
     for (let x = 0; x < width; x++) data.set([c.r * 255, c.g * 255, c.b * 255, 255], (y * width + x) * 4);
   }
   const map = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
@@ -523,6 +554,12 @@ function eyeMaterial(iris: number): THREE.MeshStandardMaterial {
   const roughnessMap = new THREE.DataTexture(dry, width, height, THREE.RGBAFormat);
   roughnessMap.needsUpdate = true;
   const material = new THREE.MeshStandardMaterial({ map, roughnessMap, roughness: 1, metalness: 0, vertexColors: true });
+  // Brow, lashes and lid stand between an eye and most of the sky: without their shade it mirrored a
+  // bright band of horizon and read as glass. The sun's own glint is left alone.
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 0.3;');
+  };
+  material.customProgramCacheKey = () => 'eye';
   irises.set(iris, material);
   return material;
 }

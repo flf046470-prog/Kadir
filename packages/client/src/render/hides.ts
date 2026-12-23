@@ -369,7 +369,7 @@ export function hideAt(fur: Fur, at: Place, face: Face): Hide {
   fur.paint(at, face, c, extra);
   // The face is short-haired from the eyes forward, or the nose is lost in it.
   extra.fur *= 1 - 0.75 * head * ramp(p.z, face.eyes.z - 0.03, face.eyes.z + 0.03);
-  const pad = near(p, face.nose, 0.034);
+  const pad = near(p, face.nose, 0.028);
   c.over(fur.iris === 0x9c4a48 ? 0xc48a80 : 0x120f0e, ramp(pad, 0.12, 0.42));
   extra.bare = Math.max(extra.bare, ramp(pad, 0.3, 0.7));
   // Skin round an eye is dark on every one of them.

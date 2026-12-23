@@ -13,6 +13,7 @@ import { AssetLibrary } from '/src/render/AssetLibrary.ts';
 import { Avatar } from '/src/render/Avatar.ts';
 import { COAT_TIME } from '/src/render/coat.ts';
 import { furLayers, PELT } from '/src/render/dressModel.ts';
+import { loadPaw, PAW_PICTURE } from '/src/render/HandRig.ts';
 import { loadScan } from '/src/render/scan.ts';
 import { Renderer } from '/src/render/Renderer.ts';
 
@@ -75,7 +76,9 @@ window.shoot = async (s) => {
   return document.querySelector('canvas').toDataURL('image/png');
 };
 await assets.load(url);
+await loadPaw();
 await loadScan(PELT, 'data', { repeat: false });
+await loadScan(PAW_PICTURE, 'data', { repeat: false });
 await new Promise((f) => setTimeout(f, Number(q.get('wait') ?? 2500)));
 document.title = 'ready';
 </script></body>
