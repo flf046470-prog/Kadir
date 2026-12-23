@@ -43,21 +43,24 @@ export interface GroundRecipe {
   under: GroundScan;
   /** About how much of the level ground is `under`, 0..1. */
   share: number;
-  /** Multiplied into the colour: the same earth is greyer in a yard than in the open. */
-  tint?: readonly [number, number, number];
+  /**
+   * Multiplied into the colour. The photographs are at the ground's own measured brightness; this is how
+   * bright a floor has to be under a map's sky and exposure for a player to read what is on it.
+   */
+  tint: readonly [number, number, number];
 }
 
 type Recipes = Partial<Record<SurfaceMaterial, GroundRecipe>>;
 const EVERYWHERE: Recipes = {
-  dirt: { over: 'litter', under: 'mud', share: 0.42 },
-  sand: { over: 'beach', under: 'mud', share: 0.12 },
-  redEarth: { over: 'redsoil', under: 'gravel', share: 0.45 },
-  snow: { over: 'snow', under: 'crust', share: 0.5 },
+  dirt: { over: 'litter', under: 'mud', share: 0.32, tint: [1.62, 1.5, 1.32] },
+  sand: { over: 'beach', under: 'mud', share: 0.12, tint: [1.15, 1.15, 1.15] },
+  redEarth: { over: 'redsoil', under: 'gravel', share: 0.45, tint: [1.42, 1.4, 1.2] },
+  snow: { over: 'snow', under: 'crust', share: 0.5, tint: [1, 1, 1] },
 };
 /** Maps where a surface is another ground than usual. */
 const BY_MAP: Record<string, Recipes> = {
   // The station yard: the same red country driven over and swept, stony and duller.
-  'outback-station': { dirt: { over: 'gravel', under: 'redsoil', share: 0.3, tint: [0.74, 0.8, 0.84] } },
+  'outback-station': { dirt: { over: 'gravel', under: 'redsoil', share: 0.3, tint: [1.08, 1.18, 1.2] } },
 };
 /** Maps where snow lies on whatever ice faces up, and how much of it is covered. */
 const SNOW_ON_ICE: Record<string, number> = { 'glacier-world': 0.62 };
@@ -259,18 +262,18 @@ const GROUND_COLOUR = /* glsl */ `
     if ( hasOver ) over = textureGrad( uOverCh, overAt, overX, overY );
     if ( hasUnder ) under = textureGrad( uUnderCh, underAt, underX, underY );
     float w = hasOver ? ( hasUnder ? groundWeight( want, over.a, under.a ) : 0.0 ) : 1.0;
+    // All but gone is gone: that ground's second picture is then not read, and the shares still make one.
+    w = w < 0.01 ? 0.0 : w > 0.99 ? 1.0 : w;
     vec3 colour = mix( over.rgb, under.rgb, w );
     float height = mix( over.a, under.a, w );
 
     vec4 nr = vec4( 0.0 );
-    if ( w < 0.99 ) nr += ( 1.0 - w ) * ( textureGrad( uOverNr, overAt, overX, overY ) * vec4( 2.0, 2.0, 1.0, 1.0 ) - vec4( 1.0, 1.0, 0.0, 0.0 ) );
-    if ( w > 0.01 ) {
+    if ( w < 1.0 ) nr += ( 1.0 - w ) * ( textureGrad( uOverNr, overAt, overX, overY ) * vec4( 2.0, 2.0, 1.0, 1.0 ) - vec4( 1.0, 1.0, 0.0, 0.0 ) );
+    if ( w > 0.0 ) {
       vec4 lower = textureGrad( uUnderNr, underAt, underX, underY ) * vec4( 2.0, 2.0, 1.0, 1.0 ) - vec4( 1.0, 1.0, 0.0, 0.0 );
       lower.xy = lower.xy * turn;
       nr += w * lower;
     }
-    if ( w <= 0.01 ) nr /= 1.0 - w;
-    else if ( w >= 0.99 ) nr /= w;
 
     if ( away < ${GRAIN_UNTIL.toFixed(1)} ) {
       // The same ground again, five times finer: sand between the stones, crumbs between the leaves.
@@ -287,8 +290,8 @@ const GROUND_COLOUR = /* glsl */ `
 
     // Broad swells of light and dark: drier here, damper there, trodden there.
     colour *= mix( 0.74, 1.2, broad * 0.6 + triNoise( at / 41.0 + 7.3 ) * 0.4 );
-    // Deep between the leaves it is dark however the light falls.
-    colour *= mix( 0.62, 1.0, nr.a );
+    // Deep between the leaves the sun does not reach either, and the occlusion below is the sky's alone.
+    colour *= mix( 0.84, 1.0, nr.a );
 
     gRough = nr.b;
     gOcclusion = nr.a;
@@ -334,7 +337,7 @@ export function createGroundMaterial(
       uGroundScale: { value: new THREE.Vector2(1 / GROUND_SCANS[recipe.over].metres, 1 / GROUND_SCANS[recipe.under].metres) },
       uGroundShare: { value: recipe.share },
       uGroundMean: { value: new THREE.Color().setRGB(...(GROUND_SCANS[recipe.over].mean.map((v) => v / 255) as [number, number, number]), THREE.SRGBColorSpace) },
-      uGroundTint: { value: new THREE.Vector3(...(recipe.tint ?? [1, 1, 1])) },
+      uGroundTint: { value: new THREE.Vector3(...recipe.tint) },
       uWet: wet,
     });
     placed(shader);

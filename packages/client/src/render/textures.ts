@@ -90,7 +90,7 @@ function mix3(a: [number, number, number], b: [number, number, number], t: numbe
  * Frost and snow lying on the ice are *not* here. They are the largest features ice has, and a
  * feature as big as a quarter of the tile repeats visibly every six metres: drawn into the tile,
  * the glacier came out stamped with the same white cloud in a grid. The shader lays them in world
- * space instead (`TRI_FROST` in `surfaces.ts`), where nothing repeats.
+ * space instead (`TRI_SNOW` in `surfaces.ts`), where nothing repeats.
  */
 function iceFields(u: number, v: number, s: number): { crack: number; bubble: number; depth: number } {
   const open = smoothstep(0.52, 0.62, fbm(u, v, { octaves: 3, frequency: 3, lacunarity: 2, gain: 0.5 }, s + 59));

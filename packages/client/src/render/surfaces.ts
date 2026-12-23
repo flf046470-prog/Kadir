@@ -426,8 +426,8 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
                vec2 dx = dFdx( at ) * uSnowScale, dy = dFdy( at ) * uSnowScale;
                vec4 snow = textureGrad( uSnowCh, at * uSnowScale, dx, dy );
                float want = uSnowShare + ( triNoise( at / 14.0 + 3.7 ) - 0.5 ) * 1.1 + ( triNoise( at / 4.1 + 1.1 ) - 0.5 ) * 0.8
-                 + ( triNoise( at / 1.3 + 8.0 ) - 0.5 ) * 0.2;
-               triSnowAmt = smoothstep( -0.16, 0.2, want - 0.5 + ( snow.a - 0.5 ) * 0.45 ) * smoothstep( 0.5, 0.8, vTriNormal.y );
+                 + ( triNoise( at / 1.3 + 8.0 ) - 0.5 ) * 0.35 + ( triNoise( at / 0.35 + 2.0 ) - 0.5 ) * 0.14;
+               triSnowAmt = smoothstep( -0.07, 0.1, want - 0.5 + ( snow.a - 0.5 ) * 0.6 ) * smoothstep( 0.5, 0.8, vTriNormal.y );
                vec4 nr = textureGrad( uSnowNr, at * uSnowScale, dx, dy );
                triSnowRough = nr.b;
                triSnowNormal = normalize( vec3( nr.x * 2.0 - 1.0, 0.8, nr.y * 2.0 - 1.0 ) );

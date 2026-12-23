@@ -31,25 +31,25 @@ describe('photographed surfaces', () => {
   it('replaces every slot of a material already built, once the set arrives', async () => {
     const requested: string[] = [];
     setPhotoLoader(fakeLoader(requested));
-    const dirt = createSurfaceMaterial('dirt', FULL, { color: 0xffffff });
+    const stone = createSurfaceMaterial('stone', FULL, { color: 0xffffff });
     // First frame: the procedural set, so nothing waits on the network.
-    expect(dirt.map).toBeInstanceOf(THREE.DataTexture);
+    expect(stone.map).toBeInstanceOf(THREE.DataTexture);
     await photoSurfacesSettled();
-    expect(dirt.map?.name).toBe('/textures/dirt_color.jpg');
-    expect(dirt.map?.colorSpace).toBe(THREE.SRGBColorSpace);
-    expect(dirt.normalMap?.name).toBe('/textures/dirt_normal.jpg');
-    expect(dirt.normalMap?.colorSpace).not.toBe(THREE.SRGBColorSpace);
-    expect(dirt.roughnessMap?.name).toBe('/textures/dirt_orm.jpg');
-    expect(dirt.metalnessMap?.name).toBe('/textures/dirt_orm.jpg');
-    expect(dirt.aoMap?.name).toBe('/textures/dirt_orm.jpg');
-    expect(dirt.map?.wrapS).toBe(THREE.RepeatWrapping);
+    expect(stone.map?.name).toBe('/textures/stone_color.jpg');
+    expect(stone.map?.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(stone.normalMap?.name).toBe('/textures/stone_normal.jpg');
+    expect(stone.normalMap?.colorSpace).not.toBe(THREE.SRGBColorSpace);
+    expect(stone.roughnessMap?.name).toBe('/textures/stone_orm.jpg');
+    expect(stone.metalnessMap?.name).toBe('/textures/stone_orm.jpg');
+    expect(stone.aoMap?.name).toBe('/textures/stone_orm.jpg');
+    expect(stone.map?.wrapS).toBe(THREE.RepeatWrapping);
   });
 
   it('generates a small stand-in where a photograph is coming, and the full size where none is', () => {
     setPhotoLoader(fakeLoader([]));
-    const wide = (material: 'dirt' | 'ice') =>
+    const wide = (material: 'rock' | 'ice') =>
       (createSurfaceMaterial(material, { ...FULL, size: 256 }, { color: 0xffffff }).map as THREE.DataTexture).image.width;
-    expect(wide('dirt')).toBe(128);
+    expect(wide('rock')).toBe(128);
     expect(wide('ice')).toBe(256);
   });
 
@@ -80,17 +80,17 @@ describe('photographed surfaces', () => {
   it('keeps the procedural set when a file is missing, and never asks for an unphotographed surface', async () => {
     const requested: string[] = [];
     setPhotoLoader(fakeLoader(requested, true));
-    const sand = createSurfaceMaterial('sand', FULL, { color: 0xffffff });
+    const stone = createSurfaceMaterial('stone', FULL, { color: 0xffffff });
     const water = createSurfaceMaterial('water', FULL, { color: 0xffffff });
     await photoSurfacesSettled();
-    expect(sand.map).toBeInstanceOf(THREE.DataTexture);
+    expect(stone.map).toBeInstanceOf(THREE.DataTexture);
     expect(water.map).toBeInstanceOf(THREE.DataTexture);
     expect(requested.some((u) => u.includes('water'))).toBe(false);
   });
 
   it('does not reach a disposed material', async () => {
     setPhotoLoader(fakeLoader([]));
-    const gone = createSurfaceMaterial('snow', FULL, { color: 0xffffff });
+    const gone = createSurfaceMaterial('stone', FULL, { color: 0xffffff });
     const before = gone.map;
     gone.dispose();
     await photoSurfacesSettled();
