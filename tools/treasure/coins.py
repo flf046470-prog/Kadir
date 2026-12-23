@@ -30,7 +30,8 @@ END = 260; s.frame_end = END; s.rigidbody_world.point_cache.frame_end = END
 for f in range(1, END + 1): s.frame_set(f)
 dg = bpy.context.evaluated_depsgraph_get(); turn = Matrix.Rotation(-math.pi / 2, 4, 'X'); rows = []
 for o in coins:
-    w = turn @ o.evaluated_get(dg).matrix_world; p = w.to_translation(); q = w.to_quaternion()
+    w = turn @ o.evaluated_get(dg).matrix_world @ turn.inverted();   # The game's coin lies along its own Y, Blender's along Z.
+    p = w.to_translation(); q = w.to_quaternion()
     if abs(p.x) < IX and abs(p.z) < IY and 0.25 < p.y < 0.6: rows.append((p.y, p, q))
 rows.sort(key=lambda r: -r[0]); print('coins', len(rows), 'top', round(rows[0][0], 3), 'bottom', round(rows[-1][0], 3))
 # Only what can be seen from in front and above is written: the rest lies under it.
