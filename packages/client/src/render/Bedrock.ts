@@ -168,7 +168,3 @@ export function dripstoneGeometry(level: LevelDef, boxes: readonly BoxCollider[]
   }
   return sink.empty ? null : sink.build();
 }
-
-export function isRock(material: SurfaceMaterial): boolean {
-  return ROCK.has(material);
-}

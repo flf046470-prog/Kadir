@@ -122,7 +122,7 @@ describe('the rock inside a map', () => {
     // Bare rock in places and earth in others, not a wash of one over the whole floor.
     expect(silt.filter((w) => w < 0.42).length).toBeGreaterThan(40);
     expect(silt.filter((w) => w > 0.6).length).toBeGreaterThan(40);
-    // Moss, sand and snow come from the sky.
+    // Sand and snow come from the sky.
     const under = rockTint(new THREE.Color(), 5, rockPalette('glacier-world'), { ...floor(1, 10), open: false })[0];
     expect(under).toBe(0);
   });
@@ -137,9 +137,9 @@ describe('the rock inside a map', () => {
       const p = geometry.getAttribute('position');
       for (let i = 0; i < p.count; i += 3) {
         const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-        world.raycast(ray, { x, y: y - 0.36, z }, { x: 0, y: -1, z: 0 }, 60);
+        world.raycast(ray, { x, y: y - BED_DEPTH - 0.06, z }, { x: 0, y: -1, z: 0 }, 60);
         expect(ray.hit, `${level.id} ${x} ${y} ${z}`).toBe(true);
-        expect(ray.distance + 0.36, `${level.id} ${x} ${y} ${z}`).toBeGreaterThan(DRIP_CLEAR - 0.1);
+        expect(ray.distance + BED_DEPTH + 0.06, `${level.id} ${x} ${y} ${z}`).toBeGreaterThan(DRIP_CLEAR - 0.1);
         hung++;
       }
     }

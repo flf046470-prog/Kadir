@@ -27,6 +27,8 @@ const LEAN = 0.8;
 /** The most a wall round the map stands out of its box, and how far over a head that begins. */
 export const BULGE = 1.5;
 export const REACH = 3;
+/** How far under the floor in front of it `LevelBuilder.enclose` starts a wall, metres. */
+const SUNK = 8;
 /** A top or an underside of at least this many square metres is drawn as a floor or a roof. */
 export const SLAB = 60;
 /** How far from a wall or a boulder the floor is still shaded by it. */
@@ -71,6 +73,8 @@ export interface RockPalette {
   /** How readily moss, sand or snow lies on walls and on what is out in the open and level, 0..1. */
   wall: number;
   top: number;
+  /** How much of that is left under a roof: moss does without the sky, sand and snow do not. */
+  sheltered: number;
   /** How much of a floor silt covers, 0..1. */
   silt: number;
 }
@@ -78,11 +82,11 @@ export interface RockPalette {
 export function rockPalette(levelId: string): RockPalette {
   switch (levelId) {
     case 'outback-station':
-      return { banding: 0.13, wall: 0.3, top: 0.2, silt: 0.66 };
+      return { banding: 0.13, wall: 0.3, top: 0.2, sheltered: 0, silt: 0.66 };
     case 'glacier-world':
-      return { banding: 0.1, wall: 0.8, top: 0.8, silt: 0.5 };
+      return { banding: 0.1, wall: 0.8, top: 0.8, sheltered: 0, silt: 0.5 };
     default:
-      return { banding: 0.1, wall: 0.5, top: 0.42, silt: 0.66 };
+      return { banding: 0.1, wall: 0.5, top: 0.42, sheltered: 0.45, silt: 0.66 };
   }
 }
 
@@ -100,7 +104,7 @@ export interface RockPoint {
   up: number;
   /** Metres over the floor in front of the wall, or to the nearest wall on a floor. */
   foot: number;
-  /** False under a roof: snow, sand and moss need the sky. */
+  /** False under a roof. */
   open: boolean;
 }
 
@@ -116,7 +120,7 @@ export function rockTint(out: THREE.Color, seed: number, p: RockPalette, at: Roc
   const shade = band * broad * (0.74 + 0.4 * stain) * (1 - 0.36 * hollow) * (1 - 0.45 * at.under) * (1 - 0.42 * near * near);
   out.setRGB(shade * (1 + 0.05 * stain), shade, shade * (1.03 - 0.06 * stain));
   const field = 0.5 + 0.5 * fractalNoise2(seed ^ MOSS_SALT, x + y * 0.4, z - y * 0.4, 6.5, 3, 0.6);
-  const sky = at.open ? 1 : p.wall > 0.3 ? 0.45 : 0;
+  const sky = at.open ? 1 : p.sheltered;
   const cover = up > 0 ? p.top * sky * (0.2 + 1.2 * field) : p.wall * sky * (0.25 + 1.5 * field) * (1 - 0.4 * at.under);
   const drift = 0.5 + 0.5 * fractalNoise2(seed ^ SILT_SALT, x, z, 9, 4, 0.55);
   const silt = up > 0 ? drift * 0.75 + near * 0.35 + (p.silt - 0.5) : up < 0 ? 0 : Math.max(0, 1 - at.foot / (0.25 + 0.75 * drift)) * 0.75;
@@ -201,6 +205,8 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
   const look = rockLook(level.id);
   const breaks = new RockBreaks(seed, look);
   const world = new PhysicsWorld(level.colliders);
+  /** The walls round the map by themselves. */
+  const walls = crest ? new PhysicsWorld(boxes as BoxCollider[]) : null;
   const palette = rockPalette(level.id);
   const ray = makeRaycastResult();
   const cell = crest ? CELL[detail].far : CELL[detail].near;
@@ -208,11 +214,11 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
   const lines = bedLines(seed, -60, highest);
   const tint = new THREE.Color();
   const probe = { x: 0, y: 0, z: 0 };
-  const solidAt = (x: number, y: number, z: number): boolean => {
+  const solidAt = (solids: PhysicsWorld, x: number, y: number, z: number): boolean => {
     probe.x = x;
     probe.y = y;
     probe.z = z;
-    return world.solidClearance(probe, TOUCH) < 0;
+    return solids.solidClearance(probe, TOUCH) < 0;
   };
   const down = { x: 0, y: -1, z: 0 };
   /** The height of whatever is under a point, or null over nothing or inside something. */
@@ -271,9 +277,8 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
     /** A side of a wall round the map with nothing in front of it all along: nobody is ever there. */
     const nobody = [0, 1, 2, 3].map((s) => !!crest && plan.every((p, i) => !p.sides.includes(s) || p.sides.length > 1 || (fronts[i] as { stand: number }).stand === -Infinity));
     if (crest) {
-      const floor = Math.min(...fronts.map((f) => (f.stand === -Infinity ? Infinity : f.foot === -Infinity ? f.stand : f.foot)));
-      // `enclose` sinks every wall 8 m under the floor it stands on; the rock starts a little under it.
-      if (Number.isFinite(floor)) bottom = Math.max(bottom, floor - 0.6);
+      // `enclose` sinks every wall `SUNK` under the floor it stands on; the rock starts a little under it.
+      bottom += SUNK - 0.6;
     }
     const tops = plan.map((p) => (crest ? crest(wx(p.x, p.z), wz(p.x, p.z)) : boxTop));
     const top = Math.max(...tops);
@@ -298,6 +303,16 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
     const lastBed = (rows.at(-1) as { bed: number }).bed;
     rows.push({ y: top - drop, bed: lastBed, rim: 0 }, { y: top, bed: lastBed, rim: 1 });
 
+    /** Whether another solid lies against side `s` at a place on the plan. */
+    const against = (s: number, x: number, z: number, y: number): boolean => {
+      // Just inside the box's own edge, so a floor flush with the bottom is not a wall.
+      const asked = Math.min(boxTop - 0.02, Math.max(center.y - half.y + 0.02, y));
+      if (solidAt(world, wx(x, z), asked, wz(x, z))) return true;
+      // The next wall along covers an end of this one all the way up, however low its own box is: at a
+      // place the two share, the crest is one height.
+      return !!walls && (s % 2 === 1) === half.x >= half.z && solidAt(walls, wx(x, z), Math.min(asked, bottom + 1.5), wz(x, z));
+    };
+
     const rings = rows.map((row, r): Node[] =>
       plan.map((p, i) => {
         const [x, z] = [wx(p.x, p.z), wz(p.x, p.z)];
@@ -305,8 +320,6 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
         const inner = r > 1 && r < rows.length - 2;
         const line = inner ? Math.min(top - drop, Math.max(bottom + drop, row.y + bedWander(seed, x, z))) : row.y;
         const y = Math.min(line, colTop);
-        // Just inside the row's own edge of the box, so a floor flush with the bottom is not a wall.
-        const asked = Math.min(boxTop - 0.02, Math.max(center.y - half.y + 0.02, y));
         const covered = [false, false, false, false];
         let [dx, dz, cut] = [0, 0, 0];
         for (const s of p.sides) {
@@ -316,9 +329,7 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
           const other = p.sides.length === 2 ? (INWARD[p.sides.find((o) => o !== s) as number] as readonly [number, number]) : ([0, 0] as const);
           const ox = p.x - ix * TOUCH + other[0] * 0.05;
           const oz = p.z - iz * TOUCH + other[1] * 0.05;
-          // The next wall along covers an end of this one all the way up: its own rock goes on to the crest.
-          const end = crest && (s % 2 === 1) === half.x >= half.z;
-          covered[s] = solidAt(wx(ox, oz), end ? Math.min(asked, bottom + 1.5) : asked, wz(ox, oz));
+          covered[s] = against(s, ox, oz, y);
           if (covered[s]) continue;
           const across = s % 2;
           const limit = across ? half.x : half.z;
@@ -328,7 +339,7 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
           const worn =
             !crest &&
             row.rim !== 0 &&
-            !solidAt(wx(ox + ix * (TOUCH + RIM), oz + iz * (TOUCH + RIM)), row.y + row.rim * TOUCH, wz(ox + ix * (TOUCH + RIM), oz + iz * (TOUCH + RIM)));
+            !solidAt(world, wx(ox + ix * (TOUCH + RIM), oz + iz * (TOUCH + RIM)), row.y + row.rim * TOUCH, wz(ox + ix * (TOUCH + RIM), oz + iz * (TOUCH + RIM)));
           let d = Math.min(limit * 0.5, depth) + (worn ? Math.min(RIM, limit * 0.2) : 0);
           if (crest && p.sides.length === 1) {
             // Over everybody's head the wall may lean out: buttresses, and what hangs between them.
@@ -384,6 +395,21 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
         n.nz += z;
       }
     };
+    /**
+     * Covered between two columns as well, where a gap as narrow as an arch may stand, and for as far
+     * past them as the rock that covers this may be cut back: else the corner of two walls is a slit.
+     */
+    const hidden = (s: number, i: number, y: number): boolean => {
+      const [p, q] = [plan[i] as Column, plan[(i + 1) % ringSize] as Column];
+      const [ix, iz] = INWARD[s] as readonly [number, number];
+      const long = Math.hypot(q.x - p.x, q.z - p.z);
+      const past = (BED_DEPTH + TOUCH) / long;
+      return [0.5, 0.25, 0.75, -past, 1 + past].every((t) => {
+        const x = Math.min(half.x - 0.05, Math.max(0.05 - half.x, p.x + (q.x - p.x) * t));
+        const z = Math.min(half.z - 0.05, Math.max(0.05 - half.z, p.z + (q.z - p.z) * t));
+        return against(s, s % 2 ? p.x - ix * TOUCH : x, s % 2 ? z : p.z - iz * TOUCH, y);
+      });
+    };
     const seen: [number, number, number][] = [];
     for (let i = 0; i < ringSize; i++) {
       const s = (plan[i] as Column).sides.at(-1) as number;
@@ -398,7 +424,7 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
       for (let r = 0; r + 1 < rings.length; r++) {
         const [a, b, c, d] = [node(r, i), node(r, i + 1), node(r + 1, i + 1), node(r + 1, i)];
         // Against another solid from corner to corner: nobody can ever see it.
-        if (a.covered[s] && b.covered[s] && c.covered[s] && d.covered[s]) continue;
+        if (a.covered[s] && b.covered[s] && c.covered[s] && d.covered[s] && hidden(s, i, (a.y + b.y + c.y + d.y) / 4)) continue;
         // Over the crest at both ends: all four corners are on it.
         if (d.y - a.y < 1e-4 && c.y - b.y < 1e-4) break;
         lean(a, d, c);
@@ -481,7 +507,7 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
     for (const facing of [1, -1] as const) {
       const ring = (facing > 0 ? rings.at(-1) : rings[0]) as Node[];
       const level0 = facing > 0 ? boxTop : bottom;
-      const clear = !solidAt(center.x, level0 + facing * 0.6, center.z);
+      const clear = !solidAt(world, center.x, level0 + facing * 0.6, center.z);
       const sky = facing > 0 && !roofed(center.x, boxTop, center.z);
       if (!(clear && slab)) {
         const faces = THREE.ShapeUtils.triangulateShape(ring.map((p) => new THREE.Vector2(p.x, p.z)), []) as [number, number, number][];

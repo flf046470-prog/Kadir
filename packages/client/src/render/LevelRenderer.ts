@@ -110,8 +110,9 @@ export class LevelRenderer {
    * Textures belong here as much as geometry and materials do: a material's `dispose()` does not
    * touch its `map`.
    */
-  private rock: THREE.Material | null = null;
   private disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
+  /** One material for all the rock of the map (`rockFace.ts`). */
+  private rock: THREE.Material | null = null;
   private cageDisposers: (() => void)[] = [];
   private instanced: THREE.InstancedMesh[] = [];
   private checkpointRings: THREE.Mesh[] = [];
@@ -555,7 +556,6 @@ export class LevelRenderer {
     this.group.add(mesh);
   }
 
-  /** One material for all the rock of a map (`rockFace.ts`). */
   private rockFace(): THREE.Material {
     if (!this.rock) this.disposables.push((this.rock = rockFaceMaterial(this.level.id, this.profile)));
     return this.rock;

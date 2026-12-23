@@ -42,8 +42,10 @@ describe('the cliffs round every map', () => {
 
   it('never sink below the top a player would hit, and face outwards on every side', () => {
     const ray = new THREE.Raycaster();
+    let sides = 0;
     for (const level of maps) {
       const walls = level.colliders.filter(isCliff);
+      const world = new PhysicsWorld(level.colliders);
       // Front faces only: a face wound the wrong way is culled, and the ray goes straight through.
       const mesh = new THREE.Mesh(cliffGeometry(level, walls, 'lite'), new THREE.MeshBasicMaterial({ side: THREE.FrontSide }));
       for (const w of walls) {
@@ -60,6 +62,9 @@ describe('the cliffs round every map', () => {
         // further behind the wall than it is carved.
         const y = w.center.y - w.half.y + 9.4;
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          // A side with the next wall against it is inside the rock, and not drawn.
+          if (world.solidClearance({ x: w.center.x + dx * (w.half.x + 0.1), y, z: w.center.z + dz * (w.half.z + 0.1) }, 1) < 0) continue;
+          sides++;
           const from = new THREE.Vector3(w.center.x + dx * (w.half.x + 5), y, w.center.z + dz * (w.half.z + 5));
           ray.set(from, new THREE.Vector3(-dx, 0, -dz));
           ray.far = (dx ? w.half.x : w.half.z) + 5.001;
@@ -68,6 +73,7 @@ describe('the cliffs round every map', () => {
         ray.far = Infinity;
       }
     }
+    expect(sides).toBeGreaterThan(200);
   });
 
   it('have a crest that climbs and falls instead of stepping', () => {
