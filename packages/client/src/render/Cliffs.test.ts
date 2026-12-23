@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { DEFAULT_SETTINGS, buildLevel, listLevels } from '@kc/core';
+import { DEFAULT_SETTINGS, PhysicsWorld, buildLevel, listLevels, makeRaycastResult } from '@kc/core';
 import type { BoxCollider, Collider } from '@kc/core';
-import { CARVE, CLIFF_CELL, SKYLINE_FALL, cliffCrest, cliffGeometry, faceCarve } from './Cliffs.js';
+import { SKYLINE_FALL, cliffCrest, cliffGeometry } from './Cliffs.js';
+import { BULGE, REACH } from './rockBoxes.js';
 import { isBedrock } from './Bedrock.js';
 import { LevelRenderer } from './LevelRenderer.js';
 import { profileFor } from '../platform/Platform.js';
 
 /**
  * The boundary walls are boxes to the physics and rock to the eye (`BoxCollider.drawAs`). What has a
- * right answer before a GPU sees it: the rock never stands in front of a wall or sinks below its top,
+ * right answer before a GPU sees it: the rock never stands in front of a wall where anybody can touch it, or sinks below its top,
  * every face faces out, the crest has lost its steps, and nothing is drawn twice.
  */
 
@@ -17,19 +18,25 @@ const isCliff = (c: Collider): c is BoxCollider => c.kind === 'box' && c.drawAs 
 const maps = listLevels().map(({ id }) => buildLevel(id));
 
 describe('the cliffs round every map', () => {
-  it('are carved into their walls, never built out in front of them', () => {
+  it('stand out of their walls only over the head of anybody who could be there', () => {
+    const ray = makeRaycastResult();
     for (const level of maps) {
       const walls = level.colliders.filter(isCliff);
       expect(walls.length, level.id).toBeGreaterThan(20);
-      const positions = cliffGeometry(walls, level.seed).getAttribute('position');
+      const world = new PhysicsWorld(level.colliders);
+      const positions = cliffGeometry(level, walls, 'lite').getAttribute('position');
+      let furthest = 0;
       for (let i = 0; i < positions.count; i++) {
-        const x = positions.getX(i);
-        const z = positions.getZ(i);
-        const inside = walls.some(
-          (w) => Math.abs(x - w.center.x) <= w.half.x + 1e-4 && Math.abs(z - w.center.z) <= w.half.z + 1e-4,
-        );
-        expect(inside, `${level.id} vertex ${i} at ${x.toFixed(2)},${z.toFixed(2)}`).toBe(true);
+        const [x, y, z] = [positions.getX(i), positions.getY(i), positions.getZ(i)];
+        const out = Math.min(...walls.map((w) => Math.max(Math.abs(x - w.center.x) - w.half.x, Math.abs(z - w.center.z) - w.half.z)));
+        furthest = Math.max(furthest, out);
+        if (out < 0.02) continue;
+        // Straight down from the rock that stands out: nothing to stand on until well under it.
+        world.raycast(ray, { x, y, z }, { x: 0, y: -1, z: 0 }, 60);
+        expect(ray.hit ? ray.distance : Infinity, `${level.id} ${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}`).toBeGreaterThan(REACH - 0.5);
       }
+      expect(furthest, level.id).toBeLessThanOrEqual(BULGE + 1e-4);
+      expect(furthest, level.id).toBeGreaterThan(BULGE * 0.4);
     }
   });
 
@@ -38,7 +45,7 @@ describe('the cliffs round every map', () => {
     for (const level of maps) {
       const walls = level.colliders.filter(isCliff);
       // Front faces only: a face wound the wrong way is culled, and the ray goes straight through.
-      const mesh = new THREE.Mesh(cliffGeometry(walls, level.seed), new THREE.MeshBasicMaterial({ side: THREE.FrontSide }));
+      const mesh = new THREE.Mesh(cliffGeometry(level, walls, 'lite'), new THREE.MeshBasicMaterial({ side: THREE.FrontSide }));
       for (const w of walls) {
         const top = w.center.y + w.half.y;
         for (const t of [-0.8, 0, 0.8]) {
@@ -49,8 +56,9 @@ describe('the cliffs round every map', () => {
           expect(hit, `${level.id} wall ${w.id} has a top`).toBeDefined();
           expect((hit as THREE.Intersection).point.y, `${level.id} wall ${w.id}`).toBeGreaterThanOrEqual(top - 1e-3);
         }
-        // From outside each side at a height every wall has, towards its middle.
-        const y = w.center.y - w.half.y + 9;
+        // From outside each side where a hand could be, towards its middle: the rock is there, and no
+        // further behind the wall than it is carved.
+        const y = w.center.y - w.half.y + 9.4;
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
           const from = new THREE.Vector3(w.center.x + dx * (w.half.x + 5), y, w.center.z + dz * (w.half.z + 5));
           ray.set(from, new THREE.Vector3(-dx, 0, -dz));
@@ -60,23 +68,6 @@ describe('the cliffs round every map', () => {
         ray.far = Infinity;
       }
     }
-  });
-
-  it('carve nothing at the ends of a face, so where two walls meet the join is flush', () => {
-    // Carved up to the join, the next wall's uncarved end stood proud of the hollow beside it, and
-    // every join on every map showed as a thin vertical fin.
-    const at = { top: 30, floor: 0, limit: 5 };
-    let deepest = 0;
-    for (let along = -40; along <= 40; along += 0.7) {
-      for (let y = 4; y <= 24; y += 1.3) {
-        expect(faceCarve(7, along, y, 0, { ...at, end: 0 })).toBe(0);
-        deepest = Math.max(deepest, faceCarve(7, along, y, 0, { ...at, end: CLIFF_CELL * 2 }));
-      }
-    }
-    // And it does carve, away from the ends — up to `CARVE` and never past a third of the wall.
-    expect(deepest).toBeGreaterThan(CARVE * 0.5);
-    expect(deepest).toBeLessThanOrEqual(CARVE);
-    expect(faceCarve(7, 3, 12, 0, { ...at, end: 10, limit: 0.01 })).toBeLessThanOrEqual(0.01);
   });
 
   it('have a crest that climbs and falls instead of stepping', () => {
@@ -115,9 +106,7 @@ describe('the cliffs round every map', () => {
       renderer.group.traverse((obj) => {
         if (obj instanceof THREE.InstancedMesh && obj.geometry instanceof THREE.BoxGeometry) boxes += obj.count;
         if (obj instanceof THREE.Mesh && obj.userData.kind === 'cliff') {
-          rock += obj.geometry.getAttribute('position').count / 3;
-          // Stained and banded like the rock inside the map; ice is neither.
-          expect(Boolean(obj.geometry.getAttribute('color')), level.id).toBe(level.id !== 'glacier-world');
+          rock += (obj.geometry.getIndex() as THREE.BufferAttribute).count / 3;
         }
       });
       // Plain boxes, plus the glacier's ice towers, which are drawn as their boxes until the serac

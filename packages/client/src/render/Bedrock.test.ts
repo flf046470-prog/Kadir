@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { DEFAULT_SETTINGS, PhysicsWorld, buildLevel, listLevels, makeRaycastResult } from '@kc/core';
 import type { BoxCollider, LevelDef } from '@kc/core';
-import { BED_DEPTH, DRIP_CLEAR, bedLines, bedrockGeometry, columnGeometry, dripstoneGeometry, floorTint, isBedrock, isRockColumn, rockPalette } from './Bedrock.js';
+import { DRIP_CLEAR, bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRockColumn } from './Bedrock.js';
+import { BED_DEPTH, bedLines, rockPalette, rockTint } from './rockBoxes.js';
+import type { RockPoint } from './rockBoxes.js';
 import { LevelRenderer } from './LevelRenderer.js';
 import { profileFor } from '../platform/Platform.js';
 
@@ -105,19 +107,24 @@ describe('the rock inside a map', () => {
 
   it('gathers silt on a floor and shades it at the foot of a wall', () => {
     const palette = rockPalette('jungle-world');
-    const light = (wallAt: number): number => {
+    const floor = (i: number, foot: number): RockPoint => ({ x: i * 1.7, y: 0, z: (i * 7) % 90, bed: 3, hollow: 0, under: 0, up: 1, foot, open: true });
+    const light = (foot: number): number => {
       let sum = 0;
       for (let i = 0; i < 400; i++) {
-        const c = floorTint(new THREE.Color(1, 1, 1), 5, palette, i * 1.7, (i * 7) % 90, wallAt);
+        const c = new THREE.Color();
+        rockTint(c, 5, palette, floor(i, foot));
         sum += c.r + c.g + c.b;
       }
       return sum / 400;
     };
     expect(light(0.05)).toBeLessThan(light(10) * 0.8);
-    const warm = Array.from({ length: 400 }, (_, i) => floorTint(new THREE.Color(1, 1, 1), 5, palette, i * 1.7, (i * 7) % 90, 10)).map((c) => c.r / c.b);
-    // Bare rock in places and brown silt in others, not a wash of one over the whole floor.
-    expect(warm.filter((w) => w < 1.05).length).toBeGreaterThan(40);
-    expect(warm.filter((w) => w > 1.35).length).toBeGreaterThan(40);
+    const silt = Array.from({ length: 400 }, (_, i) => rockTint(new THREE.Color(), 5, palette, floor(i, 10))[1]);
+    // Bare rock in places and earth in others, not a wash of one over the whole floor.
+    expect(silt.filter((w) => w < 0.42).length).toBeGreaterThan(40);
+    expect(silt.filter((w) => w > 0.6).length).toBeGreaterThan(40);
+    // Moss, sand and snow come from the sky.
+    const under = rockTint(new THREE.Color(), 5, rockPalette('glacier-world'), { ...floor(1, 10), open: false })[0];
+    expect(under).toBe(0);
   });
 
   it('hangs dripstone from the roof, out of reach of anybody under it', () => {
@@ -163,8 +170,8 @@ describe('the rock inside a map', () => {
   });
 
   it('is cut in beds, the same beds everywhere, and is one mesh a surface within its budget', () => {
-    const low = bedLines(9, -20, 30, 'full');
-    expect(bedLines(9, 3, 30, 'full')).toEqual(low.filter((y) => y > 3));
+    const low = bedLines(9, -20, 30);
+    expect(bedLines(9, 3, 30)).toEqual(low.filter((y) => y > 3));
     for (const level of maps) {
       const count = (platform: 'pc' | 'vr', tier: 'high' | 'medium'): number => {
         const renderer = new LevelRenderer(level, profileFor(platform, tier, DEFAULT_SETTINGS));
@@ -172,9 +179,9 @@ describe('the rock inside a map', () => {
         let meshes = 0;
         renderer.group.traverse((o) => {
           if (!(o instanceof THREE.Mesh) || o.userData.kind !== 'bedrock') return;
-          triangles += o.geometry.getAttribute('position').count / 3;
+          triangles += (o.geometry.getIndex() as THREE.BufferAttribute).count / 3;
           meshes++;
-          expect(o.geometry.getAttribute('color')).toBeDefined();
+          expect(o.geometry.getAttribute('aCover')).toBeDefined();
           expect((o.material as THREE.MeshStandardMaterial).vertexColors).toBe(true);
         });
         expect(meshes, level.id).toBeLessThanOrEqual(3);
