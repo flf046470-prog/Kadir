@@ -612,7 +612,7 @@ def spray(rng, leaves, gum, bark):
                 side = 1 if i % 2 else -1
                 shoot_out(a[0] + (b[0] - a[0]) * f, a[2] + (b[2] - a[2]) * f, h + side * rng.uniform(0.6, 1.05) * (0.7 if gum else 1), long * rng.uniform(0.38, 0.56) * (1.12 - 0.35 * i / count), depth + 1)
         size = (0.115 if gum else 0.092) * [1.05, 1, 0.95][depth]
-        count = max(4, round(long / (0.03 if gum else 0.026)))
+        count = max(4, round(long / (0.02 if gum else 0.024)))
         for i in range(count):
             t = 0.18 + 0.82 * i / count
             if depth == 0 and t < 0.45:
@@ -620,7 +620,7 @@ def spray(rng, leaves, gum, bark):
             a, b, f, h = at(t)
             leaf((a[0] + (b[0] - a[0]) * f, a[1] + rng.uniform(-0.05, 0.05), a[2] + (b[2] - a[2]) * f), h + (1 if i % 2 else -1) * rng.uniform(0.5, 1.2), size * rng.uniform(0.7, 1.2))
 
-    shoot_out(0, -0.5, rng.uniform(-0.08, 0.08), 0.8, 0)
+    shoot_out(0, -0.5, rng.uniform(-0.08, 0.08), 0.74, 0)
     return made
 
 
@@ -628,16 +628,17 @@ def crowns():
     """The leaves of the trees: four sprays a kind, foot at the top of each quarter (`Trees.ts`), pale, to be tinted."""
     vinca = [((0.32, 0.965), (0.6, 0.82), 0.085), ((0.605, 0.965), (0.865, 0.82), 0.085), ((0.155, 0.41), (0.235, 0.225), 0.055)]
     slim = [((0.575, 0.85), (0.56, 0.31), 0.055), ((0.775, 0.82), (0.685, 0.405), 0.05), ((0.265, 0.84), (0.235, 0.3), 0.07), ((0.42, 0.79), (0.385, 0.41), 0.05)]
-    for kind, cuts, pale in [("broadleaf", [("periwinkle_plant", c) for c in vinca], (176, 188, 140)), ("eucalypt", [("shrub_02", c) for c in slim], (190, 194, 164))]:
+    for kind, cuts, pale in [("broadleaf", [("periwinkle_plant", c) for c in vinca], 150), ("eucalypt", [("shrub_02", c) for c in slim], 172)]:
         scene = fresh()
         rng = random.Random(5)
         gum = kind == "eucalypt"
         leaves = []
         for i, (plant, (base, tip, half)) in enumerate(cuts):
             image = tone(cut(plant, base, tip, half), None, saturation=0.7, contrast=1.1)
-            for curl in (0.35, -0.3):
+            # One leaf in ten is on its way out.
+            for curl in (0.35, -0.3) if gum else (0.35, -0.3, 0.2, 0.45, -0.2) if i < 2 else (0.3,):
                 leaves.append(leaf_mesh(f"{kind}{i}{curl}", image, 1.0, curl))
-        flat = Image.new("RGBA", (4, 4), (112, 92, 70, 255))
+        flat = Image.new("RGBA", (4, 4), (84, 66, 48, 255))
         flat.save(f"{OUT}/parts/twig.png")
         bark = cutout("twig", f"{OUT}/parts/twig.png")
         sheet = np.zeros((2048, 2048, 4), np.float32)
@@ -648,8 +649,8 @@ def crowns():
                 looked_at(scene, made, name)
                 for o in made:
                     bpy.data.objects.remove(o)
-            im = tone(Image.open(f"{OUT}/parts/{name}.png").convert("RGBA"), pale, 0.9)
-            a = np.asarray(im).astype(np.float32)[::-1]
+            a = np.asarray(Image.open(f"{OUT}/parts/{name}.png").convert("RGBA")).astype(np.float32)[::-1].copy()
+            a[..., :3] = np.clip(a[..., :3] * pale / (a[..., 1] * a[..., 3]).sum() * a[..., 3].sum(), 0, 255)
             y, x = (c // 2) * 1024, (c % 2) * 1024
             sheet[y : y + 1024, x : x + 1024] = a
             # Clear at the frame's edge, so no quarter shows in the next one.
