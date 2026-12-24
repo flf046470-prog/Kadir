@@ -4577,3 +4577,12 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - Fine coat patterns go in the coat's shader (`MARKS` in `coat.ts`); painted per vertex they were shards.
 - `npm run shop:pictures` photographs what is on the shelf (needs `node scripts/look.mjs serve 5199`); a new item without its
   picture fails `vrShop.test.ts`.
+- A shape bent onto a round body needs small triangles first (`TessellateModifier`): the pumpkin's mouth was three chords
+  through the pumpkin. `flock` in `cosmetics.ts` is butterflies and bats; give it a wing and colours for more.
+
+## Ice, cliffs and things (round two)
+
+- `render/ice.ts` reads one drawn picture at three depths (`tools/ice/make.py`): surface, fractures under it, bubbles
+  deep. `Creepers.ts` hangs green off the jungle's edge walls inside the tree-leaf mesh, so it is no draw call.
+- `LevelBuilder.thing` stands scanned crates, barrels and tools about (`world/things.ts`, `render/Things.ts`), each with its
+  own collider, and they are solids: bump the map and bake its light again after moving one.

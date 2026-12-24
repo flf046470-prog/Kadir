@@ -176,6 +176,48 @@ const MARKS: Readonly<Record<Marks, string>> = {
     float lit = clamp( max( max( tube.r, tube.g ), tube.b ), 0.0, 1.0 );
     diffuseColor.rgb = mix( diffuseColor.rgb, tube, lit );
   }`,
+  // The skeleton, where it lies: ribs from the spine to a breastbone, a string of vertebrae down the back and
+  // tail. The skull is painted (`hides.ts`).
+  bones: /* glsl */ `
+  {
+    vec3 q = vCoatPos;
+    vec3 out_ = normalize( vCoatNormal );
+    float side = abs( q.x );
+    float trunk = smoothstep( 0.72, 0.78, q.y ) * smoothstep( 1.34, 1.28, q.y );
+    float turn = ( q.y + q.z * 0.5 ) * 10.0;
+    float rib = abs( fract( turn ) - 0.5 );
+    float bone = smoothstep( 0.23, 0.17, rib ) * smoothstep( 0.86, 0.94, q.y ) * trunk * smoothstep( 0.02, 0.035, side );
+    // Open below the breastbone, as ribs are.
+    bone *= 1.0 - smoothstep( 0.2, 0.5, out_.z ) * smoothstep( 0.1, 0.02, side - ( 1.12 - q.y ) * 0.35 ) * step( q.y, 1.12 );
+    float front = smoothstep( 0.2, 0.5, out_.z ) * smoothstep( 0.022, 0.016, side ) * smoothstep( 1.08, 1.1, q.y ) * trunk;
+    float link = smoothstep( 0.36, 0.28, abs( fract( ( q.y - q.z * 0.8 ) * 15.0 ) - 0.5 ) );
+    float spine = smoothstep( 0.3, 0.0, out_.z ) * smoothstep( 0.03 , 0.024, side * ( 1.0 + 0.5 * link ) ) * ( 0.25 + 0.75 * link ) * smoothstep( 1.4, 1.34, q.y );
+    float tail = smoothstep( 0.55, 0.5, q.y ) * smoothstep( 0.42, 0.34, abs( fract( ( q.y - q.z * 0.8 ) * 11.0 ) - 0.5 ) );
+    float white = clamp( max( max( bone, front ), max( spine, tail ) ), 0.0, 1.0 ) * MARKED;
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.84, 0.79, 0.67 ) * ( 0.72 + coatHeight * 0.4 ), white );
+  }`,
+  // Broken rings of dark on grey, one to a cell, small and solid towards the head and hands.
+  snow: /* glsl */ `
+  {
+    vec3 g = vCoatPos * vec3( 8.5, 8.0, 8.5 );
+    vec3 cell = floor( g );
+    float ring = 0.0;
+    float inside = 0.0;
+    float small = smoothstep( 1.25, 1.42, vCoatPos.y );
+    for ( int i = 0; i < 8; i ++ ) {
+      vec3 c = cell + vec3( float( i & 1 ), float( ( i >> 1 ) & 1 ), float( i >> 2 ) ) - step( fract( g ), vec3( 0.5 ) );
+      vec3 h = fract( sin( vec3( dot( c, vec3( 127.1, 311.7, 74.7 ) ), dot( c, vec3( 269.5, 183.3, 246.1 ) ), dot( c, vec3( 113.5, 271.9, 124.6 ) ) ) ) * 43758.5453 );
+      vec3 to = g - c - 0.35 - h * 0.3;
+      float d = length( to ) + ( coatHeight - 0.55 ) * 0.1;
+      float r = mix( 0.33 + 0.1 * h.x, 0.14, small );
+      float gap = 0.55 + 0.45 * sin( atan( to.y, to.x + to.z ) * 3.0 + h.y * 6.28 );
+      ring = max( ring, smoothstep( 0.1, 0.05, abs( d - r ) ) * mix( smoothstep( 0.1, 0.35, gap ), 1.0, small ) );
+      inside = max( inside, smoothstep( r, r - 0.08, d ) );
+    }
+    float back = MARKED * smoothstep( 0.75, 0.1, normalize( vCoatNormal ).z ) * smoothstep( 1.62, 1.5, vCoatPos.y );
+    diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.74, 0.72, 0.7 ), inside * back * 0.6 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.022, 0.022, 0.026 ) * ( 0.6 + coatHeight ), ring * back * 0.88 );
+  }`,
 };
 
 /** Curtains climbing the body; rock with fire in its cracks; cloud and stars that twinkle. */

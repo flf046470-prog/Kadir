@@ -72,7 +72,7 @@ These were Milestone B items in `ROADMAP.md` and are done:
 - **Procedural PBR, ACES tone mapping, IBL sky, post-processing, music, animated water.**
 - **Season rewards that grant something** — six Season 1 cosmetics earned on the track or bought
   with coins from play (the coin shelf); daily rewards are coins and opals.
-- **Opal shop** — opals for money on Meta (`net/billing.ts`), 4 costumes, 8 passes, looks only. Steam's
+- **Opal shop** — opals for money on Meta (`net/billing.ts`), 4 costumes, 14 passes, looks only. Steam's
   checkout (InitTxn → FinalizeTxn) is not built: it needs an app id and the player's SteamID.
 - **Friends and parties** — requests from the in-match Players screen, presence (`match` /
   `menu` / `offline`), joining a friend's public room, and parties of up to 8 that follow their

@@ -31,6 +31,13 @@ const MIN_BUTTON_H = 42;
 const NEAREST = 0.45;
 export const MAX_BUTTONS = Math.floor((CANVAS_H - BUTTON_TOP - 16) / MIN_BUTTON_H);
 
+/** Sets the type at this size, or smaller where the words would run off the panel. */
+function fitText(ctx: CanvasRenderingContext2D, text: string, width: number, size: number, weight: string): void {
+  ctx.font = `${weight}${size}px system-ui, sans-serif`;
+  const wide = ctx.measureText(text).width;
+  if (wide > width) ctx.font = `${weight}${Math.floor((size * width) / wide)}px system-ui, sans-serif`;
+}
+
 /**
  * World-space VR menu.
  *
@@ -238,6 +245,7 @@ export class VRMenu {
 
     ctx.fillStyle = 'rgba(242,247,240,0.7)';
     ctx.font = '22px system-ui, sans-serif';
+    fitText(ctx, this.subtitle, CANVAS_W - 64, 22, '');
     ctx.fillText(this.subtitle, 32, 88);
 
     this.buttons.forEach((button, index) => {
@@ -266,7 +274,12 @@ export class VRMenu {
         ctx.textAlign = 'center';
         ctx.fillText(button.label, x + (wide - 6) / 2, textY);
         ctx.textAlign = 'left';
-      } else ctx.fillText(button.label, 48, textY);
+      } else {
+        const beside = button.value ? ctx.measureText(button.value).width + 24 : 0;
+        fitText(ctx, button.label, CANVAS_W - 96 - beside, fontSize, '600 ');
+        ctx.fillText(button.label, 48, textY);
+        ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
+      }
 
       if (button.value) {
         ctx.textAlign = 'right';

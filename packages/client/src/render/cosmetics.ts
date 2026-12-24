@@ -1,5 +1,6 @@
 import type { CosmeticDef } from '@kc/core';
 import * as THREE from 'three';
+import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cuffGeometry, gloveGeometry, laceGeometry, leatherTextures } from './gloves.js';
 
@@ -168,6 +169,65 @@ export class TrailHistory {
 /** Put a world-space point into `node`'s local frame. */
 function toLocal(node: THREE.Object3D, world: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
   return node.worldToLocal(out.copy(world));
+}
+
+/** One wing, flat, hinged along its x = 0 edge; `dark` is how much of its colour the outline keeps. */
+function wing(kit: Kit, points: readonly (readonly [number, number])[], dark: number): THREE.BufferGeometry {
+  const shape = new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))));
+  const at = shape.getAttribute('position');
+  const middle = new THREE.Vector3();
+  for (let i = 0; i < at.count; i++) middle.add(new THREE.Vector3(at.getX(i), at.getY(i), 0).divideScalar(at.count));
+  // The outline drawn again smaller, over the first: a border to the wing where `dark` is under 1.
+  const inner = shape.clone().translate(-middle.x, -middle.y, 0).scale(0.72, 0.72, 1).translate(middle.x, middle.y, 0.0008);
+  const back = inner.clone().translate(0, 0, -0.0016);
+  const parts = [shape, inner, back];
+  parts.forEach((g, k) => g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: at.count * 3 }, () => (k === 0 && dark < 1 ? 0.05 : 1)), 3)));
+  // Laid flat, the front of the wing forward.
+  return join(kit, parts).rotateX(Math.PI / 2);
+}
+
+/** Small things with two wings that keep the wearer company. */
+function flock(kit: Kit, colours: readonly number[], count: number, half: THREE.BufferGeometry, how: { flap: number; reach: number; high: number; size: number; drift: number }): ReturnType<Recipe> {
+  const node = new THREE.Group();
+  const skin = kit.mat(0xffffff, { vertexColors: true, flatShading: false, roughness: 0.75, side: THREE.DoubleSide });
+  const body = kit.geo(new THREE.SphereGeometry(0.011, 8, 6).scale(0.8, 0.8, 2.6));
+  const wings = new THREE.InstancedMesh(half, skin, count * 2);
+  const bodies = new THREE.InstancedMesh(body, kit.mat(0x17131a, { flatShading: false, roughness: 0.9 }), count);
+  wings.frustumCulled = bodies.frustumCulled = false;
+  const hue = new THREE.Color();
+  for (let i = 0; i < count * 2; i++) wings.setColorAt(i, hue.set(colours[(i >> 1) % colours.length]!));
+  node.add(wings, bodies);
+  const [place, turn, at, one] = [new THREE.Vector3(), new THREE.Euler(0, 0, 0, 'YXZ'), new THREE.Matrix4(), new THREE.Vector3()];
+  const [q, beat, whole] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+  const Z = new THREE.Vector3(0, 0, 1);
+  const path = (i: number, t: number, to: THREE.Vector3): THREE.Vector3 => {
+    const s = i * 2.399;
+    const a = s + t * how.drift * (0.7 + (i % 3) * 0.2) * (i % 2 ? 1 : -1);
+    const r = how.reach * (0.8 + 0.35 * Math.sin(t * 0.9 + s * 2));
+    return to.set(Math.sin(a) * r, how.high * 0.5 + (((i * 0.618) % 1) - 0.4) * how.high * 1.5 + 0.09 * Math.sin(t * 2.3 + s * 3), 0.15 + Math.cos(a) * r);
+  };
+  const ahead = new THREE.Vector3();
+  return {
+    node,
+    handNodes: [],
+    animate: ({ time }) => {
+      for (let i = 0; i < count; i++) {
+        path(i, time, place);
+        path(i, time + 0.05, ahead).sub(place);
+        turn.set(-Math.atan2(ahead.y, Math.hypot(ahead.x, ahead.z)) * 0.6, Math.atan2(ahead.x, ahead.z), 0);
+        q.setFromEuler(turn);
+        const size = how.size * (0.85 + 0.35 * ((i * 0.37) % 1));
+        bodies.setMatrixAt(i, at.compose(place, q, one.setScalar(size)));
+        // Up fast, down slow, and a glide now and then.
+        const up = 0.25 + 0.95 * Math.sin(time * how.flap + i * 1.9) * (Math.sin(time * 0.8 + i) > 0.75 ? 0.15 : 1);
+        for (const side of [0, 1]) {
+          whole.copy(q).multiply(beat.setFromAxisAngle(Z, side ? -up : up));
+          wings.setMatrixAt(i * 2 + side, at.compose(place, whole, one.set(side ? -size : size, size, size)));
+        }
+      }
+      wings.instanceMatrix.needsUpdate = bodies.instanceMatrix.needsUpdate = true;
+    },
+  };
 }
 
 const RAINBOW = [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x3b82f6, 0x8b5cf6];
@@ -1485,6 +1545,400 @@ const RECIPES: Record<string, Recipe> = {
   // --- Season 1: earned cosmetics, each its own object (cosmetics.test.ts holds that) ---
 
   // A beanie with a two-blade propeller that idles on the ground and spins up in the air.
+  // ---- Passes: Knight, Opal Miner, In Bloom, Rock Star, Fright Night, Snow Day ----
+  helm: (kit, c) => {
+    const node = new THREE.Group();
+    const steel = kit.mat(c.main, { flatShading: false, roughness: 0.3, metalness: 0.95, side: THREE.DoubleSide });
+    // A skull drawn up to a ridge, down over the cheeks and the back of the neck, and open for the face.
+    const [U, V] = [48, 12];
+    const position: number[] = [];
+    const index: number[] = [];
+    for (let i = 0; i <= U; i++) {
+      const a = (i / U) * Math.PI * 2;
+      const face = Math.max(0, Math.cos(a)) ** 1.5;
+      for (let k = 0; k <= V; k++) {
+        const t = k / V;
+        const down = 0.158 - t * (0.18 + 0.11 * (1 - face));
+        const r = 0.17 * Math.sqrt(Math.max(0, 1 - Math.max(0, down / 0.158) ** 2)) * (1 - 0.05 * Math.max(0, t - 0.65));
+        position.push(Math.sin(a) * r, down + 0.028 * Math.exp(-((Math.sin(a) * r * 26) ** 2)) * (1 - t * 0.6), Math.cos(a) * r);
+        if (i < U && k < V) {
+          const at = i * (V + 1) + k;
+          index.push(at, at + 1, at + V + 2, at, at + V + 2, at + V + 1);
+        }
+      }
+    }
+    const skull = kit.geo(new THREE.BufferGeometry());
+    skull.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    skull.setIndex(index);
+    skull.computeVertexNormals();
+    node.add(kit.mesh(skull, steel));
+    // The visor, thrown up: a pointed snout with a slit and breaths, on two brass pivots.
+    const visor = new THREE.Group();
+    visor.position.set(0, -0.012, -0.004);
+    visor.rotation.x = -0.62;
+    const plate = kit.geo(new THREE.CylinderGeometry(0.182, 0.178, 0.12, 36, 6, true, -1.35, 2.7));
+    const snout = (v: THREE.Vector3): void => {
+      v.z += Math.max(0, v.z / 0.18) ** 5 * 0.05 * (1 - Math.abs(v.y) / 0.11);
+    };
+    bend(plate, snout);
+    visor.add(kit.mesh(plate, steel));
+    const dark = kit.mat(0x08090b, { roughness: 1 });
+    const cuts: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1]) {
+      cuts.push(new THREE.CylinderGeometry(0.1825, 0.1825, 0.009, 16, 1, true, side > 0 ? 0.08 : -0.6, 0.52).translate(0, 0.022, 0));
+      for (const [x, y] of [[0.05, -0.012], [0.07, -0.012], [0.05, -0.03], [0.07, -0.03]] as const) cuts.push(new THREE.SphereGeometry(0.0048, 6, 4).translate(side * x, y, Math.sqrt(0.181 ** 2 - x * x)));
+    }
+    for (const cut of cuts) bend(cut, snout);
+    visor.add(kit.mesh(join(kit, cuts), dark));
+    node.add(visor);
+    const brass: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1]) brass.push(new THREE.CylinderGeometry(0.02, 0.024, 0.014, 14).rotateZ(Math.PI / 2).translate(side * 0.182, -0.012, 0));
+    for (let i = 0; i < 14; i++) {
+      const a = 1.1 + (i / 13) * (Math.PI * 2 - 2.2);
+      brass.push(new THREE.SphereGeometry(0.005, 6, 4).translate(Math.sin(a) * 0.17, -0.1, Math.cos(a) * 0.17));
+    }
+    node.add(kit.mesh(join(kit, brass), kit.mat(0xc79b4b, { flatShading: false, roughness: 0.35, metalness: 0.9 })));
+    // The plume, over the crown and down behind.
+    const feathers: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 22; i++) {
+      const t = i / 21;
+      const barb = new THREE.SphereGeometry(0.03, 8, 6).scale(0.4 + 0.25 * Math.sin(t * 3.1), 1.15, 0.8);
+      const a = -0.15 - t * 2.1;
+      feathers.push(barb.rotateX(a - 0.5).translate(0.008 * Math.sin(i * 2.4), 0.02 + Math.cos(a) * 0.2, Math.sin(a) * (0.2 + t * 0.03)));
+    }
+    const plume = kit.mesh(join(kit, feathers), kit.mat(c.accent, { flatShading: false, roughness: 0.95 }));
+    node.add(plume);
+    return { node, handNodes: [], animate: ({ time, speed }) => (plume.rotation.x = Math.sin(time * 7) * Math.min(0.05, 0.006 + speed * 0.006)) };
+  },
+  shield: (kit, c) => {
+    const node = new THREE.Group();
+    // A heater, bowed round the back: half red, half dark, a gold rim and a gold star.
+    const outline = (grow: number): THREE.Shape => {
+      const [w, h] = [0.17 + grow, 0.21 + grow];
+      const shape = new THREE.Shape();
+      shape.moveTo(-w, h * 0.86);
+      shape.quadraticCurveTo(0, h * 1.02, w, h * 0.86);
+      shape.bezierCurveTo(w * 1.02, 0, w * 0.75, -h * 0.65, 0, -h * 1.12);
+      shape.bezierCurveTo(-w * 0.75, -h * 0.65, -w * 1.02, 0, -w, h * 0.86);
+      return shape;
+    };
+    const bow = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
+      bend(g, (v) => (v.z -= (v.x * v.x) * 2.1));
+      return g;
+    };
+    const board = new THREE.Group();
+    board.position.set(0, 0.03, -0.135);
+    board.rotation.set(-0.08, Math.PI, 0.12);
+    const points = outline(0).getPoints(20);
+    // A fan of quads from the middle line outwards, so that it can bow.
+    const position: number[] = [];
+    const colour: number[] = [];
+    const index: number[] = [];
+    const [red, dark] = [new THREE.Color(c.main), new THREE.Color(0x15161c)];
+    const RINGS = 8;
+    points.forEach((p, i) => {
+      for (let k = 0; k <= RINGS; k++) {
+        const t = k / RINGS;
+        position.push(p.x * t, p.y * t, 0.012 * (1 - t * t));
+        colour.push(...((p.x > 0) === (p.y > 0.02) ? red : dark).toArray());
+        const at = i * (RINGS + 1) + k;
+        if (i < points.length - 1 && k < RINGS) index.push(at, at + RINGS + 1, at + 1, at + 1, at + RINGS + 1, at + RINGS + 2);
+      }
+    });
+    const field = new THREE.BufferGeometry();
+    field.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    field.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
+    field.setIndex(index);
+    board.add(kit.mesh(bow(kit.geo(field)), kit.mat(0xffffff, { flatShading: false, roughness: 0.45, vertexColors: true, side: THREE.DoubleSide })));
+    const gold = kit.mat(c.accent, { flatShading: false, roughness: 0.32, metalness: 0.9 });
+    const rim = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outline(0.002).getSpacedPoints(60).map((p) => new THREE.Vector3(p.x, p.y, 0))), 120, 0.009, 6);
+    const charge = new THREE.ExtrudeGeometry(star(0.078, 0.034), { depth: 0.008, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 2 }).translate(0, 0.03, 0.01);
+    const rivets = Array.from({ length: 12 }, (_, i) => {
+      const p = outline(-0.017).getPointAt((i + 0.5) / 12);
+      return new THREE.SphereGeometry(0.006, 6, 4).translate(p.x, p.y, 0.004);
+    });
+    board.add(kit.mesh(bow(join(kit, [rim, charge, ...rivets])), gold));
+    node.add(board);
+    return { node, handNodes: [] };
+  },
+  hardhat: (kit, c) => {
+    const node = new THREE.Group();
+    const plastic = kit.mat(c.main, { flatShading: false, roughness: 0.38, side: THREE.DoubleSide });
+    const shell = new THREE.LatheGeometry([[0.0001, 0.128], [0.06, 0.122], [0.11, 0.1], [0.148, 0.055], [0.162, 0.004], [0.166, -0.006]].map(([x, y]) => new THREE.Vector2(x, y)), 36);
+    bend(shell, (v) => (v.y += 0.011 * Math.exp(-((v.x / 0.016) ** 2)) * (v.y > 0.02 ? 1 : 0) + 0.006 * Math.exp(-(((Math.abs(v.x) - 0.055) / 0.01) ** 2)) * (v.y > 0.05 ? 1 : 0)));
+    const brim = new THREE.RingGeometry(0.16, 0.2, 40, 2).rotateX(-Math.PI / 2);
+    bend(brim, (v) => {
+      const out = (Math.hypot(v.x, v.z) - 0.16) / 0.04;
+      v.z += out * 0.035 * Math.max(0, v.z / 0.2);
+      v.y = -0.006 - out * 0.012;
+    });
+    const edge = new THREE.TorusGeometry(0.2, 0.004, 5, 44).rotateX(Math.PI / 2);
+    bend(edge, (v) => {
+      v.z += 0.035 * Math.max(0, v.z / 0.2);
+      v.y -= 0.018;
+    });
+    node.add(kit.mesh(join(kit, [shell, brim, edge]), plastic));
+    // Dust and a strap, a lamp in a rubber ring, and its light on the brim.
+    const black = kit.mat(0x16181b, { flatShading: false, roughness: 0.8 });
+    node.add(kit.mesh(join(kit, [new THREE.TorusGeometry(0.1605, 0.0065, 5, 40).scale(1, 1, 2.2).rotateX(Math.PI / 2 - 0.06).translate(0, 0.024, 0), new THREE.CylinderGeometry(0.041, 0.034, 0.04, 22).rotateX(Math.PI / 2 - 0.12).translate(0, 0.052, 0.163)]), black));
+    node.add(kit.mesh(kit.geo(new THREE.TorusGeometry(0.036, 0.006, 6, 22).rotateX(-0.12).translate(0, 0.055, 0.184)), kit.mat(0xb8bdc2, { flatShading: false, roughness: 0.25, metalness: 0.95 })));
+    const lens = kit.mat(c.accent, { flatShading: false, roughness: 0.15, emissive: new THREE.Color(c.accent), emissiveIntensity: 2.2 });
+    node.add(kit.mesh(kit.geo(new THREE.SphereGeometry(0.034, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1).rotateX(Math.PI / 2 - 0.12).translate(0, 0.055, 0.183)), lens));
+    return { node, handNodes: [] };
+  },
+  pickaxe: (kit, c) => {
+    const node = new THREE.Group();
+    const tool = new THREE.Group();
+    tool.position.set(0, 0.06, -0.11);
+    tool.rotation.set(0.06, 0, -0.62);
+    const handle = kit.geo(new THREE.CylinderGeometry(0.0125, 0.017, 0.66, 12, 14));
+    bend(handle, (v) => {
+      v.x *= 1.35;
+      v.z += 0.008 * Math.sin(v.y * 9);
+    });
+    tool.add(kit.mesh(handle, kit.mat(c.main, { flatShading: false, roughness: 0.75 })));
+    // The head: one curve of steel, square in section, to a point one side and a blade the other.
+    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-0.2, 0.245, 0), new THREE.Vector3(0, 0.36, 0), new THREE.Vector3(0.2, 0.245, 0));
+    const head = kit.geo(new THREE.CylinderGeometry(0.022, 0.022, 0.4, 4, 24).rotateZ(Math.PI / 2));
+    bend(head, (v) => {
+      const t = v.x / 0.4 + 0.5;
+      const middle = Math.max(0, 1 - Math.abs(t - 0.5) * 2);
+      const at = curve.getPoint(t);
+      const slim = 0.12 + 0.88 * middle ** 0.6;
+      const flat = t > 0.5 ? 0.5 + 0.9 * (t - 0.5) * 2 : slim;
+      v.set(at.x, at.y + v.y * slim, v.z * (t > 0.5 ? flat : slim));
+    });
+    tool.add(kit.mesh(head, kit.mat(0x8f979e, { flatShading: true, roughness: 0.38, metalness: 0.9 })));
+    tool.add(kit.mesh(kit.geo(new THREE.CylinderGeometry(0.026, 0.024, 0.05, 12).translate(0, 0.302, 0)), kit.mat(0x4a4f55, { flatShading: false, roughness: 0.5, metalness: 0.85 })));
+    node.add(tool);
+    // The find: opal in a broken piece of brown rock, tied on with string.
+    const rock = kit.geo(new THREE.IcosahedronGeometry(0.085, 2));
+    bend(rock, (v) => v.multiplyScalar(1 + 0.12 * Math.sin(v.x * 60) * Math.cos(v.y * 47 + v.z * 31)).multiply(new THREE.Vector3(1.05, 0.85, 0.7)));
+    node.add(kit.mesh(rock, kit.mat(0x59402c, { roughness: 1 }), 0.05, -0.05, -0.13));
+    const gem = kit.geo(new THREE.IcosahedronGeometry(0.056, 2).toNonIndexed());
+    const [at, hue] = [gem.getAttribute('position'), new THREE.Color()];
+    const colours: number[] = [];
+    for (let i = 0; i < at.count; i += 3) {
+      hue.setHSL((0.42 + 0.33 * Math.sin(at.getX(i) * 70 + at.getY(i) * 43) + (i % 9) * 0.012) % 1, 0.75, 0.55);
+      for (let k = 0; k < 3; k++) colours.push(hue.r, hue.g, hue.b);
+    }
+    gem.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+    const fire = kit.mat(0xffffff, { roughness: 0.06, vertexColors: true, emissive: new THREE.Color(c.accent), emissiveIntensity: 0.16 });
+    const opal = kit.mesh(gem, fire, 0.055, -0.045, -0.172);
+    opal.scale.set(1.1, 0.8, 0.45);
+    node.add(opal);
+    return { node, handNodes: [], animate: ({ time }) => (fire.emissiveIntensity = 0.16 + 0.1 * Math.sin(time * 1.8)) };
+  },
+  garland: (kit, c) => {
+    const node = new THREE.Group();
+    const green = kit.mat(c.main, { flatShading: false, roughness: 0.8, side: THREE.DoubleSide });
+    const stems: THREE.BufferGeometry[] = [0, 2.1, 4.2].map((phase) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 30 }, (_, i) => {
+      const a = (i / 30) * Math.PI * 2;
+      const r = 0.158 + 0.007 * Math.cos(a * 9 + phase);
+      return new THREE.Vector3(Math.sin(a) * r, 0.018 + 0.007 * Math.sin(a * 9 + phase), Math.cos(a) * r);
+    }), true), 90, 0.0032, 5, true));
+    const out = new THREE.Matrix4();
+    for (let i = 0; i < 34; i++) {
+      const a = i * 2.399;
+      const leaf = new THREE.PlaneGeometry(0.022, 0.05, 2, 4).translate(0, 0.025, 0);
+      bend(leaf, (v) => {
+        v.x *= Math.sin(Math.min(1, v.y / 0.05 + 0.08) * Math.PI) ** 0.7;
+        v.z += 0.012 * (v.y / 0.05) ** 2 + Math.abs(v.x) * 0.35;
+      });
+      stems.push(leaf.rotateZ(Math.sin(i * 1.7) * 1.2).rotateX(0.35 + 0.35 * Math.sin(i * 2.9)).applyMatrix4(out.makeRotationY(a).setPosition(Math.sin(a) * 0.165, 0.016, Math.cos(a) * 0.165)));
+    }
+    node.add(kit.mesh(join(kit, stems), green));
+    // Flowers of three sizes, every petal cupped, the biggest over the brow.
+    const petals: THREE.BufferGeometry[] = [];
+    const hearts: THREE.BufferGeometry[] = [];
+    const kinds = [new THREE.Color(c.accent), new THREE.Color(0xfff6ea), new THREE.Color(0xf2c14e), new THREE.Color(0xb487d9)];
+    for (let i = 0; i < 15; i++) {
+      const a = (i / 15) * Math.PI * 2;
+      const size = 0.024 + 0.014 * Math.max(0, Math.cos(a)) + 0.005 * ((i * 0.618) % 1);
+      const hue = kinds[(i * 7) % 4]!;
+      const place = out.makeRotationY(a).multiply(new THREE.Matrix4().makeRotationX(-0.35)).setPosition(Math.sin(a) * 0.172, 0.022 + 0.008 * Math.sin(i * 2.3), Math.cos(a) * 0.172).clone();
+      for (const [count, scale, tilt] of [[6, 1, 0.25], [5, 0.66, 0.75]] as const) {
+        for (let k = 0; k < count; k++) {
+          const petal = new THREE.SphereGeometry(1, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(size * 0.42 * scale, size * 0.16, size * 0.62 * scale).rotateX(Math.PI / 2).translate(0, size * 0.6 * scale, 0).rotateX(tilt).rotateZ(((k + scale) / count) * Math.PI * 2);
+          const shades = hue.clone().multiplyScalar(0.8 + 0.2 * scale);
+          petal.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: petal.getAttribute('position').count }, () => shades.toArray()).flat(), 3));
+          petals.push(petal.applyMatrix4(place));
+        }
+      }
+      hearts.push(new THREE.SphereGeometry(size * 0.24, 8, 6).translate(0, 0, size * 0.22).applyMatrix4(place));
+    }
+    node.add(kit.mesh(join(kit, petals), kit.mat(0xffffff, { flatShading: false, roughness: 0.75, vertexColors: true, side: THREE.DoubleSide })), kit.mesh(join(kit, hearts), kit.mat(0xe0a21c, { flatShading: false, roughness: 0.9 })));
+    return { node, handNodes: [] };
+  },
+  butterflies: (kit, c) => flock(kit, [c.main, c.accent, 0xf2f2f2, 0xb45be0], 9, wing(kit, [[0, 0.004], [0.02, 0.05], [0.062, 0.062], [0.07, 0.03], [0.045, 0.002], [0.056, -0.022], [0.038, -0.05], [0.012, -0.03], [0, -0.008]], 0.62), { flap: 11, reach: 0.55, high: 0.35, size: 1, drift: 0.5 }),
+  bats: (kit, c) => flock(kit, [c.main, c.accent], 8, wing(kit, [[0, 0.012], [0.03, 0.03], [0.05, 0.045], [0.09, 0.034], [0.128, 0.002], [0.1, -0.004], [0.088, -0.026], [0.066, -0.01], [0.05, -0.034], [0.03, -0.014], [0, -0.022]], 1), { flap: 15, reach: 0.62, high: 0.62, size: 1.15, drift: 1.1 }),
+  guitar: (kit, c) => {
+    const node = new THREE.Group();
+    const body = new THREE.Group();
+    body.position.set(0.02, 0.02, -0.12);
+    body.rotation.set(0.08, Math.PI, 0.6);
+    node.add(body);
+    const slab = new THREE.Shape();
+    slab.moveTo(0.028, 0.075);
+    slab.bezierCurveTo(0.03, 0.12, 0.052, 0.16, 0.088, 0.15);
+    slab.bezierCurveTo(0.1, 0.12, 0.075, 0.07, 0.092, 0.03);
+    slab.bezierCurveTo(0.105, -0.01, 0.14, -0.05, 0.12, -0.12);
+    slab.bezierCurveTo(0.1, -0.185, -0.1, -0.185, -0.12, -0.12);
+    slab.bezierCurveTo(-0.14, -0.05, -0.105, 0, -0.092, 0.04);
+    slab.bezierCurveTo(-0.08, 0.09, -0.12, 0.14, -0.105, 0.175);
+    slab.bezierCurveTo(-0.07, 0.185, -0.035, 0.13, -0.028, 0.075);
+    slab.closePath();
+    const wood = kit.geo(new THREE.ExtrudeGeometry(slab, { depth: 0.026, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.007, bevelSegments: 4, curveSegments: 14 }));
+    body.add(kit.mesh(wood, kit.mat(c.main, { flatShading: false, roughness: 0.14, metalness: 0.1 }), 0, 0, -0.013));
+    const guard = new THREE.Shape();
+    guard.moveTo(-0.028, 0.07);
+    guard.bezierCurveTo(-0.07, 0.09, -0.085, 0.03, -0.07, -0.01);
+    guard.bezierCurveTo(-0.08, -0.08, -0.03, -0.1, 0.06, -0.12);
+    guard.bezierCurveTo(0.1, -0.09, 0.08, -0.03, 0.062, 0.02);
+    guard.bezierCurveTo(0.06, 0.05, 0.04, 0.07, 0.028, 0.07);
+    guard.closePath();
+    const cream: THREE.BufferGeometry[] = [new THREE.ExtrudeGeometry(guard, { depth: 0.003, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, 0.02)];
+    for (const y of [0.045, 0.0, -0.05]) cream.push(new THREE.BoxGeometry(0.064, 0.014, 0.008).translate(0, y, 0.026));
+    body.add(kit.mesh(join(kit, cream), kit.mat(c.accent, { flatShading: false, roughness: 0.4 })));
+    const maple = kit.mat(0xb98a4e, { flatShading: false, roughness: 0.35 });
+    const head = new THREE.Shape([[-0.02, 0], [0.02, 0], [0.026, 0.03], [0.036, 0.1], [0.01, 0.118], [-0.022, 0.09], [-0.026, 0.04]].map(([x, y]) => new THREE.Vector2(x, y)));
+    body.add(kit.mesh(join(kit, [new THREE.BoxGeometry(0.042, 0.4, 0.018).translate(0, 0.26, 0.018), new THREE.ExtrudeGeometry(head, { depth: 0.014, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.002, bevelSegments: 2 }).translate(0, 0.46, 0.006)]), maple));
+    body.add(kit.mesh(kit.geo(new THREE.BoxGeometry(0.04, 0.39, 0.004).translate(0, 0.262, 0.0285)), kit.mat(0x2c1a12, { roughness: 0.5 })));
+    const metal: THREE.BufferGeometry[] = [new THREE.BoxGeometry(0.07, 0.026, 0.012).translate(0, -0.092, 0.027)];
+    for (let i = 0; i < 6; i++) {
+      metal.push(new THREE.BoxGeometry(0.0011, 0.57, 0.0011).translate(-0.0145 + i * 0.0058, 0.193, 0.035));
+      metal.push(new THREE.CylinderGeometry(0.0045, 0.0045, 0.022, 8).rotateZ(Math.PI / 2).translate(-0.036, 0.478 + i * 0.0125, 0.013));
+    }
+    for (let i = 0; i < 18; i++) metal.push(new THREE.BoxGeometry(0.04, 0.0016, 0.0022).translate(0, 0.45 - 0.42 * (1 - 0.944 ** i) * 1.0, 0.0312));
+    for (const [x, y] of [[0.075, -0.075], [0.09, -0.105], [0.072, -0.125]] as const) metal.push(new THREE.CylinderGeometry(0.009, 0.0105, 0.012, 12).rotateX(Math.PI / 2).translate(x, y, 0.028));
+    body.add(kit.mesh(join(kit, metal), kit.mat(0xc9cdd2, { flatShading: false, roughness: 0.22, metalness: 0.95 })));
+    return { node, handNodes: [] };
+  },
+  notes: (kit, c) => {
+    const node = new THREE.Group();
+    const [COUNT, LIFE] = [16, 2];
+    const history = new TrailHistory(COUNT, 0.42, LIFE);
+    const head = (x: number, y: number): THREE.BufferGeometry => new THREE.SphereGeometry(0.034, 12, 8).scale(1.25, 0.85, 0.5).rotateZ(0.4).translate(x, y, 0);
+    const stem = (x: number): THREE.BufferGeometry => new THREE.BoxGeometry(0.01, 0.15, 0.012).translate(x + 0.036, 0.075, 0);
+    const pair = join(kit, [head(-0.05, 0), head(0.05, 0.012), stem(-0.05), stem(0.05), new THREE.BoxGeometry(0.11, 0.026, 0.013).rotateZ(0.08).translate(0.036, 0.15, 0)]);
+    const flag = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0.036, 0.15, 0), new THREE.Vector3(0.085, 0.11, 0), new THREE.Vector3(0.07, 0.06, 0)), 10, 0.008, 5);
+    const single = join(kit, [head(0, 0), stem(0), flag]);
+    const paint = kit.mat(0xffffff, { flatShading: false, roughness: 0.3, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.12 });
+    const hues = [new THREE.Color(c.main), new THREE.Color(c.accent), new THREE.Color(0xffd23f)];
+    const kinds = [pair, single].map((g, kind) => {
+      const mesh = new THREE.InstancedMesh(g, paint, COUNT);
+      mesh.frustumCulled = false;
+      for (let i = 0; i < COUNT; i++) mesh.setColorAt(i, hues[(i + kind) % 3]!);
+      node.add(mesh);
+      return mesh;
+    });
+    const [place, turn, spin, at, one, local] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Euler(), new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3()];
+    return {
+      node,
+      handNodes: [],
+      animate: ({ origin, dt, speed }) => {
+        history.step(origin, dt, speed > 1.2);
+        node.updateWorldMatrix(true, false);
+        const used = [0, 0];
+        for (const point of history.points) {
+          const life = point.age / LIFE;
+          // A place of its own for each note, so it keeps its kind, its bob and its turn.
+          const s = point.position.x * 23.1 + point.position.z * 41.7;
+          const kind = Math.floor(Math.abs(s)) % 2;
+          toLocal(node, point.position, local);
+          place.set(local.x + Math.sin(s) * 0.16, local.y + 0.28 + 0.45 * life + 0.05 * Math.sin(s + life * 14), local.z);
+          turn.setFromEuler(spin.set(0, s + life * 2.4, Math.sin(s + life * 9) * 0.25));
+          kinds[kind]!.setMatrixAt(used[kind]!++, at.compose(place, turn, one.setScalar(1.15 * Math.min(1, life * 10, (1 - life) * 4))));
+        }
+        kinds.forEach((mesh, i) => {
+          mesh.count = used[i]!;
+          mesh.instanceMatrix.needsUpdate = true;
+        });
+      },
+    };
+  },
+  pumpkin: (kit, c) => {
+    const node = new THREE.Group();
+    const [R, UP] = [0.17, 0.085];
+    const rib = (a: number): number => 1 - 0.09 * Math.abs(Math.cos(a * 5)) ** 5;
+    const flesh = new THREE.SphereGeometry(R, 60, 22, 0, Math.PI * 2, 0, Math.PI * 0.72);
+    bend(flesh, (v) => {
+      const a = Math.atan2(v.x, v.z);
+      const top = Math.max(0, v.y / R);
+      v.multiplyScalar(rib(a));
+      v.y = v.y * 0.82 - 0.05 * top ** 6 + UP;
+    });
+    node.add(kit.mesh(kit.geo(flesh), kit.mat(c.main, { flatShading: false, roughness: 0.5, side: THREE.DoubleSide })));
+    // The face: cut through to the candle.
+    const lit = kit.mat(0x2a1000, { flatShading: false, emissive: new THREE.Color(c.accent), emissiveIntensity: 2 });
+    const cuts = [
+      [[-0.09, 0.03], [-0.03, 0.03], [-0.052, 0.075]],
+      [[0.03, 0.03], [0.09, 0.03], [0.052, 0.075]],
+      [[-0.014, 0.008], [0.014, 0.008], [0, 0.03]],
+      [[-0.1, 0.002], [-0.066, -0.02], [-0.05, -0.008], [-0.036, -0.03], [0.036, -0.03], [0.05, -0.008], [0.066, -0.02], [0.1, 0.002], [0.058, -0.052], [0.022, -0.06], [0.014, -0.046], [-0.014, -0.046], [-0.022, -0.06], [-0.058, -0.052]],
+    ].map((points) => {
+      // Small triangles, so that it lies on the round of the pumpkin and is not a chord through it.
+      const g = new TessellateModifier(0.012, 5).modify(new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y! * 1.15)))));
+      bend(g, (v) => {
+        const a = Math.asin(Math.max(-1, Math.min(1, v.x / R)));
+        const up = v.y / (0.82 * rib(a));
+        const r = Math.sqrt(Math.max(0, R * R - up * up)) * rib(a) + 0.004;
+        v.set(Math.sin(a) * r, v.y + UP, Math.cos(a) * r);
+      });
+      return g;
+    });
+    node.add(kit.mesh(join(kit, cuts), lit));
+    const stalk = new THREE.CylinderGeometry(0.013, 0.028, 0.075, 7, 5);
+    bend(stalk, (v) => {
+      v.x += 0.35 * (v.y + 0.037) ** 2 * 10;
+      v.y += UP + 0.12;
+    });
+    node.add(kit.mesh(kit.geo(stalk), kit.mat(0x56652c, { roughness: 0.95 })));
+    return { node, handNodes: [], animate: ({ time }) => (lit.emissiveIntensity = 1.7 + 0.35 * Math.sin(time * 9) + 0.25 * Math.sin(time * 23.7)) };
+  },
+  beanie: (kit, c) => {
+    const node = new THREE.Group();
+    // Knitted: ribs up and down, and rows across them, with two bands of the other wool.
+    const [U, V] = [120, 26];
+    const position: number[] = [];
+    const colour: number[] = [];
+    const index: number[] = [];
+    const [wool, pale] = [new THREE.Color(c.main), new THREE.Color(c.accent)];
+    for (let i = 0; i <= U; i++) {
+      const a = (i / U) * Math.PI * 2;
+      for (let k = 0; k <= V; k++) {
+        const t = k / V;
+        const cuff = t < 0.24;
+        const up = cuff ? t * 0.21 - 0.02 : (t - 0.24) / 0.76;
+        const y = cuff ? up : 0.022 + 0.165 * Math.sin(up * Math.PI * 0.5);
+        const r = cuff ? 0.172 : 0.164 * Math.cos(up * Math.PI * 0.5) ** 0.62;
+        const knit = 1 + (cuff ? 0.022 : 0.016) * Math.cos(a * 30) + 0.008 * Math.cos(t * V * Math.PI);
+        position.push(Math.sin(a) * r * knit, y, Math.cos(a) * r * knit);
+        const band = !cuff && [10, 11, 16, 17].includes(k);
+        colour.push(...(cuff || band ? pale : wool).clone().multiplyScalar(0.84 + 0.16 * Math.cos(a * 30)).toArray());
+        if (i < U && k < V) {
+          const at = i * (V + 1) + k;
+          index.push(at, at + V + 1, at + 1, at + 1, at + V + 1, at + V + 2);
+        }
+      }
+    }
+    const cap = kit.geo(new THREE.BufferGeometry());
+    cap.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    cap.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
+    cap.setIndex(index);
+    cap.computeVertexNormals();
+    node.add(kit.mesh(cap, kit.mat(0xffffff, { flatShading: false, roughness: 1, vertexColors: true, side: THREE.DoubleSide })));
+    const strands: THREE.BufferGeometry[] = [new THREE.IcosahedronGeometry(0.036, 1)];
+    for (let i = 0; i < 130; i++) {
+      const y = 1 - ((i + 0.5) / 130) * 2;
+      const a = i * 2.39996;
+      const out = new THREE.Vector3(Math.sin(a) * Math.sqrt(1 - y * y), y, Math.cos(a) * Math.sqrt(1 - y * y));
+      strands.push(new THREE.ConeGeometry(0.0075, 0.03, 4).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), out)).translate(out.x * 0.045, out.y * 0.045, out.z * 0.045));
+    }
+    const bobble = kit.mesh(join(kit, strands), kit.mat(c.accent, { roughness: 1 }), 0, 0.21, 0);
+    node.add(bobble);
+    return { node, handNodes: [], animate: ({ time, speed }) => bobble.rotation.set(Math.sin(time * 8) * Math.min(0.3, speed * 0.04), 0, Math.cos(time * 6.3) * Math.min(0.2, speed * 0.03)) };
+  },
   propeller: (kit, c) => {
     const node = new THREE.Group();
     const knit = kit.mat(c.main);

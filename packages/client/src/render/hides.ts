@@ -66,7 +66,7 @@ type Paint = (at: Place, face: Face, c: Coat, extra: { fur: number; bare: number
 export type Glow = 'aurora' | 'magma' | 'nebula';
 
 /** Patterns drawn on the skin rather than painted at its points (`coat.ts`). */
-export type Marks = 'quoll' | 'numbat' | 'neon';
+export type Marks = 'quoll' | 'numbat' | 'neon' | 'bones' | 'snow';
 
 export interface Fur {
   /** Back, flank and belly before the marks. The hands and the stand-in body wear these. */
@@ -337,6 +337,30 @@ export const FURS: Readonly<Record<string, Fur>> = {
     marks: 'neon',
     paint({ p, n, bone }, face, c) {
       if (p.y > face.eyes.y + 0.1) c.over(0x3f8cff, bone('head') * ramp(n.z, 0.3, 0.7) * 0.9);
+    },
+  },
+  bones: {
+    ground: [0x08080b, 0x0c0c11, 0x101017],
+    length: 0.01,
+    iris: 0xff5a1f,
+    marks: 'bones',
+    paint({ p, bone }, { eyes, nose }, c) {
+      // A skull, with dark round the eyes and the nose and under the cheekbone.
+      const head = bone('head', 'jaw') * ramp(p.y, eyes.y + 0.1, eyes.y + 0.07) * ramp(p.z, eyes.z - 0.16, eyes.z - 0.1);
+      const socket = Math.hypot(Math.abs(p.x) - Math.abs(eyes.x), (p.y - eyes.y) * 0.9, (p.z - eyes.z) * 0.9);
+      c.over(0xe2d8bf, head * ramp(socket, 0.045, 0.07) * (1 - near(p, nose, 0.045)));
+      c.over(0x0a0a0d, bone('jaw') * ramp(p.y, nose.y - 0.03, nose.y - 0.045) * ramp(p.y, nose.y - 0.075, nose.y - 0.055));
+    },
+  },
+  snow: {
+    ground: [0xb9bcc4, 0xd4d6da, 0xf4f3ef],
+    length: 0.026,
+    iris: 0x9fc7d8,
+    marks: 'snow',
+    paint(at, face, c) {
+      const { p, bone } = at;
+      points(at, c, 0xc9ccd2, 0x6a6c74, 0xf4f3ef, 0x8d8f97);
+      c.over(0xf7f6f2, bone('head', 'jaw') * near(p, face.nose, 0.13) * 0.8);
     },
   },
   midnight: {

@@ -26,7 +26,7 @@ const VIEWS = {
   trail: { cam: [2.5, 1.55, 1.75], at: [0, 1.0, -0.5], fov: 52, t: 2, speed: 5 },
 };
 /** Fireflies are for the night; it is asked for last, as every picture after it would be in the dark too. */
-const EXTRA = { pass_champion: VIEWS.back, pass_lights: { sky: 'night', wait: 4000 } };
+const EXTRA = { pass_champion: VIEWS.back, pass_knight: VIEWS.back, pass_miner: VIEWS.back, pass_lights: { sky: 'night', wait: 4000 } };
 const shots = items.map((item) => {
   const ids = item.kind === 'pass' ? getPass(item.grants[0].slice(5)).gives() : item.grants;
   const wear = DRESSED[item.id] ?? Object.fromEntries(ids.map((id) => [getCosmetic(id).slot, id]));

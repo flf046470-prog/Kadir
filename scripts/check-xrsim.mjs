@@ -132,7 +132,57 @@ async function holdUntil(page, press, release, test, ms = 4000) {
   return last && test(last) ? last : null;
 }
 
+/** Points at the rows of a headset's panel with the emulated head. */
+function pointer(page) {
+  // The page draws a frame or two a second, and what the ray is on is only known once one is drawn.
+  const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return {
+    /** Face the panel and tilt down its rows, a frame at a time, until the ray is on the one asked for. */
+    aimAt: (id) =>
+      page.evaluate(async (id) => {
+        for (let pitch = 0.35; pitch > -0.75; pitch -= 0.025) {
+          Object.assign(window.__kcXrSim, { yaw: 0, pitch });
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          if (window.__kcVr?.()?.hovered === id) return true;
+        }
+        return false;
+      }, id),
+    async pull() {
+      await page.mouse.down();
+      await wait(250);
+      await frame();
+      await page.mouse.up();
+      await frame();
+    },
+  };
+}
+
 try {
+  // ── 0. The opal shop ──────────────────────────────────────────────────────────────────────────
+  // Before any round: the first panel, the shop, a page of it, a costume, bought and worn. A headset
+  // has no other way to it.
+  {
+    const { page, context } = await openGame('shop', '?xrsim');
+    await page.locator('button', { hasText: 'Enter VR' }).first().click();
+    await page.waitForFunction(() => window.__kcVr?.()?.menu === true, null, { timeout: 30000 }).catch(() => undefined);
+    await page.locator('canvas').first().click({ position: { x: 640, y: 360 } });
+    const { aimAt, pull } = pointer(page);
+    const way = [];
+    for (const id of ['shop', 'page:costumes', 'item:costume_patrol']) {
+      if (!(await aimAt(id))) break;
+      await pull();
+      way.push(id);
+    }
+    const buy = way.length === 3 && (await aimAt('buy:costume_patrol'));
+    check('the opal shop is reached and a costume chosen by pointing', buy, `${way.join(' → ')}${buy ? '' : ` ✗ ${JSON.stringify(await page.evaluate(() => window.__kcVr?.()))}`}`);
+    if (shots) await page.screenshot({ path: `${shots}/vr-shop.png` });
+    if (buy) {
+      await pull();
+      await wait(800);
+      check('…and is theirs to wear once bought', await aimAt('wear:costume_patrol'));
+    }
+    await context.close();
+  }
   // ── 1. The simulator ──────────────────────────────────────────────────────────────────────────
   {
     // Assisted movement, so the sticks and the hop are live; arms-first takes both away by design.
@@ -368,32 +418,7 @@ try {
     check('a round that ends shows a results panel in the headset', Boolean(ended?.results), JSON.stringify(ended));
     check('…and the wrist HUD steps aside for it', ended?.wrist?.visible === false);
     // Aim at "Play again" as a player would: face the panel, then tilt down the rows.
-    let mouseY = 360;
-    /** Face the panel, then tilt down its rows until the ray is on the one asked for, and pull the trigger. */
-    const aimAt = async (id) => {
-      for (let i = 0; i < 6; i++) {
-        const yaw = await page.evaluate(() => window.__kcXrSim.yaw);
-        if (Math.abs(yaw) < 0.02) break;
-        const dx = Math.round(yaw / 0.0025);
-        for (let k = 1; k <= 10; k++) await page.mouse.move(mouseX + (dx * k) / 10, mouseY);
-        mouseX += dx;
-        await wait(200);
-      }
-      for (let step = 0; step < 90; step++) {
-        const pitch = await page.evaluate(() => window.__kcXrSim.pitch);
-        // Start a little above level and walk down a row at a time.
-        mouseY += step === 0 ? Math.round((pitch - 0.35) / 0.0025) : 6;
-        await page.mouse.move(mouseX, mouseY);
-        await wait(150);
-        if ((await vr())?.hovered === id) return true;
-      }
-      return false;
-    };
-    const pull = async () => {
-      await page.mouse.down();
-      await wait(250);
-      await page.mouse.up();
-    };
+    const { aimAt, pull } = pointer(page);
     const aimed = await aimAt('again');
     check('the controller ray can point at "Play again"', aimed, aimed ? '' : JSON.stringify(await vr()));
     if (aimed) {
@@ -401,23 +426,6 @@ try {
       await page.waitForFunction(() => window.__kcVr?.()?.results === false, null, { timeout: 30000 }).catch(() => undefined);
       const again = await vr();
       check('pulling the trigger on it starts the next round, with the wrist HUD back', again?.results === false && again?.wrist?.visible === true, JSON.stringify(again));
-    }
-    // The opal shop, from the results to a thing on the shelf: a headset has no other shop than this panel.
-    await page.evaluate(() => window.__kcEndRound?.());
-    await page.waitForFunction(() => window.__kcVr?.()?.results === true, null, { timeout: 30000 }).catch(() => undefined);
-    const way = [];
-    for (const id of ['menu', 'shop', 'page:costumes', 'item:costume_patrol']) {
-      if (!(await aimAt(id))) break;
-      await pull();
-      await wait(600);
-      way.push(id);
-    }
-    const buy = await aimAt('buy:costume_patrol');
-    check('the opal shop can be reached and a costume bought by pointing', way.length === 4 && buy, `${way.join(' → ')}${buy ? ' → buy' : ` ✗ ${JSON.stringify(await vr())}`}`);
-    if (shots) await page.screenshot({ path: `${shots}/vr-shop.png` });
-    if (buy) {
-      await pull();
-      check('…and then worn', await aimAt('wear:costume_patrol'));
     }
     await page.evaluate(() => window.__kcXrSim.reset());
 
