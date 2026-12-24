@@ -186,7 +186,7 @@ const RECIPES: Record<string, Recipe> = {
       return 0.062 + (Math.round(t) % 2 === 0 ? 0.105 : 0.062) * (1 - near) ** 1.9;
     };
     // Sheet gold with a thickness, leaning out as it rises, and beaten: no two places quite level.
-    const ROUND = POINTS * 12;
+    const ROUND = POINTS * 10;
     const position: number[] = [];
     const index: number[] = [];
     const beaten = (i: number, k: number): number => 0.0011 * Math.sin(i * 2.4 + k * 1.7) * Math.cos(i * 0.9 - k * 2.3);
@@ -214,7 +214,7 @@ const RECIPES: Record<string, Recipe> = {
     // Everything of one metal or one stone is one mesh: a crown is five draw calls, not forty.
     const rims: THREE.BufferGeometry[] = [];
     for (const [y, tube] of [[0.006, 0.0062], [0.054, 0.0046]] as const) {
-      rims.push(new THREE.TorusGeometry(RADIUS + y * 0.16 + 0.002, tube, 7, 56).rotateX(Math.PI / 2).translate(0, y, 0));
+      rims.push(new THREE.TorusGeometry(RADIUS + y * 0.16 + 0.002, tube, 5, 40).rotateX(Math.PI / 2).translate(0, y, 0));
     }
     const beads: THREE.BufferGeometry[] = [];
     const stones: THREE.BufferGeometry[] = [];
@@ -235,16 +235,16 @@ const RECIPES: Record<string, Recipe> = {
       cut.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: cut.getAttribute('position').count }, () => hue.toArray()).flat(), 3));
       stones.push(cut);
       // The bezel that holds it, and four claws over its edge.
-      rims.push(place(new THREE.TorusGeometry(size * 1.06, 0.0026, 6, 16).rotateX(Math.PI / 2).scale(1, 1, tall ? 1.25 : 1), a, 0.031, at));
+      rims.push(place(new THREE.TorusGeometry(size * 1.06, 0.0026, 4, 12).rotateX(Math.PI / 2).scale(1, 1, tall ? 1.25 : 1), a, 0.031, at));
       const top = 0.004 + height(a);
-      beads.push(new THREE.SphereGeometry(tall ? 0.0105 : 0.0078, 12, 9).translate(Math.sin(a) * (RADIUS + top * 0.16 + top * top * 0.5 - 0.002), top + 0.004, Math.cos(a) * (RADIUS + top * 0.16 + top * top * 0.5 - 0.002)));
+      beads.push(new THREE.SphereGeometry(tall ? 0.0105 : 0.0078, 9, 6).translate(Math.sin(a) * (RADIUS + top * 0.16 + top * top * 0.5 - 0.002), top + 0.004, Math.cos(a) * (RADIUS + top * 0.16 + top * top * 0.5 - 0.002)));
       for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
         const b = a + (dx * size * 0.78) / at;
-        rims.push(new THREE.SphereGeometry(0.0026, 6, 4).translate(Math.sin(b) * (at + 0.0035), 0.031 + dy * size * 0.86, Math.cos(b) * (at + 0.0035)));
+        rims.push(new THREE.SphereGeometry(0.0026, 4, 3).translate(Math.sin(b) * (at + 0.0035), 0.031 + dy * size * 0.86, Math.cos(b) * (at + 0.0035)));
       }
       for (let k = 1; k < 6; k++) {
         const b = a + ((k / 6) * Math.PI * 2) / POINTS;
-        if (Math.abs(k - 3) < 2) beads.push(new THREE.SphereGeometry(0.0034, 7, 5).translate(Math.sin(b) * (RADIUS + 0.0075), 0.031, Math.cos(b) * (RADIUS + 0.0075)));
+        if (Math.abs(k - 3) < 2) beads.push(new THREE.SphereGeometry(0.0034, 5, 3).translate(Math.sin(b) * (RADIUS + 0.0075), 0.031, Math.cos(b) * (RADIUS + 0.0075)));
       }
     }
     const merged = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => {
@@ -261,7 +261,7 @@ const RECIPES: Record<string, Recipe> = {
       kit.mesh(gems, kit.mat(0xffffff, { roughness: 0.05, vertexColors: true, envMapIntensity: 1.3 })),
     );
     // The velvet cap inside it, dark and matt, so it is worn and not a ring to look down through.
-    const velvet = kit.mesh(kit.geo(new THREE.SphereGeometry(RADIUS - 0.004, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2)), kit.mat(0x4a0d16, { roughness: 1, flatShading: false }), 0, 0.004, 0);
+    const velvet = kit.mesh(kit.geo(new THREE.SphereGeometry(RADIUS - 0.008, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2)), kit.mat(0x4a0d16, { roughness: 1, flatShading: false }), 0, 0.004, 0);
     velvet.scale.y = 0.42;
     node.add(velvet);
     return { node, handNodes: [] };
