@@ -183,16 +183,20 @@ describe('a VR grab', () => {
     expect(6 - player.position.y, 'held in the air by a wall the hands never touched').toBeGreaterThan(5);
   });
 
-  it('still hangs from a fist that closes on the wall', () => {
+  it('hangs from a fist pressed to the wall, and not because it is closed', () => {
     const set = headset();
     for (const pad of set.pads) setButton(pad, SQUEEZE, 1);
     const player = createPlayerState({ id: 'vr', position: vec3(WALL_FACE - 0.8, 6, 0) });
     const onTheWall: [number, number, number][] = [
-      [-0.25, 1.2, 0.78],
-      [0.25, 1.2, 0.78],
+      [-0.25, 1.2, 0.83],
+      [0.25, 1.2, 0.83],
     ];
+    run(set, player, FISTS, DEFAULT_SETTINGS, 1);
     const { anchored } = run(set, player, onTheWall, DEFAULT_SETTINGS, 120);
-    expect(anchored).toBe(120);
+    expect(anchored).toBeGreaterThanOrEqual(119);
+    // The same fists 2 cm short of it hold nothing.
+    const short = createPlayerState({ id: 'vr', position: vec3(WALL_FACE - 0.8, 6, 0) });
+    expect(run(set, short, onTheWall.map(([x, y]) => [x, y, 0.78]), DEFAULT_SETTINGS, 60).anchored).toBe(0);
     expect(Math.abs(6 - player.position.y)).toBeLessThan(0.2);
   });
 

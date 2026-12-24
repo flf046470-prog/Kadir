@@ -15,17 +15,14 @@ import { handStep } from './swim.js';
  *
  * A hand is solid. Put on something, it stays where it was put while the arm goes on moving, and
  * the body goes the other way — which is all there is to running, climbing, vaulting and stopping.
- * There are two holds, and they differ in one thing:
+ * There is no button in it and nothing to squeeze: a hand takes hold of whatever it touches, open or
+ * shut, and is off it when the arm lifts it off.
  *
- * - An **open palm pushes**. It takes hold of anything it touches, without a button, and carries the
- *   arm's motion along the surface and into it; lifted off, it is off. Nobody can hang from one.
- * - A **closed hand grips** what can be climbed, from a little way off, and pulls every way until it
- *   is opened.
- *
- * Every hold used to be a grip: a hand moved nobody unless it was squeezed shut within reach of
- * something, which is not how Gorilla Tag is played and not what a hand on the ground does.
- * Measured with a person's arms (`human.test.ts`), an open hand moved the player 0.00 m/s at any
- * height, however hard they pushed.
+ * A palm only ever pushes. Nothing sticks to it and it draws nobody in: on a wall that can be climbed
+ * it holds for as long as the player presses it there, and not a centimetre after. So a wall is climbed
+ * with the arms and with nothing else: reach up, press, pull down, and have the other hand on before
+ * this one comes off. What makes that possible is that the first few centimetres of pressing are not
+ * a shove (`PRESS`): a wall that pushed back at every touch put the climber out of reach of it.
  */
 
 export interface HandContext {
@@ -50,8 +47,8 @@ const SKIM_SPEED = 1.5;
 const DUG_IN = 0.8;
 /** A hand found deeper than this inside something did not arrive there by moving. */
 const TOO_DEEP = 0.3;
-/** A walkable face no higher than this over the feet is the ground being run on: pushed, never gripped. */
-const GROUND_BAND = 0.5;
+/** How far into a climbable wall a palm is pressed before it pushes the body off it, m. */
+const PRESS = 0.08;
 /** The friction under which a palm slides. Ice (0.35) and water (0.3) are under it; nothing else is. */
 const HOLDS = 0.6;
 /** How hard a sliding palm drags the body, in m/s² for a friction of 1: about three strokes to a run on ice. */
@@ -82,13 +79,10 @@ export function updateHandHolds(player: PlayerState, ctx: HandContext, prevYaw: 
       continue;
     }
     if (rewound && hand.anchored) resumeHold(player, ctx, hand);
-    if (hand.anchored) {
-      if (hand.open) keepPalm(player, ctx, i, prevYaw);
-      else keepGrip(player, ctx, i);
-    }
+    if (hand.anchored) keepPalm(player, ctx, hand, prevYaw);
     // Being frozen takes a player's hands off the world as well as their feet: `updateHandPoses`
     // has already opened them.
-    if (!hand.anchored && player.gadgets.frozen <= 0 && !takeGrip(player, ctx, i, prevYaw)) putPalm(player, ctx, i, prevYaw);
+    if (!hand.anchored && player.gadgets.frozen <= 0) putPalm(player, ctx, i, prevYaw);
   }
 }
 
@@ -133,13 +127,11 @@ export function pullBody(player: PlayerState, prevYaw: number, gravity: number, 
     let sx = -_step.x * control;
     let sy = -_step.y * control;
     let sz = -_step.z * control;
-    if (hand.open) {
-      const n = hand.normal;
-      const into = Math.min(0, sx * n.x + sy * n.y + sz * n.z);
-      sx -= into * n.x;
-      sy -= into * n.y;
-      sz -= into * n.z;
-    }
+    const n = hand.normal;
+    const into = Math.min(0, sx * n.x + sy * n.y + sz * n.z);
+    sx -= into * n.x;
+    sy -= into * n.y;
+    sz -= into * n.z;
     x += ex;
     y += ey;
     z += ez;
@@ -230,41 +222,24 @@ function handControl(player: PlayerState): number {
 
 function drop(hand: HandState): void {
   hand.anchored = false;
-  hand.open = false;
+  hand.climbs = false;
   hand.anchorCollider = -1;
 }
 
-function letGo(player: PlayerState, ctx: HandContext, i: number, speed: number, data = i === LEFT ? 'left' : 'right'): void {
-  const hand = player.hands[i] as HandState;
-  drop(hand);
-  // An opened hand has let go, not pressed on: it pushes again once it has come off the surface.
-  hand.touching = true;
-  ctx.events.emit('release', player.id, hand.world, ctx.tick, speed, { data });
-}
-
-function keepGrip(player: PlayerState, ctx: HandContext, i: number): void {
-  const hand = player.hands[i] as HandState;
-  if (!hand.gripHeld) {
-    letGo(player, ctx, i, v3length(hand.velocity));
-    return;
-  }
-  if (hand.jumped) {
-    // The pose jumped while holding on. Keep holding only if the hand landed somewhere it could have
-    // gripped, and hold it *there*: correcting back to the old hold is what threw players.
-    ctx.world.closestSurface(_surface, hand.world, player.config.handGrabRadius, true);
-    if (!_surface.hit) {
-      letGo(player, ctx, i, 0);
+function keepPalm(player: PlayerState, ctx: HandContext, hand: HandState, prevYaw: number): void {
+  const n = hand.normal;
+  if (hand.jumped && hand.climbs && player.gadgets.frozen <= 0) {
+    // The pose jumped on a wall: a snap turn, or a controller back from being lost. If it is still on
+    // one it holds *there*; correcting back to the old hold threw players.
+    ctx.world.closestSurface(_surface, hand.world, PALM_OFF, true);
+    if (_surface.hit && climbable(_surface.surface, _surface.normal)) {
+      v3copy(hand.anchor, hand.world);
+      v3copy(n, _surface.normal);
+      hand.lift = PRESS;
+      hand.anchorCollider = _surface.colliderIndex;
       return;
     }
-    v3copy(hand.anchor, hand.world);
-    hand.anchorCollider = _surface.colliderIndex;
   }
-  if (outOfReach(player, hand)) letGo(player, ctx, i, 0, 'stretch');
-}
-
-function keepPalm(player: PlayerState, ctx: HandContext, i: number, prevYaw: number): void {
-  const hand = player.hands[i] as HandState;
-  const n = hand.normal;
   if (player.gadgets.frozen > 0 || hand.jumped || outOfReach(player, hand)) {
     drop(hand);
     hand.touching = !hand.jumped;
@@ -281,27 +256,18 @@ function keepPalm(player: PlayerState, ctx: HandContext, i: number, prevYaw: num
   hand.anchor.y -= ly - behind * n.y;
   hand.anchor.z -= lz - behind * n.z;
   const off = (hand.world.x - hand.anchor.x) * n.x + (hand.world.y - hand.anchor.y) * n.y + (hand.world.z - hand.anchor.z) * n.z;
-  // Up off the surface the hold goes with the hand, so lifting it pulls nobody down; and coming
-  // back it has that far to go before it pushes anybody.
+  // Up off the surface the hold goes with the hand, so lifting it pulls nobody after it; and coming
+  // back it has that far to go before it pushes anybody. On a wall to climb it starts with `PRESS`.
   const shift = off > 0 ? off : -Math.min(hand.lift, -off);
   hand.lift += shift;
   hand.anchor.x += n.x * shift;
   hand.anchor.y += n.y * shift;
   hand.anchor.z += n.z * shift;
-  if (hand.lift > PALM_OFF || (hand.lift > COMING_OFF && goingBack(player, hand, prevYaw))) {
+  if (hand.lift > (hand.climbs ? PRESS + ON : PALM_OFF) || (hand.lift > COMING_OFF && goingBack(player, hand, prevYaw))) {
     drop(hand);
     hand.touching = false;
     return;
   }
-  // Closed on something it can grip, a palm becomes one, where it is.
-  if (!hand.gripHeld || player.regripTimer > 0) return;
-  ctx.world.closestSurface(_surface, hand.world, player.config.handGrabRadius, true);
-  if (!_surface.hit || isGround(player, _surface.point, _surface.normal)) return;
-  hand.open = false;
-  hand.drag = Infinity;
-  v3copy(hand.anchor, hand.world);
-  hand.anchorCollider = _surface.colliderIndex;
-  gripped(player, ctx, i);
 }
 
 /**
@@ -329,33 +295,6 @@ function goingBack(player: PlayerState, hand: HandState, prevYaw: number): boole
   let along = 0;
   for (let i = 0; i < n; i++) along -= v3dot(player.pull[i] as Vec3, _step);
   return along < 0;
-}
-
-/** Close a hand on whatever it can climb within reach of it. */
-function takeGrip(player: PlayerState, ctx: HandContext, i: number, prevYaw: number): boolean {
-  const hand = player.hands[i] as HandState;
-  if (!hand.gripHeld || player.regripTimer > 0) return false;
-  ctx.world.closestSurface(_surface, hand.world, player.config.handGrabRadius, true);
-  if (!_surface.hit || isGround(player, _surface.point, _surface.normal)) return false;
-  hand.anchored = true;
-  hand.open = false;
-  hand.drag = Infinity;
-  hand.anchorCollider = _surface.colliderIndex;
-  // The hold is where the hand closed, not the nearest point of the surface. A hand closes up to
-  // `handGrabRadius` short of a wall, and holding the surface itself yanked the body that far in
-  // one tick: 0.2 m short was a 12 m/s lurch of the camera on every such grab.
-  v3copy(hand.anchor, hand.world);
-  // A pose jump's `prevLocal` is snapped, but a snap turn's yaw is not: no sweep to keep.
-  if (!hand.jumped) keepSweep(player, hand, prevYaw, _surface.normal);
-  gripped(player, ctx, i);
-  return true;
-}
-
-function gripped(player: PlayerState, ctx: HandContext, i: number): void {
-  ctx.events.emit('grab', player.id, _surface.point, ctx.tick, 1, {
-    material: _surface.surface.material,
-    data: i === LEFT ? 'left' : 'right',
-  });
 }
 
 /** Put a hand on whatever it has just reached, if it has reached anything. */
@@ -396,13 +335,17 @@ function putPalm(player: PlayerState, ctx: HandContext, i: number, prevYaw: numb
 
   const above = (at.x - _point.x) * _normal.x + (at.y - _point.y) * _normal.y + (at.z - _point.z) * _normal.z;
   const into = -v3dot(hand.velocity, _normal);
-  if (above < -TOO_DEEP || above > PALM_OFF || (above > ON && into < ARRIVING) || skims(player, hand, prevYaw, _normal)) return;
-  const depth = Math.max(0, PALM - above);
+  if (above < -TOO_DEEP || above > PALM_OFF || (above > ON && into < ARRIVING)) return;
+  const climbs = climbable(surface, _normal);
+  if (climbs && above > ON) return;
+  // Somebody falling past a wall who gets a hand to it is catching themselves, whichever way it goes.
+  if (!(climbs && player.velocity.y < 0) && skims(player, hand, prevYaw, _normal)) return;
+  hand.climbs = climbs;
+  const depth = Math.max(0, (climbs ? -PRESS : PALM) - above);
   hand.anchored = true;
-  hand.open = true;
   hand.touching = true;
   hand.anchorCollider = collider;
-  hand.lift = Math.max(0, above - PALM);
+  hand.lift = Math.max(0, above + (climbs ? PRESS : -PALM));
   hand.drag = dragOn(surface, _normal);
   v3copy(hand.normal, _normal);
   v3set(hand.anchor, at.x + _normal.x * depth, at.y + _normal.y * depth, at.z + _normal.z * depth);
@@ -426,11 +369,12 @@ function resumeHold(player: PlayerState, ctx: HandContext, hand: HandState): voi
     drop(hand);
     return;
   }
-  hand.open = !hand.gripHeld || !isGrabbable(_surface.surface) || isGround(player, _surface.point, _surface.normal);
+  hand.climbs = climbable(_surface.surface, _surface.normal);
   hand.touching = true;
   hand.anchorCollider = _surface.colliderIndex;
-  hand.lift = clamp(_surface.distance - PALM, 0, PALM_OFF);
-  hand.drag = hand.open ? dragOn(_surface.surface, _surface.normal) : Infinity;
+  const off = (hand.anchor.x - _surface.point.x) * _surface.normal.x + (hand.anchor.y - _surface.point.y) * _surface.normal.y + (hand.anchor.z - _surface.point.z) * _surface.normal.z;
+  hand.lift = hand.climbs ? clamp(off + PRESS, 0, PRESS + ON) : clamp(_surface.distance - PALM, 0, PALM_OFF);
+  hand.drag = dragOn(_surface.surface, _surface.normal);
   v3copy(hand.normal, _surface.normal);
 }
 
@@ -450,9 +394,9 @@ function dragOn(surface: SurfaceProps, normal: Vec3): number {
   return surface.friction >= HOLDS ? Infinity : surface.friction * SLIDE_DRAG;
 }
 
-/** The ground a player runs on, as against a ledge they hang from: a walkable face about their feet. */
-function isGround(player: PlayerState, point: Vec3, normal: Vec3): boolean {
-  return normal.y >= DEFAULT_MOVE_PARAMS.minGroundNormalY && point.y <= player.position.y + GROUND_BAND;
+/** Whether this is a face to climb, not a floor, a ceiling or something smooth. */
+function climbable(surface: SurfaceProps, normal: Vec3): boolean {
+  return Math.abs(normal.y) < DEFAULT_MOVE_PARAMS.minGroundNormalY && isGrabbable(surface) && dragOn(surface, normal) === Infinity;
 }
 
 function outOfReach(player: PlayerState, hand: HandState): boolean {

@@ -1758,7 +1758,7 @@ export class Shell {
       select('Handedness', s.comfort.handedness, ['right', 'left'], (v) => {
         s.comfort.handedness = v as Settings['comfort']['handedness'];
       }),
-      slider('Grab sensitivity (higher = lighter squeeze grabs)', s.comfort.grabSensitivity, 0.2, 3, 0.1, (v) => {
+      slider('Picking things up (higher = a lighter squeeze is enough)', s.comfort.grabSensitivity, 0.2, 3, 0.1, (v) => {
         s.comfort.grabSensitivity = v;
       }),
 

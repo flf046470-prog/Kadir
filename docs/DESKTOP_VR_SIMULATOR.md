@@ -31,7 +31,7 @@ this list on screen.
 | W A S D | left thumbstick | move (Assisted or Seated VR movement only — arms-first has no stick) |
 | ← → | right thumbstick | turn (snap, or smooth if set) |
 | Left mouse | right trigger | Use gadget; selects in the VR menu |
-| Right mouse | right grip | close the right hand: hold on, climb |
+| Right mouse | right grip | close the right hand: pick a ball up, take hold of a rope |
 | Q | left trigger | Next gadget |
 | E | left grip | close the left hand |
 | Space | A | Hop (Assisted mode) |

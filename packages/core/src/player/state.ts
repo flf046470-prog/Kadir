@@ -45,12 +45,12 @@ export interface HandState {
   anchor: Vec3;
   anchorCollider: number;
   /**
-   * What kind of hold `anchored` is (`hands.ts`): an open palm's, which pushes and never pulls, or a
-   * closed hand's. A palm also has the outward `normal` of what it is on, how far it has since come
-   * off it (`lift`, m), and how hard it can drag the body along it (`drag`, m/s²; no limit on
-   * anything with a grain).
+   * What kind of hold `anchored` is (`hands.ts`): whether it `climbs`, pressed to a wall that
+   * can be climbed; the outward `normal` of what it is on, how far it has since come off it
+   * (`lift`, m; on such a wall from as deep as it may be pressed), and how hard it can drag the body along it (`drag`, m/s²; no limit on anything with
+   * a grain).
    */
-  open: boolean;
+  climbs: boolean;
   normal: Vec3;
   lift: number;
   drag: number;
@@ -126,7 +126,7 @@ export function createHandState(): HandState {
     anchored: false,
     anchor: vec3(),
     anchorCollider: -1,
-    open: false,
+    climbs: false,
     normal: vec3(0, 1, 0),
     lift: 0,
     drag: Infinity,
@@ -423,7 +423,7 @@ export function respawnPlayer(player: PlayerState, position: Vec3, tick: number)
   player.pullCount = 0;
   for (const hand of player.hands) {
     hand.anchored = false;
-    hand.open = false;
+    hand.climbs = false;
     hand.anchorCollider = -1;
     hand.vine = -1;
     hand.punchCooldown = 0;

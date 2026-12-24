@@ -4472,8 +4472,10 @@ failed a test:
 The owner, 2026-12-22: no WASD, arms as in the arm-locomotion games, VR first and only. `player/hands.ts`
 replaces every older note here about grips, palm push and "a hand holds the floor under its own feet".
 
-- An **open palm** holds whatever it touches with no button and only pushes; a **closed hand** grips what is
-  climbable from 0.28 m. The ground is never gripped. Below friction 0.6 (ice, water) a palm slides and drags;
+- A palm holds whatever it touches with no button and **only ever pushes**; squeezing does nothing on a wall
+  (owner, 2026-12-24: no grip, nothing that sticks). On a climbable face it holds while it is pressed in, up to `PRESS`
+  (8 cm) before it shoves, and is off a centimetre after: pressed strokes climb at the arm's speed, a hand that only
+  touches falls. Closing a hand is for balls, nuggets and ropes. Below friction 0.6 (ice, water) a palm slides and drags;
   on a smooth wall it only pushes off. A hand brushing forward over the ground does not hold (`skims`).
 - **Nobody's arms reach the ground they stand on** (an adult's palms stop at 0.77 m), so nobody could move in
   the shipped game with open hands: 0.00 m/s. `stanceEyeHeight` puts eyes at 0.47 of their real height, and

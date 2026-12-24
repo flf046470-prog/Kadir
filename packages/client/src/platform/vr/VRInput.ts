@@ -98,7 +98,8 @@ export class VRInput implements PlatformInput {
   get controlHints(): { action: string; hint: string }[] {
     const shared = [
       { action: 'Move', hint: 'Put your open hands on the ground and push it behind you' },
-      { action: 'Climb', hint: 'Grip with either hand and haul yourself up' },
+      { action: 'Climb', hint: 'Press a palm to a wall or a tree and pull down, then the other: stop pressing and you fall' },
+      { action: 'Pick up, swing', hint: 'Close a hand on a ball, a nugget or a rope; open it to let go' },
       { action: 'Push off', hint: 'Shove a wall with an open palm' },
       { action: 'Swim', hint: 'Open hands: push the water behind you, bring them back slowly' },
     ];

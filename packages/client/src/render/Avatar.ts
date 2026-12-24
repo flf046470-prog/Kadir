@@ -2031,7 +2031,8 @@ export class Avatar {
       else if (hold.pose?.jointed) rig.setJoints(hold.pose);
       else if (hold.pose) rig.curl(hold.pose.curl);
       else {
-        const closed = hold.closed ?? (anchored ? 0.8 : 0.25);
+        // Flat on a wall or the ground; round a rope, which is what climbing with a hand held means (`vine.ts`).
+        const closed = hold.closed ?? (anchored ? ((snapshot.flags & SnapFlags.Climbing) !== 0 ? 0.8 : 0.05) : 0.25);
         rig.curl(CURL.fill(closed));
       }
       rig.poseArm(hand, ARM);

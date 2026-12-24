@@ -75,7 +75,7 @@ for honest status, and `docs/ASSETS.md` before adding art.
 | --- | --- | --- | --- | --- | --- |
 | PC | W A S D | Mouse | Space (hold to charge) | Right mouse | Left mouse |
 | Mobile | Floating stick | Swipe right side | HOP button | GRAB button | PUNCH button |
-| VR | Pull on surfaces with your hands | Headset | A button | Grip | Throw a real punch |
+| VR | Push the ground and walls with your open hands | Headset | Push off with both hands | Press your palms to it and pull, no button | Throw a real punch |
 
 VR locomotion is the heart of the game: grab a surface and your body moves the way your hand
 pulls, and the momentum you build is kept when you let go.

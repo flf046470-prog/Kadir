@@ -100,7 +100,7 @@ export const TUNABLES = [
   {
     field: 'handGrabRadius',
     label: 'Grab radius',
-    effect: 'How near a surface your hand must be to catch it. Too small feels broken, too large feels sticky.',
+    effect: 'How near a rope your hand must be to catch it, and how near a wall it stays on after a snap turn.',
     min: 0.1,
     max: 0.6,
     step: 0.01,
@@ -118,7 +118,7 @@ export const TUNABLES = [
   {
     field: 'handTwoHandMultiplier',
     label: 'Two-hand bonus',
-    effect: 'Extra pull when both hands are anchored. Above 1 it overshoots each two-hand grab, and re-gripping pays.',
+    effect: 'Extra pull when both hands hold. Above 1 it overshoots each two-hand pull.',
     min: 1,
     max: 2.2,
     step: 0.05,

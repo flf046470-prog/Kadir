@@ -329,9 +329,11 @@ describe('a vine in a tracked hand', () => {
   it('gives way to a hand on something that does not swing', () => {
     const { ctx, player, intent, hand } = hanging();
     const at = { ...player.position };
-    // The other hand closes on a wall put beside it.
+    // The other hand is laid on a wall put beside it.
     ctx.world = new PhysicsWorld([box(1, vec3(at.x + 1, at.y + 1, at.z), vec3(0.4, 3, 3))]);
-    intent.hands![0] = { tracked: true, pos: vec3(-0.55, 1.2, 0), grip: 1 };
+    intent.hands![0] = { tracked: true, pos: vec3(-0.5, 1.2, 0), grip: 0 };
+    step(player, ctx, intent, 2);
+    intent.hands![0]!.pos.x = -0.62;
     step(player, ctx, intent, 30);
     expect(player.hands[0].anchored).toBe(true);
     expect(player.hands[0].vine).toBe(-1);

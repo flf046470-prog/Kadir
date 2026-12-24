@@ -534,7 +534,7 @@ describe('VR hand physics', () => {
     expect(player.position.y).toBeGreaterThan(startY);
   });
 
-  it('keeps momentum after releasing the grip', () => {
+  it('keeps momentum when the hand comes off the wall', () => {
     const player = createPlayerState({ id: 'v3', position: vec3(4.8, 3, 0) });
     const intent = vrIntent({ x: 0, y: 1.4, z: 0.62 }, 1);
     intent.lookYaw = Math.PI / 2;
@@ -550,7 +550,7 @@ describe('VR hand physics', () => {
     expect(speedWhileHeld).toBeGreaterThan(1);
 
     const release = intent.hands?.[1];
-    if (release) release.grip = 0;
+    if (release) release.pos.z -= 0.08;
     ctx.tick++;
     stepPlayer(player, intent, ctx, DT);
     expect(player.hands[1].anchored).toBe(false);
@@ -558,7 +558,7 @@ describe('VR hand physics', () => {
     expect(player.velocity.y).toBeGreaterThan(speedWhileHeld - 1);
   });
 
-  it('shoves the body away from a surface with an open palm, without ever gripping it', () => {
+  it('shoves the body away from a surface with an open palm', () => {
     const player = createPlayerState({ id: 'v5', position: vec3(5.0, 3, 0) });
     const intent = vrIntent({ x: 0, y: 1.4, z: 0.3 }, 0); // grip 0: an open palm, never a grab
     intent.lookYaw = Math.PI / 2; // facing +x, toward the wall face at x = 5.4
@@ -573,8 +573,8 @@ describe('VR hand physics', () => {
       run(player, ctx, intent, 1);
     }
     // Back by what the arm went in, and holding nothing but the push.
-    expect(player.hands[1].open).toBe(true);
-    expect(from - player.position.x).toBeGreaterThan(0.35);
+    expect(player.hands[1].anchored).toBe(true);
+    expect(from - player.position.x).toBeGreaterThan(0.3);
     // And off at more than the arm's own speed once it stops short of the wall.
     hand.pos.z -= 0.1;
     run(player, ctx, intent, 1);
@@ -619,13 +619,16 @@ describe('VR hand physics', () => {
     intent.lookYaw = Math.PI / 2;
     run(player, ctx, intent, 20);
     expect(player.hands[1].anchored).toBe(true);
-    ctx.events.drain();
+    const { anchor } = player.hands[1];
+    const old = { ...anchor };
     player.position.z += 3;
     run(player, ctx, intent, 1);
-    expect(ctx.events.drain().find((e) => e.type === 'release')?.data).toBe('stretch');
+    // Not drawn back to where it was: held, if at all, where the hand is now.
+    expect(player.position.z).toBeGreaterThan(2.9);
+    if (player.hands[1].anchored) expect(Math.abs(player.hands[1].anchor.z - old.z)).toBeGreaterThan(2.5);
   });
 
-  it('moves the body no faster than a hand when what held it back is gone', () => {
+  it('saves up no pull while something holds the body back', () => {
     // Hauling on a wall with the body shut in a box: half a metre of pull it could not take.
     const player = createPlayerState({ id: 'box', position: vec3(4.8, 3, 0) });
     const intent = vrIntent({ x: 0, y: 1.4, z: 0.62 }, 1);
@@ -638,8 +641,7 @@ describe('VR hand physics', () => {
       Object.assign(player.position, at);
     }
     run(player, ctx, intent, 1);
-    expect(v3length(player.velocity)).toBeGreaterThan(5);
-    expect(v3length(player.velocity)).toBeLessThanOrEqual(player.config.maxHandSpeed + 1e-6);
+    expect(v3length(player.velocity)).toBeLessThan(0.1);
   });
 
   it('lands once, however hard a hand on the wall presses the body into the ground', () => {
@@ -761,7 +763,7 @@ describe('a hand on what cannot be climbed', () => {
     // Beside it with a closed hand over its top: a stiff arm, which holds a body up and is not a grip.
     const leaning = at(1.7);
     closedOn(leaning, pool(), { x: 0, y: 0.33, z: 0.9 }, 30);
-    expect(leaning.hands[1]).toMatchObject({ anchored: true, open: true });
+    expect(leaning.hands[1]).toMatchObject({ anchored: true, climbs: false });
     expect(leaning.position.y).toBeGreaterThan(1.6);
 
     // Pressing down goes up; lifting the hand off it goes nowhere but down.
@@ -799,10 +801,10 @@ describe('a hand on what cannot be climbed', () => {
 describe('a hand keeps the sweep it took hold in', () => {
   /**
    * A player flying along at 6 m/s with one hand held still against the body; on the third tick the
-   * hand moves `step` (body-local) and takes hold. Of the floor, 0.2 m under it, with an open palm;
-   * or of the wall beside it, by closing. Returns the body's velocity after that tick.
+   * hand moves `step` (body-local) and takes hold: of the floor, 0.2 m under it, or of the wall beside
+   * it, 8 cm off. Returns the body's velocity after that tick.
    */
-  function takeHoldWhileFlying(on: 'floor' | 'wall', step: { x: number; y: number; z: number }, turn = 0) {
+  function takeHoldWhileFlying(on: 'floor' | 'wall', step: { x: number; y: number; z: number }) {
     const ctx = makeContext(testWorld());
     const player = createPlayerState({ id: 'vr', position: on === 'floor' ? vec3(0, 0.3, -20) : vec3(4.9, 3, -5) });
     player.velocity.z = 6;
@@ -812,37 +814,29 @@ describe('a hand keeps the sweep it took hold in', () => {
     intent.hands = [createHandIntent(), createHandIntent()];
     const hand = intent.hands[0]!; // the left, which is the wall's side
     hand.tracked = true;
-    const at = on === 'floor' ? vec3(-0.25, -0.1, 0.3) : vec3(-0.35, 1.2, 0.1);
+    const at = on === 'floor' ? vec3(-0.25, -0.1, 0.3) : vec3(-0.42, 1.2, 0.1);
     hand.pos = { ...at };
     run(player, ctx, intent, 2);
     expect(player.hands[0].anchored).toBe(false);
     hand.pos = { x: at.x + step.x, y: at.y + step.y, z: at.z + step.z };
-    hand.grip = on === 'wall' ? 1 : 0;
-    intent.lookYaw = turn;
     run(player, ctx, intent, 1);
     expect(player.hands[0].anchored, `the hand did not take hold of the ${on}`).toBe(true);
-    expect(player.hands[0].open).toBe(on === 'floor');
+    expect(player.hands[0].climbs).toBe(on === 'wall');
     return { ...player.velocity };
   }
 
   it('carries a sweep on in the tick the hand takes hold, instead of stopping dead', () => {
     // Sweeping back at 6 m/s: the body goes on at 6, as it will on every tick after.
     expect(takeHoldWhileFlying('floor', { x: 0, y: -0.16, z: -0.1 }).z).toBeGreaterThan(5);
-    expect(takeHoldWhileFlying('wall', { x: 0, y: 0, z: -0.1 }).z).toBeGreaterThan(5);
+    expect(takeHoldWhileFlying('wall', { x: -0.09, y: 0, z: -0.1 }).z).toBeGreaterThan(5);
     // And a hand that is still against the body is a catch: that stops the body, as before.
     expect(takeHoldWhileFlying('floor', { x: 0, y: -0.16, z: 0 }).z).toBeLessThan(0.5);
-    expect(takeHoldWhileFlying('wall', { x: 0, y: 0, z: 0 }).z).toBeLessThan(0.5);
+    expect(takeHoldWhileFlying('wall', { x: -0.09, y: 0, z: 0 }).z).toBeLessThan(0.5);
   });
 
   it('does not bounce the body off a wall the hand arrives on as it closes', () => {
     // Going into the wall at 6 m/s as it closes: that is reaching it, not pushing on it.
-    expect(takeHoldWhileFlying('wall', { x: -0.1, y: 0, z: 0 }).x).toBeGreaterThan(-0.5);
-  });
-
-  it('takes no sweep from a snap turn on the tick the hand closes', () => {
-    // A 30° snap carries a still hand 0.18 m round through the world: a pose jump, not a sweep.
-    const v = takeHoldWhileFlying('wall', { x: 0, y: 0, z: 0 }, -Math.PI / 6);
-    expect(Math.hypot(v.x, v.z)).toBeLessThan(0.5);
+    expect(takeHoldWhileFlying('wall', { x: -0.12, y: 0, z: 0 }).x).toBeGreaterThan(-0.5);
   });
 });
 
@@ -947,7 +941,7 @@ describe('a hand that jumps is not a pull', () => {
     expect(player.hands[1].world.x).toBeCloseTo(room.x, 2);
   });
 
-  it('does not yank the body into a wall when the hand closes short of it', () => {
+  it('does not move the body when a hand is laid on a wall', () => {
     const player = createPlayerState({ id: 'gt', position: vec3(4.8, 0, 0) });
     const intent = createIntent();
     intent.hands = [createHandIntent(), createHandIntent()];
@@ -955,10 +949,10 @@ describe('a hand that jumps is not a pull', () => {
     intent.lookYaw = Math.PI / 2;
     const hand = intent.hands[1];
     hand.tracked = true;
-    hand.pos = { x: 0, y: 1.4, z: 0.4 }; // 0.2 m short of the wall face
+    hand.pos = { x: 0, y: 1.4, z: 0.52 }; // 8 cm short of the wall face
     run(player, ctx, intent, 30);
     const x = player.position.x;
-    hand.grip = 1;
+    hand.pos.z = 0.6;
     run(player, ctx, intent, 1);
     expect(player.hands[1].anchored).toBe(true);
     expect(Math.abs(player.position.x - x)).toBeLessThan(0.01); // was 0.2 m in one tick
@@ -1009,7 +1003,7 @@ describe('a hand that jumps is not a pull', () => {
     }
     for (const vy of rise) expect(Math.abs(vy - 2)).toBeLessThan(0.1);
 
-    // The same pull, the grip opened for a tick every third tick and closed again: no faster.
+    // The same pull, the hands lifted off for a tick every third tick and laid back: no faster.
     const mash = holding([0, 1]);
     const y0 = mash.player.position.y;
     const held = holding([0, 1]);
@@ -1017,7 +1011,7 @@ describe('a hand that jumps is not a pull', () => {
     for (let i = 0; i < 30; i++) {
       for (const hand of mash.intent.hands ?? []) {
         hand.pos.y -= 2 * DT;
-        hand.grip = i % 3 === 0 ? 0 : 1;
+        hand.pos.z += [-0.08, 0.08, 0][i % 3]!;
       }
       for (const hand of held.intent.hands ?? []) hand.pos.y -= 2 * DT;
       run(mash.player, ctx, mash.intent, 1);
@@ -1037,11 +1031,11 @@ describe('a hand that jumps is not a pull', () => {
       t += 1 / displayHz;
       owed += 1 / displayHz;
       hand.pos.y = from - stroke(Math.min(t, letGoAt * seconds) / seconds);
-      hand.grip = t < letGoAt * seconds ? 1 : 0;
+      if (t >= letGoAt * seconds) hand.pos.z = 0.5; // off the wall
       while (owed >= DT) {
         owed -= DT;
         run(player, ctx, intent, 1);
-        if (hand.grip === 0) return player.velocity.y;
+        if (hand.pos.z === 0.5) return player.velocity.y;
       }
     }
   }

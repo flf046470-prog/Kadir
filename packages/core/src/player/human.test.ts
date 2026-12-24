@@ -206,12 +206,96 @@ describe('walls and hands', () => {
     return top;
   }
 
-  it('climbs by gripping, scrambles a little by pushing, and goes nowhere up a smooth one', () => {
-    expect(climb({}, 1)).toBeGreaterThan(5);
-    expect(climb({}, 0)).toBeGreaterThan(0.5);
-    expect(climb({}, 0)).toBeLessThan(2);
+  it('climbs with open hands, and no better with shut ones; a smooth one not at all', () => {
+    expect(climb({}, 0)).toBeGreaterThan(5);
+    expect(climb({}, 1)).toBe(climb({}, 0));
     expect(climb(SMOOTH, 0)).toBeLessThan(0.05);
     expect(climb(SMOOTH, 1)).toBeLessThan(0.05);
+  });
+
+  it('climbs whatever arc an arm makes, slow or quick, as long as it presses', () => {
+    for (const speed of [1.2, 2.5, 4]) {
+      for (const [press, arc] of [[0.03, 0], [0.08, 0.04], [0.12, 0.06], [0.12, 0.1], [0.2, 0.08]] as const) {
+        const { player, intent, go } = place(ADULT, vec3(0, 0, 1.6), {}, {});
+        const down = 0.5 / speed;
+        const lap = down * 1.77;
+        go(3, (t) => {
+          for (const [i, hand] of intent.hands!.entries()) {
+            const u = (t / lap + i * 0.5) % 1;
+            const k = u < down / lap ? (u * lap) / down : (u - down / lap) / (1 - down / lap);
+            const pulling = u < down / lap;
+            hand.pos.y = pulling ? 1.05 - 0.5 * k : 0.55 + 0.5 * k;
+            hand.pos.z = 0.4 + press - (pulling ? arc * 4 * (k - 0.5) ** 2 : arc + 0.15 * Math.sin(Math.PI * k));
+          }
+        });
+        expect(player.position.y, `${speed} m/s, press ${press}, arc ${arc}`).toBeGreaterThan(speed * 3 * 0.7);
+        expect(player.position.y, `${speed} m/s, press ${press}, arc ${arc}`).toBeLessThan(speed * 3 * 1.3);
+      }
+    }
+  });
+
+  it('sticks to nobody: a hand that only touches holds nothing up, and one that stops pressing drops them', () => {
+    const { player, intent, go } = place(ADULT, vec3(0, 5, 1.6), {}, {});
+    let z = 0.3;
+    // Laid on and pressed 5 cm in: held.
+    go(0.1, () => hands(intent, 0.9, (z = Math.min(0.45, z + 2 * DT))));
+    go(1);
+    const held = player.position.y;
+    expect(held).toBeGreaterThan(4.6);
+    // 3 cm short of the face again, still beside it, and nothing draws the body in after it.
+    go(0.5, () => hands(intent, 0.9, (z = Math.max(0.37, z - 0.5 * DT))));
+    expect(player.position.y).toBeLessThan(held - 0.5);
+    expect(player.position.z).toBeLessThan(1.605);
+  });
+
+  it('is not reached by a hand that stops 3 cm short of it', () => {
+    const { player, intent, go } = place(ADULT, vec3(0, 5, 1.6), {}, {});
+    let z = 0.2;
+    let held = false;
+    go(0.3, () => {
+      hands(intent, 0.9, (z = Math.min(0.37, z + 3 * DT)));
+      held ||= player.hands[0].anchored;
+    });
+    expect(held).toBe(false);
+  });
+
+  it('catches somebody falling past it who presses a hand to it, even one still going down', () => {
+    const { player, intent, go } = place(ADULT, vec3(0, 12, 1.6), {}, {});
+    hands(intent, 1, 0.2);
+    go(0.5);
+    expect(player.velocity.y).toBeLessThan(-5);
+    let y = 1;
+    let z = 0.2;
+    go(0.2, () => hands(intent, (y -= 3 * DT), (z = Math.min(0.45, z + 2 * DT))));
+    expect(player.velocity.y).toBeGreaterThan(0);
+  });
+
+  it('takes a climber over the top and onto it', () => {
+    const { player, intent, go } = place(ADULT, vec3(0, 17, 1.6), {}, {});
+    let there = 0;
+    // Hand over hand; once the top is under the shoulders, palms down on it and pull it back.
+    go(3, (t) => {
+      if (there || (player.grounded && player.position.y > 19.9)) {
+        there ||= player.position.z;
+        hands(intent, 0.5, 0.2);
+        return;
+      }
+      const over = player.position.y > 19.4;
+      for (const [i, hand] of intent.hands!.entries()) {
+        const u = (t / 0.4 + i * 0.5) % 1;
+        const pulling = u < 0.55;
+        const k = pulling ? u / 0.55 : (u - 0.55) / 0.45;
+        if (over) {
+          hand.pos.y = Math.max(-0.05, Math.min(0.7, 19.95 - player.position.y + (pulling ? 0 : 0.2 * Math.sin(Math.PI * k))));
+          hand.pos.z = pulling ? 0.6 - 0.6 * k : 0.6 * k;
+        } else {
+          hand.pos.y = pulling ? 1.05 - 0.5 * k : 0.55 + 0.5 * k;
+          hand.pos.z = pulling ? 0.45 : 0.45 - 0.2 * Math.sin(Math.PI * k);
+        }
+      }
+    });
+    expect(player.position.y).toBeGreaterThan(19.9);
+    expect(there).toBeGreaterThan(1.6);
   });
 
   it('falls past a smooth wall as fast with both hands on it as with none', () => {
@@ -252,7 +336,7 @@ describe('what a palm does not do', () => {
       set.go(DT);
     }
     set.go(0.2); // and still, so that nothing is left of the push that put it there
-    expect(set.player.hands[1]).toMatchObject({ anchored: true, open: true });
+    expect(set.player.hands[1]).toMatchObject({ anchored: true, climbs: false });
     return { ...set, hand };
   }
 
@@ -346,7 +430,7 @@ describe('thin things', () => {
     // 0.16 m down in one tick: from over the plank to under it.
     hands(intent, -0.47, 0.65);
     step();
-    expect(player.hands[0]).toMatchObject({ anchored: true, open: true });
+    expect(player.hands[0]).toMatchObject({ anchored: true, climbs: false });
     expect(player.hands[0].normal.y).toBeGreaterThan(0.9);
     expect(player.velocity.y).toBeGreaterThan(5);
   });
