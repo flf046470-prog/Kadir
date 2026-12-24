@@ -366,10 +366,10 @@ class Atlas:
             here = np.where(known > 0, 0, np.where(up_k > 1e-3, 1, 0))
             filled += here * up_c / np.maximum(up_k, 1e-3)
             known += here
+            if min(c.shape[:2]) < 2 or c.shape[0] % 2 or c.shape[1] % 2:
+                break
             c = (c[::2, ::2] + c[1::2, ::2] + c[::2, 1::2] + c[1::2, 1::2]) / 4
             k = (k[::2, ::2] + k[1::2, ::2] + k[::2, 1::2] + k[1::2, 1::2]) / 4
-            if min(c.shape[:2]) < 2:
-                break
         solid = weight > 0.5
         rgb = np.where(solid, sheet[..., :3], filled)
         Image.fromarray(np.concatenate([np.clip(rgb, 0, 255), sheet[..., 3:]], axis=2).astype(np.uint8), "RGBA").save(f"{OUT}/{self.name}.png")
