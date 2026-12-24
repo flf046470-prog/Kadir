@@ -93,6 +93,8 @@ export class RockBreaks {
   constructor(
     private readonly seed: number,
     readonly look: RockLook,
+    /** For the walls round a map, seen all at once and from far off: stretches and joints that differ in size. */
+    private readonly uneven = false,
   ) {
     this.heights = decode(ROCK_HEIGHTS[look.scan]);
   }
@@ -121,13 +123,13 @@ export class RockBreaks {
 
   /** How large the photograph is laid on a stretch: at one size, its cracks are courses of masonry. */
   scale(axis: number, stretch: number): number {
-    return 0.72 + 0.86 * rockHash(this.seed ^ 191, axis, stretch) ** 1.4;
+    return this.uneven ? 0.95 + 0.75 * rockHash(this.seed ^ 191, axis, stretch) : 1;
   }
 
   /** How open a joint is, 0 to 1. Most are only a line; every one a black slot, they are a colonnade. */
   opening(axis: number, a: number): number {
     const h = rockHash(this.seed ^ 223, axis, Math.round(a / STRETCH));
-    return this.isJoint(axis, a) * (h < 0.45 ? 0.35 * h : 0.55 + 0.45 * h);
+    return this.isJoint(axis, a) * (!this.uneven ? 1 : h < 0.45 ? 0.35 * h : 0.55 + 0.45 * h);
   }
 
   /** The columns a wall from `from` to `to` is built on, both ends included: joints and what is between. */

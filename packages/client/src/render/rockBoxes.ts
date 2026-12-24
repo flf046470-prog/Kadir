@@ -203,7 +203,7 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
   const { seed } = level;
   const sink = new RockSink();
   const look = rockLook(level.id);
-  const breaks = new RockBreaks(seed, look);
+  const breaks = new RockBreaks(seed, look, !!crest);
   const world = new PhysicsWorld(level.colliders);
   /** The walls round the map by themselves. */
   const walls = crest ? new PhysicsWorld(boxes as BoxCollider[]) : null;
