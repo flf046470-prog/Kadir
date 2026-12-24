@@ -33,8 +33,10 @@ const MOCK = require('./xr_mock.cjs');
   await page.evaluate(() => { window.__xrMock.right.gamepad.buttons[0].pressed = false; });
   const r = await page.evaluate(() => ({ xr: window.ANTARKTIKA_XR.stats, active: window.ANTARKTIKA_XR.active, pos: ICEWALK_DIAGNOSTICS().position, notice: document.getElementById('notice').textContent, a3dDraws: ANTARKTIKA3D.stats.draws }));
   await page.screenshot({ path: path.join(out, 'xr_stereo.png'), timeout: 180000 });
-  // SwiftShader runs far below 60 FPS, so the adaptive controller must step through every level (Quest perf profile)
-  await page.waitForFunction(() => window.ANTARKTIKA_XR.level >= 3, null, { timeout: 240000 }).catch(() => {});
+  // Fixed 100 ms frame times (10 FPS) instead of this machine's own speed: the controller must step through every level
+  await page.evaluate(() => { window.__xrMock.manual = true; });
+  await page.waitForFunction(() => window.__xrMock.pending, null, { timeout: 60000 });
+  await page.evaluate(async () => { for (let t = performance.now(), i = 0; i < 400 && ANTARKTIKA_XR.level < 3; i++) { window.__xrMock.step(t += 100); if (i % 4 === 0) await new Promise((r) => setTimeout(r)); } });
   const pf = await page.evaluate(() => ({ level: ANTARKTIKA_XR.level, scale: ANTARKTIKA_XR.scale, layerScale: ANTARKTIKA_XR.session.renderState.baseLayer.scale,
     foveation: ANTARKTIKA_XR.session.renderState.baseLayer.fixedFoveation, layers: window.__xrMock.layers, lights: ANTARKTIKA3D.stats.lights, shadowDraws: ANTARKTIKA3D.stats.shadowDraws | 0, fps: ANTARKTIKA_XR.stats.fps }));
   const moved = Math.hypot(r.pos[0] - p0[0], r.pos[1] - p0[1]);
