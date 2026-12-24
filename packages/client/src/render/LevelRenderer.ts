@@ -19,7 +19,7 @@ import { isTimber, isTimberPost, timberGeometry, timberMaterial } from './Timber
 import { HOLLOW_ATTRIBUTE } from './ice.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
 import { layGround } from './ground.js';
-import { createWaterMaterial } from './Water.js';
+import { createWaterMaterial, waterLook } from './Water.js';
 import { RippleField } from './WaterSurface.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
@@ -35,7 +35,7 @@ import { plantUndergrowth } from './Undergrowth.js';
  */
 const PROP_TONES: Readonly<Record<string, number>> = { vine: 0xa89a6c, fern: 0xb3a676, bush: 0xb3a676 };
 
-/** How see-through water is where nothing says otherwise; `Water.ts` takes it from there by depth. */
+/** How see-through water is on the tier that draws it without a texture. */
 const WATER_OPACITY = 0.72;
 
 /**
@@ -406,7 +406,7 @@ export class LevelRenderer {
     const quality = surfaceQualityFor(this.profile);
     const mat =
       isWater && quality.textures
-        ? createWaterMaterial({ shallow: 0x7d9a78, deep: 0x17332c, opacity: WATER_OPACITY, ripples: this.ripples })
+        ? createWaterMaterial({ look: waterLook(this.level.id), ripples: this.ripples })
         : createSurfaceMaterial(material, quality, {
             color,
             ...(isWater ? { transparent: true, opacity: WATER_OPACITY } : {}),
