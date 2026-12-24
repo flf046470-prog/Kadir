@@ -47,6 +47,12 @@ def main(path, out):
     alpha = np.clip(got['Combined'][..., 3], 0, 1)
     colour, sun, sky, far = got['Diffuse Color'], got['Combined_sun'], got['Combined_sky'], got['Depth.Z']
     solid = alpha > 0.5
+    # A sample that went between two leaves says the land there is as far as the sky: ask those beside it.
+    sound = solid & (far < 20000)
+    print(f'{100 * (solid & ~sound).sum() / solid.sum():.1f} % of the land had no distance')
+    far = grow(np.where(sound, far, 0)[..., None], sound, 40)[..., 0]
+    # Air is smooth: a crown is not nearer than its hill by enough to see.
+    far = np.asarray(Image.fromarray(far.astype(np.float32), 'F').resize((far.shape[1] // 8, far.shape[0] // 8), Image.BOX).resize((far.shape[1], far.shape[0]), Image.BILINEAR))
     lum = lambda c: c @ np.array([0.2126, 0.7152, 0.0722], np.float32)
     base = np.maximum(lum(colour), 1e-4)
     a = np.maximum(alpha, 1e-3)[..., None]
@@ -55,6 +61,9 @@ def main(path, out):
         # Under a yellow sun the granite went olive beside the map's own blue-grey walls.
         stone = np.clip((0.5 - base) / 0.2, 0, 1)[..., None]
         colour = colour * (1 - stone) + stone * base[..., None] * np.array([0.93, 0.99, 1.12], np.float32)
+    if 'jungle' in out:
+        # Wet leaves let light through as well as back, which a plain matt leaf does not: brighter, yellower.
+        colour = colour * np.array([1.75, 1.95, 1.25], np.float32)
     if 'outback' in out:
         # As red as the ground the map itself stands on.
         colour = colour * np.array([0.98, 0.80, 0.66], np.float32)

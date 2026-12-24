@@ -4553,3 +4553,12 @@ list, nearest first, and `pack.ts` measures to where a piece is drawn. Sources: 
   put into three.js's own lighting chunks, for three reads a pixel. **Change a map's solids and its test fails until
   `node_modules/.bin/tsx scripts/bake-light.ts <level id>` is run** (18–101 s a map). `&light=0` in `look.html` shows it off.
 - Worst headset frame after ground, boulders, rock and light: 182 calls, 603k triangles over both eyes (budget 265, 750k).
+
+## The horizon is real land, and boards, iron and logs are photographs
+
+- `tools/horizon/` renders surveyed mountains (USGS heights, Poly Haven rock, snow and trees) all the way round with Cycles,
+  7–10 minutes a map: `fetch.py`, `render.py`, `pack.py`, then `scripts/scan.mjs`. `render/Horizon.ts` draws it at infinity, so
+  it costs one call, and puts the colour, sun, sky and air together under whatever sky is up. `DistantLand` is only its stand-in.
+- **Three unrelated channels in one ETC1S file bleed into each other** (far trees went black): give such a picture `--uastc`.
+- `tools/timber/pack.py` cuts photographs into eight boards a sheet; a board in `Timber.ts` is one of them, never stretched.
+  `tools/blender/log.py` unrolls a scanned trunk the way `scans.py` does a boulder; `log-1.glb` is no longer drawn.
