@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { DEFAULT_SETTINGS, PhysicsWorld, buildLevel, listLevels, makeRaycastResult } from '@kc/core';
 import type { BoxCollider, Collider } from '@kc/core';
-import { SKYLINE_FALL, cliffCrest, cliffGeometry } from './Cliffs.js';
+import { cliffCrest, cliffGeometry } from './Cliffs.js';
 import { BULGE, REACH } from './rockBoxes.js';
 import { isBedrock } from './Bedrock.js';
 import { LevelRenderer } from './LevelRenderer.js';
@@ -98,9 +98,33 @@ describe('the cliffs round every map', () => {
           if (Number.isFinite(a) && Number.isFinite(b)) worstBox = Math.max(worstBox, Math.abs(b - a) / 0.5);
         }
       }
-      // Box tops step by metres in half a metre; the crest is never steeper than its fall plus its ragged edge.
+      // Box tops step by metres in half a metre; the crest has ledges and crags, whose faces are
+      // steep, and still climbs them: nowhere near what the boxes do.
       expect(worstBox, `${level.id} boxes`).toBeGreaterThan(3);
-      expect(worstRock, `${level.id} rock`).toBeLessThan(SKYLINE_FALL + 1.6);
+      expect(worstRock, `${level.id} rock`).toBeLessThan(4);
+      expect(worstRock, `${level.id} rock`).toBeLessThan(worstBox * 0.6);
+    }
+  });
+
+  it('have a broken skyline: no long level run and no long straight slope', () => {
+    for (const level of maps) {
+      const walls = level.colliders.filter(isCliff);
+      const crest = cliffCrest(walls, level.seed);
+      let straight = 0;
+      let runs = 0;
+      for (const w of walls) {
+        const longX = w.half.x >= w.half.z;
+        const span = longX ? w.half.x : w.half.z;
+        const at = (d: number): number => (longX ? crest(w.center.x + d, w.center.z) : crest(w.center.x, w.center.z + d));
+        for (let s = -span; s + 12 <= span; s += 4) {
+          // How far the crest strays from the straight line between two places twelve metres apart.
+          const off = Math.max(...Array.from({ length: 11 }, (_, k) => Math.abs(at(s + k + 1) - at(s) - ((at(s + 12) - at(s)) * (k + 1)) / 12)));
+          runs++;
+          if (off < 0.35) straight++;
+        }
+      }
+      expect(runs, level.id).toBeGreaterThan(6);
+      expect(straight / runs, level.id).toBeLessThan(0.1);
     }
   });
 

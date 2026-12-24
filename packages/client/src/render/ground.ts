@@ -63,7 +63,7 @@ const BY_MAP: Record<string, Recipes> = {
   'outback-station': { dirt: { over: 'gravel', under: 'redsoil', share: 0.3, tint: [1.08, 1.18, 1.2] } },
 };
 /** Maps where snow lies on whatever ice faces up, and how much of it is covered. */
-const SNOW_ON_ICE: Record<string, number> = { 'glacier-world': 0.62 };
+const SNOW_ON_ICE: Record<string, number> = { 'glacier-world': 0.5 };
 
 let map = '';
 /** Which map's ground is asked for from now on. Called before a map's materials are made. */

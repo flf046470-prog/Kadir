@@ -257,7 +257,7 @@ class WoodMesh {
 }
 
 /** A growing mesh of leaf cards. */
-class LeafMesh {
+export class LeafMesh {
   readonly positions: number[] = [];
   readonly normals: number[] = [];
   readonly uvs: number[] = [];

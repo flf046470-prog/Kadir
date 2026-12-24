@@ -45,7 +45,7 @@ export type RockDetail = 'full' | 'lite';
 /** Metres between columns and rows; `far` is for a wall round the map, `floor` for a slab. */
 const CELL: Record<RockDetail, { near: number; far: number; floor: number }> = {
   full: { near: 0.8, far: 1.3, floor: 1.8 },
-  lite: { near: 1.9, far: 3.6, floor: 5 },
+  lite: { near: 1.9, far: 2.9, floor: 5 },
 };
 /** The thinnest and the thickest bed, metres. */
 const THIN = 1.3;
@@ -203,7 +203,7 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
   const { seed } = level;
   const sink = new RockSink();
   const look = rockLook(level.id);
-  const breaks = new RockBreaks(seed, look);
+  const breaks = new RockBreaks(seed, look, !!crest);
   const world = new PhysicsWorld(level.colliders);
   /** The walls round the map by themselves. */
   const walls = crest ? new PhysicsWorld(boxes as BoxCollider[]) : null;
@@ -318,7 +318,9 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
         const [x, z] = [wx(p.x, p.z), wz(p.x, p.z)];
         const colTop = tops[i] as number;
         const inner = r > 1 && r < rows.length - 2;
-        const line = inner ? Math.min(top - drop, Math.max(bottom + drop, row.y + bedWander(seed, x, z))) : row.y;
+        // Round a whole map the beds dip and rise by metres: level for eighty of them, they are courses.
+        const dip = crest ? 3.2 * fractalNoise2(seed ^ BED_SALT ^ 9, x, z, 47, 2, 0.5) : 0;
+        const line = inner ? Math.min(top - drop, Math.max(bottom + drop, row.y + dip + bedWander(seed, x, z))) : row.y;
         const y = Math.min(line, colTop);
         const covered = [false, false, false, false];
         let [dx, dz, cut] = [0, 0, 0];
@@ -340,7 +342,12 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
             !crest &&
             row.rim !== 0 &&
             !solidAt(world, wx(ox + ix * (TOUCH + RIM), oz + iz * (TOUCH + RIM)), row.y + row.rim * TOUCH, wz(ox + ix * (TOUCH + RIM), oz + iz * (TOUCH + RIM)));
-          let d = Math.min(limit * 0.5, depth) + (worn ? Math.min(RIM, limit * 0.2) : 0);
+          // A stair's riser is a hand high: broken back as far as a cliff is, the treads stand over slots.
+          const { foot } = fronts[i] as { foot: number };
+          const low = crest || foot === -Infinity ? Infinity : Math.max(0.1, (boxTop - foot) * 0.3);
+          // The end of a short wall keeps its length: what stands over the wall has to have rock under it.
+          const share = crest && (across === 1) === half.x >= half.z ? 0.18 : 0.5;
+          let d = Math.min(limit * share, low, depth) + (worn ? Math.min(RIM, limit * 0.2) : 0);
           if (crest && p.sides.length === 1) {
             // Over everybody's head the wall may lean out: buttresses, and what hangs between them.
             const { stand } = fronts[i] as { stand: number };
@@ -438,7 +445,7 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
       return sink.corner(n.x, n.y, n.z, n.nx / l, n.ny / l, n.nz / l, u, v, tint, cover, joint);
     };
     const { tile } = look;
-    const joints = plan.map((p) => (p.sides.length === 2 ? 0 : (p.sides[0] as number) % 2 ? breaks.isJoint(axes[1], alongZ + p.z) : breaks.isJoint(axes[0], alongX + p.x)));
+    const joints = plan.map((p) => (p.sides.length === 2 ? 0 : (p.sides[0] as number) % 2 ? breaks.opening(axes[1], alongZ + p.z) : breaks.opening(axes[0], alongX + p.x)));
     let run = '';
     let ids = new Map<number, number>();
     for (const [i, r0, r1] of seen) {
@@ -454,13 +461,14 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
       }
       const turn = TURN[s] as number;
       const [du, dv] = breaks.shift(axes[across] as number, stretch, turn);
+      const size = tile * breaks.scale(axes[across] as number, stretch);
       const id = (r: number, k: number): number => {
         const key = r * (ringSize + 1) + k;
         let found = ids.get(key);
         if (found === undefined) {
           const n = node(r, k);
           const a = across ? n.x * sin + n.z * cos : n.x * cos - n.z * sin;
-          found = put(n, (turn * a + du) / tile, (n.y + dv) / tile, (joints[k % ringSize] as number) * (0.8 + 0.2 * rockHash(seed ^ JOINT, k + ringSize * 7, r)));
+          found = put(n, (turn * a + du) / size, (n.y + dv) / size, (joints[k % ringSize] as number) * (0.8 + 0.2 * rockHash(seed ^ JOINT, k + ringSize * 7, r)));
           ids.set(key, found);
         }
         return found;

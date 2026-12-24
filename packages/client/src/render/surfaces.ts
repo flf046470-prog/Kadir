@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { surfaceTextureData } from './textures.js';
 import { PHOTO_SURFACES, defaultPhotoLoader, loadPhotoSet } from './photoSurfaces.js';
 import type { PhotoLoader, PhotoSet } from './photoSurfaces.js';
-import { NOISE_GLSL, createGroundMaterial, disposeGround, snowOnIce, snowUniforms } from './ground.js';
+import { NOISE_GLSL, createGroundMaterial, disposeGround } from './ground.js';
+import { createIceMaterial, disposeIce } from './ice.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
 import type { SurfaceMaterial } from '@kc/core';
 
@@ -203,6 +204,7 @@ export function disposeSurfaceTextures(): void {
   photoSets.clear();
   photoRequests.clear();
   disposeGround();
+  disposeIce();
 }
 
 /**
@@ -264,14 +266,10 @@ function placeInWorld(shader: THREE.WebGLProgramParametersWithUniforms): void {
     );
 }
 
-function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, withNormal: boolean, varied: boolean, snowed: boolean, broken = false): void {
+function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, withNormal: boolean, varied: boolean, broken = false): void {
   material.onBeforeCompile = (shader) => {
     if (varied) shader.defines = { ...shader.defines, TRI_VARIED: '' };
     if (broken) shader.defines = { ...shader.defines, TRI_BROKEN: '' };
-    if (snowed) {
-      shader.defines = { ...shader.defines, TRI_SNOW: '' };
-      Object.assign(shader.uniforms, snowUniforms(varied));
-    }
     shader.uniforms.uTriplanarScale = { value: 1 / tile };
     shader.uniforms.uWet = WETNESS;
 
@@ -300,19 +298,7 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
            return sum > 1e-4 ? w / sum : vec3( 0.0, 1.0, 0.0 );
          }
 
-         // Set by the colour block, read by roughness and normal: how much snow lies here, its own
-         // roughness, and the way it is blown.
-         float triSnowAmt = 0.0;
-         float triSnowRough = 0.8;
-         vec3 triSnowNormal = vec3( 0.0, 1.0, 0.0 );
-         #ifdef TRI_SNOW
-           uniform sampler2D uSnowCh;
-           uniform sampler2D uSnowNr;
-           uniform float uSnowScale;
-           uniform float uSnowShare;
-         #endif
-
-         #if defined( TRI_VARIED ) || defined( TRI_BROKEN ) || defined( TRI_SNOW )
+         #if defined( TRI_VARIED ) || defined( TRI_BROKEN )
            ${NOISE_GLSL}
          #endif
          #if defined( TRI_VARIED ) || defined( TRI_BROKEN )
@@ -418,25 +404,6 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
              float triSwell = triNoise( triPlace() / 41.0 + 7.3 ) * 0.65 + triNoise( triPlace() / 13.0 + 2.1 ) * 0.35;
              sampledDiffuseColor.rgb *= mix( 0.84, 1.12, triSwell );
            #endif
-           #ifdef TRI_SNOW
-             // Wind-packed snow lying on whatever faces up, its edges running round its own drifts, and
-             // scoured off in patches down to the ice.
-             if ( vTriNormal.y > 0.5 ) {
-               vec2 at = vTriWorld.xz;
-               vec2 dx = dFdx( at ) * uSnowScale, dy = dFdy( at ) * uSnowScale;
-               vec4 snow = textureGrad( uSnowCh, at * uSnowScale, dx, dy );
-               float want = uSnowShare + ( triNoise( at / 14.0 + 3.7 ) - 0.5 ) * 1.1 + ( triNoise( at / 4.1 + 1.1 ) - 0.5 ) * 0.8
-                 + ( triNoise( at / 1.3 + 8.0 ) - 0.5 ) * 0.35 + ( triNoise( at / 0.35 + 2.0 ) - 0.5 ) * 0.14;
-               triSnowAmt = smoothstep( -0.07, 0.1, want - 0.5 + ( snow.a - 0.5 ) * 0.6 ) * smoothstep( 0.5, 0.8, vTriNormal.y );
-               vec4 nr = textureGrad( uSnowNr, at * uSnowScale, dx, dy );
-               triSnowRough = nr.b;
-               triSnowNormal = normalize( vec3( nr.x * 2.0 - 1.0, 0.8, nr.y * 2.0 - 1.0 ) );
-               // Thin snow lets the ice through; hollows between drifts are bluer than their crests.
-               vec3 white = snow.rgb * mix( vec3( 0.72, 0.82, 0.92 ), vec3( 1.0 ), smoothstep( 0.1, 0.75, snow.a ) );
-               white *= mix( 0.86, 1.03, triNoise( at / 23.0 + 5.0 ) );
-               sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, white, triSnowAmt );
-             }
-           #endif
            diffuseColor *= sampledDiffuseColor;
            // Water fills the pores that scattered the light: wet ground is darker before it is shinier.
            diffuseColor.rgb *= 1.0 - 0.36 * triWet();
@@ -461,7 +428,6 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
          #ifdef USE_ROUGHNESSMAP
            roughnessFactor *= triOrm.g;
          #endif
-         roughnessFactor = mix( roughnessFactor, triSnowRough, triSnowAmt );
          {
            float wet = triWet();
            #ifdef TRI_VARIED
@@ -541,21 +507,14 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
              tnX.zyx * triWn.x + tnY.xzy * triWn.y + tnZ.xyz * triWn.z
            );
 
-           // Snow fills the cracks it lies over.
-           triBlended = normalize( mix( triBlended, triSnowNormal, triSnowAmt ) );
            normal = normalize( ( viewMatrix * vec4( triBlended, 0.0 ) ).xyz );
          #endif`,
-      );
-    } else if (snowed) {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <normal_fragment_maps>',
-        'normal = normalize( mix( normal, ( viewMatrix * vec4( triSnowNormal, 0.0 ) ).xyz, triSnowAmt ) );',
       );
     }
   };
 
   // Changing the shader after a material has been compiled needs a new program.
-  material.customProgramCacheKey = () => `triplanar:${tile}:${withNormal ? 1 : 0}:${varied ? 1 : broken ? 2 : 0}:${snowed ? 1 : 0}`;
+  material.customProgramCacheKey = () => `triplanar:${tile}:${withNormal ? 1 : 0}:${varied ? 1 : broken ? 2 : 0}`;
   material.needsUpdate = true;
 }
 
@@ -612,6 +571,7 @@ export function createSurfaceMaterial(
   if (!options.detailOnly) {
     const ground = createGroundMaterial(material, quality.normalMap, options.vertexColors ?? false, placeInWorld, WETNESS);
     if (ground) return ground;
+    if (material === 'ice') return createIceMaterial(quality.normalMap, placeInWorld, WETNESS);
   }
 
   const textures = texturesFor(material, quality.size);
@@ -652,7 +612,7 @@ export function createSurfaceMaterial(
     // read three ways and breaks its tile with two reads more and two fewer (`TRI_BROKEN`).
     const full = quality.normalMap && !options.detailOnly;
     // Ribs run one way: the turned second read that hides other tiles would weave them.
-    applyTriplanar(standard, TILE_METRES[material] ?? 3, full, full && material !== 'metal', material === 'ice' && !options.detailOnly && snowOnIce() > 0, !full && !options.detailOnly && material !== 'metal');
+    applyTriplanar(standard, TILE_METRES[material] ?? 3, full, full && material !== 'metal', !full && !options.detailOnly && material !== 'metal');
   }
   textures.users.add(standard);
   standard.addEventListener('dispose', () => textures.users.delete(standard));

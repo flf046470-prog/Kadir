@@ -44,15 +44,17 @@ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 DEFAULT_OUT = os.path.join(REPO, "packages", "client", "public", "models", "props")
 
 VARIANTS = 3
-# Points round each ring. Sixteen is enough for four fractures a side and a rounded corner.
+# Points round each ring.
 COLUMNS = 24
-# Heights of the rings, as a share of the tower. Denser at the foot and the lip, where the shape
-# changes; the shaft between is long, straight flutes.
-ROWS = [0.0, 0.05, 0.16, 0.27, 0.4, 0.52, 0.64, 0.76, 0.86, 0.94]
+# How many beds of old snow a tower is made of: each breaks off along its own line, so the next one
+# stands a little in or out of it.
+BEDS = 6
+# How tall the break between two beds is, as a share of the tower.
+STEP = 0.012
 # Deepest a fracture is carved, as a share of the half-width.
-MAX_CARVE = 0.2
+MAX_CARVE = 0.34
 # How much further in the lip is cut than the shaft below it.
-LIP_CHAMFER = 0.07
+LIP_CHAMFER = 0.05
 # How square the footprint is: a superellipse exponent. 2 is a circle; this is a rounded box.
 SQUARENESS = 5.0
 BUDGET = 900
@@ -72,20 +74,35 @@ def build_serac(seed: int):
     lib.reset_materials()
     mat = lib.material("serac_ice", 0xCFE8F5, roughness=0.2)
 
-    # One depth per column for the whole shaft: fractures run the height of the tower. Every sixth
-    # column, starting at an axis, stays uncarved, so each side keeps a ridge at full width; between
-    # them deep and shallow alternate, which is what turns a flute into a facet that catches light.
-    depth = []
-    for k in range(COLUMNS):
-        if k % 6 == 0:
-            depth.append(0.0)
-        elif k % 2 == 1:
-            depth.append(rand.uniform(0.55, 1.0) * MAX_CARVE)
-        else:
-            depth.append(rand.uniform(0.0, 0.35) * MAX_CARVE)
-    # Layering: each ring is set in by a step of its own, so the shaft reads as stacked slabs of
-    # old snow rather than one extrusion. Never at the foot, and the ridges stay at full width.
-    layer = [0.0] + [rand.uniform(0.0, 0.06) for _ in ROWS[1:]] + [0.0]
+    # Every sixth point, starting at an axis, is a corner post left at full width: that is what makes
+    # the model's box the whole box. Between two of them the ice has broken off in one or two flat
+    # planes, of any width; and here and there a crack goes in deep between them.
+    plane = [0.0] * COLUMNS
+    cracks = []
+    for post in range(0, COLUMNS, 6):
+        cuts = sorted(rand.sample(range(1, 6), rand.choice([1, 2, 2])))
+        ends = [(0, 0.0)] + [(c, rand.uniform(0.05, 0.17)) for c in cuts] + [(6, 0.0)]
+        for (k0, d0), (k1, d1) in zip(ends, ends[1:]):
+            for k in range(k0, k1 + 1):
+                plane[(post + k) % COLUMNS] = d0 + (d1 - d0) * (k - k0) / (k1 - k0)
+        if rand.random() < 0.7:
+            # A crack runs from the top some beds down, or from the foot some beds up, and ends at a
+            # break: ended half way up a bed, it ran out in a long white slope.
+            beds = rand.randint(2, BEDS)
+            low = BEDS - beds if rand.random() < 0.6 else 0
+            cracks.append((post + rand.randint(1, 5), low, low + beds, rand.uniform(0.2, MAX_CARVE)))
+    # The heights of the breaks, uneven, and how far each bed is set back.
+    edges = [0.0]
+    for _ in range(BEDS):
+        edges.append(edges[-1] + rand.uniform(0.5, 1.5))
+    edges = [e / edges[-1] for e in edges]
+    rows = []
+    for b in range(BEDS):
+        back = 0.0 if b == 0 else rand.uniform(0.0, 0.09)
+        shift = [rand.uniform(-0.025, 0.025) for _ in range(COLUMNS)]
+        for h in (edges[b] + (STEP if b else 0.0), edges[b + 1] - (STEP if b < BEDS - 1 else 0.05)):
+            rows.append((h, back, shift, b))
+    rows.append((1.0, rows[-1][1] + LIP_CHAMFER, rows[-1][2], BEDS - 1))
 
     mesh = bpy.data.meshes.new(f"serac-{seed}")
     ob = bpy.data.objects.new(f"serac-{seed}", mesh)
@@ -93,24 +110,21 @@ def build_serac(seed: int):
     ob.data.materials.append(mat)
     bm = bmesh.new()
 
-    # A band where the tower once calved: a ring carved deeper all round, at a different height on
-    # each variant. It breaks the long vertical lines the way real seracs show their layering.
-    band = rand.choice([2, 3, 4, 5])
     rings = []
-    for r, h in enumerate(ROWS + [1.0]):
+    for h, back, shift, bed in rows:
         ring = []
         for k in range(COLUMNS):
             x, y = ring_point(k / COLUMNS)
-            carve = depth[k]
-            if 0 < r < len(ROWS) and depth[k] > 0:
-                # A wander up the flute and the ring's own layer step, never out past the footprint.
-                carve = max(0.0, carve + layer[r] + rand.uniform(-0.03, 0.03))
-            if r == band:
-                carve += 0.05
+            carve = plane[k]
+            if k % 6:
+                carve = max(0.0, carve + back + shift[k])
+            for at, low, high, deep in cracks:
+                if at == k and low <= bed < high:
+                    carve = max(carve, deep)
             if h == 1.0:
-                carve += LIP_CHAMFER
-            carve = min(carve, 0.3)
-            ring.append(bm.verts.new((x * (1 - carve), y * (1 - carve), h)))
+                # Players stand on it: what the cracks take from the top is no more than the lip.
+                carve = min(carve, 0.12) + LIP_CHAMFER
+            ring.append(bm.verts.new((x * (1 - min(carve, MAX_CARVE)), y * (1 - min(carve, MAX_CARVE)), h)))
         rings.append(ring)
 
     for r in range(len(rings) - 1):

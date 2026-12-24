@@ -66,6 +66,11 @@ describe('serac towers', () => {
       expect(capArea, `serac-${i} cap`).toBeGreaterThan(4 * 0.66);
       // Faceted: a flat-shaded triangle's three normals agree.
       expect(normal.getX(0)).toBeCloseTo(normal.getX(1), 6);
+      // Cut in deep somewhere, which is where it is blue, and out at the face somewhere else.
+      const hollow = Array.from(g.getAttribute('hollow').array);
+      expect(Math.min(...hollow), `serac-${i}`).toBeCloseTo(0, 5);
+      expect(Math.max(...hollow), `serac-${i}`).toBeGreaterThan(0.55);
+      expect(Math.max(...hollow), `serac-${i}`).toBeLessThanOrEqual(1);
     }
   });
 });
