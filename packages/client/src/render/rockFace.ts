@@ -119,6 +119,17 @@ export class RockBreaks {
     return [rockHash(this.seed, axis * 31 + turn, stretch) * tile, rockHash(this.seed ^ 77, axis * 31 + turn, stretch) * tile];
   }
 
+  /** How large the photograph is laid on a stretch: at one size, its cracks are courses of masonry. */
+  scale(axis: number, stretch: number): number {
+    return 0.72 + 0.86 * rockHash(this.seed ^ 191, axis, stretch) ** 1.4;
+  }
+
+  /** How open a joint is, 0 to 1. Most are only a line; every one a black slot, they are a colonnade. */
+  opening(axis: number, a: number): number {
+    const h = rockHash(this.seed ^ 223, axis, Math.round(a / STRETCH));
+    return this.isJoint(axis, a) * (h < 0.45 ? 0.35 * h : 0.55 + 0.45 * h);
+  }
+
   /** The columns a wall from `from` to `to` is built on, both ends included: joints and what is between. */
   columns(axis: number, from: number, to: number, cell: number): number[] {
     const list = [from];
@@ -155,7 +166,7 @@ export class RockBreaks {
     const end = this.joint(axis, k + 1) - a;
     const whole = ease(Math.min(start, end) / JOINT_REACH);
     const [du, dv] = this.shift(axis, k, turn);
-    const { tile } = this.look;
+    const tile = this.look.tile * this.scale(axis, k);
     const face = 0.6 + (this.height((turn * a + du) / tile, (y + dv) / tile) - 0.6) * whole;
     // A bed is worn back by its own amount, and in some stretches by another: a block is missing.
     const all = rockHash(this.seed, bed, 5);

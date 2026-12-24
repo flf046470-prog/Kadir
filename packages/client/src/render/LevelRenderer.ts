@@ -8,7 +8,8 @@ import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from '
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRockColumn } from './Bedrock.js';
 import { boulderMaterial, boulderMeshes, boulderPlace, boulderShapes, isBoulder } from './Boulders.js';
-import { cliffGeometry } from './Cliffs.js';
+import { cliffCrest, cliffGeometry } from './Cliffs.js';
+import { buildCreepers } from './Creepers.js';
 import { rockFaceMaterial } from './rockFace.js';
 import { buildCageDressing, buildCageFence } from './Cage.js';
 import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
@@ -546,11 +547,11 @@ export class LevelRenderer {
     }
     if (logs.length > 0) this.buildLogs(logs);
     if (seracs.length > 0) this.buildSeracs(seracs);
-    if (trees) this.buildTrees();
     if (pads.length > 0) this.buildPads(pads);
     if (timber.length > 0) this.buildTimber(timber);
     if (mounds.length > 0) this.buildMounds(mounds);
-    for (const walls of cliffs.values()) this.buildCliffs(walls);
+    const faces = [...cliffs.values()].map((walls) => ({ walls, rock: this.buildCliffs(walls) }));
+    if (trees) this.buildTrees(faces);
     for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material));
     if (fence.length > 0) {
       const cage = buildCageFence(fence, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
@@ -586,7 +587,7 @@ export class LevelRenderer {
   }
 
   /** The walls round the map, as one mesh of carved rock per surface. See `Cliffs.ts`. */
-  private buildCliffs(walls: BoxCollider[]): void {
+  private buildCliffs(walls: BoxCollider[]): THREE.BufferGeometry {
     const geometry = cliffGeometry(this.level, walls, treeDetailFor(this.profile.foliageBudget));
     this.disposables.push(geometry);
     const mesh = new THREE.Mesh(geometry, this.rockFace());
@@ -594,6 +595,7 @@ export class LevelRenderer {
     mesh.receiveShadow = true;
     mesh.userData.kind = 'cliff';
     this.group.add(mesh);
+    return geometry;
   }
 
   /**
@@ -601,7 +603,7 @@ export class LevelRenderer {
    * that collide (`Trees.ts`). Whole at once and with nothing to download, so there is no stand-in
    * to replace and no art missing from it.
    */
-  private buildTrees(): void {
+  private buildTrees(cliffs: readonly { walls: BoxCollider[]; rock: THREE.BufferGeometry }[]): void {
     const species = treeSpeciesFor(this.level.id);
     const detail = treeDetailFor(this.profile.foliageBudget);
     const { wood, leaves } = buildTrees(this.level, species, detail, this.profile.foliageBudget);
@@ -612,10 +614,14 @@ export class LevelRenderer {
     });
     this.addTreeMesh('wood', wood, barkMaterial(bark, species));
     if (!leaves) return;
+    const hanging = species === 'broadleaf' ? cliffs.map(({ walls, rock }) => buildCreepers(this.level, rock, cliffCrest(walls, this.level.seed), detail === 'lite' ? 0.62 : 1, detail === 'lite' ? 1.35 : 1)) : [];
+    const parts = [leaves, ...hanging.filter((g) => g !== null)];
+    const all = parts.length > 1 ? mergeGeometries(parts) : leaves;
+    if (all !== leaves) for (const part of parts) part.dispose();
     const foliage = leafMaterial(species, detail, this.profile.antialias);
     if (foliage.map) this.disposables.push(foliage.map);
     this.leafWind = foliage.userData.wind as { value: number };
-    this.addTreeMesh('leaves', leaves, foliage);
+    this.addTreeMesh('leaves', all, foliage);
   }
 
   private addTreeMesh(kind: 'wood' | 'leaves', geometry: THREE.BufferGeometry, material: THREE.Material): void {
