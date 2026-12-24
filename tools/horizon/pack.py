@@ -55,6 +55,9 @@ def main(path, out):
         # Under a yellow sun the granite went olive beside the map's own blue-grey walls.
         stone = np.clip((0.5 - base) / 0.2, 0, 1)[..., None]
         colour = colour * (1 - stone) + stone * base[..., None] * np.array([0.93, 0.99, 1.12], np.float32)
+    if 'outback' in out:
+        # As red as the ground the map itself stands on.
+        colour = colour * np.array([0.98, 0.80, 0.66], np.float32)
     colour, data = grow(colour / a, solid), grow(data, solid)
     Image.fromarray((np.concatenate([srgb(colour), alpha[..., None]], -1) * 255 + 0.5).astype(np.uint8)).save(out + '-color.png')
     # Light is soft and is a share of what it was drawn with: half the size, four times the samples.
