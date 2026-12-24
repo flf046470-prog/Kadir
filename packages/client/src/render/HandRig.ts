@@ -200,8 +200,9 @@ export class HandRig {
     const color = new Float32Array(count * 3);
     const hide = new Float32Array(count * 3);
     const [arm, hand] = [new THREE.Color(this.colors.arm), new THREE.Color(this.colors.hand)];
-    // A kangaroo's hands are the darkest thing on it, whatever it wears.
-    hand.multiplyScalar(0.62);
+    // Forearms are paler than the flank, and the hands the darkest thing on it, whatever it wears.
+    arm.lerp(new THREE.Color(this.colors.pad), 0.3);
+    hand.multiplyScalar(0.5).lerp(SKIN, 0.3);
     const c = new THREE.Color();
     for (let i = 0; i < count; i++) {
       const [bare, pad, horn] = [made.getX(i), made.getY(i), made.getZ(i)];

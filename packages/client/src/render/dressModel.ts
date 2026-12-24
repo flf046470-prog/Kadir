@@ -210,7 +210,7 @@ function joeyGeometry({ geometry, surface, names, places }: Sculpt, dressed: Dre
 
 /** The patches of paint are wider than the eyes they stand for. */
 const LARGEST_EYE = 0.024;
-const LID_BRIGHTEST = 0.09;
+const LID_BRIGHTEST = 0.2;
 /** How much of a ball's radius is set into the head. */
 const SINK = 0.62;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -407,7 +407,7 @@ function paint({ geometry: shape, surface, eyes, names, places }: Sculpt, fur: F
     const above = eye.at.clone().addScaledVector(eye.out, eye.radius * SINK).setY(eye.at.y + eye.radius * 1.9);
     let best = 0;
     points.forEach((p, i) => (best = p.distanceToSquared(above) < points[best]!.distanceToSquared(above) ? i : best));
-    const lid = new THREE.Color().fromArray(color, best * 3).multiplyScalar(0.5);
+    const lid = new THREE.Color().fromArray(color, best * 3).multiplyScalar(0.62);
     // The edge of a lid is dark on a white coat as on a black one.
     return eyeGeometry(lid.multiplyScalar(Math.min(1, LID_BRIGHTEST / Math.max(lid.r, lid.g, lid.b, 1e-4))));
   });

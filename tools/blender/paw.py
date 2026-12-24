@@ -93,9 +93,9 @@ for joints, r in CHAINS:
     PADS.append((tuple((joints[1] + joints[2]) / 2 + [0, -r * 0.72, 0]), (r * 0.66, r * 0.5, 0.009)))
 
 # How thick the arm is, from the shoulder to the wrist: half its width, half its depth.
-ARM_Z = np.array([-0.700, -0.660, -0.56, -0.44, -0.365, -0.32, -0.26, -0.19, -0.12, -0.075, -0.045])
-ARM_X = np.array([0.020, 0.046, 0.053, 0.046, 0.040, 0.043, 0.0465, 0.040, 0.030, 0.0255, 0.028])
-ARM_Y = np.array([0.020, 0.048, 0.055, 0.047, 0.041, 0.041, 0.0400, 0.034, 0.025, 0.0205, 0.019])
+ARM_Z = np.array([-0.700, -0.660, -0.56, -0.44, -0.365, -0.32, -0.26, -0.19, -0.12, -0.075, -0.040, 0.0])
+ARM_X = np.array([0.020, 0.046, 0.053, 0.046, 0.040, 0.043, 0.0465, 0.040, 0.030, 0.0265, 0.034, 0.036])
+ARM_Y = np.array([0.020, 0.048, 0.055, 0.047, 0.041, 0.041, 0.0400, 0.034, 0.025, 0.0205, 0.0165, 0.012])
 
 
 def shape(p):
@@ -105,7 +105,7 @@ def shape(p):
     # The muscle of a forearm sits to the outside and above.
     cx = -0.006 * np.exp(-(((z + 0.25) / 0.07) ** 2))
     k = np.hypot((p[:, 0] - cx) / w, p[:, 1] / h)
-    d = np.maximum((k - 1) * np.minimum(w, h), np.maximum(z + 0.05, -0.690 - z))
+    d = np.maximum((k - 1) * np.minimum(w, h), np.maximum(z + 0.005, -0.690 - z))
     d = join(d, ball(p, np.array([0, 0.001, -0.004]), np.array([0.043, 0.0165, 0.050])), 0.026)
     for i, (joints, r) in enumerate(CHAINS):
         root = np.array([joints[0][0] * 0.45, -0.003, -0.035]) if i else np.array([0.014, -0.006, -0.040])

@@ -211,8 +211,8 @@ def marks(P, N):
             ink(smooth(np.hypot(y - at[0], z - at[1]) + rough * 0.0012, 0.0022, 0.001) * 0.45 * smooth(x, 0.012, 0.018))
     # Skin round the eye, a tear line towards the nose and a crease behind.
     eye = np.sqrt((x - EYE[0]) ** 2 * 0.25 + (y - EYE[1]) ** 2 * 1.35 + (z - EYE[2]) ** 2)
-    ink(smooth(eye + rough * 0.003, 0.030, 0.0225) * 0.92)
-    ink(smooth(eye, 0.046, 0.026) * 0.3)
+    ink(smooth(eye + rough * 0.003, 0.0265, 0.0185) * 0.9)
+    ink(smooth(eye, 0.042, 0.022) * 0.22)
     ink(smooth(near_line(yz, (1.525, 0.55), [(1.514, 0.565), (1.503, 0.572)]) + rough * 0.003, 0.006, 0.001) * 0.75)
     ink(smooth(near_line(yz, (1.534, 0.51), [(1.531, 0.492)]) + rough * 0.002, 0.004, 0.001) * 0.6)
     # The gland on the cheek, and the dark parting up the forehead.
@@ -277,6 +277,24 @@ def rasterise(P, N, U, T, size):
         normal[ys[on], xs[on]] = w @ N[tri]
         hit[ys[on], xs[on]] = True
     return at, normal, hit
+
+
+def doubled(U, T, size):
+    """Texels two parts of the body share: an arm's cut folds over itself, and its shade is only one side's."""
+    count = np.zeros((size, size), np.uint8)
+    for tri in T:
+        q = U[tri] * size - 0.5
+        lo, hi = np.maximum(np.floor(q.min(0)).astype(int), 0), np.minimum(np.ceil(q.max(0)).astype(int), size - 1)
+        xs, ys = np.meshgrid(np.arange(lo[0], hi[0] + 1), np.arange(lo[1], hi[1] + 1))
+        a, b, c = q
+        area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        if abs(area) < 1e-9 or xs.size == 0:
+            continue
+        wb = ((xs - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (ys - a[1])) / area
+        wc = ((b[0] - a[0]) * (ys - a[1]) - (xs - a[0]) * (b[1] - a[1])) / area
+        on = (wb > 0.02) & (wc > 0.02) & (wb + wc < 0.98)
+        count[ys[on], xs[on]] += 1
+    return count > 1
 
 
 def spread(picture, hit, texels):
@@ -351,6 +369,7 @@ def main():
     at, normal, hit = rasterise(P, N, U, T, args.size)
     # glTF counts a picture's rows from the top, and so does `U` here; Blender counts from the bottom.
     ao = np.repeat(np.repeat(occlusion(args.model, args.size // 2)[::-1], 2, 0), 2, 1)
+    ao[doubled(U, T, args.size)] = 0.9
     p, n = at[hit], unit(normal[hit]).astype(F32)
     print(f"{hit.mean():.0%} of the picture is skin")
 
