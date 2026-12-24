@@ -63,6 +63,8 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
   // Wider than the bot leash (40.5 m): every climbable serac stands 33–61 m out.
   b.hideSecrets(62);
 
+  buildCamp(b);
+
   return b.build({
     id: 'glacier-world',
     name: 'Glacier World',
@@ -81,7 +83,8 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
     // 10: a hot spring with diving boards, and an eleventh door (Cannonball).
     // 11: a hoist to the top of the tallest serac.
-    version: 13,
+    // 14: a camp's stores against the fight floor and on the docks.
+    version: 14,
     seed,
     killPlaneY,
     // Scales with the map: 54 puts the turn-back at 40.5 m, which is this rink's far rim, and
@@ -343,3 +346,23 @@ registerLevel({
   description: 'Ice underfoot. You slide past whoever you lunge at, so a chase is won on the turn.',
   build: buildGlacierWorld,
 });
+
+/** An expedition's stores, out of the wind behind the fight floor's edge and in the corners of the docks. */
+function buildCamp(b: LevelBuilder): void {
+  b.thing('drum', 5.57, 0, -30.1, 0.3, 'shelf');
+  b.thing('drum', 5.6, 0, -29.42, 1.9, 'shelf');
+  b.thing('jerrycan', 5.42, 0, -28.75, 0, 'shelf');
+  b.thing('jerrycan', 5.42, 0, -28.52, 0.06, 'shelf');
+  b.thing('generator', 5.62, 0, -27.55, -Math.PI / 2, 'shelf');
+  b.thing('ammo', 5.5, 0, -26.35, Math.PI / 2, 'shelf');
+  b.thing('ammo', 5.52, 0.3, -26.3, Math.PI / 2 + 0.09, 'shelf');
+  b.thing('lantern', 5.52, 0.6, -26.15, 0.4, 'shelf');
+  b.thing('spade', 5.45, 0, -25.2, Math.PI / 2 - 0.12, 'shelf');
+  // On the far dock of the crossing: sixteen players start on the other.
+  b.thing('crate', -4.72, 1.75, 25.65, Math.PI / 2, 'shelf');
+  b.thing('lantern', -4.72, 2.1, 25.5, 0.2, 'shelf');
+  b.thing('barrel', -4.92, 1.75, 26.5, 0.8, 'shelf');
+  b.thing('ammo', -4.82, 1.75, 34.25, Math.PI / 2, 'shelf');
+  b.thing('jerrycan', -4.72, 1.75, 33.65, Math.PI / 2, 'shelf');
+  b.thing('bucket', -4.78, 1.75, 33.2, 0.4, 'shelf');
+}

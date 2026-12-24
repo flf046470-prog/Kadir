@@ -110,7 +110,7 @@ describe('the cliffs round every map', () => {
       let boxes = 0;
       let rock = 0;
       renderer.group.traverse((obj) => {
-        if (obj instanceof THREE.InstancedMesh && obj.geometry instanceof THREE.BoxGeometry) boxes += obj.count;
+        if (obj instanceof THREE.InstancedMesh && obj.geometry instanceof THREE.BoxGeometry && obj.userData.kind !== 'thing') boxes += obj.count;
         if (obj instanceof THREE.Mesh && obj.userData.kind === 'cliff') {
           rock += (obj.geometry.getIndex() as THREE.BufferAttribute).count / 3;
         }

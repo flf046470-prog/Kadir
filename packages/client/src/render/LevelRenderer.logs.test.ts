@@ -56,7 +56,7 @@ describe('fallen logs', () => {
     expect(logMeshes(renderer).reduce((n, m) => n + m.count, 0)).toBe(logs.length);
     let boxes = 0;
     renderer.group.traverse((obj) => {
-      if (obj instanceof THREE.InstancedMesh && obj.geometry instanceof THREE.BoxGeometry) boxes += obj.count;
+      if (obj instanceof THREE.InstancedMesh && obj.geometry instanceof THREE.BoxGeometry && obj.userData.kind !== 'thing') boxes += obj.count;
     });
     // And one sheet for each pool's surface, which no collider stands for.
     expect(boxes).toBe(level.colliders.filter((c) => c.kind === 'box' && !c.drawAs && c.surface.material !== 'wood' && !isBedrock(c)).length + (level.pools?.length ?? 0));

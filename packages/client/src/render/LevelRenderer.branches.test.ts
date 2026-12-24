@@ -83,7 +83,7 @@ describe('tree trunks', () => {
       const sites = treeSites(level);
       expect(sites.filter((s) => s.crown).length).toBe(level.props.filter((p) => p.kind === 'tree').length);
       expect(sites.reduce((n, s) => n + s.boughs.length, 0)).toBe(level.colliders.filter(isBough).length);
-      const posts = level.colliders.filter((c) => c.kind === 'cylinder' && c.surface.material === 'wood' && !isTrunk(c));
+      const posts = level.colliders.filter((c) => c.kind === 'cylinder' && c.surface.material === 'wood' && !isTrunk(c) && c.drawAs !== 'thing');
       if (id === 'outback-station') expect(posts.length).toBeGreaterThan(5);
       else expect(posts.length).toBe(0);
     }

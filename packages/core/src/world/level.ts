@@ -1,3 +1,4 @@
+import type { ThingDef } from './things.js';
 import type { Vec3 } from '../math/vec3.js';
 import type { Collider, SurfaceMaterial } from '../physics/types.js';
 
@@ -209,6 +210,8 @@ export interface LevelDef {
   pools?: PoolDef[];
   /** Golden boomerangs, three a map. Absent on a level built before they existed. */
   secrets?: SecretDef[];
+  /** Crates, drums, lanterns and the like (`world/things.ts`). Those that stop anybody are in `colliders` too, marked `drawAs: 'thing'`. */
+  things?: ThingDef[];
   /** Vines to swing on. Absent on a map without any. */
   vines?: VineDef[];
   killPlaneY: number;

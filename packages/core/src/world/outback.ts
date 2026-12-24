@@ -81,6 +81,8 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
   b.enclose(killPlaneY, 'cliffRedRock');
   b.hideSecrets(90 * 0.75); // the bot leash: `playRadius` * 0.75
 
+  buildStores(b);
+
   return b.build({
     id: 'outback-station',
     name: 'Outback Station',
@@ -94,7 +96,8 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
     // 9: a fight cage beside the lobby, and a tenth door (Cage Fight) in the ring.
     // 11: a stock tank with diving boards, and an eleventh door (Cannonball).
     // 12: a hoist up the windmill and a rope bridge over the gorge.
-    version: 14,
+    // 15: drums, crates and a generator at the station and by the cage.
+    version: 15,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every
@@ -592,3 +595,28 @@ registerLevel({
   description: 'Red dirt and long sightlines. You will see them coming from eighty metres — and so will they.',
   build: buildOutbackWorld,
 });
+
+/** What is left of the station's stores: in the shed's corners, under the mill and against the fight floor. */
+function buildStores(b: LevelBuilder): void {
+  // The shed, by the back post.
+  b.thing('drum', 79.1, 1.2, 11.1, 0.2, 'station');
+  b.thing('drum', 78.42, 1.2, 11.12, 2.2, 'station');
+  b.thing('drum', 79.12, 1.2, 10.42, 4, 'station');
+  b.thing('crate', 79.25, 1.2, 9.6, Math.PI / 2, 'station');
+  b.thing('axe', 79.25, 1.55, 9.6, Math.PI / 2 + 0.5, 'station');
+  b.thing('jerrycan', 79.3, 1.2, 8.95, Math.PI / 2, 'station');
+  // Its other end, where the shearers sat.
+  b.thing('barrel', 60.95, 1.2, -11.05, 0.6, 'station');
+  b.thing('tub', 61.75, 1.2, -11.15, 0.2, 'station');
+  b.thing('bucket', 60.8, 1.2, -10.4, 0.2, 'station');
+  // At the foot of the mill.
+  b.thing('generator', 91.6, 0, 17.95 + 0.25, 0, 'station');
+  b.thing('jerrycan', 92.25, 0, 18.15, 0.15, 'station');
+  b.thing('spade', 91.4, 0, 18.75, 0.2, 'station');
+  // Beside the cage.
+  b.thing('drum', -14.45, 0, -18.7, 1, 'flat');
+  b.thing('drum', -14.43, 0, -18.02, 3, 'flat');
+  b.thing('ammo', -14.54, 0, -17.1, Math.PI / 2, 'flat');
+  b.thing('lantern', -14.54, 0.3, -17.0, 0.3, 'flat');
+  b.thing('tub', -14.43, 0, -16.3, 0, 'flat');
+}

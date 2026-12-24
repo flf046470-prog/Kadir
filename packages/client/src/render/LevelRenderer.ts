@@ -23,6 +23,7 @@ import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
 import { packStill } from './pack.js';
 import { loadScan } from './scan.js';
+import { thingMaterial, thingMeshes } from './Things.js';
 import type { FarShape, Pack } from './pack.js';
 import { plantUndergrowth } from './Undergrowth.js';
 
@@ -129,6 +130,7 @@ export class LevelRenderer {
   /** Instanced meshes built from procedural geometry, replaced if authored models arrive. */
   private proceduralProps: THREE.InstancedMesh[] = [];
   /** Rock sphere colliders drawn as smooth balls until the rock models arrive. */
+  private things: THREE.InstancedMesh[] = [];
   private rockSpheres: { mesh: THREE.InstancedMesh; boulders: { collider: SphereCollider; seed: number }[] }[] = [];
   /** Fallen logs (`BoxCollider.drawAs`), drawn as plain wooden cylinders until the log model arrives. */
   private logs: { mesh: THREE.InstancedMesh; colliders: BoxCollider[] } | null = null;
@@ -154,8 +156,9 @@ export class LevelRenderer {
     this.buildColliders();
     this.buildProps();
     this.buildCheckpoints();
+    this.buildThings();
     this.disposables.push(...plantUndergrowth(this.group, this.level, this.profile));
-    if (this.assets) this.arriving = Promise.all([this.upgradeProps(this.assets), this.upgradeRockSpheres(this.assets), this.upgradeLogs(this.assets), this.upgradeSeracs(this.assets)]);
+    if (this.assets) this.arriving = Promise.all([this.upgradeProps(this.assets), this.upgradeRockSpheres(this.assets), this.upgradeLogs(this.assets), this.upgradeSeracs(this.assets), this.upgradeThings(this.assets)]);
   }
 
   private arriving: Promise<unknown> = Promise.resolve();
@@ -488,6 +491,7 @@ export class LevelRenderer {
       }
       // Widened again: the pads and mounds above are taken for every cylinder there is by the checker.
       const column = collider as Collider;
+      if ((column.kind === 'box' || column.kind === 'cylinder') && column.drawAs === 'thing') return;
       // A cage's posts are drawn with their padding and rails (`buildCageDressing`).
       if (column.kind === 'cylinder' && isCagePost(this.level, column)) return;
       if (isTimberPost(column)) {
@@ -840,6 +844,39 @@ export class LevelRenderer {
       this.instanced = this.instanced.filter((m) => m !== ball);
     }
     this.rockSpheres = [];
+  }
+
+  /** What people left about, plain until its scans are here. See `Things.ts`. */
+  private buildThings(): void {
+    const material = new THREE.MeshStandardMaterial({ color: 0x5b4330, roughness: 0.9 });
+    this.disposables.push(material);
+    this.showThings(thingMeshes(this.level, material, null));
+  }
+
+  private showThings(meshes: THREE.InstancedMesh[]): void {
+    for (const mesh of meshes) {
+      mesh.castShadow = this.profile.shadows;
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
+    this.things = meshes;
+  }
+
+  private async upgradeThings(assets: AssetLibrary): Promise<void> {
+    const quality = surfaceQualityFor(this.profile);
+    if (this.things.length === 0 || !quality.textures) return;
+    const [shapes, material] = await Promise.all([assets.loadMeshes('/models/props/things.glb'), thingMaterial(quality.normalMap)]);
+    if (shapes.size === 0 || !material || this.disposed) {
+      material?.dispose();
+      return;
+    }
+    this.disposables.push(material);
+    for (const old of this.things) {
+      old.removeFromParent();
+      old.geometry.dispose();
+      old.dispose();
+    }
+    this.showThings(thingMeshes(this.level, material, shapes));
   }
 
   /** Decorative props: instanced, budgeted by quality tier, sorted so nearby ones survive culling. */
