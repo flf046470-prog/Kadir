@@ -1,24 +1,27 @@
 import { DistantLand } from './DistantLand.js';
 import * as THREE from 'three';
 import { PhysicsWorld, SURFACES, colliderBottom, heightfieldMaxX, heightfieldMaxZ, vec3 } from '@kc/core';
-import type { BoxCollider, Collider, CylinderCollider, HeightfieldCollider, LevelDef, PropInstance, SurfaceMaterial } from '@kc/core';
+import type { BoxCollider, Collider, CylinderCollider, HeightfieldCollider, LevelDef, PropInstance, SphereCollider, SurfaceMaterial } from '@kc/core';
 import { terrainGeometry } from './Terrain.js';
 import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from './groundOcclusion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRock, isRockColumn, stainRock } from './Bedrock.js';
+import { bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRockColumn } from './Bedrock.js';
+import { boulderMaterial, boulderMeshes, boulderPlace, boulderShapes, isBoulder } from './Boulders.js';
 import { cliffGeometry } from './Cliffs.js';
+import { rockFaceMaterial } from './rockFace.js';
 import { buildCageDressing, buildCageFence } from './Cage.js';
 import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
 import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
 import type { PlantKind } from './Plants.js';
 import { grainTextures, isTimber, timberGeometry } from './Timber.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
+import { layGround } from './ground.js';
 import { createWaterMaterial } from './Water.js';
 import { RippleField } from './WaterSurface.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
 import { packStill } from './pack.js';
-import type { Pack } from './pack.js';
+import type { FarShape, Pack } from './pack.js';
 
 /**
  * Tones laid over the sculpted plants' own paint, which is a cartoon's green: beside bark and leaves
@@ -110,6 +113,8 @@ export class LevelRenderer {
    * touch its `map`.
    */
   private disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
+  /** One material for all the rock of the map (`rockFace.ts`). */
+  private rock: THREE.Material | null = null;
   private cageDisposers: (() => void)[] = [];
   private instanced: THREE.InstancedMesh[] = [];
   private checkpointRings: THREE.Mesh[] = [];
@@ -121,7 +126,7 @@ export class LevelRenderer {
   /** Instanced meshes built from procedural geometry, replaced if authored models arrive. */
   private proceduralProps: THREE.InstancedMesh[] = [];
   /** Rock sphere colliders drawn as smooth balls until the rock models arrive. */
-  private rockSpheres: { mesh: THREE.InstancedMesh; colliders: Collider[]; seeds: number[] }[] = [];
+  private rockSpheres: { mesh: THREE.InstancedMesh; boulders: { collider: SphereCollider; seed: number }[] }[] = [];
   /** Fallen logs (`BoxCollider.drawAs`), drawn as plain wooden cylinders until the log model arrives. */
   private logs: { mesh: THREE.InstancedMesh; colliders: BoxCollider[] } | null = null;
   /** The glacier's ice towers (`drawAs: 'serac'`): drawn as their boxes until the models arrive. */
@@ -137,6 +142,7 @@ export class LevelRenderer {
     private readonly profile: PerformanceProfile,
     private readonly assets?: AssetLibrary,
   ) {
+    layGround(this.level.id);
     this.buildBackdrop();
     this.distantLand = new DistantLand(this.level, treeDetailFor(profile.foliageBudget) === 'lite');
     this.group.add(this.distantLand.mesh);
@@ -509,13 +515,8 @@ export class LevelRenderer {
       mesh.instanceMatrix.needsUpdate = true;
       this.group.add(mesh);
       this.instanced.push(mesh);
-      if (kind === 'sphere' && ROCK_BALL_MATERIALS.has(material)) {
-        this.rockSpheres.push({
-          mesh,
-          colliders: list.map((entry) => entry.collider),
-          seeds: list.map((entry) => entry.index),
-        });
-      }
+      const boulders = list.flatMap(({ collider, index }) => (isBoulder(collider) ? [{ collider, seed: index }] : []));
+      if (boulders.length > 0) this.rockSpheres.push({ mesh, boulders });
     }
     if (logs.length > 0) this.buildLogs(logs);
     if (seracs.length > 0) this.buildSeracs(seracs);
@@ -523,8 +524,8 @@ export class LevelRenderer {
     if (pads.length > 0) this.buildPads(pads);
     if (timber.length > 0) this.buildTimber(timber);
     if (mounds.length > 0) this.buildMounds(mounds);
-    for (const [material, walls] of cliffs) this.buildCliffs(material, walls);
-    for (const [material, boxes] of bedrock) this.buildBedrock(material, boxes, columns.filter((c) => c.surface.material === material));
+    for (const walls of cliffs.values()) this.buildCliffs(walls);
+    for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material));
     if (fence.length > 0) {
       const cage = buildCageFence(fence, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
       this.group.add(cage.fence, cage.rails);
@@ -539,27 +540,30 @@ export class LevelRenderer {
   }
 
   /** The rock inside the map, as one mesh of weathered beds per surface. See `Bedrock.ts`. */
-  private buildBedrock(material: SurfaceMaterial, boxes: BoxCollider[], columns: CylinderCollider[]): void {
+  private buildBedrock(boxes: BoxCollider[], columns: CylinderCollider[]): void {
     const detail = treeDetailFor(this.profile.foliageBudget);
     const rock = boxes.length > 0 ? bedrockGeometry(this.level, boxes, detail) : null;
     const drips = dripstoneGeometry(this.level, boxes, detail);
     const standing = columnGeometry(this.level, columns, detail);
     const geometry = mergeGeometries([rock, drips, standing].filter((g) => g !== null));
     this.disposables.push(geometry);
-    const mesh = new THREE.Mesh(geometry, this.material(material, true));
+    const mesh = new THREE.Mesh(geometry, this.rockFace());
     mesh.castShadow = this.profile.shadows;
     mesh.receiveShadow = true;
     mesh.userData.kind = 'bedrock';
     this.group.add(mesh);
   }
 
+  private rockFace(): THREE.Material {
+    if (!this.rock) this.disposables.push((this.rock = rockFaceMaterial(this.level.id, this.profile)));
+    return this.rock;
+  }
+
   /** The walls round the map, as one mesh of carved rock per surface. See `Cliffs.ts`. */
-  private buildCliffs(material: SurfaceMaterial, walls: BoxCollider[]): void {
-    const geometry = cliffGeometry(walls, this.level.seed);
-    const rock = isRock(material);
-    if (rock) stainRock(geometry, this.level);
+  private buildCliffs(walls: BoxCollider[]): void {
+    const geometry = cliffGeometry(this.level, walls, treeDetailFor(this.profile.foliageBudget));
     this.disposables.push(geometry);
-    const mesh = new THREE.Mesh(geometry, this.material(material, rock));
+    const mesh = new THREE.Mesh(geometry, this.rockFace());
     mesh.castShadow = this.profile.shadows;
     mesh.receiveShadow = true;
     mesh.userData.kind = 'cliff';
@@ -746,63 +750,38 @@ export class LevelRenderer {
   }
 
   /**
-   * Rock sphere colliders, drawn as rocks.
-   *
-   * Every boulder the level builders scatter is a physics sphere, and it used to be drawn as one:
-   * a smooth grey ball, 190 of them across the three maps (144 on the glacier alone), sitting
-   * beside Meshy-sculpted rock props and reading as a different game. `rockball-N` is the same
-   * four rocks at 320 triangles instead of ~1,150 — full-detail rocks at every sphere would have
-   * cost 167k triangles on the glacier, against a Quest scene that measures 410k in total.
-   *
-   * Each model is normalised to fill the unit cube, so the rock's top is the sphere's top and a
-   * player standing on one is standing on what they see. It keeps the collider's own surface
-   * material (textured, triplanar) rather than the prop's baked moss, so an outback boulder stays
-   * the outback's rock. Yaw comes from the collider index, so every client draws the same rock.
+   * Rock sphere colliders, drawn as photographed boulders (`Boulders.ts`): a smooth ball until the
+   * scans are here, and for good without them. The lowest tier has the shapes in the plain rock it has
+   * everywhere. Which rock and which way round come from the collider's index, so every client draws the
+   * same one.
    */
   private async upgradeRockSpheres(assets: AssetLibrary): Promise<void> {
     if (this.rockSpheres.length === 0) return;
-    const loaded = await Promise.all(
-      Array.from({ length: ROCK_BALL_VARIANTS }, (_, i) => assets.loadGeometry(`/models/props/rockball-${i + 1}.glb`)),
-    );
-    const variants = loaded.filter((g): g is THREE.BufferGeometry => g !== null).map(fillUnitCube);
-    if (variants.length === 0) return;
-    if (this.disposed) {
-      for (const geometry of variants) geometry.dispose();
+    const place = boulderPlace(this.level);
+    const [meshes, scanned] = await Promise.all([
+      assets.loadMeshes(`/models/props/boulders-${place}.glb`),
+      surfaceQualityFor(this.profile).textures ? boulderMaterial(place) : null,
+    ]);
+    const shapes = boulderShapes(meshes);
+    if (!shapes || this.disposed) {
+      scanned?.dispose();
       return;
     }
-    this.disposables.push(...variants);
-
-    const matrix = new THREE.Matrix4();
-    const position = new THREE.Vector3();
-    const quaternion = new THREE.Quaternion();
-    const scale = new THREE.Vector3();
-
-    for (const { mesh, colliders, seeds } of this.rockSpheres) {
-      const perVariant: number[][] = variants.map(() => []);
-      colliders.forEach((_, i) => (perVariant[(seeds[i] as number) % variants.length] as number[]).push(i));
-      for (let v = 0; v < variants.length; v++) {
-        const members = perVariant[v] as number[];
-        if (members.length === 0) continue;
-        const rocks = new THREE.InstancedMesh(variants[v] as THREE.BufferGeometry, mesh.material, members.length);
-        rocks.castShadow = mesh.castShadow;
-        rocks.receiveShadow = true;
-        members.forEach((c, i) => {
-          const collider = colliders[c] as Collider;
-          if (collider.kind !== 'sphere') return;
-          const seed = seeds[c] as number;
-          position.set(collider.center.x, collider.center.y, collider.center.z);
-          quaternion.setFromAxisAngle(UP, ((seed * 2.399963) % (Math.PI * 2)));
-          scale.setScalar(collider.radius);
-          rocks.setMatrixAt(i, matrix.compose(position, quaternion, scale));
-        });
-        rocks.instanceMatrix.needsUpdate = true;
-        this.group.add(rocks);
-        this.instanced.push(rocks);
+    if (scanned) this.disposables.push(scanned);
+    this.occlusionWorld ??= new PhysicsWorld(this.level.colliders);
+    for (const { mesh: ball, boulders } of this.rockSpheres) {
+      for (const mesh of boulderMeshes(boulders, shapes, scanned ?? (ball.material as THREE.Material), this.occlusionWorld, !scanned)) {
+        mesh.castShadow = ball.castShadow;
+        mesh.receiveShadow = true;
+        this.disposables.push(mesh.geometry);
+        for (const far of (mesh.userData.far as FarShape[] | undefined) ?? []) this.disposables.push(far.geometry);
+        this.group.add(mesh);
+        if (mesh instanceof THREE.InstancedMesh) this.instanced.push(mesh);
       }
       // The ball goes only once the rocks are in, so a slow download never blinks boulders out.
-      mesh.removeFromParent();
-      mesh.dispose();
-      this.instanced = this.instanced.filter((m) => m !== mesh);
+      ball.removeFromParent();
+      ball.dispose();
+      this.instanced = this.instanced.filter((m) => m !== ball);
     }
     this.rockSpheres = [];
   }
@@ -1051,10 +1030,6 @@ function propColor(kind: string, tint: number): number {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** Surfaces whose sphere colliders are boulders, and are drawn with `rockball-N`. */
-const ROCK_BALL_MATERIALS = new Set<SurfaceMaterial>(['rock', 'redRock']);
-const ROCK_BALL_VARIANTS = 4;
-
 function siteKey(x: number, z: number): string {
   return `${x.toFixed(3)},${z.toFixed(3)}`;
 }
@@ -1068,18 +1043,11 @@ function trunkSites(level: LevelDef): Set<string> {
 function rockSphereSites(level: LevelDef): Set<string> {
   const sites = new Set<string>();
   for (const collider of level.colliders) {
-    if (collider.kind === 'sphere' && ROCK_BALL_MATERIALS.has(collider.surface.material)) {
-      sites.add(siteKey(collider.center.x, collider.center.z));
-    }
+    if (isBoulder(collider)) sites.add(siteKey(collider.center.x, collider.center.z));
   }
   return sites;
 }
 
-/**
- * A copy of `source` centred on the origin and stretched to fill [-1, 1] on every axis, so that
- * scaling it by a sphere collider's radius makes its extremes the sphere's. Vertex colours are
- * dropped: the collider's material colours it.
- */
 /** The model a fallen log is drawn with. Its siblings have root flares and stubs a box cannot follow. */
 export const LOG_MODEL = 'log-1';
 /** The ice tower models, `serac-1` to `serac-3`, made by `tools/blender/serac.py`. */
@@ -1158,6 +1126,11 @@ export function fitLogBody(source: THREE.BufferGeometry): THREE.BufferGeometry {
   return geometry;
 }
 
+/**
+ * A copy of `source` centred on the origin and stretched to fill [-1, 1] on every axis, so that
+ * scaling it by a collider's half extents makes its extremes the box's. Vertex colours are
+ * dropped: the collider's material colours it.
+ */
 export function fillUnitCube(source: THREE.BufferGeometry): THREE.BufferGeometry {
   const geometry = source.clone();
   geometry.deleteAttribute('color');

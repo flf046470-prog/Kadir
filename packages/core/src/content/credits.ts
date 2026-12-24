@@ -115,6 +115,34 @@ export const ASSET_PACK_CREDITS: readonly Credit[] = [
  * unlike the packs above. Each one's licence was read at its source before it went in.
  */
 export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
+  { work: 'Marble Cliff 03 — cliffs, walls and caves', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/marble_cliff_03' },
+  { work: 'Rock Face 03 — cliffs, walls and caves', author: 'Dario Barresi, Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_face_03' },
+  { work: 'Cliff Side — cliffs, walls and caves', author: 'James Ray Cock, Dario Barresi, Jenelle van Heerden (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/cliff_side' },
+  { work: 'Rock Face — cliffs, walls and caves', author: 'Greg Zaal, Dario Barresi (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_face' },
+  { work: 'Dark Rock 02 — cliffs, walls and caves', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/dark_rock_02' },
+  { work: 'Dark Rock — cliffs, walls and caves', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/dark_rock' },
+  { work: 'rock_moss_set_01 — boulders and what grows on them', author: 'Kless Gyzen (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_moss_set_01' },
+  { work: 'rock_moss_set_02 — boulders and what grows on them', author: 'Kless Gyzen (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_moss_set_02' },
+  { work: 'boulder_01 — boulders and what grows on them', author: 'Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/boulder_01' },
+  { work: 'moon_rock_03 — boulders and what grows on them', author: 'Greg Zaal, Rico Cilliers, Jenelle van Heerden (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/moon_rock_03' },
+  { work: 'moon_rock_02 — boulders and what grows on them', author: 'Rico Cilliers, Greg Zaal, Jenelle van Heerden (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/moon_rock_02' },
+  { work: 'namaqualand_boulder_04 — boulders and what grows on them', author: 'Jenelle van Heerden (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/namaqualand_boulder_04' },
+  { work: 'namaqualand_boulder_03 — boulders and what grows on them', author: 'Jenelle van Heerden, Dario Barresi (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/namaqualand_boulder_03' },
+  { work: 'namaqualand_boulder_06 — boulders and what grows on them', author: 'Greg Zaal, Jenelle van Heerden (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/namaqualand_boulder_06' },
+  { work: 'rock_pitted_mossy — boulders and what grows on them', author: 'Dimitrios Savva, Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_pitted_mossy' },
+  { work: 'Moss001 — boulders and what grows on them', author: 'ambientCG', licence: 'CC0-1.0', sourceUrl: 'https://ambientcg.com/view?id=Moss001' },
+  { work: 'Snow006 — boulders and what grows on them', author: 'ambientCG', licence: 'CC0-1.0', sourceUrl: 'https://ambientcg.com/view?id=Snow006' },
+  { work: 'red_laterite_soil_stones — boulders and what grows on them', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/red_laterite_soil_stones' },
+  { work: 'Treasure Chest — the hut a crate is opened in', author: 'Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/treasure_chest' },
+  { work: 'Lantern 01 — the hut a crate is opened in', author: 'Rajil Jose Macatangay (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/Lantern_01' },
+  { work: 'Wine Barrel 01 — the hut a crate is opened in', author: 'James Ray Cock (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wine_barrel_01' },
+  { work: 'Wooden Crate 01 — the hut a crate is opened in', author: 'James Ray Cock (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wooden_crate_01' },
+  { work: 'Wooden Bucket 01 — the hut a crate is opened in', author: 'James Ray Cock (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wooden_bucket_01' },
+  { work: 'Wooden Axe 02 — the hut a crate is opened in', author: 'Ulan Cabanilla (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wooden_axe_02' },
+  { work: 'Wooden Stool 01 — the hut a crate is opened in', author: 'Kuutti Siitonen (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wooden_stool_01' },
+  { work: 'Dark Wooden Planks — the hut a crate is opened in', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/dark_wooden_planks' },
+  { work: 'Weathered Brown Planks — the hut a crate is opened in', author: 'Dimitrios Savva, Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/weathered_brown_planks' },
+  { work: 'RPG Sounds — the chest: knocks, hasp, lid, coins and lantern', author: 'Kenney (www.kenney.nl)', licence: 'CC0-1.0', sourceUrl: 'https://opengameart.org/content/50-rpg-sound-effects' },
   {
     work: 'Kloofendal 48d Partly Cloudy (Pure Sky) — jungle sky',
     author: 'Greg Zaal; sky edits by Jarod Guest (Poly Haven)',
@@ -151,6 +179,17 @@ export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
     licence: 'CC0-1.0',
     sourceUrl: 'https://polyhaven.com/a/overcast_soil_puresky',
   },
+  ...(
+    [
+      ['Forest Leaves 03', 'jungle leaf litter', 'Dimitrios Savva, Rob Tuytel (Poly Haven)', 'https://polyhaven.com/a/forest_leaves_03'],
+      ['Mud Forest', 'jungle mud', 'eye-candy.xyz (Poly Haven)', 'https://polyhaven.com/a/mud_forest'],
+      ['Gravelly Sand', 'sand', 'Dario Barresi (Poly Haven)', 'https://polyhaven.com/a/gravelly_sand'],
+      ['Red Mud Stones', 'red earth', 'Rob Tuytel (Poly Haven)', 'https://polyhaven.com/a/red_mud_stones'],
+      ['Red Dirt Mud 01', 'red gravel', 'Rob Tuytel (Poly Haven)', 'https://polyhaven.com/a/red_dirt_mud_01'],
+      ['Snow010A', 'wind-blown snow', 'Lennart Demes (ambientCG)', 'https://ambientcg.com/view?id=Snow010A'],
+      ['Snow008A', 'snow crust', 'Lennart Demes (ambientCG)', 'https://ambientcg.com/view?id=Snow008A'],
+    ] as const
+  ).map(([work, use, author, sourceUrl]): Credit => ({ work: `${work} — ${use}`, author, licence: 'CC0-1.0', sourceUrl })),
   // Credited whatever the account's tier: Meshy licenses free-tier output under CC BY 4.0, and the
   // props shipped for weeks without this line, which is exactly the attribution that licence asks for.
   {
@@ -163,13 +202,9 @@ export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
   // Photographed surface sets, regraded to each map's palette (`public/textures/`).
   ...(
     [
-      ['Ground085', 'dirt'],
       ['Rock030', 'rock'],
       ['Rock051', 'cut stone'],
-      ['Ground080', 'sand'],
       ['Bark012', 'wood'],
-      ['Snow006', 'snow'],
-      ['Ground067', 'red earth'],
       ['Rock029', 'red rock'],
     ] as const
   ).map(([id, use]): Credit => ({

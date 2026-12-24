@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { surfaceTextureData } from './textures.js';
 import { PHOTO_SURFACES, defaultPhotoLoader, loadPhotoSet } from './photoSurfaces.js';
 import type { PhotoLoader, PhotoSet } from './photoSurfaces.js';
+import { NOISE_GLSL, createGroundMaterial, disposeGround, snowOnIce, snowUniforms } from './ground.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
 import type { SurfaceMaterial } from '@kc/core';
 
@@ -201,6 +202,7 @@ export function disposeSurfaceTextures(): void {
   cache.clear();
   photoSets.clear();
   photoRequests.clear();
+  disposeGround();
 }
 
 /**
@@ -217,55 +219,63 @@ export function disposeSurfaceTextures(): void {
 /** The weather as every surface of the world sees it: how wet it lies, 0..1. One object, so it is set once. */
 export const WETNESS = { value: 0 };
 
-function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, withNormal: boolean, varied: boolean, frost: boolean, broken = false): void {
+/** Hand the fragment shader where it is in the world and which way it faces: a box, a crowd of boxes or a batch. */
+function placeInWorld(shader: THREE.WebGLProgramParametersWithUniforms): void {
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+       varying vec3 vTriWorld;
+       varying vec3 vTriNormal;`,
+    )
+    .replace(
+      '#include <worldpos_vertex>',
+      `#include <worldpos_vertex>
+       // worldpos_vertex only defines worldPosition when something else asked for it, so the
+       // position is recomputed here rather than depended on.
+       vec4 triWorld = modelMatrix * vec4( transformed, 1.0 );
+       #ifdef USE_INSTANCING
+         triWorld = modelMatrix * instanceMatrix * vec4( transformed, 1.0 );
+       #endif
+       #ifdef USE_BATCHING
+         triWorld = modelMatrix * batchingMatrix * vec4( transformed, 1.0 );
+       #endif
+       vTriWorld = triWorld.xyz;
+       // Instances carry their own rotation, so the normal has to go through it as well or every
+       // rotated box samples as though it were axis-aligned. A plain mat3 rather than the inverse
+       // transpose is enough here: every collider is a box, sphere or cylinder scaled along the
+       // same axes its faces point down, so the direction survives and the normalize fixes the
+       // length.
+       vec3 triRawN = mat3( modelMatrix ) * objectNormal;
+       #ifdef USE_INSTANCING
+         triRawN = mat3( modelMatrix ) * mat3( instanceMatrix ) * objectNormal;
+       #endif
+       #ifdef USE_BATCHING
+         triRawN = mat3( modelMatrix ) * mat3( batchingMatrix ) * objectNormal;
+       #endif
+       // Guarded, because some geometry genuinely has no normals. The authored props ship without
+       // a normal attribute on purpose — the glTF spec makes a renderer compute flat ones when it
+       // is absent, and dropping them is a third of the file. objectNormal is then zero, and
+       // normalizing a zero vector in GLSL is NaN: NaN weights, NaN samples, and every palm and
+       // bush in the world rendered as a black silhouette. Found by driving the real game, not
+       // the lab, because the lab has no props with authored models in it.
+       float triRawLen = length( triRawN );
+       vTriNormal = triRawLen > 1e-4 ? triRawN / triRawLen : vec3( 0.0, 1.0, 0.0 );`,
+    );
+}
+
+function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, withNormal: boolean, varied: boolean, snowed: boolean, broken = false): void {
   material.onBeforeCompile = (shader) => {
     if (varied) shader.defines = { ...shader.defines, TRI_VARIED: '' };
     if (broken) shader.defines = { ...shader.defines, TRI_BROKEN: '' };
-    if (varied && frost) shader.defines = { ...shader.defines, TRI_FROST: '' };
+    if (snowed) {
+      shader.defines = { ...shader.defines, TRI_SNOW: '' };
+      Object.assign(shader.uniforms, snowUniforms(varied));
+    }
     shader.uniforms.uTriplanarScale = { value: 1 / tile };
     shader.uniforms.uWet = WETNESS;
 
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-         varying vec3 vTriWorld;
-         varying vec3 vTriNormal;`,
-      )
-      .replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-         // worldpos_vertex only defines worldPosition when something else asked for it, so the
-         // position is recomputed here rather than depended on.
-         vec4 triWorld = modelMatrix * vec4( transformed, 1.0 );
-         #ifdef USE_INSTANCING
-           triWorld = modelMatrix * instanceMatrix * vec4( transformed, 1.0 );
-         #endif
-         #ifdef USE_BATCHING
-           triWorld = modelMatrix * batchingMatrix * vec4( transformed, 1.0 );
-         #endif
-         vTriWorld = triWorld.xyz;
-         // Instances carry their own rotation, so the normal has to go through it as well or every
-         // rotated box samples as though it were axis-aligned. A plain mat3 rather than the inverse
-         // transpose is enough here: every collider is a box, sphere or cylinder scaled along the
-         // same axes its faces point down, so the direction survives and the normalize fixes the
-         // length.
-         vec3 triRawN = mat3( modelMatrix ) * objectNormal;
-         #ifdef USE_INSTANCING
-           triRawN = mat3( modelMatrix ) * mat3( instanceMatrix ) * objectNormal;
-         #endif
-         #ifdef USE_BATCHING
-           triRawN = mat3( modelMatrix ) * mat3( batchingMatrix ) * objectNormal;
-         #endif
-         // Guarded, because some geometry genuinely has no normals. The authored props ship without
-         // a normal attribute on purpose — the glTF spec makes a renderer compute flat ones when it
-         // is absent, and dropping them is a third of the file. objectNormal is then zero, and
-         // normalizing a zero vector in GLSL is NaN: NaN weights, NaN samples, and every palm and
-         // bush in the world rendered as a black silhouette. Found by driving the real game, not
-         // the lab, because the lab has no props with authored models in it.
-         float triRawLen = length( triRawN );
-         vTriNormal = triRawLen > 1e-4 ? triRawN / triRawLen : vec3( 0.0, 1.0, 0.0 );`,
-      );
+    placeInWorld(shader);
 
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -281,6 +291,8 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
            // Power 4 keeps each face dominant across most of its area and confines the blend to a
            // narrow band at the corner; lower powers wash the whole surface into a triple average.
            vec3 w = pow( abs( vTriNormal ), vec3( 4.0 ) );
+           // A side that would add next to nothing is not read at all, and a floor is all one side.
+           w = max( w - 0.02, 0.0 );
            float sum = w.x + w.y + w.z;
            // A second guard behind the one in the vertex shader. A single NaN here propagates
            // through every sample and turns the surface black, which is a long way from the small
@@ -288,35 +300,29 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
            return sum > 1e-4 ? w / sum : vec3( 0.0, 1.0, 0.0 );
          }
 
-         // Set by the colour block, read by roughness and normal: how much frost lies here.
-         float triFrostAmt = 0.0;
+         // Set by the colour block, read by roughness and normal: how much snow lies here, its own
+         // roughness, and the way it is blown.
+         float triSnowAmt = 0.0;
+         float triSnowRough = 0.8;
+         vec3 triSnowNormal = vec3( 0.0, 1.0, 0.0 );
+         #ifdef TRI_SNOW
+           uniform sampler2D uSnowCh;
+           uniform sampler2D uSnowNr;
+           uniform float uSnowScale;
+           uniform float uSnowShare;
+         #endif
 
+         #if defined( TRI_VARIED ) || defined( TRI_BROKEN ) || defined( TRI_SNOW )
+           ${NOISE_GLSL}
+         #endif
          #if defined( TRI_VARIED ) || defined( TRI_BROKEN )
            // Breaking the tile. One texture repeated every few metres is a grid the eye finds at
            // once on a floor eighty metres long, and no real ground is a grid.
            //
            // Near, every map is read twice: as laid, and turned 38 degrees and offset at the same
-           // scale, crossed by a smooth world-space noise — so the grain never changes size, and
-           // no period survives the crossing. (Read at a larger scale instead, the second copy's
-           // coarser grain showed as blotches of a different material.) Far, a third read at 3.4
-           // times the scale takes over, because past twenty metres a single tile shrinks to a
-           // few pixels and a wall becomes wallpaper; at that distance the larger grain reads as
-           // the rock's own larger features.
-           float triHash( vec2 p ) {
-             p = fract( p * vec2( 123.34, 456.21 ) );
-             p += dot( p, p + 45.32 );
-             return fract( p.x * p.y );
-           }
-           float triNoise( vec2 p ) {
-             vec2 i = floor( p );
-             vec2 f = fract( p );
-             vec2 k = f * f * ( 3.0 - 2.0 * f );
-             return mix(
-               mix( triHash( i ), triHash( i + vec2( 1.0, 0.0 ) ), k.x ),
-               mix( triHash( i + vec2( 0.0, 1.0 ) ), triHash( i + vec2( 1.0, 1.0 ) ), k.x ),
-               k.y
-             );
-           }
+           // scale, crossed by a smooth world-space noise, so the grain never changes size and no
+           // period survives the crossing. Far, a third read at 3.4 times the scale takes over,
+           // because past twenty metres a single tile shrinks to a few pixels.
            // Where a fragment is on the ground, or up a wall: x and z on a floor; along the wall and
            // up it on a wall, so a pattern drawn there is laid out the way the wall is, not
            // smeared diagonally across it.
@@ -331,45 +337,65 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
              return smoothstep( 18.0, 55.0, distance( vTriWorld, cameraPosition ) );
            }
          #endif
+         // Every read is given its slopes: it may stand in a branch, and the side changes between two
+         // pixels at a corner, where the chip would take the jump for a slope.
+         vec4 triTurned( sampler2D tex, vec2 uv, vec2 dx, vec2 dy ) {
+           mat2 m = mat2( 0.788, 0.616, -0.616, 0.788 );
+           return textureGrad( tex, m * uv + vec2( 0.37, 0.71 ), m * dx, m * dy );
+         }
+         vec4 triWide( sampler2D tex, vec2 uv, vec2 dx, vec2 dy ) {
+           mat2 m = mat2( 0.423, -0.906, 0.906, 0.423 ) * 0.29;
+           return textureGrad( tex, m * uv + vec2( 0.53, 0.19 ), m * dx, m * dy );
+         }
          #ifdef TRI_VARIED
-           vec4 triTex( sampler2D tex, vec2 uv, float cross ) {
-             vec4 a = texture2D( tex, uv );
-             vec4 b = texture2D( tex, mat2( 0.788, 0.616, -0.616, 0.788 ) * uv + vec2( 0.37, 0.71 ) );
-             vec4 c = texture2D( tex, mat2( 0.423, -0.906, 0.906, 0.423 ) * uv * 0.29 + vec2( 0.53, 0.19 ) );
-             return mix( mix( a, b, cross ), c, triFar() * 0.75 );
+           vec4 triTex( sampler2D tex, vec2 uv, vec2 dx, vec2 dy, float cross, float far ) {
+             vec4 c = vec4( 0.0 );
+             if ( cross < 0.99 ) c += ( 1.0 - cross ) * textureGrad( tex, uv, dx, dy );
+             if ( cross > 0.0 ) c += cross * triTurned( tex, uv, dx, dy );
+             if ( cross >= 0.99 ) c /= cross;
+             if ( far > 0.0 ) c = mix( c, triWide( tex, uv, dx, dy ), far * 0.75 );
+             return c;
            }
          #else
            #ifndef TRI_BROKEN
              float triCross() { return 0.0; }
+             float triFar() { return 0.0; }
            #endif
-           vec4 triTex( sampler2D tex, vec2 uv, float cross ) { return texture2D( tex, uv ); }
+           vec4 triTex( sampler2D tex, vec2 uv, vec2 dx, vec2 dy, float cross, float far ) { return textureGrad( tex, uv, dx, dy ); }
          #endif
 
          vec4 triSample( sampler2D tex, vec3 w, float scale ) {
            float cross = triCross();
-           vec4 x = triTex( tex, vTriWorld.zy * scale, cross );
-           vec4 y = triTex( tex, vTriWorld.xz * scale, cross );
-           vec4 z = triTex( tex, vTriWorld.xy * scale, cross );
-           return x * w.x + y * w.y + z * w.z;
+           float far = triFar();
+           vec3 p = vTriWorld * scale;
+           vec3 dx = dFdx( p );
+           vec3 dy = dFdy( p );
+           vec4 sum = vec4( 0.0 );
+           if ( w.x > 0.0 ) sum += w.x * triTex( tex, p.zy, dx.zy, dy.zy, cross, far );
+           if ( w.y > 0.0 ) sum += w.y * triTex( tex, p.xz, dx.xz, dy.xz, cross, far );
+           if ( w.z > 0.0 ) sum += w.z * triTex( tex, p.xy, dx.xy, dy.xy, cross, far );
+           return sum;
          }
 
          #ifdef TRI_BROKEN
-           // The same three reads for a headset, which cannot pay for eighteen: the turned one and the
-           // far one are taken only off the side a fragment mostly faces, and fade out towards a
-           // corner, where it would be one side's here and the other's a pixel along.
+           // The same for a headset, which cannot pay for eighteen: the turned one and the far one are
+           // taken only off the side a fragment mostly faces, and fade out towards a corner, where it
+           // would be one side's here and the other's a pixel along.
            vec2 triSide( vec3 p, vec3 w ) {
              return w.x > w.y && w.x > w.z ? p.zy : w.y > w.z ? p.xz : p.xy;
            }
            vec4 triBroken( sampler2D tex, vec3 w, float scale ) {
              vec4 laid = triSample( tex, w, scale );
              float sure = smoothstep( 0.55, 0.85, max( w.x, max( w.y, w.z ) ) );
-             vec2 uv = triSide( vTriWorld, w ) * scale;
-             vec4 b = texture2D( tex, mat2( 0.788, 0.616, -0.616, 0.788 ) * uv + vec2( 0.37, 0.71 ) );
-             vec4 c = texture2D( tex, mat2( 0.423, -0.906, 0.906, 0.423 ) * uv * 0.29 + vec2( 0.53, 0.19 ) );
-             return mix( mix( laid, b, triCross() * sure ), c, triFar() * 0.75 * sure );
+             vec3 p = vTriWorld * scale;
+             vec2 uv = triSide( p, w ), dx = triSide( dFdx( p ), w ), dy = triSide( dFdy( p ), w );
+             float cross = triCross() * sure;
+             float far = triFar() * 0.75 * sure;
+             if ( cross > 0.0 ) laid = mix( laid, triTurned( tex, uv, dx, dy ), cross );
+             if ( far > 0.0 ) laid = mix( laid, triWide( tex, uv, dx, dy ), far );
+             return laid;
            }
-           // One read where there were three pays for them. The slopes are handed over because the side
-           // changes between two pixels at a corner, and the chip would read that as a huge slope.
+           // One read where there were three pays for them.
            vec4 triOne( sampler2D tex, vec3 w, float scale ) {
              vec3 p = vTriWorld * scale;
              return textureGrad( tex, triSide( p, w ), triSide( dFdx( p ), w ), triSide( dFdy( p ), w ) );
@@ -392,22 +418,24 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
              float triSwell = triNoise( triPlace() / 41.0 + 7.3 ) * 0.65 + triNoise( triPlace() / 13.0 + 2.1 ) * 0.35;
              sampledDiffuseColor.rgb *= mix( 0.84, 1.12, triSwell );
            #endif
-           #ifdef TRI_FROST
-             // Frost and wind-packed snow lying on glacier ice, in world space so no patch repeats.
-             // Mostly on what faces up, as snow lies; a little on walls, where rime clings.
-             // The field is warped by a second noise so its edges wander like drifted snow rather
-             // than following the lattice the noise is built on.
-             vec2 triFp = triPlace();
-             vec2 triWarp = vec2( triNoise( triFp / 5.0 + 11.0 ), triNoise( triFp / 5.0 + 23.0 ) ) - 0.5;
-             triFp += triWarp * 4.0;
-             float triFrostField = triNoise( triFp / 7.0 + 3.7 ) * 0.6 + triNoise( triFp / 2.3 + 1.1 ) * 0.4;
-             triFrostAmt = smoothstep( 0.5, 0.66, triFrostField ) * mix( 0.12, 1.0, clamp( vTriNormal.y, 0.0, 1.0 ) );
-             // Ice cliffs are laid down in layers and show it in faint horizontal bands, broken
-             // along their length.
-             float triWall = 1.0 - smoothstep( 0.4, 0.75, abs( vTriNormal.y ) );
-             float triBand = triNoise( vec2( ( vTriWorld.x + vTriWorld.z ) * 0.08, vTriWorld.y * 0.9 + triWarp.x * 1.5 ) );
-             sampledDiffuseColor.rgb *= mix( 1.0, mix( 0.88, 1.05, triBand ), triWall );
-             sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, vec3( 0.88, 0.93, 0.97 ), triFrostAmt );
+           #ifdef TRI_SNOW
+             // Wind-packed snow lying on whatever faces up, its edges running round its own drifts, and
+             // scoured off in patches down to the ice.
+             if ( vTriNormal.y > 0.5 ) {
+               vec2 at = vTriWorld.xz;
+               vec2 dx = dFdx( at ) * uSnowScale, dy = dFdy( at ) * uSnowScale;
+               vec4 snow = textureGrad( uSnowCh, at * uSnowScale, dx, dy );
+               float want = uSnowShare + ( triNoise( at / 14.0 + 3.7 ) - 0.5 ) * 1.1 + ( triNoise( at / 4.1 + 1.1 ) - 0.5 ) * 0.8
+                 + ( triNoise( at / 1.3 + 8.0 ) - 0.5 ) * 0.35 + ( triNoise( at / 0.35 + 2.0 ) - 0.5 ) * 0.14;
+               triSnowAmt = smoothstep( -0.07, 0.1, want - 0.5 + ( snow.a - 0.5 ) * 0.6 ) * smoothstep( 0.5, 0.8, vTriNormal.y );
+               vec4 nr = textureGrad( uSnowNr, at * uSnowScale, dx, dy );
+               triSnowRough = nr.b;
+               triSnowNormal = normalize( vec3( nr.x * 2.0 - 1.0, 0.8, nr.y * 2.0 - 1.0 ) );
+               // Thin snow lets the ice through; hollows between drifts are bluer than their crests.
+               vec3 white = snow.rgb * mix( vec3( 0.72, 0.82, 0.92 ), vec3( 1.0 ), smoothstep( 0.1, 0.75, snow.a ) );
+               white *= mix( 0.86, 1.03, triNoise( at / 23.0 + 5.0 ) );
+               sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, white, triSnowAmt );
+             }
            #endif
            diffuseColor *= sampledDiffuseColor;
            // Water fills the pores that scattered the light: wet ground is darker before it is shinier.
@@ -433,8 +461,7 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
          #ifdef USE_ROUGHNESSMAP
            roughnessFactor *= triOrm.g;
          #endif
-         // Frost is matte where the ice under it is glossy.
-         roughnessFactor = mix( roughnessFactor, 0.78, triFrostAmt );
+         roughnessFactor = mix( roughnessFactor, triSnowRough, triSnowAmt );
          {
            float wet = triWet();
            #ifdef TRI_VARIED
@@ -494,9 +521,13 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
            vec3 triWn = triWeights();
            vec3 triWorldN = normalize( vTriNormal );
 
-           vec3 tnX = texture2D( normalMap, vTriWorld.zy * uTriplanarScale ).xyz * 2.0 - 1.0;
-           vec3 tnY = texture2D( normalMap, vTriWorld.xz * uTriplanarScale ).xyz * 2.0 - 1.0;
-           vec3 tnZ = texture2D( normalMap, vTriWorld.xy * uTriplanarScale ).xyz * 2.0 - 1.0;
+           vec3 tnP = vTriWorld * uTriplanarScale;
+           vec3 tnDx = dFdx( tnP );
+           vec3 tnDy = dFdy( tnP );
+           vec3 tnX = vec3( 0.0, 0.0, 1.0 ), tnY = tnX, tnZ = tnX;
+           if ( triWn.x > 0.0 ) tnX = textureGrad( normalMap, tnP.zy, tnDx.zy, tnDy.zy ).xyz * 2.0 - 1.0;
+           if ( triWn.y > 0.0 ) tnY = textureGrad( normalMap, tnP.xz, tnDx.xz, tnDy.xz ).xyz * 2.0 - 1.0;
+           if ( triWn.z > 0.0 ) tnZ = textureGrad( normalMap, tnP.xy, tnDx.xy, tnDy.xy ).xyz * 2.0 - 1.0;
 
            tnX.xy *= normalScale;
            tnY.xy *= normalScale;
@@ -510,16 +541,21 @@ function applyTriplanar(material: THREE.MeshStandardMaterial, tile: number, with
              tnX.zyx * triWn.x + tnY.xzy * triWn.y + tnZ.xyz * triWn.z
            );
 
-           // Frost fills the cracks it lies over.
-           triBlended = normalize( mix( triBlended, triWorldN, triFrostAmt * 0.8 ) );
+           // Snow fills the cracks it lies over.
+           triBlended = normalize( mix( triBlended, triSnowNormal, triSnowAmt ) );
            normal = normalize( ( viewMatrix * vec4( triBlended, 0.0 ) ).xyz );
          #endif`,
+      );
+    } else if (snowed) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        'normal = normalize( mix( normal, ( viewMatrix * vec4( triSnowNormal, 0.0 ) ).xyz, triSnowAmt ) );',
       );
     }
   };
 
   // Changing the shader after a material has been compiled needs a new program.
-  material.customProgramCacheKey = () => `triplanar:${tile}:${withNormal ? 1 : 0}:${varied ? 1 : broken ? 2 : 0}:${frost ? 1 : 0}`;
+  material.customProgramCacheKey = () => `triplanar:${tile}:${withNormal ? 1 : 0}:${varied ? 1 : broken ? 2 : 0}:${snowed ? 1 : 0}`;
   material.needsUpdate = true;
 }
 
@@ -573,6 +609,11 @@ export function createSurfaceMaterial(
     return new THREE.MeshStandardMaterial({ ...params, flatShading: options.flatShading ?? true });
   }
 
+  if (!options.detailOnly) {
+    const ground = createGroundMaterial(material, quality.normalMap, options.vertexColors ?? false, placeInWorld, WETNESS);
+    if (ground) return ground;
+  }
+
   const textures = texturesFor(material, quality.size);
   const standard = new THREE.MeshStandardMaterial({
     ...params,
@@ -611,7 +652,7 @@ export function createSurfaceMaterial(
     // read three ways and breaks its tile with two reads more and two fewer (`TRI_BROKEN`).
     const full = quality.normalMap && !options.detailOnly;
     // Ribs run one way: the turned second read that hides other tiles would weave them.
-    applyTriplanar(standard, TILE_METRES[material] ?? 3, full, full && material !== 'metal', material === 'ice', !full && !options.detailOnly && material !== 'metal');
+    applyTriplanar(standard, TILE_METRES[material] ?? 3, full, full && material !== 'metal', material === 'ice' && !options.detailOnly && snowOnIce() > 0, !full && !options.detailOnly && material !== 'metal');
   }
   textures.users.add(standard);
   standard.addEventListener('dispose', () => textures.users.delete(standard));

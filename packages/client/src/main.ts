@@ -18,6 +18,7 @@ import { LocalStore } from './storage/LocalStore.js';
 import { CrateReveal } from './render/CrateReveal.js';
 import type { CrateRevealOptions } from './render/CrateReveal.js';
 import { CrateStage } from './ui/CrateStage.js';
+import { loadTreasure } from './render/treasure.js';
 import { vrCratesContent } from './ui/vrCrates.js';
 import { Hud } from './ui/Hud.js';
 import { resolveAssetUrl } from './render/AssetLibrary.js';
@@ -223,11 +224,12 @@ async function main(): Promise<void> {
       canTune: () => game?.canTune ?? false,
       onTuningChanged: () => game?.applyTuning(),
       streamer,
+      crateSoon: () => void loadTreasure(game?.fineBodies ? 'full' : 'lite'),
       crateStage: (draw, onShown) =>
         new CrateStage({
           ...crateOptions(draw),
           onBeat: (beat) => {
-            game?.audio.crate(beat, draw.rarity);
+            game?.audio.crate(beat, draw.rarity, !draw.cosmeticId);
             if (beat === 'shown') onShown();
           },
         }),
@@ -345,7 +347,7 @@ async function main(): Promise<void> {
 
   let game: GameClient | null = null;
   /** What a crate's opening needs to know, on a screen or in a headset. */
-  const crateOptions = (draw: CrateDraw): Omit<CrateRevealOptions, 'onBeat' | 'lamp'> => ({
+  const crateOptions = (draw: CrateDraw): Omit<CrateRevealOptions, 'onBeat' | 'treasure'> => ({
     draw,
     wearing: shell.account ? wornBy(shell.account.equipped) : {},
     reduced: settings.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -363,6 +365,7 @@ async function main(): Promise<void> {
   let cratesMenu: VRMenu | null = null;
   /** The crate standing beside the crates panel, and what was in it. */
   let vrCrate: CrateReveal | null = null;
+  let vrProbe: THREE.WebGLRenderTarget | null = null;
   let vrDrawn: CrateDraw | null = null;
   /** The end of a round in a headset: the flat results screen is DOM, which a headset never draws. */
   let resultsMenu: VRMenu | null = null;
@@ -532,6 +535,7 @@ async function main(): Promise<void> {
         __kcRound?: number;
         __kcSelf?: () => unknown;
         __kcVr?: () => unknown;
+        __kcShowCrate?: (draw: CrateDraw) => Promise<void>;
         __kcEndRound?: () => void;
         __kcAo?: (enabled: boolean) => boolean;
         __kcContactShadows?: (enabled: boolean) => unknown;
@@ -567,6 +571,11 @@ async function main(): Promise<void> {
         hovered: snapMenu?.hoveredId ?? resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? vrMenu?.hoveredId ?? null,
       });
       hooks.__kcEndRound = () => game?.endSoloRound();
+      // An opening shown for `check:headset`: a picture of a draw, and nothing is won by it.
+      hooks.__kcShowCrate = (draw) => {
+        cratesMenu?.show();
+        return playVrCrate(draw);
+      };
     }
 
     hud = new Hud({
@@ -698,31 +707,45 @@ async function main(): Promise<void> {
     vrCrate?.dispose();
     vrCrate = null;
     vrDrawn = null;
+    vrProbe?.dispose();
+    vrProbe = null;
+    renderer.room = null;
+    if (cratesMenu) cratesMenu.group.rotation.y = 0;
   }
 
-  /** To the left of the panel and turned to the player, on the ground they are standing on. */
   async function openVrCrate(): Promise<void> {
-    const vr = input as VRInput;
     const draw = await shell.takeCrate();
+    if (draw) return playVrCrate(draw);
+    closeVrCrate();
+    drawCrates();
+  }
+
+  /** The opening in a headset: on the ground the player is standing on, in the hut if it has come. */
+  async function playVrCrate(draw: CrateDraw): Promise<void> {
+    const vr = input as VRInput;
     closeVrCrate();
     vrDrawn = draw;
-    if (!draw) {
-      drawCrates();
-      return;
-    }
+    drawCrates(true);
+    const treasure = await loadTreasure('lite');
     vrCrate = new CrateReveal({
       ...crateOptions(draw),
-      lamp: false,
+      treasure,
       onBeat: (beat) => {
-        game?.audio.crate(beat, draw.rarity);
+        game?.audio.crate(beat, draw.rarity, !draw.cosmeticId);
         for (const hand of [0, 1]) vr.pulse(hand, beat === 'burst' ? 0.9 : beat === 'shown' ? 0.35 : 0.5, beat === 'burst' ? 180 : 60);
         if (beat === 'shown') drawCrates();
       },
     });
-    vrCrate.group.position.set(-1.2, 0, -1.45);
-    vrCrate.group.rotation.y = Math.atan2(1.2, 1.45);
+    // Within reach, straight ahead, with the panel turned aside. In the hut if there is one; else in the world.
+    vrCrate.group.position.set(0, 0, -1.65);
     renderer.rig.add(vrCrate.group);
-    drawCrates(true);
+    if (cratesMenu) cratesMenu.group.rotation.y = -0.95;
+    if (treasure) {
+      const filter = new THREE.PMREMGenerator(renderer.renderer);
+      vrProbe = filter.fromEquirectangular(treasure.probe);
+      filter.dispose();
+      renderer.room = { environment: vrProbe.texture };
+    }
   }
 
   /** What the snap menu can offer: a room full of people has a say, a practice round does not. */
@@ -756,6 +779,7 @@ async function main(): Promise<void> {
           return;
         } else if (id === 'crates') {
           vrMenu?.hide();
+          void loadTreasure('lite');
           drawCrates();
           cratesMenu?.show();
           return;

@@ -2,15 +2,17 @@
 <!--
   A map through the game's real Renderer from fixed cameras, for judging how it looks. A tool: the build
   takes only index.html, so this never ships. Driven by scripts/look.mjs.
+  ?av=1&ax=&ay=&az=&ayaw= stands a kangaroo there, its model on; &light=0 leaves the baked light off
   ?level=&tier=low|medium|high&plat=pc|vr&sky=day|sunset|night|rain|snow&pack=0&wait=ms
 -->
 <body style="margin:0;background:#000"><div id="c" style="position:fixed;inset:0"></div>
 <script type="module">
-import { buildLevel, DEFAULT_SETTINGS } from '@kc/core';
+import { buildLevel, createPlayerState, DEFAULT_SETTINGS, getAnimal, SnapFlags, snapshotPlayer } from '@kc/core';
 import * as THREE from 'three';
 import { profileFor } from '/src/platform/Platform.ts';
 import { AssetLibrary } from '/src/render/AssetLibrary.ts';
 import { LevelRenderer } from '/src/render/LevelRenderer.ts';
+import { Avatar } from '/src/render/Avatar.ts';
 import { Renderer } from '/src/render/Renderer.ts';
 
 const q = new URLSearchParams(location.search);
@@ -28,8 +30,16 @@ r.scene.add(lr.group);
 lr.setCheckpointsVisible(false);
 if (q.get('sky')) r.setMoment(q.get('sky'));
 if (q.get('pack') !== '0') await lr.pack();
+let kangaroo = null;
+if (q.get('av')) {
+  kangaroo = new Avatar('kangaroo', profile.shadows);
+  kangaroo.setName('', '#ffffff', false);
+  r.scene.add(kangaroo.group);
+  kangaroo.attachModel(await new AssetLibrary().load(getAnimal('kangaroo').model), vr ? 'lite' : 'full');
+}
 await new Promise((f) => setTimeout(f, Number(q.get('wait') ?? 4000)));
 window.scene = r.scene;
+if (q.get('light') === '0') { r.places.enabled = false; r.setDarkness(0); }
 window.shoot = ([cx, cy, cz], [tx, ty, tz], t = 1, dark = 0) => {
   r.camera.position.set(cx, cy, cz);
   r.camera.fov = vr ? 90 : 70;
@@ -37,6 +47,11 @@ window.shoot = ([cx, cy, cz], [tx, ty, tz], t = 1, dark = 0) => {
   r.camera.lookAt(new THREE.Vector3(tx, ty, tz));
   r.camera.updateMatrixWorld();
   r.setDarkness(dark);
+  if (kangaroo) {
+    const s = snapshotPlayer(createPlayerState({ id: 'look', animalId: 'kangaroo' }));
+    Object.assign(s, { x: Number(q.get('ax')), y: Number(q.get('ay') ?? 0), z: Number(q.get('az')), yaw: Number(q.get('ayaw') ?? 0), flags: SnapFlags.Grounded | SnapFlags.Alive });
+    kangaroo.update(s, 1 / 60, r.camera.position);
+  }
   lr.animate(t);
   lr.see(r.camera.position);
   r.updateShadowFocus(cx, cz, Math.atan2(tx - cx, tz - cz));

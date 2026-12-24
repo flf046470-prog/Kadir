@@ -1,0 +1,96 @@
+{
+  "$comment": "Scans built into packages/client/public/treasure/ by tools/treasure/.",
+  "assets": [
+    {
+      "id": "treasure_chest",
+      "name": "Treasure Chest",
+      "authors": {
+        "Rico Cilliers": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/treasure_chest",
+      "used": "crate opening"
+    },
+    {
+      "id": "Lantern_01",
+      "name": "Lantern 01",
+      "authors": {
+        "Rajil Jose Macatangay": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/Lantern_01",
+      "used": "crate opening"
+    },
+    {
+      "id": "wine_barrel_01",
+      "name": "Wine Barrel 01",
+      "authors": {
+        "James Ray Cock": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/wine_barrel_01",
+      "used": "crate opening"
+    },
+    {
+      "id": "wooden_crate_01",
+      "name": "Wooden Crate 01",
+      "authors": {
+        "James Ray Cock": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/wooden_crate_01",
+      "used": "crate opening"
+    },
+    {
+      "id": "wooden_bucket_01",
+      "name": "Wooden Bucket 01",
+      "authors": {
+        "James Ray Cock": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/wooden_bucket_01",
+      "used": "crate opening"
+    },
+    {
+      "id": "wooden_axe_02",
+      "name": "Wooden Axe 02",
+      "authors": {
+        "Ulan Cabanilla": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/wooden_axe_02",
+      "used": "crate opening"
+    },
+    {
+      "id": "wooden_stool_01",
+      "name": "Wooden Stool 01",
+      "authors": {
+        "Kuutti Siitonen": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/wooden_stool_01",
+      "used": "crate opening"
+    },
+    {
+      "id": "dark_wooden_planks",
+      "name": "Dark Wooden Planks",
+      "authors": {
+        "Amal Kumar": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/dark_wooden_planks",
+      "used": "crate opening"
+    },
+    {
+      "id": "weathered_brown_planks",
+      "name": "Weathered Brown Planks",
+      "authors": {
+        "Dimitrios Savva": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/weathered_brown_planks",
+      "used": "crate opening"
+    }
+  ]
+}

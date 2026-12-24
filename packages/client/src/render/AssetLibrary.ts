@@ -164,6 +164,25 @@ export class AssetLibrary {
     return geometry;
   }
 
+  /**
+   * Every shape in a file of several, by its node's name: a set of rocks is one download. The originals,
+   * as `loadGeometry` hands them back, and only good where the nodes carry no transform of their own.
+   * Empty when the file is unavailable.
+   */
+  async loadMeshes(url: string): Promise<Map<string, THREE.BufferGeometry>> {
+    const meshes = new Map<string, THREE.BufferGeometry>();
+    if (!this.enabled) return meshes;
+    let entry = this.cache.get(url);
+    if (!entry) {
+      entry = this.loadOnce({ url });
+      this.cache.set(url, entry);
+    }
+    (await entry)?.scene.traverse((node) => {
+      if ((node as THREE.Mesh).isMesh) meshes.set(node.name, (node as THREE.Mesh).geometry);
+    });
+    return meshes;
+  }
+
   /** Look up a socket node by name, for attaching cosmetics to an authored model. */
   static findSocket(root: THREE.Object3D, name: string | undefined): THREE.Object3D | null {
     if (!name) return null;

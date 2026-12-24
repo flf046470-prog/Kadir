@@ -1,69 +1,69 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-import { CrateReveal, RARITY_COLOUR } from '../render/CrateReveal.js';
+import { BESIDE, CrateReveal, RARITY_COLOUR } from '../render/CrateReveal.js';
 import type { CrateBeat, CrateRevealOptions } from '../render/CrateReveal.js';
+import { loadTreasure } from '../render/treasure.js';
+import type { Treasure } from '../render/treasure.js';
 import { drawWords } from './crateWords.js';
 import { el } from './dom.js';
 
-/** A dark room for a crate to be opened in: a floor that fades into nothing, one warm lamp, one cool rim. */
-export function stageScene(renderer: THREE.WebGLRenderer): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; dispose(): void } {
+/** The scene a chest is opened in: black but for what the hut brings, and what shiny things reflect there. */
+export function stageScene(renderer: THREE.WebGLRenderer, treasure: Treasure | null): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; dispose(): void } {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0a0f0c);
-  scene.fog = new THREE.Fog(0x0a0f0c, 3.4, 7.5);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const environment = pmrem.fromScene(room, 0.05);
-  room.dispose();
-  pmrem.dispose();
-  scene.environment = environment.texture;
-  scene.environmentIntensity = 0.32;
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshStandardMaterial({ color: 0x2b241c, roughness: 0.62 }));
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  const key = new THREE.SpotLight(0xffe2ba, 27, 12, 0.62, 0.7, 1.8);
-  key.position.set(-1.9, 3.6, 2.7);
-  key.target.position.set(0, 0.6, 0);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  key.shadow.bias = -0.0008;
-  key.shadow.normalBias = 0.02;
-  const rim = new THREE.SpotLight(0x8fc3ff, 26, 12, 0.7, 0.8, 1.8);
-  rim.position.set(2.2, 2.8, -2.4);
-  rim.target.position.set(0, 0.8, 0);
-  scene.add(floor, key, key.target, rim, rim.target);
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.05, 30);
-  lookAtCrate(camera, 0);
+  scene.background = new THREE.Color(0x050403);
+  let environment: THREE.WebGLRenderTarget | null = null;
+  const fill = new THREE.HemisphereLight(0xffd9b0, 0x2a2018, treasure ? 0 : 1.2);
+  if (treasure) {
+    const filter = new THREE.PMREMGenerator(renderer);
+    environment = filter.fromEquirectangular(treasure.probe);
+    filter.dispose();
+    scene.environment = environment.texture;
+    scene.environmentIntensity = 2.6;
+  } else scene.add(fill);
   return {
     scene,
-    camera,
+    camera: new THREE.PerspectiveCamera(36, 1, 0.05, 30),
     dispose: () => {
-      floor.geometry.dispose();
-      floor.material.dispose();
-      key.dispose();
-      rim.dispose();
-      environment.dispose();
+      environment?.dispose();
+      fill.dispose();
     },
   };
 }
 
-/** From the crate standing there to the thing that came out of it. */
-export function lookAtCrate(camera: THREE.PerspectiveCamera, opened: number): void {
-  camera.position.set(0, 1.25 + opened * 0.3, 3.3 + opened * 1.05);
-  camera.lookAt(0, 0.7 + opened * 0.55, 0);
+/** Near the chest while it is shut, nearer with every knock; then to what came out: into the chest, or up to whoever is wearing it. */
+export function lookAtCrate(camera: THREE.PerspectiveCamera, reveal: { opened: number; worn: boolean; suspense: number }, width: number, height: number): void {
+  const tall = width < height;
+  const { opened, worn, suspense } = reveal;
+  FROM.set((tall ? -0.1 : -0.46) + suspense * 0.14, 0.92 - suspense * 0.1, (tall ? 3.3 : 2.35) - suspense * 0.35);
+  AT.set(tall ? 0 : -0.19, 0.36, 0);
+  // On a tall phone the two of them do not fit side by side: it looks past the chest at the kangaroo.
+  if (worn) TO.set(tall ? 0.45 : 0.22, 1.16, tall ? 3.3 : 3.4).lerp(FROM, 1 - opened);
+  else TO.set(0.1, tall ? 1.75 : 1.28, tall ? 2.2 : 1.45).lerp(FROM, 1 - opened);
+  if (worn) AIM.set(BESIDE.x * (tall ? 0.8 : 0.5), tall ? 0.92 : 0.98, 0.05).lerp(AT, 1 - opened);
+  else AIM.set(0, 0.36, 0.06).lerp(AT, 1 - opened);
+  camera.position.copy(TO);
+  camera.lookAt(AIM);
+  // The prize moves up out of the way of its own name.
+  camera.setViewOffset(width, height, 0, height * 0.07 * opened, width, height);
 }
+const FROM = new THREE.Vector3();
+const AT = new THREE.Vector3();
+const TO = new THREE.Vector3();
+const AIM = new THREE.Vector3();
 
 /** The opening on a flat screen: its own canvas and its own loop, and nothing left of either afterwards. */
 export class CrateStage {
   readonly element: HTMLElement;
   private readonly renderer: THREE.WebGLRenderer;
-  private readonly stage: ReturnType<typeof stageScene>;
-  private readonly reveal: CrateReveal;
+  private stage: ReturnType<typeof stageScene> | null = null;
+  private reveal: CrateReveal | null = null;
   private readonly words: HTMLElement;
   private frame = 0;
   private last = 0;
+  private gone = false;
+  private hurried = false;
 
-  constructor(options: Omit<CrateRevealOptions, 'onBeat'> & { onBeat(beat: CrateBeat): void }) {
+  constructor(options: Omit<CrateRevealOptions, 'onBeat' | 'treasure'> & { onBeat(beat: CrateBeat): void }) {
     const canvas = el('canvas', { class: 'kc-crate-canvas' });
     const { title, line } = drawWords(options.draw);
     const colour = `#${RARITY_COLOUR[options.draw.rarity].toString(16).padStart(6, '0')}`;
@@ -71,33 +71,41 @@ export class CrateStage {
     this.words.setAttribute('role', 'status');
     this.element = el('div', { class: 'kc-crate-stage' }, canvas, this.words);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.shadowMap.enabled = true;
-    this.stage = stageScene(this.renderer);
-    this.reveal = new CrateReveal({
-      ...options,
-      onBeat: (beat) => {
-        if (beat === 'shown') this.words.classList.remove('kc-hidden');
-        options.onBeat(beat);
-      },
+    canvas.addEventListener('click', () => this.skip());
+    void loadTreasure(options.detail ?? 'lite').then((treasure) => {
+      if (this.gone) return;
+      this.stage = stageScene(this.renderer, treasure);
+      this.reveal = new CrateReveal({
+        ...options,
+        treasure,
+        shadows: options.detail === 'full',
+        onBeat: (beat) => {
+          if (beat === 'shown') this.words.classList.remove('kc-hidden');
+          options.onBeat(beat);
+        },
+      });
+      this.stage.scene.add(this.reveal.group);
+      if (this.hurried) this.reveal.skip();
+      this.frame = requestAnimationFrame(this.step);
     });
-    this.stage.scene.add(this.reveal.group);
-    canvas.addEventListener('click', () => this.reveal.skip());
-    this.frame = requestAnimationFrame(this.step);
   }
 
   get finished(): boolean {
-    return this.reveal.finished;
+    return this.reveal?.finished ?? false;
   }
 
   skip(): void {
-    this.reveal.skip();
+    this.hurried = true;
+    this.reveal?.skip();
   }
 
   dispose(): void {
+    this.gone = true;
     cancelAnimationFrame(this.frame);
-    this.reveal.dispose();
-    this.stage.dispose();
+    this.reveal?.dispose();
+    this.stage?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.element.remove();
@@ -105,6 +113,8 @@ export class CrateStage {
 
   private readonly step = (now: number): void => {
     this.frame = requestAnimationFrame(this.step);
+    const { stage, reveal } = this;
+    if (!stage || !reveal) return;
     // A slow frame is shown slow rather than skipped: the beats are what the sounds hang on.
     const dt = this.last === 0 ? 0 : Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
@@ -115,16 +125,14 @@ export class CrateStage {
       if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
         this.renderer.setPixelRatio(ratio);
         this.renderer.setSize(width, height, false);
-        this.stage.camera.aspect = width / height;
-        // On a tall phone the crate still has to fit across.
-        this.stage.camera.fov = width < height ? 52 : 36;
-        this.stage.camera.updateProjectionMatrix();
+        stage.camera.aspect = width / height;
+        // On a tall phone the chest still has to fit across.
+        stage.camera.fov = width < height ? 58 : 36;
+        stage.camera.updateProjectionMatrix();
       }
     }
-    this.reveal.update(dt);
-    lookAtCrate(this.stage.camera, this.reveal.opened);
-    // The prize moves up out of the way of its own name.
-    this.stage.camera.setViewOffset(width, height, 0, height * 0.06 * this.reveal.opened, width, height);
-    this.renderer.render(this.stage.scene, this.stage.camera);
+    reveal.update(dt);
+    lookAtCrate(stage.camera, reveal, width, height);
+    this.renderer.render(stage.scene, stage.camera);
   };
 }

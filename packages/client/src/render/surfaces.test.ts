@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 
+import { layGround } from './ground.js';
 import { createSurfaceMaterial, surfaceQualityFor, tileMetres, worldNeedsRebuild } from './surfaces.js';
 import { profileFor } from '../platform/Platform.js';
 import { DEFAULT_SETTINGS } from '@kc/core';
@@ -79,8 +80,10 @@ describe('surface quality tiers', () => {
      * mid-tones were multiplied together and the jungle floor came out near-black beside untextured
      * props that stayed bright. It read as a lighting bug and was a double-multiply.
      */
-    const material = createSurfaceMaterial('dirt', surfaceQualityFor(profile('high')), { color: 0x6d5535 });
-    expect(material.color.getHex()).toBe(0xffffff);
+    for (const surface of ['rock', 'dirt'] as const) {
+      const material = createSurfaceMaterial(surface, surfaceQualityFor(profile('high')), { color: 0x6d5535 });
+      expect(material.color.getHex(), surface).toBe(0xffffff);
+    }
   });
 
   it('keeps a prop own colour and takes only its surface detail', () => {
@@ -207,13 +210,13 @@ describe('the triplanar shader patch', () => {
      * fragment faces, in as many reads as it always made. Props never show their tile twice.
      */
     const high = surfaceQualityFor(profile('high'));
-    const world = patch(createSurfaceMaterial('dirt', high, { color: 0xffffff }));
+    const world = patch(createSurfaceMaterial('rock', high, { color: 0xffffff }));
     expect(world.defines.TRI_VARIED).toBe('');
     expect(world.fragmentShader).toContain('triCross');
 
     const prop = patch(createSurfaceMaterial('foliage', high, { color: 0xffffff, detailOnly: true, vertexColors: true }));
     expect(prop.defines.TRI_VARIED).toBeUndefined();
-    const medium = patch(createSurfaceMaterial('dirt', surfaceQualityFor(profile('medium')), { color: 0xffffff }));
+    const medium = patch(createSurfaceMaterial('rock', surfaceQualityFor(profile('medium')), { color: 0xffffff }));
     expect(medium.defines.TRI_VARIED).toBeUndefined();
     expect(medium.defines.TRI_BROKEN).toBe('');
     expect(world.defines.TRI_BROKEN).toBeUndefined();
@@ -226,22 +229,32 @@ describe('the triplanar shader patch', () => {
     expect(keyHigh).not.toBe(keyMedium);
   });
 
-  it('lays frost on ice in world space, where it cannot repeat, and on nothing else', () => {
+  it('lays snow on the ice of a cold map in world space, a headset too, and on nothing else', () => {
     /**
-     * Frost is the largest feature glacier ice has. Drawn into its six-metre tile it stamped the
-     * same white cloud on the glacier in a grid; laid in world space by the shader, no patch is
-     * the same as another.
+     * Snow is the largest feature glacier ice has. Drawn into its six-metre tile it stamped the same
+     * white cloud on the glacier in a grid; laid in world space, no patch is the same as another.
      */
-    const high = surfaceQualityFor(profile('high'));
-    const ice = patch(createSurfaceMaterial('ice', high, { color: 0xffffff }));
-    expect(ice.defines.TRI_FROST).toBe('');
-    expect(ice.fragmentShader).toContain('triFrostAmt = smoothstep');
-    expect(patch(createSurfaceMaterial('snow', high, { color: 0xffffff })).defines.TRI_FROST).toBeUndefined();
-    // Only where the world varies: the middle tier is a headset's.
-    expect(patch(createSurfaceMaterial('ice', surfaceQualityFor(profile('medium')), { color: 0xffffff })).defines.TRI_FROST).toBeUndefined();
-    const keyIce = createSurfaceMaterial('ice', high, { color: 0xffffff }).customProgramCacheKey();
-    const keySnow = createSurfaceMaterial('snow', high, { color: 0xffffff }).customProgramCacheKey();
-    expect(keyIce.split(':').slice(1)).not.toEqual(keySnow.split(':').slice(1));
+    const tiers = [surfaceQualityFor(profile('high')), surfaceQualityFor(profile('medium'))];
+    layGround('glacier-world');
+    for (const quality of tiers) {
+      const ice = patch(createSurfaceMaterial('ice', quality, { color: 0xffffff }));
+      expect(ice.defines.TRI_SNOW).toBe('');
+      expect(ice.uniforms).toHaveProperty('uSnowCh');
+      expect(patch(createSurfaceMaterial('rock', quality, { color: 0xffffff })).defines.TRI_SNOW).toBeUndefined();
+    }
+    const key = createSurfaceMaterial('ice', tiers[0]!, { color: 0xffffff }).customProgramCacheKey();
+    layGround('jungle-world');
+    const bare = createSurfaceMaterial('ice', tiers[0]!, { color: 0xffffff });
+    expect(patch(bare).defines.TRI_SNOW).toBeUndefined();
+    expect(bare.customProgramCacheKey()).not.toBe(key);
+  });
+
+  it('gives every read of the world its slopes, since reads stand in branches', () => {
+    for (const tier of ['medium', 'high'] as const) {
+      const fragment = patch(createSurfaceMaterial('rock', surfaceQualityFor(profile(tier)), { color: 0xffffff })).fragmentShader;
+      expect(fragment, tier).toContain('textureGrad(');
+      expect(fragment, tier).not.toMatch(/texture2D\( *(map|roughnessMap|normalMap)/);
+    }
   });
 
   it('reads the packed occlusion/roughness/metalness map once, not once per channel', () => {

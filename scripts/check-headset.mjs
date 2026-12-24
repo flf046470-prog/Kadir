@@ -53,6 +53,8 @@ const SCENES = [
   { name: 'outback, sunset', map: 'Outback Station', mode: 'Kangaroo Chase', sky: 'sunset' },
   { name: 'outback, night haul', map: 'Outback Station', mode: 'Night Haul', sky: 'night' },
   { name: 'jungle, croc crossing', map: 'Jungle World', mode: 'Croc Crossing', sky: 'day' },
+  { name: 'crate opening', map: 'Jungle World', mode: 'Kangaroo Chase', sky: 'day', crate: { rarity: 'legendary', coins: 0, cosmeticId: 'skin_gold' } },
+  { name: 'crate of coins', map: 'Jungle World', mode: 'Kangaroo Chase', sky: 'day', crate: { rarity: 'common', coins: 150 } },
 ].filter((s) => !ONLY || s.name.includes(ONLY));
 
 const ROOT = path.resolve('dist/client');
@@ -109,7 +111,7 @@ const shoot = async (page, file) => {
   writeFileSync(path.join(SHOTS, `${file}.jpg`), Buffer.from(jpeg.split(',')[1], 'base64'));
 };
 
-async function scene({ name, map, mode, sky }) {
+async function scene({ name, map, mode, sky, crate }) {
   // A Quest's browser reports eight cores, which is what `suggestQuality` reads: the tier a real
   // headset starts at.
   const context = await browser.newContext({ viewport: { width: 1280, height: 640 } });
@@ -138,6 +140,26 @@ async function scene({ name, map, mode, sky }) {
     // The models and photographed textures arrive over real time.
     await page.waitForTimeout(4000);
     await run(page, 20);
+
+    if (crate) {
+      // The whole opening, looked at where it is: the hut and the chest are drawn, and the map is not.
+      await page.evaluate((d) => window.__kcShowCrate(d), crate);
+      await page.waitForTimeout(1500);
+      const seen = [];
+      for (let i = 0; i < 6; i++) {
+        seen.push(...(await run(page, HZ)));
+        if (SHOTS) await shoot(page, `${name.replaceAll(/[ ,]+/g, '-')}-${i}`);
+      }
+      const calls = Math.max(...seen.map((f) => f.calls));
+      const triangles = Math.max(...seen.map((f) => f.triangles));
+      console.log(`\n${name}: ${seen.length} frames at ${HZ} Hz`);
+      check('it opened', (await page.evaluate(() => window.__kcVr().crate)) === 'open', 'the lid is up and the prize is out');
+      check('in the hut', await page.evaluate(() => window.__kcScene().getObjectByName('hut-room') !== undefined), 'the chest did not have to be opened out in the map');
+      check('draw calls, both eyes', calls <= MAX_CALLS, `${calls} at most (budget ${MAX_CALLS})`);
+      check('triangles, both eyes', triangles <= MAX_TRIANGLES, `${Math.round(triangles / 1000)}k at most (budget ${MAX_TRIANGLES / 1000}k)`);
+      check('no errors', errors.length === 0, errors.join(' | ') || 'none');
+      return;
+    }
 
     const still = await run(page, HZ, Math.PI * 2);
     if (SHOTS) for (let i = 0; i < 4; i++) {

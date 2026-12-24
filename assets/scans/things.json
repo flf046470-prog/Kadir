@@ -1,0 +1,16 @@
+[
+  {"file": "models/props/boulders-jungle.glb, textures/props/boulders-jungle-{color,normal,arm}.ktx2", "from": "Poly Haven rock_moss_set_01", "author": "Kless Gyzen", "licence": "CC0", "url": "https://polyhaven.com/a/rock_moss_set_01"},
+  {"file": "models/props/boulders-jungle.glb, textures/props/boulders-jungle-{color,normal,arm}.ktx2", "from": "Poly Haven rock_moss_set_02", "author": "Kless Gyzen", "licence": "CC0", "url": "https://polyhaven.com/a/rock_moss_set_02"},
+  {"file": "models/props/boulders-glacier.glb, textures/props/boulders-glacier-{color,normal,arm}.ktx2", "from": "Poly Haven boulder_01", "author": "Rico Cilliers", "licence": "CC0", "url": "https://polyhaven.com/a/boulder_01"},
+  {"file": "models/props/boulders-glacier.glb, textures/props/boulders-glacier-{color,normal,arm}.ktx2", "from": "Poly Haven rock_moss_set_02", "author": "Kless Gyzen", "licence": "CC0", "url": "https://polyhaven.com/a/rock_moss_set_02"},
+  {"file": "models/props/boulders-glacier.glb, textures/props/boulders-glacier-{color,normal,arm}.ktx2", "from": "Poly Haven moon_rock_03", "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden", "licence": "CC0", "url": "https://polyhaven.com/a/moon_rock_03"},
+  {"file": "models/props/boulders-glacier.glb, textures/props/boulders-glacier-{color,normal,arm}.ktx2", "from": "Poly Haven moon_rock_02", "author": "Rico Cilliers, Greg Zaal, Jenelle van Heerden", "licence": "CC0", "url": "https://polyhaven.com/a/moon_rock_02"},
+  {"file": "models/props/boulders-outback.glb, textures/props/boulders-outback-{color,normal,arm}.ktx2", "from": "Poly Haven namaqualand_boulder_04", "author": "Jenelle van Heerden", "licence": "CC0", "url": "https://polyhaven.com/a/namaqualand_boulder_04"},
+  {"file": "models/props/boulders-outback.glb, textures/props/boulders-outback-{color,normal,arm}.ktx2", "from": "Poly Haven namaqualand_boulder_03", "author": "Jenelle van Heerden, Dario Barresi", "licence": "CC0", "url": "https://polyhaven.com/a/namaqualand_boulder_03"},
+  {"file": "models/props/boulders-outback.glb, textures/props/boulders-outback-{color,normal,arm}.ktx2", "from": "Poly Haven namaqualand_boulder_06", "author": "Greg Zaal, Jenelle van Heerden", "licence": "CC0", "url": "https://polyhaven.com/a/namaqualand_boulder_06"},
+  {"file": "models/props/boulders-outback.glb, textures/props/boulders-outback-{color,normal,arm}.ktx2", "from": "Poly Haven boulder_01", "author": "Rico Cilliers", "licence": "CC0", "url": "https://polyhaven.com/a/boulder_01"},
+  {"file": "textures/props/rock-grain.ktx2", "from": "Poly Haven rock_pitted_mossy", "author": "Dimitrios Savva, Rico Cilliers", "licence": "CC0", "url": "https://polyhaven.com/a/rock_pitted_mossy"},
+  {"file": "textures/props/cover-jungle.ktx2", "from": "ambientCG Moss001", "author": "ambientCG", "licence": "CC0", "url": "https://ambientcg.com/view?id=Moss001"},
+  {"file": "textures/props/cover-glacier.ktx2", "from": "ambientCG Snow006", "author": "ambientCG", "licence": "CC0", "url": "https://ambientcg.com/view?id=Snow006"},
+  {"file": "textures/props/cover-outback.ktx2", "from": "Poly Haven red_laterite_soil_stones", "author": "Amal Kumar", "licence": "CC0", "url": "https://polyhaven.com/a/red_laterite_soil_stones"}
+]
