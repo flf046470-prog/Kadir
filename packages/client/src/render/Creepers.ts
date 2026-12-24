@@ -54,17 +54,18 @@ export function buildCreepers(level: Pick<LevelDef, 'colliders' | 'seed'>, cliff
       const strand = 0.5 + 0.5 * valueNoise2(seed ^ 5, p.x / 1.9, p.z / 1.9);
       const down = crest(p.x, p.z) - p.y;
       const hangs = LONGEST * Math.max(0, place + 0.05) * 2.1 * (0.25 + 0.75 * strand);
-      if (top ? place < -0.05 : down > hangs + CORNERS) continue;
+      if (top ? place < -0.05 || down > 1.5 : down > hangs + CORNERS) continue;
       const w = rockHash(seed, t, k * 7 + 4);
       const long = (1.2 + 1.1 * w) * size;
       if (!top) {
-        // Under the stem, and either side of it as far as the spray may lean.
-        const over = [[0.4, 0], [1.2, 0], [0.6, long * 0.8], [0.6, -long * 0.8]].map(([off, aside]) => {
-          const [f, s] = [off as number, aside as number];
-          world.raycast(ray, { x: p.x + out.x * f - out.z * s, y: p.y, z: p.z + out.z * f + out.x * s }, { x: 0, y: -1, z: 0 }, 60);
-          return ray.hit ? ray.distance : Infinity;
-        });
-        if (over[1] === Infinity || Math.min(...over) < HANGS_TO + 1 + long * 1.12) continue;
+        // Under the stem, and either side of it as far as the spray may lean: room for a head. And
+        // somebody has to be able to see it: over the void there is only the back of the wall.
+        const clear = HANGS_TO + 1 + long * 1.12;
+        const under = (off: number, aside: number, far: number): boolean => {
+          world.raycast(ray, { x: p.x + out.x * off - out.z * aside, y: p.y, z: p.z + out.z * off + out.x * aside }, { x: 0, y: -1, z: 0 }, far);
+          return ray.hit;
+        };
+        if ([0, 0.4, -0.4, 0.8, -0.8].some((aside) => under(0.6, aside * long, clear)) || !under(1.2, 0, 60)) continue;
         // Past where it would hang in the open, only in the corner two walls make, which holds the damp.
         if (down > hangs && ![1, -1].some((way) => cornered(p, out, way))) continue;
       }
