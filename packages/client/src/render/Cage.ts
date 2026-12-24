@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CAGE_APRON, CAGE_FLOOR } from '@kc/core';
-import type { ArenaDef, BoxCollider } from '@kc/core';
+import type { ArenaDef, BoxCollider, CylinderCollider, LevelDef } from '@kc/core';
 
 import { fbm, heightToNormal } from './noise.js';
 import { loadScan } from './scan.js';
@@ -298,6 +298,10 @@ const PAD_ROWS = SEAMS.flatMap((s, i) => (i === 0 || SEAMS[i]! - SEAMS[i - 1]! <
 
 /** A post that stops you is this thick (`LevelBuilder.cage`). */
 const POST = 0.09;
+
+/** One of the posts a cage hangs on, which are drawn with their padding. */
+export const isCagePost = (level: LevelDef, c: CylinderCollider): boolean =>
+  c.radius <= POST && (level.arenas ?? []).some((a) => Math.abs(Math.hypot(c.center.x - a.center.x, c.center.z - a.center.z) - a.radius / Math.cos(Math.PI / 8)) < 0.01);
 
 /** The cage's posts, pads and rails, in the level's own space. */
 export function cageFrameGeometry(arena: ArenaDef): THREE.BufferGeometry {

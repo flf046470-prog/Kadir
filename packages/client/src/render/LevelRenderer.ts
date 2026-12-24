@@ -10,11 +10,11 @@ import { bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRockCo
 import { boulderMaterial, boulderMeshes, boulderPlace, boulderShapes, isBoulder } from './Boulders.js';
 import { cliffGeometry } from './Cliffs.js';
 import { rockFaceMaterial } from './rockFace.js';
-import { buildCageDressing, buildCageFence } from './Cage.js';
+import { buildCageDressing, buildCageFence, isCagePost } from './Cage.js';
 import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
 import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
 import type { PlantKind } from './Plants.js';
-import { isTimber, timberGeometry, timberMaterial } from './Timber.js';
+import { isTimber, isTimberPost, timberGeometry, timberMaterial } from './Timber.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
 import { layGround } from './ground.js';
 import { createWaterMaterial } from './Water.js';
@@ -435,6 +435,7 @@ export class LevelRenderer {
     const fence: BoxCollider[] = [];
     const seracs: BoxCollider[] = [];
     const timber: BoxCollider[] = [];
+    const posts: CylinderCollider[] = [];
     const cliffs = new Map<SurfaceMaterial, BoxCollider[]>();
     const bedrock = new Map<SurfaceMaterial, BoxCollider[]>();
     this.level.colliders.forEach((collider, index) => {
@@ -488,7 +489,11 @@ export class LevelRenderer {
       // Widened again: the pads and mounds above are taken for every cylinder there is by the checker.
       const column = collider as Collider;
       // A cage's posts are drawn with their padding and rails (`buildCageDressing`).
-      if (column.kind === 'cylinder' && column.surface.material === 'cageMesh') return;
+      if (column.kind === 'cylinder' && isCagePost(this.level, column)) return;
+      if (isTimberPost(column)) {
+        posts.push(column);
+        return;
+      }
       if (isRockColumn(column)) {
         columns.push(column);
         if (!bedrock.has(column.surface.material)) bedrock.set(column.surface.material, []);
@@ -549,7 +554,7 @@ export class LevelRenderer {
     if (seracs.length > 0) this.buildSeracs(seracs);
     if (trees) this.buildTrees();
     if (pads.length > 0) this.buildPads(pads);
-    if (timber.length > 0) this.buildTimber(timber);
+    if (timber.length > 0 || posts.length > 0) this.buildTimber(timber, posts);
     if (mounds.length > 0) this.buildMounds(mounds);
     for (const walls of cliffs.values()) this.buildCliffs(walls);
     for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material));
@@ -891,8 +896,8 @@ export class LevelRenderer {
   }
 
   /** Everything sawn and nailed, as one mesh of boards. See `Timber.ts`. */
-  private buildTimber(boxes: readonly BoxCollider[]): void {
-    const geometry = timberGeometry(boxes, this.level.seed);
+  private buildTimber(boxes: readonly BoxCollider[], posts: readonly CylinderCollider[]): void {
+    const geometry = timberGeometry(boxes, this.level.seed, posts);
     const quality = surfaceQualityFor(this.profile);
     // The lowest tier has no textures: the mean of the grain's own colour instead.
     const wood = quality.textures ? timberMaterial(this.level.id, quality.normalMap) : null;
