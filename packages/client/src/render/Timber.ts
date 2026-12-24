@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rand } from '@kc/core';
 import type { BoxCollider, Collider } from '@kc/core';
 import { fbm, heightToNormal } from './noise.js';
+import { loadScan } from './scan.js';
 
 /**
  * Things built out of wood: diving boards, tree-village platforms, sheds, crates.
@@ -22,8 +23,11 @@ export const SINK = 0.012;
 const SIDING = 0.045;
 /** Below this height a box is a deck of planks; above it, a frame with boards nailed round it. */
 const DECK_HEIGHT = 0.35;
-/** Metres of grain in one tile of the texture. */
-const GRAIN = 1.6;
+/** The sheet of photographed boards (`tools/timber/pack.py`): one above another, each its whole length. */
+const SHEET_ROWS = 8;
+const SHEET_LENGTH = BOARD * 16;
+/** The longest board anybody carries in; past this two meet end to end. */
+const LONGEST = 4.8;
 
 /** Any wooden box nothing else draws: a branch and a log have their own shapes. */
 export const isTimber = (c: Collider): c is BoxCollider & { drawAs?: undefined } => c.kind === 'box' && c.surface.material === 'wood' && c.drawAs === undefined;
@@ -40,11 +44,27 @@ class Joinery {
     private readonly turn: (x: number, y: number, z: number) => THREE.Vector3,
   ) {}
 
+  /** Boards end to end from `lo` to `hi`, each no longer than one is, their ends nowhere in line. */
+  run(lo: [number, number, number], hi: [number, number, number], along: 0 | 1 | 2): void {
+    const length = hi[along] - lo[along];
+    const n = Math.ceil(length / LONGEST);
+    let from = lo[along];
+    for (let i = 0; i < n; i++) {
+      const to = i === n - 1 ? hi[along] : lo[along] + ((i + 1 + this.rand.range(-0.3, 0.3)) * length) / n;
+      const a: [number, number, number] = [...lo];
+      const b: [number, number, number] = [...hi];
+      a[along] = from;
+      b[along] = i === n - 1 ? to : to - GAP / 2;
+      this.board(a, b, along);
+      from = to + GAP / 2;
+    }
+  }
+
   /** One sawn board, its grain along `along` (0 x, 1 y, 2 z). */
   board(lo: [number, number, number], hi: [number, number, number], along: 0 | 1 | 2): void {
     const u0 = this.rand.range(0, 1);
-    const v0 = this.rand.range(0, 1);
-    const tone = this.rand.range(0.72, 1.06);
+    const row = Math.floor(this.rand.range(0, SHEET_ROWS - 1e-6));
+    const tone = this.rand.range(0.78, 1.08);
     const warm = this.rand.range(0.96, 1.05);
     for (let axis = 0; axis < 3; axis++) {
       const a = (axis + 1) % 3;
@@ -62,12 +82,16 @@ class Joinery {
         const quad = side ? [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)] : [corner(0, 0), corner(0, 1), corner(1, 1), corner(1, 0)];
         const n = this.turn(axis === 0 ? (side ? 1 : -1) : 0, axis === 1 ? (side ? 1 : -1) : 0, axis === 2 ? (side ? 1 : -1) : 0);
         const across = axis === along ? a : a === along ? b : a;
+        // One board of the photograph across one board here, never past its edge; a thin side shows a slice.
+        const width = (hi[across] as number) - (lo[across] as number);
+        const share = Math.min(1, width / (BOARD * 0.8));
         for (const k of [0, 1, 2, 0, 2, 3]) {
           const p = quad[k] as [number, number, number];
           const w = this.place(p[0], p[1], p[2]);
           this.positions.push(w.x, w.y, w.z);
           this.normals.push(n.x, n.y, n.z);
-          this.uvs.push(u0 + (axis === along ? (p[b] as number) : (p[along] as number)) / GRAIN, v0 + (p[across] as number) / GRAIN);
+          const t = 0.04 + 0.92 * share * (((p[across] as number) - (lo[across] as number)) / width);
+          this.uvs.push(u0 + (axis === along ? (p[b] as number) : (p[along] as number)) / SHEET_LENGTH, (row + t) / SHEET_ROWS);
           this.colors.push(tone * end * warm, tone * end, (tone * end) / warm);
         }
       }
@@ -95,7 +119,10 @@ export function timberGeometry(boxes: readonly BoxCollider[], seed: number): THR
     const turn = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x * c + z * s, y, -x * s + z * c);
     const j = new Joinery(rand, (x, y, z) => turn(x, y, z).add(new THREE.Vector3(box.center.x, box.center.y, box.center.z)), turn);
     const { x: hx, y: hy, z: hz } = box.half;
-    if (hy * 2 <= DECK_HEIGHT) {
+    if (hy > 2 * Math.max(hx, hz) && Math.min(hx, hz) < 0.2) {
+      // A post or a ladder's side: one timber standing up, not a stack of short ones.
+      j.run([-hx, -hy, -hz], [hx, hy, hz], 1);
+    } else if (hy * 2 <= DECK_HEIGHT) {
       // Boards the long way, on bearers across under them.
       const thick = Math.min(hy * 2, 0.06 + hy * 0.3);
       const long: 0 | 2 = hx >= hz ? 0 : 2;
@@ -107,7 +134,7 @@ export function timberGeometry(boxes: readonly BoxCollider[], seed: number): THR
         const hi: [number, number, number] = [hx, hy - drop, hz];
         lo[2 - long] = a;
         hi[2 - long] = b;
-        j.board(lo, hi, long);
+        j.run(lo, hi, long);
       }
       if (hy * 2 - thick > 0.03) {
         const bearers = Math.max(2, Math.round((length * 2) / 1.4) + 1);
@@ -134,11 +161,11 @@ export function timberGeometry(boxes: readonly BoxCollider[], seed: number): THR
         for (const side of [-1, 1]) {
           const x0 = side > 0 ? hx - SIDING : -hx + inset;
           const z0 = side > 0 ? hz - SIDING : -hz + inset;
-          j.board([-hx + post, a, z0], [hx - post, b, side > 0 ? hz - inset : -hz + SIDING], 0);
-          j.board([x0, a, -hz + post], [side > 0 ? hx - inset : -hx + SIDING, b, hz - post], 2);
+          j.run([-hx + post, a, z0], [hx - post, b, side > 0 ? hz - inset : -hz + SIDING], 0);
+          j.run([x0, a, -hz + post], [side > 0 ? hx - inset : -hx + SIDING, b, hz - post], 2);
         }
       }
-      for (const [a, b] of courses(-hz, hz)) j.board([-hx, hy - cap, a], [hx, hy - rand.range(0, SINK * 0.5), b], 0);
+      for (const [a, b] of courses(-hz, hz)) j.run([-hx, hy - cap, a], [hx, hy - rand.range(0, SINK * 0.5), b], 0);
     }
     for (const [from, to] of [[j.positions, positions], [j.normals, normals], [j.uvs, uvs], [j.colors, colors]] as const) for (const v of from) to.push(v);
   });
@@ -150,6 +177,42 @@ export function timberGeometry(boxes: readonly BoxCollider[], seed: number): THR
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;
+}
+
+const TIMBERED: ReadonlySet<string> = new Set(['jungle-world', 'glacier-world', 'outback-station']);
+
+/**
+ * What a map's boards are drawn with: the photographed ones that belong there (painted once and worn in the
+ * forest, bleached silver in the desert, grey with frost on the ice), and drawn grain until they are here.
+ */
+export function timberMaterial(levelId: string, normals: boolean): { material: THREE.MeshStandardMaterial; dispose(): void } {
+  const grain = grainTextures();
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0, map: grain.map, ...(normals ? { normalMap: grain.normalMap } : {}) });
+  let gone = false;
+  if (TIMBERED.has(levelId)) {
+    const from = `/textures/timber/${levelId}`;
+    void Promise.all([loadScan(`${from}_color.ktx2`, 'color', { anisotropy: 8 }), normals ? loadScan(`${from}_normal.ktx2`, 'normal', { anisotropy: 4 }) : null]).then(([map, normalMap]) => {
+      if (gone || !map) return;
+      material.map = map;
+      // Darker than the light they were taken in: boards in shade.
+      if (levelId === 'outback-station') material.color.setRGB(2, 1.78, 1.5);
+      else material.color.setScalar(1.55);
+      if (normalMap) {
+        material.normalMap = normalMap;
+        // A squeezed picture's first row is its top, so its green points the other way.
+        material.normalScale.set(1.2, -1.2);
+      }
+    });
+  }
+  return {
+    material,
+    dispose: () => {
+      gone = true;
+      material.dispose();
+      grain.map.dispose();
+      grain.normalMap.dispose();
+    },
+  };
 }
 
 /** Sawn, weathered softwood: grain along u, a knot or two, tileable both ways. */

@@ -1,0 +1,107 @@
+[
+ {
+  "for": "boards",
+  "from": "Weathered Brown Planks",
+  "author": "Dimitrios Savva, Rico Cilliers (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/weathered_brown_planks"
+ },
+ {
+  "for": "boards",
+  "from": "Brown Planks 03",
+  "author": "Rob Tuytel (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/brown_planks_03"
+ },
+ {
+  "for": "boards",
+  "from": "Wood Planks Grey",
+  "author": "Rob Tuytel (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/wood_planks_grey"
+ },
+ {
+  "for": "iron",
+  "from": "Corrugated Iron 03",
+  "author": "Charlotte Baglioni (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/corrugated_iron_03"
+ },
+ {
+  "for": "iron",
+  "from": "Rusty Metal Sheet",
+  "author": "Amal Kumar (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/rusty_metal_sheet"
+ },
+ {
+  "for": "the horizon",
+  "from": "Cliff Side",
+  "author": "James Ray Cock, Jenelle van Heerden, Dario Barresi (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/cliff_side"
+ },
+ {
+  "for": "the horizon",
+  "from": "Marble Cliff 03",
+  "author": "Amal Kumar (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/marble_cliff_03"
+ },
+ {
+  "for": "the horizon",
+  "from": "Aerial Ground Rock",
+  "author": "Rob Tuytel (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/aerial_ground_rock"
+ },
+ {
+  "for": "the horizon",
+  "from": "Rock Face 03",
+  "author": "Dario Barresi, Rico Cilliers (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/rock_face_03"
+ },
+ {
+  "for": "the horizon",
+  "from": "Aerial Grass Rock",
+  "author": "Rob Tuytel (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/aerial_grass_rock"
+ },
+ {
+  "for": "the horizon",
+  "from": "Island Tree 02",
+  "author": "Rob Tuytel, Rico Cilliers (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/island_tree_02"
+ },
+ {
+  "for": "the horizon",
+  "from": "Searsia Lucida",
+  "author": "James Ray Cock, Jenelle van Heerden (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/searsia_lucida"
+ },
+ {
+  "for": "the horizon",
+  "from": "Pachira Aquatica 01",
+  "author": "Rob Tuytel, Rico Cilliers (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/pachira_aquatica_01"
+ },
+ {
+  "for": "the horizon",
+  "from": "Shrub 04",
+  "author": "Rico Cilliers (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/shrub_04"
+ },
+ {
+  "for": "the horizon",
+  "from": "3DEP elevation, by way of the Terrain Tiles on AWS",
+  "author": "U.S. Geological Survey",
+  "licence": "Public domain",
+  "url": "https://registry.opendata.aws/terrain-tiles/"
+ }
+]

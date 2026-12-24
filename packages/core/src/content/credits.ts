@@ -115,6 +115,17 @@ export const ASSET_PACK_CREDITS: readonly Credit[] = [
  * unlike the packs above. Each one's licence was read at its source before it went in.
  */
 export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
+  { work: 'Brown Planks 03 (brown_planks_03) — boards', author: 'Rob Tuytel (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/brown_planks_03' },
+  { work: 'Wood Planks Grey (wood_planks_grey) — boards', author: 'Rob Tuytel (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wood_planks_grey' },
+  { work: 'Corrugated Iron 03 (corrugated_iron_03) — iron', author: 'Charlotte Baglioni (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/corrugated_iron_03' },
+  { work: 'Rusty Metal Sheet (rusty_metal_sheet) — iron', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rusty_metal_sheet' },
+  { work: 'Aerial Ground Rock (aerial_ground_rock) — the horizon', author: 'Rob Tuytel (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/aerial_ground_rock' },
+  { work: 'Aerial Grass Rock (aerial_grass_rock) — the horizon', author: 'Rob Tuytel (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/aerial_grass_rock' },
+  { work: 'Island Tree 02 (island_tree_02) — the horizon', author: 'Rob Tuytel, Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/island_tree_02' },
+  { work: 'Searsia Lucida (searsia_lucida) — the horizon', author: 'James Ray Cock, Jenelle van Heerden (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/searsia_lucida' },
+  { work: 'Pachira Aquatica 01 (pachira_aquatica_01) — the horizon', author: 'Rob Tuytel, Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/pachira_aquatica_01' },
+  { work: 'Shrub 04 (shrub_04) — the horizon', author: 'Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/shrub_04' },
+  { work: '3DEP elevation — the shape of the mountains on the horizon', author: 'U.S. Geological Survey', licence: 'Public domain', sourceUrl: 'https://www.usgs.gov/3d-elevation-program' },
   { work: 'Marble Cliff 03 — cliffs, walls and caves', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/marble_cliff_03' },
   { work: 'Rock Face 03 — cliffs, walls and caves', author: 'Dario Barresi, Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/rock_face_03' },
   { work: 'Cliff Side — cliffs, walls and caves', author: 'James Ray Cock, Dario Barresi, Jenelle van Heerden (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/cliff_side' },

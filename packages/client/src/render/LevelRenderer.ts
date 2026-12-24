@@ -1,4 +1,5 @@
 import { DistantLand } from './DistantLand.js';
+import { loadHorizon } from './Horizon.js';
 import * as THREE from 'three';
 import { PhysicsWorld, SURFACES, colliderBottom, heightfieldMaxX, heightfieldMaxZ, vec3 } from '@kc/core';
 import type { BoxCollider, Collider, CylinderCollider, HeightfieldCollider, LevelDef, PropInstance, SphereCollider, SurfaceMaterial } from '@kc/core';
@@ -13,7 +14,7 @@ import { buildCageDressing, buildCageFence } from './Cage.js';
 import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
 import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
 import type { PlantKind } from './Plants.js';
-import { grainTextures, isTimber, timberGeometry } from './Timber.js';
+import { isTimber, timberGeometry, timberMaterial } from './Timber.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
 import { layGround } from './ground.js';
 import { createWaterMaterial } from './Water.js';
@@ -112,7 +113,7 @@ export class LevelRenderer {
    * Textures belong here as much as geometry and materials do: a material's `dispose()` does not
    * touch its `map`.
    */
-  private disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
+  private disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture | { dispose(): void })[] = [];
   /** One material for all the rock of the map (`rockFace.ts`). */
   private rock: THREE.Material | null = null;
   private cageDisposers: (() => void)[] = [];
@@ -145,7 +146,9 @@ export class LevelRenderer {
     layGround(this.level.id);
     this.buildBackdrop();
     this.distantLand = new DistantLand(this.level, treeDetailFor(profile.foliageBudget) === 'lite');
+    this.distantLand.mesh.userData.loose = true;
     this.group.add(this.distantLand.mesh);
+    if (profile.textureDetail !== 'none') void this.raiseHorizon();
     this.buildColliders();
     this.buildProps();
     this.buildCheckpoints();
@@ -153,6 +156,23 @@ export class LevelRenderer {
   }
 
   private arriving: Promise<unknown> = Promise.resolve();
+  private horizon: THREE.Mesh | null = null;
+  private backdrop?: THREE.Mesh;
+
+  /** The real land round the map, in place of the hills and the plain that stand in for it. */
+  private async raiseHorizon(): Promise<void> {
+    const horizon = await loadHorizon(this.level.id);
+    if (!horizon) return;
+    if (this.disposed) {
+      horizon.geometry.dispose();
+      (horizon.material as THREE.Material).dispose();
+      return;
+    }
+    this.horizon = horizon;
+    this.distantLand.mesh.visible = false;
+    if (this.backdrop) this.backdrop.visible = false;
+    this.group.add(horizon);
+  }
 
   /**
    * Draw only what is in view (`pack.ts`), from when the models that replace a stand-in have arrived:
@@ -214,6 +234,8 @@ export class LevelRenderer {
     plane.receiveShadow = false;
     // Drawn first, so it can never z-fight its way in front of real geometry.
     plane.renderOrder = -1;
+    plane.userData.loose = true; // `raiseHorizon` hides it.
+    this.backdrop = plane;
     this.disposables.push(geometry, material);
     this.group.add(plane);
   }
@@ -844,15 +866,9 @@ export class LevelRenderer {
     const geometry = timberGeometry(boxes, this.level.seed);
     const quality = surfaceQualityFor(this.profile);
     // The lowest tier has no textures: the mean of the grain's own colour instead.
-    const textures = quality.textures ? grainTextures() : null;
-    const material = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.86,
-      metalness: 0,
-      ...(textures ? { map: textures.map, ...(quality.normalMap ? { normalMap: textures.normalMap } : {}) } : { color: 0x8a6a48 }),
-    });
-    this.disposables.push(geometry, material);
-    if (textures) this.disposables.push(textures.map, textures.normalMap);
+    const wood = quality.textures ? timberMaterial(this.level.id, quality.normalMap) : null;
+    const material = wood?.material ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0, color: 0x8a6a48 });
+    this.disposables.push(geometry, wood ?? material);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = this.profile.shadows;
     mesh.receiveShadow = true;
@@ -981,6 +997,8 @@ export class LevelRenderer {
     this.disposed = true;
     for (const pack of this.packs ?? []) pack.dispose();
     this.distantLand.dispose();
+    this.horizon?.geometry.dispose();
+    (this.horizon?.material as THREE.Material | undefined)?.dispose();
     for (const mesh of this.instanced) mesh.dispose();
     for (const item of this.disposables) item.dispose();
     for (const dispose of this.cageDisposers) dispose();

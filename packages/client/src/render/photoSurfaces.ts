@@ -36,6 +36,8 @@ export const PHOTO_SURFACES: Partial<Record<SurfaceMaterial, string>> = {
   stone: 'Rock051',
   wood: 'Bark012',
   redRock: 'Rock029',
+  // Poly Haven, made by `tools/timber/iron.py` at 1024².
+  metal: 'corrugated_iron_03',
 };
 
 export interface PhotoSet {

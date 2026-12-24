@@ -6,6 +6,7 @@ import type { PerformanceProfile, PlatformKind } from '../platform/Platform.js';
 import { isDemotion, nextTier } from './governor.js';
 import { buildPostChain, disposePostChain, resizePostChain, type PostChain } from './postChain.js';
 import { buildSkyEnvironment } from './sky.js';
+import { HORIZON_LIGHT } from './Horizon.js';
 import { DAY_LIGHT, SKY_LOOKS } from './moments.js';
 import { RAIN_ON_WATER } from './Water.js';
 import { WETNESS } from './surfaces.js';
@@ -194,6 +195,7 @@ export class Renderer {
   readonly rig = new THREE.Group();
   readonly sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight | null = null;
+  private readonly skyFill = new THREE.Color();
   /** The level's own fog and sky, kept so darkness is applied *to* them rather than compounding. */
   private baseFogDensity = 0;
   private baseSkyColor = new THREE.Color(0xffffff);
@@ -477,6 +479,19 @@ export class Renderer {
     this.scene.environmentIntensity = values.envIntensity;
     this.renderer.toneMappingExposure = EXPOSURE;
     if (this.places.lit) this.bakedDarkness(values);
+    this.lightHorizon();
+  }
+
+  /** The far land is under the same sun, sky and air as the map: what `setDarkness` just set. */
+  private lightHorizon(): void {
+    const fog = this.scene.fog;
+    if (!(fog instanceof THREE.FogExp2)) return;
+    // A lamp's strength over pi is what a white thing facing it gives back.
+    HORIZON_LIGHT.sun.value.copy(this.sun.color).multiplyScalar(this.sun.intensity / Math.PI);
+    HORIZON_LIGHT.sky.value.copy(fog.color).multiplyScalar(this.scene.environmentIntensity);
+    if (this.hemi) HORIZON_LIGHT.sky.value.add(this.skyFill.copy(this.hemi.color).multiplyScalar(this.hemi.intensity / Math.PI));
+    HORIZON_LIGHT.air.value.copy(fog.color);
+    HORIZON_LIGHT.haze.value = this.baseFogDensity > 0 ? fog.density / this.baseFogDensity : 1;
   }
 
   /**
@@ -508,6 +523,8 @@ export class Renderer {
     fog.color.lerp(new THREE.Color(look.color), look.amount);
     this.scene.background = fog.color;
     this.scene.backgroundIntensity = 1;
+    HORIZON_LIGHT.air.value.copy(fog.color);
+    HORIZON_LIGHT.haze.value = 1 + look.amount * 11;
   }
 
   /**

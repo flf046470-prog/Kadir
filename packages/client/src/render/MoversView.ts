@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Rand, moverOffset } from '@kc/core';
 import type { BoxCollider, Collider, LevelDef, MoverDef } from '@kc/core';
-import { grainTextures, timberGeometry } from './Timber.js';
+import { timberGeometry, timberMaterial } from './Timber.js';
 import { barkTexture } from './barkRope.js';
 
 /** Rope, as thick as a wrist can hold. */
@@ -35,12 +35,12 @@ export class MoversView {
   constructor(level: LevelDef, shadows: boolean) {
     this.movers = level.movers ?? [];
     if (this.movers.length === 0) return;
-    const wood = grainTextures();
-    const board = new THREE.MeshStandardMaterial({ map: wood.map, normalMap: wood.normalMap, vertexColors: true, roughness: 0.86, metalness: 0 });
+    const wood = timberMaterial(level.id, true);
+    const board = wood.material;
     const bark = barkTexture();
     const log = new THREE.MeshStandardMaterial({ map: bark, bumpMap: bark, bumpScale: 1.5, vertexColors: true, roughness: 0.95, metalness: 0 });
     const hemp = new THREE.MeshStandardMaterial({ color: 0x9a8258, roughness: 1, metalness: 0 });
-    this.disposables.push(wood.map, wood.normalMap, board, bark, log, hemp);
+    this.disposables.push(wood, bark, log, hemp);
     const box = (m: MoverDef): BoxCollider => level.colliders[m.collider] as BoxCollider;
     const at0 = (m: MoverDef): BoxCollider => ({ ...box(m), center: { x: 0, y: 0, z: 0 }, yaw: 0 });
 
