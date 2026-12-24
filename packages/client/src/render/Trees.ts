@@ -3,6 +3,7 @@ import { Rand, SurfaceFlags, fractalNoise2, hashString } from '@kc/core';
 import type { BoxCollider, Collider, CylinderCollider, LevelDef, PropInstance } from '@kc/core';
 import { LEAF_ALPHA_TEST, leafTexture } from './leafTexture.js';
 import type { TreeSpecies } from './leafTexture.js';
+import { loadScan } from './scan.js';
 
 /**
  * The trees: trunk, boughs, limbs and crown.
@@ -37,7 +38,7 @@ export const BARK_CARVE = 0.05;
 export const BARK_PROUD = 0.045;
 /** How far the roots reach out from the cylinder, and the height they are gone by. */
 export const FLARE_REACH = 0.34;
-export const FLARE_TOP = 0.8;
+export const FLARE_TOP = 1.5;
 /** How far the foot is cut in between two roots, on top of the bark's own relief. */
 export const FOOT_CARVE = 0.08;
 /** How far a bough is drawn back into its trunk, so its root meets the bark all round. */
@@ -79,10 +80,10 @@ const DETAIL: Record<TreeDetail, DetailSpec> = {
     limbSides: 6,
     limbRings: 4,
     forks: 2,
-    cards: 11,
-    cardSize: 1.5,
+    cards: 14,
+    cardSize: 1.7,
     folded: true,
-    bushCards: 13,
+    bushCards: 20,
     texture: 1024,
   },
   lite: {
@@ -90,14 +91,14 @@ const DETAIL: Record<TreeDetail, DetailSpec> = {
     trunkStep: 3,
     creepers: false,
     boughSides: 6,
-    boughRings: 3,
+    boughRings: 4,
     limbSides: 4,
     limbRings: 3,
     forks: 1,
-    cards: 7,
-    cardSize: 2,
+    cards: 13,
+    cardSize: 2.1,
     folded: false,
-    bushCards: 7,
+    bushCards: 12,
     texture: 512,
   },
 };
@@ -311,10 +312,10 @@ class LeafMesh {
 
 export const SWAY_ATTRIBUTE = 'sway';
 
-/** Greens, linear, that the pale leaf texture is multiplied by. One a tree, varied clump by clump. */
+/** Greens, linear, that the leaf pictures is multiplied by. One a tree, varied clump by clump. */
 const LEAF_TINTS: Record<TreeSpecies, number[]> = {
-  broadleaf: [0x7fa63c, 0x628f3a, 0x9bab42],
-  eucalypt: [0xaab482, 0x9cab80, 0xb6b57c],
+  broadleaf: [0xa9b098, 0x8f9f8c, 0xbdb890],
+  eucalypt: [0xb2b496, 0xa3ac98, 0xbdb592],
 };
 
 export interface TreeGeometry {
@@ -338,8 +339,8 @@ export function buildTrees(level: Pick<LevelDef, 'colliders' | 'props' | 'seed'>
     const rand = new Rand((level.seed ^ Math.imul(site.trunk.id + 1, 0x9e3779b1)) >>> 0);
     const tint = new THREE.Color(LEAF_TINTS[species][(site.crown?.tint ?? i) % 3] as number);
     tint.multiplyScalar(rand.range(0.85, 1.15));
-    buildTrunk(wood, site.trunk, species, spec, rand);
-    for (const bough of site.boughs) buildBough(wood, leaves, bough, species, spec, rand, tint, trunkTops);
+    buildTrunk(wood, leaves, site.trunk, species, spec, rand, tint);
+    for (const bough of site.boughs) buildBough(wood, leaves, bough, species, spec, rand, tint, trunkTops, spaces);
     if (site.crown) buildCrown(wood, leaves, site, species, spec, rand, tint, spaces);
   });
   for (const bush of level.props.filter((p) => p.kind === 'bush').slice(0, bushes)) buildBush(leaves, bush, species, spec);
@@ -355,10 +356,13 @@ function barkTint(species: TreeSpecies, height: number, furrow: number, x: numbe
   if (species === 'eucalypt') return [k, k, k];
   const damp = Math.max(0, 1 - height / 5) * Math.max(0, fractalNoise2(x * 1.3 + 40, z * 1.3 + height * 0.5, 7, 2)) * 1.6;
   const moss = Math.min(0.75, damp);
-  return [k * (1 - moss * 0.45), k * (1 + moss * 0.25), k * (1 - moss * 0.35)];
+  // Old wet bark is grey and greened over, paler where lichen has it.
+  const lichen = Math.max(0, fractalNoise2(x * 0.9 + 9, z * 0.9 + height * 0.35, 31, 2)) * 0.7;
+  const pale = k * (1 + lichen * 0.5);
+  return [pale * 0.8 * (1 - moss * 0.5), pale * 0.98 * (1 + moss * 0.2), pale * 1.12 * (1 - moss * 0.45)];
 }
 
-function buildTrunk(wood: WoodMesh, trunk: CylinderCollider, species: TreeSpecies, spec: DetailSpec, rand: Rand): void {
+function buildTrunk(wood: WoodMesh, leaves: LeafMesh, trunk: CylinderCollider, species: TreeSpecies, spec: DetailSpec, rand: Rand, tint: THREE.Color): void {
   const { x, z } = trunk.center;
   const base = trunk.center.y - trunk.halfHeight;
   const top = trunk.center.y + trunk.halfHeight;
@@ -380,7 +384,7 @@ function buildTrunk(wood: WoodMesh, trunk: CylinderCollider, species: TreeSpecie
   }
   const reach = FLARE_REACH * (species === 'eucalypt' ? 0.4 : 1);
 
-  const heights = [base - 0.5, base, base + 0.12, base + 0.3, base + 0.52, base + FLARE_TOP];
+  const heights = [base - 0.5, base, base + 0.18, base + 0.5, base + 0.95, base + FLARE_TOP];
   const shaft = Math.max(1, Math.round((top - 0.05 - (heights[5] as number)) / spec.trunkStep));
   for (let r = 1; r <= shaft; r++) heights.push((heights[5] as number) + ((top - 0.05 - (heights[5] as number)) * r) / shaft);
   heights.push(top);
@@ -395,7 +399,7 @@ function buildTrunk(wood: WoodMesh, trunk: CylinderCollider, species: TreeSpecie
       const hollow = Math.max(0, fractalNoise2(phase + Math.cos(a) * 1.4, Math.sin(a) * 1.4 + up * 0.16, 11, 2) * 1.5 + 0.35 - (roots[s] as number) * 0.6 * Math.max(0, 1 - up / 4));
       let radius = R - Math.min(1, hollow) * BARK_CARVE;
       const flare = Math.max(0, 1 - Math.max(0, up) / FLARE_TOP);
-      radius += (roots[s] as number) * reach * Math.pow(flare, 1.6);
+      radius += (roots[s] as number) * reach * Math.pow(flare, 2.2);
       // Between two roots the foot is cut in, which is what makes them stand out as roots.
       radius -= (1 - (roots[s] as number)) * FOOT_CARVE * flare;
       // A worn lip, not a sawn edge, and no more: the cap is what a player stands on.
@@ -409,10 +413,10 @@ function buildTrunk(wood: WoodMesh, trunk: CylinderCollider, species: TreeSpecie
   wood.skin(rings, (p) => barkTint(species, p.y - base, furrows.get(p) ?? 0, p.x, p.z));
   wood.cap(rings[rings.length - 1] as THREE.Vector3[], new THREE.Vector3(x, top, z), [0.9, 0.86, 0.78]);
 
-  if (!spec.creepers || species === 'eucalypt') return;
+  if (species === 'eucalypt') return;
   // Creepers up the bark, their stems half sunk in it: the one thing that breaks a straight outline
   // without moving what is climbed.
-  const creepers = rand.int(1, 4);
+  const creepers = spec.creepers ? rand.int(2, 5) : rand.int(0, 3);
   for (let k = 0; k < creepers; k++) {
     const stem = rand.range(0.03, 0.05);
     const climb = Math.min(top - base - 0.4, rand.range(5, 14));
@@ -429,7 +433,19 @@ function buildTrunk(wood: WoodMesh, trunk: CylinderCollider, species: TreeSpecie
       points.push(new THREE.Vector3(x + Math.cos(a) * out, base + up - 0.05, z + Math.sin(a) * out));
       radii.push(r);
     }
-    wood.tube(points, radii, 4, [0.62, 0.6, 0.5]);
+    if (spec.creepers) wood.tube(points, radii, 4, [0.62, 0.6, 0.5]);
+    // Its leaves, flat against the bark and over nobody's head.
+    const every = spec.creepers ? 1 : 2;
+    for (let s = rand.int(0, every); s < points.length; s += every) {
+      const p = points[s] as THREE.Vector3;
+      if (p.y - Math.max(base, 0) < 3.6 || p.y > top - 1) continue;
+      const out = new THREE.Vector3(p.x - x, 0, p.z - z).normalize();
+      const across = new THREE.Vector3(out.z, 0, -out.x);
+      const along = across.multiplyScalar(rand.range(-0.7, 0.7)).add(new THREE.Vector3(0, rand.bool() ? 1 : -1, 0)).addScaledVector(out, 0.22).normalize();
+      const face = out.clone().addScaledVector(along, -out.dot(along)).normalize();
+      const l = rand.range(0.5, 0.85);
+      leaves.card(p.clone().addScaledVector(out, 0.05), along, face, rand.range(0.7, 1.25), rand.int(0, 4), out.clone().add(new THREE.Vector3(0, 0.4, 0)).normalize(), [tint.r * l, tint.g * l, tint.b * l], spec.folded);
+    }
   }
 }
 
@@ -442,7 +458,7 @@ function boughFrame(bough: BoxCollider): { side: THREE.Vector3; out: THREE.Vecto
   return { side, out, at };
 }
 
-function buildBough(wood: WoodMesh, leaves: LeafMesh, bough: BoxCollider, species: TreeSpecies, spec: DetailSpec, rand: Rand, leafTint: THREE.Color, trunkTops: readonly ClearSpace[]): void {
+function buildBough(wood: WoodMesh, leaves: LeafMesh, bough: BoxCollider, species: TreeSpecies, spec: DetailSpec, rand: Rand, leafTint: THREE.Color, trunkTops: readonly ClearSpace[], keepOff: readonly ClearSpace[]): void {
   const { half } = bough;
   const { side, out, at } = boughFrame(bough);
   const sides = spec.boughSides;
@@ -457,8 +473,8 @@ function buildBough(wood: WoodMesh, leaves: LeafMesh, bough: BoxCollider, specie
     const z = from + (half.z - from) * t;
     // Thick at the trunk, thinner and knuckled further out.
     const knot = r === 0 || r === spec.boughRings - 1 ? 0 : rand.range(-0.02, 0.025);
-    const wide = Math.min(half.x, half.x * (1 - t * 0.42) + knot);
-    const tall = half.y * (1 - t * 0.26);
+    const wide = Math.min(half.x, half.x * (1 - t * 0.6) + knot);
+    const tall = half.y * (1 - t * 0.55);
     // It bends from side to side as far as its box leaves it room; its spine stays on the box's top.
     const sway = (half.x - wide) * Math.sin(phase + t * Math.PI * 2 * bends);
     const spine = half.y - (r === 0 ? 0 : t * BOUGH_DIP * 0.8);
@@ -472,8 +488,8 @@ function buildBough(wood: WoodMesh, leaves: LeafMesh, bough: BoxCollider, specie
     );
   }
   // Past the box it closes down to the thickness of a twig.
-  const lastSway = (half.x - half.x * 0.58) * Math.sin(phase + Math.PI * 2 * bends);
-  const end = at(lastSway, half.y - BOUGH_DIP - half.y * 0.8, half.z + 0.22);
+  const lastSway = (half.x - half.x * 0.4) * Math.sin(phase + Math.PI * 2 * bends);
+  const end = at(lastSway, half.y - BOUGH_DIP - half.y * 0.45, half.z + 0.22);
   rings.push(
     Array.from({ length: sides }, (_, s) => {
       const a = (s / sides) * Math.PI * 2 + Math.PI / 2;
@@ -488,6 +504,12 @@ function buildBough(wood: WoodMesh, leaves: LeafMesh, bough: BoxCollider, specie
     const moss = Math.max(0, 1 - under * 3) * Math.max(0, fractalNoise2(p.x * 1.1, p.z * 1.1, 23, 2) + 0.1);
     return [k * (1 - moss * 0.4), k * (1 + moss * 0.2), k * (1 - moss * 0.3)];
   });
+
+  // Sprays off its sides, out of the way of anybody on top of it.
+  for (const sign of [1, -1]) {
+    const tip = at(sign * (half.x + rand.range(0.4, 0.8)), rand.range(-0.35, 0.1), half.z * (2 * rand.range(0.5, 0.9) - 1));
+    leafClump(leaves, tip, 0.6, tip.clone().addScaledVector(side, -sign), species, spec, rand, leafTint, keepOff, 0.7);
+  }
 
   // The end forks into twigs with a spray on each. They are past where anybody stands.
   const forks = spec.folded ? 3 : 2;
@@ -518,7 +540,7 @@ function buildCrown(wood: WoodMesh, leaves: LeafMesh, site: TreeSite, species: T
   const height = trunk.halfHeight * 2;
   const top = trunk.center.y + trunk.halfHeight;
   const gum = species === 'eucalypt';
-  const spread = Math.min(gum ? 4.6 : 6.4, Math.max(gum ? 3 : 3.6, height * (gum ? 0.23 : 0.31)));
+  const spread = Math.min(gum ? 5.4 : 7.6, Math.max(gum ? 3.2 : 4, height * (gum ? 0.27 : 0.36)));
   const rise = spread * (gum ? 0.95 : 0.62);
   const limbs = gum ? 5 : 6;
   const centre = new THREE.Vector3(trunk.center.x, top + rise * 0.55, trunk.center.z);
@@ -543,10 +565,11 @@ function buildCrown(wood: WoodMesh, leaves: LeafMesh, site: TreeSite, species: T
     const points = Array.from({ length: spec.limbRings }, (_, r) => at(r / (spec.limbRings - 1)));
     wood.tube(points, points.map((_, r) => thick * (1 - (r / (spec.limbRings - 1)) * 0.78)), spec.limbSides, tone);
 
-    const clump = spread * (gum ? 0.26 : 0.34);
+    const clump = spread * (gum ? 0.27 : 0.33);
     const ends: { p: THREE.Vector3; r: number }[] = [{ p: at(1), r: clump }];
-    for (let f = 0; f < spec.forks; f++) {
-      const t = 0.5 + (f / Math.max(1, spec.forks)) * 0.35;
+    const shoots = spec.forks + (gum ? 1 : 0);
+    for (let f = 0; f < shoots; f++) {
+      const t = 0.5 + (f / shoots) * 0.35;
       const from = at(t);
       const turn = angle + (f % 2 === 0 ? 1 : -1) * rand.range(0.6, 1.1);
       const length = spread * rand.range(0.3, 0.42);
@@ -580,7 +603,7 @@ function leafClump(
   density: number,
 ): void {
   const gum = species === 'eucalypt';
-  const count = Math.max(3, Math.round(spec.cards * density * (gum ? 0.85 : 1) * Math.pow(radius, 1.3)));
+  const count = Math.max(3, Math.round(spec.cards * density * (gum ? 2 : 1) * Math.pow(radius, 1.3)));
   const hue = rand.range(-0.08, 0.08);
   const outward = new THREE.Vector3();
   const along = new THREE.Vector3();
@@ -594,9 +617,9 @@ function leafClump(
     const ring = Math.sqrt(Math.max(0, 1 - y * y));
     const a = i * 2.399963 + hue * 40;
     outward.set(Math.cos(a) * ring, y, Math.sin(a) * ring);
-    const size = spec.cardSize * rand.range(0.8, 1.15) * Math.min(1, 0.55 + radius * 0.4);
+    const size = spec.cardSize * rand.range(0.8, 1.15) * Math.min(1, 0.55 + radius * 0.4) * (gum ? 0.85 : 1);
     // A spray grows outwards and a little along the clump; a gum's hangs.
-    along.set(outward.x + rand.range(-0.5, 0.5), outward.y * 0.55 + (gum ? -0.75 : 0.1) + rand.range(-0.25, 0.25), outward.z + rand.range(-0.5, 0.5));
+    along.set(outward.x + rand.range(-0.5, 0.5), outward.y * 0.55 + (gum ? -1.35 : 0.1) + rand.range(-0.25, 0.25), outward.z + rand.range(-0.5, 0.5));
     if (along.lengthSq() < 0.04) along.set(1, 0, 0);
     along.normalize();
     face.set(rand.range(-0.6, 0.6), gum ? 0.3 : 0.9, rand.range(-0.6, 0.6)).addScaledVector(outward, 0.7);
@@ -635,9 +658,11 @@ function buildBush(leaves: LeafMesh, bush: PropInstance, species: TreeSpecies, s
     face.set(-Math.sin(a) * Math.cos(lean), Math.sin(lean), -Math.cos(a) * Math.cos(lean));
     face.addScaledVector(new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), rand.range(-0.5, 0.5)).normalize();
     normal.set(along.x * 0.7, 1, along.z * 0.7).normalize();
-    const size = bush.scale * rand.range(0.85, 1.15) * (spec.folded ? 1 : 1.12);
+    const size = bush.scale * rand.range(0.7, 1.1);
     const light = rand.range(0.8, 1.1);
-    leaves.card(root, along, face, size, rand.int(0, 4), normal, [tint.r * light, tint.g * light, tint.b * light], spec.folded);
+    // Several stems, not one.
+    const from = root.clone().add(new THREE.Vector3(Math.sin(a) * 0.22 * lean * bush.scale, 0, Math.cos(a) * 0.22 * lean * bush.scale));
+    leaves.card(from, along, face, size, rand.int(0, 4), normal, [tint.r * light, tint.g * light, tint.b * light], spec.folded);
   }
 }
 
@@ -717,6 +742,10 @@ export function leafMaterial(species: TreeSpecies, detail: TreeDetail, antialias
     roughness: 0.8,
     metalness: 0,
   });
+  // Photographed leaves in the drawn ones' place, when they are here.
+  void loadScan(`/textures/plants/${species}.ktx2`, 'color', { repeat: false }).then((scan) => {
+    if (scan) material.map = scan;
+  });
   const wind = { value: 0 };
   material.userData.wind = wind;
   material.onBeforeCompile = (shader) => {
@@ -741,7 +770,7 @@ export function leafMaterial(species: TreeSpecies, detail: TreeDetail, antialias
            vec3 toSun = directionalLights[ 0 ].direction;
            float behind = max( 0.0, -dot( normal, toSun ) );
            float into = pow( max( 0.0, dot( normalize( vViewPosition ), -toSun ) ), 3.0 );
-           reflectedLight.directDiffuse += directionalLights[ 0 ].color * diffuseColor.rgb * vec3( 1.1, 1.15, 0.5 ) * ( behind * 0.1 + into * 0.22 );
+           reflectedLight.directDiffuse += directionalLights[ 0 ].color * diffuseColor.rgb * vec3( 1.1, 1.15, 0.5 ) * ( behind * 0.1 + into * 0.12 );
          }
          #endif`,
       );
