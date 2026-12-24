@@ -51,7 +51,7 @@ const LAYERS: Readonly<Record<LayerName, LayerSpec>> = {
 /** How much of it there is: a headset and the low tiers have the least. 0 is none. */
 export function undergrowthShare(profile: Pick<PerformanceProfile, 'foliageBudget' | 'textureDetail'>): number {
   if (profile.textureDetail === 'none') return 0;
-  return Math.min(1, 0.45 + profile.foliageBudget / 400);
+  return Math.min(1, 0.38 + profile.foliageBudget / 400);
 }
 
 // --- the ground -----------------------------------------------------------------------------------
@@ -67,7 +67,7 @@ interface Floor {
 }
 
 /** What grows on each kind of ground, as a share of what grows on soil. */
-const FERTILE: Partial<Record<SurfaceMaterial, number>> = { dirt: 1, foliage: 1, redEarth: 1, sand: 0.35, rock: 0.4, stone: 0.4, redRock: 0.4, snow: 0.5 };
+const FERTILE: Partial<Record<SurfaceMaterial, number>> = { dirt: 1, foliage: 1, redEarth: 1, sand: 0.35, rock: 0.4, stone: 0.4, redRock: 0.4, snow: 0.5, ice: 0.5 };
 
 /** Ground wide enough to be ground: terrain, and the tops of the big flat boxes. */
 function floorsOf(level: LevelDef): Floor[] {
@@ -141,9 +141,10 @@ class FloorMap {
     this.away = new Float32Array(this.cols * this.rows).fill(NEAR);
     this.wear = new Float32Array(this.cols * this.rows);
     for (const c of level.colliders) if (c !== floor.collider) this.standing(c);
+    // A pool's banks inside its own rectangle are steep, and what grew there would hang in the water.
     for (const p of level.pools ?? []) {
       const [x, z] = [(p.minX + p.maxX) / 2, (p.minZ + p.maxZ) / 2];
-      this.stamp(p.minX, p.maxX, p.minZ, p.maxZ, (px, pz) => Math.hypot(Math.max(0, Math.abs(px - x) - (p.maxX - p.minX) / 2), Math.max(0, Math.abs(pz - z) - (p.maxZ - p.minZ) / 2)), p.bottomY - 1, p.surfaceY + 0.1);
+      this.stamp(p.minX, p.maxX, p.minZ, p.maxZ, (px, pz) => Math.hypot(Math.max(0, Math.abs(px - x) - (p.maxX - p.minX) / 2), Math.max(0, Math.abs(pz - z) - (p.maxZ - p.minZ) / 2)), p.bottomY - 1, p.surfaceY + 0.8);
     }
     this.trodden(level, spots);
     this.driftCols = Math.ceil((floor.maxX - floor.minX) / DRIFT) + 2;
@@ -618,8 +619,8 @@ const GUM = [O.gum0, O.gum1, O.gum3];
 
 const KINDS: Readonly<Record<Biome, readonly Kind[]>> = {
   jungle: [
-    { layer: 'tall', open: 0.004, rich: 0.16, near: 0.1, home: [0.1, 0.1], room: 0.2, grow: (s, full) => banked(s, [J.cover0, J.cover1], [J.bank0, J.bank1], 3, 0.75 + full * 0.4) },
-    { layer: 'tall', open: 0.01, rich: 0.1, near: 0.03, home: [0, 0.3], room: 0.2, lies: true, grow: (s) => lying(s, s.rand.pick([J.cover0, J.cover1]), s.rand.range(0.8, 1.4), 0.012, 0.045) },
+    { layer: 'tall', open: 0.02, rich: 0.3, near: 0.14, home: [0.1, 0.1], room: 0.2, grow: (s, full) => banked(s, [J.cover0, J.cover1], [J.bank0, J.bank1], 3, 0.75 + full * 0.4) },
+    { layer: 'tall', open: 0.03, rich: 0.14, near: 0.04, home: [0, 0.3], room: 0.2, lies: true, grow: (s) => lying(s, s.rand.pick([J.cover0, J.cover1]), s.rand.range(0.8, 1.4), 0.012, 0.045) },
     { layer: 'low', open: 0.06, rich: 0.05, near: 0.14, home: [-0.4, 0.1], room: 0.05, lies: true, grow: (s, full) => drifted(s, [J.litter0, J.litter1], DEAD, s.rand.range(0.7, 1.3), Math.round(5 + full * 7)) },
     { layer: 'low', open: 0.02, rich: 0.06, near: 0.12, home: [0.3, -0.3], room: 0.02, lies: true, grow: (s) => moss(s, [J.moss0, J.moss1]) },
     { layer: 'low', open: 0.06, rich: 0.05, near: 0.04, home: [0, 0], room: 0.1, lies: true, grow: (s, full) => strewn(s, DEAD, Math.round(2 + full * 4), 0.45, 0.85, 0.01) },
@@ -628,29 +629,29 @@ const KINDS: Readonly<Record<Biome, readonly Kind[]>> = {
     { layer: 'low', open: 0.05, rich: 0.3, near: 0.12, home: [-0.1, 0.4], room: 0.04, grow: (s) => crossed(s, [J.tuft0, J.tuft1, J.tuft2], 2, s.rand.range(0.55, 0.95)) },
     { layer: 'low', open: 0.01, rich: 0.08, near: 0.04, home: [0.1, 0], room: 0.05, grow: (s) => crossed(s, [J.celandine0, J.celandine1, J.sorrel], 2, s.rand.range(0.7, 1)) },
     { layer: 'low', open: 0.02, rich: 0.015, near: 0.03, home: [-0.3, 0], room: 0.1, lies: true, grow: (s) => stick(s, s.rand.pick([J.stick0, J.stick1, J.stick2, J.bark1]), s.rand.range(0.25, 0.7)) },
-    { layer: 'tall', open: 0.012, rich: 0.15, near: 0.16, home: [0.2, 0.1], room: 0.12, grow: (s, full) => rosette(s, [J.fern0, J.fern1, J.fern2, J.fern3], Math.round(6 + full * 4), s.rand.range(0.34, 0.58), 1.05, 1.7, 3, 0, 0.6) },
+    { layer: 'tall', open: 0.012, rich: 0.1, near: 0.12, home: [0.2, 0.1], room: 0.12, grow: (s, full) => rosette(s, [J.fern0, J.fern1, J.fern2, J.fern3], Math.round(6 + full * 4), s.rand.range(0.34, 0.58), 1.05, 1.7, 3, 0, 0.6) },
     { layer: 'tall', open: 0.015, rich: 0.09, near: 0.08, home: [0.1, -0.3], room: 0.08, grow: (s, full) => rosette(s, [J.dock0, J.dock1, J.dock2, J.dock3, J.dockDry], Math.round(4 + full * 3), s.rand.range(0.18, 0.29), 0.95, 1.1, 2) },
     { layer: 'tall', open: 0.012, rich: 0.04, near: 0.02, home: [-0.2, -0.1], room: 0.06, grow: (s) => seedling(s, [J.oval0, J.oval1, J.oval2], J.stick1) },
-    { layer: 'tall', open: 0.03, rich: 0.3, near: 0.12, home: [-0.2, 0.4], room: 0.05, grow: (s, full) => crossed(s, [J.tuft0, J.tuft1, J.tuft2, J.tuft0, J.blades1], full > 0.6 ? 3 : 2, s.rand.range(0.95, 1.5)) },
+    { layer: 'tall', open: 0.02, rich: 0.2, near: 0.09, home: [-0.2, 0.4], room: 0.05, grow: (s, full) => crossed(s, [J.tuft0, J.tuft1, J.tuft2, J.tuft0, J.blades1], full > 0.6 ? 3 : 2, s.rand.range(0.95, 1.5)) },
     { layer: 'tall', open: 0.003, rich: 0.06, near: 0.08, home: [0.4, 0.1], room: 0.06, grow: (s) => crossed(s, [J.nettle0, J.nettle1], 2, s.rand.range(0.9, 1.4)) },
     { layer: 'tall', open: 0.01, rich: 0.08, near: 0.02, home: [-0.1, 0.1], room: 0.05, grow: (s) => crossed(s, [J.blades0, J.blades1], 2, s.rand.range(0.8, 1.1), 1) },
   ],
   outback: [
-    { layer: 'tall', open: 0.002, rich: 0.09, near: 0.03, home: [-0.1, 0.1], room: 0.2, grow: (s, full) => banked(s, [O.thatch], [O.bank0, O.bank1], 3, 0.7 + full * 0.4) },
+    { layer: 'tall', open: 0.006, rich: 0.14, near: 0.05, home: [-0.1, 0.1], room: 0.2, grow: (s, full) => banked(s, [O.thatch], [O.bank0, O.bank1], 3, 0.7 + full * 0.4) },
     { layer: 'tall', open: 0.004, rich: 0.04, near: 0.04, home: [0.1, 0.2], room: 0.2, lies: true, grow: (s) => lying(s, O.thatch, s.rand.range(0.7, 1.3), 0.012, 0.03) },
     { layer: 'low', open: 0.006, rich: 0.02, near: 0.08, home: [0, -0.2], room: 0.05, lies: true, grow: (s, full) => drifted(s, [O.litter0, O.litter1], GUM, s.rand.range(0.6, 1.1), Math.round(4 + full * 6)) },
     { layer: 'low', open: 0.035, rich: 0.05, near: 0.05, home: [0, 0], room: 0.1, lies: true, grow: (s, full) => strewn(s, GUM, Math.round(2 + full * 4), 0.45, 0.95, 0.008) },
     { layer: 'low', open: 0.015, rich: 0.02, near: 0.03, home: [0.2, -0.2], room: 0.1, lies: true, grow: (s) => stick(s, s.rand.pick([O.stick0, O.stick1, O.stick2, O.bark0, O.bark1]), s.rand.range(0.2, 0.7)) },
     { layer: 'low', open: 0.04, rich: 0.22, near: 0.1, home: [-0.1, 0.2], room: 0.04, grow: (s) => crossed(s, [O.straw1, O.straw2, O.straw3], 2, s.rand.range(0.4, 0.75)) },
-    { layer: 'tall', open: 0.03, rich: 0.3, near: 0.12, home: [-0.1, 0.2], room: 0.08, grow: (s, full) => crossed(s, [O.tussock0, O.tussock1, O.straw1, O.straw0], Math.round(3 + full), s.rand.range(0.75, 1.3)) },
+    { layer: 'tall', open: 0.05, rich: 0.45, near: 0.16, home: [-0.1, 0.2], room: 0.08, grow: (s, full) => crossed(s, [O.tussock0, O.tussock1, O.straw1, O.straw0], Math.round(3 + full), s.rand.range(0.75, 1.3)) },
     { layer: 'tall', open: 0.03, rich: 0.16, near: 0.1, home: [0.2, 0.1], room: 0.05, grow: (s) => crossed(s, [O.straw0, O.straw1, O.straw2], 2, s.rand.range(0.7, 1.1)) },
     { layer: 'tall', open: 0.004, rich: 0.05, near: 0.05, home: [0.2, -0.3], room: 0.1, grow: (s, full) => crossed(s, [O.rooibos0, O.rooibos1], Math.round(2 + full), s.rand.range(0.75, 1.1), 0.4) },
     { layer: 'tall', open: 0.002, rich: 0.015, near: 0.03, home: [-0.3, -0.3], room: 0.08, grow: (s) => crossed(s, [O.searsia0], 2, s.rand.range(0.35, 0.5), 0.4) },
   ],
   glacier: [
-    { layer: 'low', open: 0.0005, rich: 0.003, near: 0.012, home: [0.2, 0], room: 0.1, lies: true, grow: (s) => stick(s, s.rand.pick([G.stick0, G.stick1]), s.rand.range(0.2, 0.5)) },
-    { layer: 'tall', open: 0.001, rich: 0.016, near: 0.07, home: [0, 0.1], room: 0.1, grow: (s) => crossed(s, [G.straw0, G.straw1, G.straw2, G.straw3], 2, s.rand.range(0.5, 0.9)) },
-    { layer: 'tall', open: 0, rich: 0.003, near: 0.02, home: [0.2, -0.2], room: 0.12, grow: (s) => crossed(s, [G.rooibos1], 2, s.rand.range(0.6, 1), 0.3) },
+    { layer: 'low', open: 0.0003, rich: 0.02, near: 0.05, home: [0.2, 0], room: 0.1, lies: true, grow: (s) => stick(s, s.rand.pick([G.stick0, G.stick1]), s.rand.range(0.2, 0.5)) },
+    { layer: 'tall', open: 0, rich: 0.16, near: 0.4, home: [0, 0.1], room: 0.1, grow: (s) => crossed(s, [G.straw0, G.straw1, G.straw2, G.straw3], 2, s.rand.range(0.5, 0.9)) },
+    { layer: 'tall', open: 0, rich: 0.03, near: 0.12, home: [0.2, -0.2], room: 0.12, grow: (s) => crossed(s, [G.rooibos1], 2, s.rand.range(0.6, 1), 0.3) },
   ],
 };
 
@@ -744,7 +745,8 @@ export function growUndergrowth(level: LevelDef, biome: Biome, share: number): U
           const bare = (1 - map.worn(x, z)) ** 1.4;
           if (dice >= kept * bare || bare < 0.02) continue;
           const beside = Math.max(0, 1 - away / 1.4) ** 1.5;
-          const rich = Math.min(1, Math.max(0, map.drift(0, x, z) * 3.2 + 0.35 + beside * 0.4));
+          // Nothing grows out in the open on ice, only blown in against what stands there.
+          const rich = floor.material === 'ice' ? 0 : Math.min(1, Math.max(0, map.drift(0, x, z) * 3.2 + 0.35 + beside * 0.4));
           const a = map.drift(1, x, z);
           const b = map.drift(2, x, z);
           let sum = 0;
@@ -810,9 +812,6 @@ function undergrowthMaterial(layer: LayerName, profile: Pick<PerformanceProfile,
     metalness: 0,
   });
   // Litter lies a centimetre off the ground, which is nothing thirty metres away.
-  material.polygonOffset = true;
-  material.polygonOffsetFactor = -1;
-  material.polygonOffsetUnits = -2;
   material.visible = false;
   const until = LAYERS[layer].until;
   const wind = { get value() { return performance.now() / 1000; } };

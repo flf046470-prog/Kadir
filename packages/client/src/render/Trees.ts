@@ -438,7 +438,7 @@ function buildTrunk(wood: WoodMesh, leaves: LeafMesh, trunk: CylinderCollider, s
     const every = spec.creepers ? 1 : 2;
     for (let s = rand.int(0, every); s < points.length; s += every) {
       const p = points[s] as THREE.Vector3;
-      if (p.y - base < 3 || p.y > top - 1) continue;
+      if (p.y - Math.max(base, 0) < 3.6 || p.y > top - 1) continue;
       const out = new THREE.Vector3(p.x - x, 0, p.z - z).normalize();
       const across = new THREE.Vector3(out.z, 0, -out.x);
       const along = across.multiplyScalar(rand.range(-0.7, 0.7)).add(new THREE.Vector3(0, rand.bool() ? 1 : -1, 0)).addScaledVector(out, 0.22).normalize();
@@ -505,13 +505,9 @@ function buildBough(wood: WoodMesh, leaves: LeafMesh, bough: BoxCollider, specie
     return [k * (1 - moss * 0.4), k * (1 + moss * 0.2), k * (1 - moss * 0.3)];
   });
 
-  // Shoots off its sides, out of the way of anybody on top of it.
-  for (let k = 0; k < 2; k++) {
-    const sign = k === 0 ? 1 : -1;
-    const root = at(0, 0, half.z * (2 * rand.range(0.45, 0.85) - 1));
-    const tip = root.clone().addScaledVector(side, sign * (half.x + rand.range(0.7, 1.1))).addScaledVector(out, rand.range(0.2, 0.6));
-    tip.y += rand.range(-0.35, 0.1);
-    wood.tube([root, root.clone().lerp(tip, 0.55).add(new THREE.Vector3(0, 0.05, 0)), tip], [0.05, 0.032, 0.012], spec.folded ? 4 : 3, [0.85, 0.85, 0.8]);
+  // Sprays off its sides, out of the way of anybody on top of it.
+  for (const sign of [1, -1]) {
+    const tip = at(sign * (half.x + rand.range(0.4, 0.8)), rand.range(-0.35, 0.1), half.z * (2 * rand.range(0.5, 0.9) - 1));
     leafClump(leaves, tip, 0.6, tip.clone().addScaledVector(side, -sign), species, spec, rand, leafTint, keepOff, 0.7);
   }
 
