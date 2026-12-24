@@ -103,6 +103,8 @@ export interface ShellOptions {
   onTuningChanged(): void;
   /** Plays a draw (`CrateStage`): made by the bootstrap, which has the kangaroo's model and the sound. */
   crateStage?(draw: CrateDraw, onShown: () => void): { element: HTMLElement; finished: boolean; skip(): void; dispose(): void };
+  /** A crate may be opened soon: what it is opened in can be fetched meanwhile. */
+  crateSoon?(): void;
   /** Streamer mode's names (`ui/streamer.ts`). Absent, every name is shown as it is. */
   streamer?: StreamerMask;
 }
@@ -1030,6 +1032,7 @@ export class Shell {
 
   private cratesScreen(): HTMLElement {
     const { unopened, rounds, dry } = this.crates;
+    if (unopened > 0) this.options.crateSoon?.();
     const coins = this.profile?.profile.coins ?? 0;
     const owned = this.profile?.profile.ownedCosmetics ?? [];
     const togo = ROUNDS_PER_CRATE - rounds;

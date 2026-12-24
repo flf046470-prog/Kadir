@@ -66,6 +66,7 @@ describe('fallen logs', () => {
   it("lays the model's bark on the box: its top is the box's top and its sides are the box's sides", async () => {
     const source = await shippedLog();
     const assets = {
+      loadMeshes: async () => new Map(),
       loadGeometry: async (url: string) => (url === `/models/props/${LOG_MODEL}.glb` ? source : null),
     } as unknown as AssetLibrary;
     const errors = { top: [] as number[], side: [] as number[] };

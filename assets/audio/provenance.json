@@ -94,6 +94,41 @@
       "duration_s": 20,
       "loop": true,
       "prompt_influence": 0.45
+    },
+    "packages/client/public/audio/crate-knock-1.mp3": {
+      "source": "Kenney, RPG Sounds: doorClose_1.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "packages/client/public/audio/crate-knock-2.mp3": {
+      "source": "Kenney, RPG Sounds: doorClose_3.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "packages/client/public/audio/crate-knock-3.mp3": {
+      "source": "Kenney, RPG Sounds: doorClose_4.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "packages/client/public/audio/crate-latch.mp3": {
+      "source": "Kenney, RPG Sounds: metalLatch.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "packages/client/public/audio/crate-lid.mp3": {
+      "source": "Kenney, RPG Sounds: creak2.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "packages/client/public/audio/crate-coins.mp3": {
+      "source": "Kenney, RPG Sounds: handleCoins.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "packages/client/public/audio/crate-lantern.mp3": {
+      "source": "Kenney, RPG Sounds: metalClick.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
     }
   }
 }

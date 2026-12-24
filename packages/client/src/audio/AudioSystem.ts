@@ -1,11 +1,12 @@
 import { getGadget } from '@kc/core';
 
-import { crateSound } from './crateSound.js';
+import { crateRecordings, crateSound } from './crateSound.js';
 import { MusicPlayer } from './Music.js';
 import { LOOP_FILES, SAMPLE_FILES, SampleBank, landingFamily, loopFor } from './samples.js';
 import type { SampleFamily } from './samples.js';
 import type { Mood } from './score.js';
 import type { CrateBeat } from '../render/CrateReveal.js';
+import type { CrateRecording } from './crateSound.js';
 import type { CrateRarity, SkyMoment, SimEvent, SurfaceMaterial, Settings, ZoneDef } from '@kc/core';
 
 export type AmbienceKind = ZoneDef['ambience'];
@@ -992,11 +993,29 @@ export class AudioSystem {
   }
 
   /**
-   * A crate being opened: wood on the ground, wood rocking, the lid going, and a chord for what it was.
+   * A crate being opened: the lantern, knocks from inside, the hasp and the lid, and a chord for what it was.
    * In the player's own head rather than in the world, which on a flat screen it is not in.
    */
-  crate(beat: CrateBeat, rarity: CrateRarity): void {
-    this.playParts(crateSound(beat, rarity));
+  crate(beat: CrateBeat, rarity: CrateRarity, coins: boolean): void {
+    const recorded = crateRecordings(beat, coins);
+    if (recorded.length === 0 || recorded.some((r) => !this.bank?.get(SAMPLE_FILES[r.family][0]!))) this.playParts(crateSound(beat, rarity));
+    else for (const r of recorded) this.playHere(r);
+  }
+
+  /** A recording in the player's own ears, `at` seconds from now. */
+  private playHere({ family, at, level, rate }: CrateRecording): void {
+    const ctx = this.ctx;
+    const bus = this.buses?.sfx;
+    const names = SAMPLE_FILES[family];
+    const sample = this.bank?.get(names[Math.floor(Math.random() * names.length)]!) ?? this.bank?.get(names[0]!);
+    if (!ctx || !bus || !sample || this.muted) return;
+    const source = ctx.createBufferSource();
+    source.buffer = sample.buffer;
+    source.playbackRate.value = rate * (0.96 + Math.random() * 0.08);
+    const gain = ctx.createGain();
+    gain.gain.value = sample.gain * level * RECORDED_SFX_LEVEL;
+    source.connect(gain).connect(bus);
+    source.start(ctx.currentTime + at, sample.offset);
   }
 
   private playParts(parts: ReturnType<typeof crateSound>): void {

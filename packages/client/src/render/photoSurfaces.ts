@@ -15,12 +15,14 @@ import type { SurfaceMaterial } from '@kc/core';
  *   procedural set's mean — the colour each map was art-directed in, and what its fog cap, exposure
  *   and dust colours were measured against. The photograph keeps its own detail and hue variation.
  * - **Roughness is moved the same way.** The measured maps run 0.1–0.4 lower than the tuned sets
- *   (dirt 0.57 against 0.94), which under a photographed sky reads as wet ground.
+ *   (rock among them), which under a photographed sky reads as wet.
  * - **ORM is packed like the procedural one**: R occlusion (255 where the set has none), G
  *   roughness, B metalness (0 — none of these is metal).
  * - **Normals are OpenGL-convention, uploaded with `flipY`.** The procedural generator writes
  *   `(-dh/du, -dh/dv, 1)` with v increasing along a row as it is uploaded unflipped; a GL normal map
  *   uploaded flipped has the same meaning, so the triplanar blend reads both identically.
+ *
+ * The ground is not here: `ground.ts` lays it, two photographs at a time.
  *
  * Ice is deliberately not here. Every scanned ice set on ambientCG is a fractured mosaic, and on
  * the glacier's twenty-metre walls and its rink that mosaic read as swimming-pool tiles in a real
@@ -30,13 +32,9 @@ import type { SurfaceMaterial } from '@kc/core';
  * `build-precache.mjs` sweeps `assets/` and `icons/` only, and a surface is not needed to boot.
  */
 export const PHOTO_SURFACES: Partial<Record<SurfaceMaterial, string>> = {
-  dirt: 'Ground085',
   rock: 'Rock030',
   stone: 'Rock051',
-  sand: 'Ground080',
   wood: 'Bark012',
-  snow: 'Snow006',
-  redEarth: 'Ground067',
   redRock: 'Rock029',
 };
 

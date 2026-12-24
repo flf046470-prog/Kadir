@@ -12,7 +12,8 @@ import * as THREE from 'three';
  * Whoever adds something to a `LevelRenderer` adds a plain `Mesh` or `InstancedMesh` and nothing else.
  * Three notes on a mesh's `userData` say how it may be drawn:
  *
- * - `far: { geometry, from }` — a plainer shape for the instances further off than `from` metres;
+ * - `far: { geometry, from }` — a plainer shape for the instances further off than `from` metres, or
+ *   several of them, nearest first;
  * - `until: metres` — not drawn at all beyond this (flowers, grass, pebbles);
  * - `loose: true` — left alone, because something moves it, hides it or changes it while it is up.
  *
@@ -33,9 +34,8 @@ const STEP = 1.5;
 interface Detail {
   id: number;
   at: THREE.Vector3;
-  near: number;
-  far: number;
-  from: number;
+  /** The shape for each distance, nearest first. */
+  shapes: { id: number; from: number }[];
   until: number;
 }
 
@@ -45,6 +45,8 @@ export interface Pack {
   see(eye: THREE.Vector3): void;
   dispose(): void;
 }
+
+const farShapes = (mesh: THREE.Mesh): FarShape[] => [(mesh.userData.far as FarShape | FarShape[] | undefined) ?? []].flat();
 
 const isStill = (mesh: THREE.Mesh): boolean => {
   const material = mesh.material;
@@ -154,6 +156,7 @@ export function packStill(group: THREE.Object3D): Pack {
   const own = new THREE.Matrix4();
   const color = new THREE.Color();
   const scale = new THREE.Vector3();
+  const sphere = new THREE.Sphere();
 
   for (const { material, castShadow, receiveShadow, meshes } of buckets.values()) {
     const shapes = new Map<THREE.BufferGeometry, THREE.BufferGeometry[]>();
@@ -161,8 +164,7 @@ export function packStill(group: THREE.Object3D): Pack {
     for (const mesh of meshes) {
       const count = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1;
       if (!shapes.has(mesh.geometry)) shapes.set(mesh.geometry, count === 1 ? chunksOf(mesh.geometry) : [indexed(mesh.geometry)]);
-      const far = mesh.userData.far as FarShape | undefined;
-      if (far && layout(far.geometry) === layout(mesh.geometry) && !shapes.has(far.geometry)) shapes.set(far.geometry, [indexed(far.geometry)]);
+      for (const far of farShapes(mesh)) if (layout(far.geometry) === layout(mesh.geometry) && !shapes.has(far.geometry)) shapes.set(far.geometry, [indexed(far.geometry)]);
       instances += count * (shapes.get(mesh.geometry) as THREE.BufferGeometry[]).length;
     }
     const all = [...shapes.values()].flat();
@@ -177,7 +179,7 @@ export function packStill(group: THREE.Object3D): Pack {
     for (const mesh of meshes) {
       const crowd = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh) : null;
       const pieces = ids.get(mesh.geometry) as number[];
-      const far = mesh.userData.far as FarShape | undefined;
+      const plainer = farShapes(mesh).flatMap(({ geometry, from }) => (ids.has(geometry) ? [{ id: (ids.get(geometry) as number[])[0] as number, from }] : []));
       const until = (mesh.userData.until as number | undefined) ?? Infinity;
       own.multiplyMatrices(home, mesh.matrixWorld);
       for (let i = 0; i < (crowd?.count ?? 1); i++) {
@@ -188,14 +190,15 @@ export function packStill(group: THREE.Object3D): Pack {
         if (scale.setFromMatrixScale(matrix).lengthSq() === 0) continue;
         for (const piece of pieces) {
           const id = batch.addInstance(piece);
+          // Where it is drawn: a merged mesh's own middle is the middle of the map.
+          const at = (batch.getBoundingSphereAt(piece, sphere) as THREE.Sphere).center.clone().applyMatrix4(matrix);
           batch.setMatrixAt(id, matrix);
           if (crowd?.instanceColor) {
             crowd.getColorAt(i, color);
             batch.setColorAt(id, color);
           }
-          const plain = far ? ids.get(far.geometry)?.[0] : undefined;
-          if (plain === undefined && until === Infinity) continue;
-          list.push({ id, at: new THREE.Vector3().setFromMatrixPosition(matrix), near: piece, far: plain ?? piece, from: plain === undefined ? Infinity : (far as FarShape).from, until });
+          if (plainer.length === 0 && until === Infinity) continue;
+          list.push({ id, at, shapes: [{ id: piece, from: 0 }, ...plainer], until });
         }
       }
       mesh.removeFromParent();
@@ -222,7 +225,8 @@ export function packStill(group: THREE.Object3D): Pack {
           const seen = away < d.until;
           if (batch.getVisibleAt(d.id) !== seen) batch.setVisibleAt(d.id, seen);
           if (!seen) continue;
-          const shape = away < d.from ? d.near : d.far;
+          let shape = -1;
+          for (const s of d.shapes) if (away >= s.from) shape = s.id;
           if (batch.getGeometryIdAt(d.id) !== shape) batch.setGeometryIdAt(d.id, shape);
         }
       }

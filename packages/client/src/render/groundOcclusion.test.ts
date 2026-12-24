@@ -112,7 +112,7 @@ describe('the ground occlusion material', () => {
     material.onBeforeCompile(shader as never, {} as never);
     expect(previousRan).toBe(true);
     expect(shader.vertexShader).toContain(`attribute float ${GROUND_AO_ATTRIBUTE}`);
-    expect(shader.fragmentShader).toContain('reflectedLight.indirectDiffuse *= vGroundAo');
+    expect(shader.fragmentShader).toContain('reflectedLight.indirectDiffuse *= groundAoHere');
     // Direct light is the shadow map's: the bake must not touch it.
     expect(shader.fragmentShader).not.toContain('reflectedLight.directDiffuse');
   });

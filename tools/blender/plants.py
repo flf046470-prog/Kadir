@@ -1,7 +1,7 @@
 """
 The undergrowth's pictures: one atlas a map, cut and rendered from Poly Haven's CC0 plant scans.
 
-    python3.11 tools/blender/plants.py <scans> <out> [jungle outback glacier] [--reuse]
+    python3.11 tools/blender/plants.py <scans> <out> [jungle outback glacier crowns] [--reuse]
 
 `<scans>/<id>/` holds a model as Poly Haven serves it (`m.gltf` with its `textures/`), with its
 `alpha_*.png` beside it. `--reuse` renders only what is not in `<out>/parts` yet. Writes `<out>/<map>.png` and rewrites `undergrowthAtlas.ts`, which says where
@@ -309,6 +309,27 @@ def bank(scene, rng, half, deep, things, name, px, tallest=0.33):
 # --- the atlases ----------------------------------------------------------------------------------
 
 
+def bled(sheet):
+    """Colour runs on past every edge, so a mip level never mixes a leaf with the empty paper round it."""
+    height, width = sheet.shape[:2]
+    colour, weight = sheet[..., :3] * (sheet[..., 3:] / 255), sheet[..., 3:] / 255
+    filled = np.zeros_like(colour)
+    known = np.zeros_like(weight)
+    c, k = colour, weight
+    for level in range(9):
+        up_c = np.asarray([np.asarray(Image.fromarray(c[..., i]).resize((width, height), Image.BILINEAR)) for i in range(3)]).transpose(1, 2, 0)
+        up_k = np.asarray(Image.fromarray(k[..., 0]).resize((width, height), Image.BILINEAR))[..., None]
+        here = np.where(known > 0, 0, np.where(up_k > 1e-3, 1, 0))
+        filled += here * up_c / np.maximum(up_k, 1e-3)
+        known += here
+        if min(c.shape[:2]) < 2 or c.shape[0] % 2 or c.shape[1] % 2:
+            break
+        c = (c[::2, ::2] + c[1::2, ::2] + c[::2, 1::2] + c[1::2, 1::2]) / 4
+        k = (k[::2, ::2] + k[1::2, ::2] + k[::2, 1::2] + k[1::2, 1::2]) / 4
+    rgb = np.where(weight > 0.5, sheet[..., :3], filled)
+    return np.concatenate([np.clip(rgb, 0, 255), sheet[..., 3:]], axis=2).astype(np.uint8)
+
+
 class Atlas:
     def __init__(self, name, width, height, fine=1.0):
         """`fine` scales every picture in it: what is left when they do not all fit."""
@@ -355,24 +376,7 @@ class Atlas:
             }
             x += w + PAD * 2
         print(self.name, "used", y + row, "of", self.height)
-        # Colour runs on past every edge, so a mip level never mixes a leaf with the empty paper round it.
-        colour, weight = sheet[..., :3] * (sheet[..., 3:] / 255), sheet[..., 3:] / 255
-        filled = np.zeros_like(colour)
-        known = np.zeros_like(weight)
-        c, k = colour, weight
-        for level in range(9):
-            up_c = np.asarray([np.asarray(Image.fromarray(c[..., i]).resize((self.width, self.height), Image.BILINEAR)) for i in range(3)]).transpose(1, 2, 0)
-            up_k = np.asarray(Image.fromarray(k[..., 0]).resize((self.width, self.height), Image.BILINEAR))[..., None]
-            here = np.where(known > 0, 0, np.where(up_k > 1e-3, 1, 0))
-            filled += here * up_c / np.maximum(up_k, 1e-3)
-            known += here
-            if min(c.shape[:2]) < 2 or c.shape[0] % 2 or c.shape[1] % 2:
-                break
-            c = (c[::2, ::2] + c[1::2, ::2] + c[::2, 1::2] + c[1::2, 1::2]) / 4
-            k = (k[::2, ::2] + k[1::2, ::2] + k[::2, 1::2] + k[1::2, 1::2]) / 4
-        solid = weight > 0.5
-        rgb = np.where(solid, sheet[..., :3], filled)
-        Image.fromarray(np.concatenate([np.clip(rgb, 0, 255), sheet[..., 3:]], axis=2).astype(np.uint8), "RGBA").save(f"{OUT}/{self.name}.png")
+        Image.fromarray(bled(sheet), "RGBA").save(f"{OUT}/{self.name}.png")
         return cells
 
 
@@ -554,11 +558,132 @@ def glacier():
     return atlas.write()
 
 
+def twig(points, radius, material):
+    """A bent stick through `points`, thinning to its end."""
+    curve = bpy.data.curves.new("twig", "CURVE")
+    curve.dimensions = "3D"
+    curve.bevel_depth = radius
+    curve.bevel_resolution = 1
+    line = curve.splines.new("POLY")
+    line.points.add(len(points) - 1)
+    for i, p in enumerate(points):
+        line.points[i].co = (*p, 1)
+        line.points[i].radius = 1 - 0.75 * i / (len(points) - 1)
+    curve.materials.append(material)
+    o = bpy.data.objects.new("twig", curve)
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+def spray(rng, leaves, gum, bark):
+    """
+    The end of a branch in a frame one across, growing up out of the bottom middle: a stem, its side
+    shoots, their shoots, and small leaves down all of them. A gum's leaves hang.
+    """
+    made = []
+
+    def leaf(at, heading, size):
+        source = rng.choice(leaves)
+        if gum:
+            # Straight down the card is not down in the world: the card hangs. They trail along it.
+            heading = heading * 0.35 + rng.uniform(-0.5, 0.5)
+        o = source.copy()
+        bpy.context.scene.collection.objects.link(o)
+        flat = Matrix.Rotation(math.pi / 2 + rng.uniform(-0.7, 0.7), 4, "X") @ Matrix.Rotation(rng.uniform(-0.7, 0.7), 4, "Y")
+        o.matrix_world = Matrix.Translation(at) @ Matrix.Rotation(heading, 4, "Y") @ flat @ Matrix.Scale(size, 4) @ Matrix.Translation((0, 0.5, 0))
+        made.append(o)
+
+    def shoot_out(x, z, heading, long, depth):
+        n = 5
+        bow = rng.uniform(-0.35, 0.35)
+        points, headings = [], []
+        for i in range(n + 1):
+            points.append((x, rng.uniform(-0.03, 0.03), z))
+            headings.append(heading)
+            x += math.sin(heading) * long / n
+            z += math.cos(heading) * long / n
+            heading += bow / n
+        made.append(twig(points, [0.009, 0.005, 0.0028][depth], bark))
+        at = lambda t: (points[min(n - 1, int(t * n))], points[min(n, int(t * n) + 1)], t * n - min(n - 1, int(t * n)), headings[min(n, int(t * n))])
+        if depth < 2:
+            count = [9, 4][depth]
+            for i in range(count):
+                a, b, f, h = at(0.12 + 0.86 * i / count)
+                side = 1 if i % 2 else -1
+                shoot_out(a[0] + (b[0] - a[0]) * f, a[2] + (b[2] - a[2]) * f, h + side * rng.uniform(0.6, 1.05) * (0.7 if gum else 1), long * rng.uniform(0.38, 0.56) * (1.12 - 0.35 * i / count), depth + 1)
+        size = (0.115 if gum else 0.092) * [1.05, 1, 0.95][depth]
+        count = max(4, round(long / (0.03 if gum else 0.026)))
+        for i in range(count):
+            t = 0.18 + 0.82 * i / count
+            if depth == 0 and t < 0.45:
+                continue
+            a, b, f, h = at(t)
+            leaf((a[0] + (b[0] - a[0]) * f, a[1] + rng.uniform(-0.05, 0.05), a[2] + (b[2] - a[2]) * f), h + (1 if i % 2 else -1) * rng.uniform(0.5, 1.2), size * rng.uniform(0.7, 1.2))
+
+    shoot_out(0, -0.5, rng.uniform(-0.08, 0.08), 0.8, 0)
+    return made
+
+
+def crowns():
+    """The leaves of the trees: four sprays a kind, foot at the top of each quarter (`Trees.ts`), pale, to be tinted."""
+    vinca = [((0.32, 0.965), (0.6, 0.82), 0.085), ((0.605, 0.965), (0.865, 0.82), 0.085), ((0.155, 0.41), (0.235, 0.225), 0.055)]
+    slim = [((0.575, 0.85), (0.56, 0.31), 0.055), ((0.775, 0.82), (0.685, 0.405), 0.05), ((0.265, 0.84), (0.235, 0.3), 0.07), ((0.42, 0.79), (0.385, 0.41), 0.05)]
+    for kind, cuts, pale in [("broadleaf", [("periwinkle_plant", c) for c in vinca], (176, 188, 140)), ("eucalypt", [("shrub_02", c) for c in slim], (190, 194, 164))]:
+        scene = fresh()
+        rng = random.Random(5)
+        gum = kind == "eucalypt"
+        leaves = []
+        for i, (plant, (base, tip, half)) in enumerate(cuts):
+            image = tone(cut(plant, base, tip, half), None, saturation=0.7, contrast=1.1)
+            for curl in (0.35, -0.3):
+                leaves.append(leaf_mesh(f"{kind}{i}{curl}", image, 1.0, curl))
+        flat = Image.new("RGBA", (4, 4), (112, 92, 70, 255))
+        flat.save(f"{OUT}/parts/twig.png")
+        bark = cutout("twig", f"{OUT}/parts/twig.png")
+        sheet = np.zeros((2048, 2048, 4), np.float32)
+        for c in range(4):
+            name = f"spray-{kind}{c}"
+            if not (REUSE and os.path.exists(f"{OUT}/parts/{name}.png")):
+                made = spray(rng, leaves, gum, bark)
+                looked_at(scene, made, name)
+                for o in made:
+                    bpy.data.objects.remove(o)
+            im = tone(Image.open(f"{OUT}/parts/{name}.png").convert("RGBA"), pale, 0.9)
+            a = np.asarray(im).astype(np.float32)[::-1]
+            y, x = (c // 2) * 1024, (c % 2) * 1024
+            sheet[y : y + 1024, x : x + 1024] = a
+            # Clear at the frame's edge, so no quarter shows in the next one.
+            sheet[[y, y + 1, y + 1022, y + 1023], x : x + 1024, 3] = 0
+            sheet[y : y + 1024, [x, x + 1, x + 1022, x + 1023], 3] = 0
+        print(kind, "covers", float((sheet[..., 3] > 107).mean()))
+        Image.fromarray(bled(sheet), "RGBA").save(f"{OUT}/{kind}.png")
+
+
+def looked_at(scene, objects, name):
+    """A frame one across, from the front, 1024 square."""
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    scene.collection.objects.link(cam)
+    cam.data.type = "ORTHO"
+    cam.data.ortho_scale = 1.0
+    cam.location = Vector((0, -5, 0))
+    cam.rotation_euler = (math.pi / 2, 0, 0)
+    scene.camera = cam
+    scene.render.resolution_x = scene.render.resolution_y = 1024
+    for o in scene.objects:
+        if o.type in ("MESH", "CURVE"):
+            o.hide_render = o not in objects
+    scene.render.filepath = f"{OUT}/parts/{name}.png"
+    bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(cam)
+
+
 def main():
     os.makedirs(f"{OUT}/parts", exist_ok=True)
     kept = f"{OUT}/cells.json"
     cells = json.load(open(kept)) if os.path.exists(kept) else {}
-    for name in WANTED:
+    if "crowns" in WANTED:
+        crowns()
+    for name in [w for w in WANTED if w != "crowns"]:
         cells[name] = {"jungle": jungle, "outback": outback, "glacier": glacier}[name]()
     json.dump(cells, open(kept, "w"))
     n = lambda v: f"{v:.4f}".rstrip("0").rstrip(".")
