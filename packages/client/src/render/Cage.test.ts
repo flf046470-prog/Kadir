@@ -17,17 +17,17 @@ const isPanel = (c: Collider): c is BoxCollider => c.kind === 'box' && c.drawAs 
 
 describe('the cage fence', () => {
   for (const id of ['jungle-world', 'glacier-world', 'outback-station']) {
-    it(`${id}: draws each panel inside the box that stops you, as two draw calls`, () => {
+    it(`${id}: draws each panel inside the box that stops you, as one draw call`, () => {
       const level = buildLevel(id);
       const panels = level.colliders.filter(isPanel);
       expect(panels).toHaveLength(8);
       const renderer = new LevelRenderer(level, profileFor('pc', 'high', DEFAULT_SETTINGS));
       const meshes: THREE.InstancedMesh[] = [];
       renderer.group.traverse((obj) => {
-        if (obj instanceof THREE.InstancedMesh && (obj.userData.kind === 'cage' || obj.userData.kind === 'cage-rail')) meshes.push(obj);
+        if (obj instanceof THREE.InstancedMesh && obj.userData.kind === 'cage') meshes.push(obj);
       });
-      expect(meshes).toHaveLength(2);
-      const fence = meshes.find((m) => m.userData.kind === 'cage') as THREE.InstancedMesh;
+      expect(meshes).toHaveLength(1);
+      const fence = meshes[0]!;
       expect(fence.count).toBe(8);
       fence.updateMatrixWorld(true);
 
@@ -91,34 +91,54 @@ describe('the cage fence', () => {
   it('wears a canvas over its boards and pads on its posts, red and blue where the teams stand', () => {
     const level = buildLevel('jungle-world');
     const arena = level.arenas![0]!;
-    const { floor, pads, dispose } = buildCageDressing(arena, true);
+    const { floor, frame, dispose } = buildCageDressing(arena, true);
     const lid = new THREE.Box3().setFromObject(floor);
     // Over the boards by less than anyone could see they stand in it, but not in their plane.
     expect(lid.max.y).toBeGreaterThan(arena.center.y + 0.005);
     expect(lid.max.y).toBeLessThan(arena.center.y + 0.02);
     const posts = level.colliders.filter((c) => c.kind === 'cylinder' && Math.hypot(c.center.x - arena.center.x, c.center.z - arena.center.z) < arena.radius + 1);
     expect(posts).toHaveLength(8);
-    const at = new THREE.Matrix4();
-    const color = new THREE.Color();
-    const seen = { red: 0, blue: 0 };
-    for (let i = 0; i < pads.count; i++) {
-      pads.getMatrixAt(i, at);
-      const p = new THREE.Vector3().setFromMatrixPosition(at);
-      const post = posts.find((c) => Math.hypot(c.center.x - p.x, c.center.z - p.z) < 1e-3);
-      expect(post, 'a pad is round a post').toBeDefined();
-      expect(POST_PAD).toBeGreaterThan((post as { radius: number }).radius);
-      pads.getColorAt(i, color);
-      // `CageFight`: red starts on -Z, blue on +Z.
-      if (color.r > 0.3) {
-        seen.red++;
-        expect(p.z).toBeLessThan(arena.center.z);
+    const at = frame.geometry.getAttribute('position');
+    const color = frame.geometry.getAttribute('color');
+    const seen = { red: new Set<unknown>(), blue: new Set<unknown>() };
+    const reach = new Map(posts.map((p) => [p, { least: Infinity, most: 0 }]));
+    for (let i = 0; i < at.count; i++) {
+      const away = (c: Collider) => ('center' in c ? Math.hypot(c.center.x - at.getX(i), c.center.z - at.getZ(i)) : Infinity);
+      const post = posts.reduce((best, c) => (away(c) < away(best) ? c : best));
+      // Shoulder height, and near the post: not the rails that run between them.
+      if (Math.abs(at.getY(i) - arena.center.y - 1.2) < 0.25 && away(post) < 0.5) {
+        const r = reach.get(post)!;
+        r.least = Math.min(r.least, away(post));
+        r.most = Math.max(r.most, away(post));
       }
-      if (color.b > 0.3) {
-        seen.blue++;
-        expect(p.z).toBeGreaterThan(arena.center.z);
+      // `CageFight`: red starts on -Z, blue on +Z.
+      if (color.getX(i) > 0.3 && color.getZ(i) < 0.1) {
+        seen.red.add(post);
+        expect(at.getZ(i)).toBeLessThan(arena.center.z);
+      }
+      if (color.getZ(i) > 0.3 && color.getX(i) < 0.1) {
+        seen.blue.add(post);
+        expect(at.getZ(i)).toBeGreaterThan(arena.center.z);
       }
     }
-    expect(seen).toEqual({ red: 2, blue: 2 });
+    for (const [post, r] of reach) {
+      expect(r.least, 'padding hides the post that stops you').toBeGreaterThan((post as { radius: number }).radius);
+      expect(r.most).toBeLessThan(POST_PAD + 0.02);
+    }
+    expect([seen.red.size, seen.blue.size]).toEqual([2, 2]);
+    expect(frame.geometry.index!.count / 3).toBeLessThan(9000);
+    // Every face looks outwards, or it is not drawn.
+    const normal = frame.geometry.getAttribute('normal');
+    const index = frame.geometry.index!;
+    const [a, b, c, n] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    for (let i = 0; i < index.count; i += 3) {
+      a.fromBufferAttribute(at, index.getX(i));
+      b.fromBufferAttribute(at, index.getX(i + 1)).sub(a);
+      c.fromBufferAttribute(at, index.getX(i + 2)).sub(a);
+      if (b.cross(c).length() < 1e-5) continue;
+      n.fromBufferAttribute(normal, index.getX(i)).add(new THREE.Vector3().fromBufferAttribute(normal, index.getX(i + 1))).add(new THREE.Vector3().fromBufferAttribute(normal, index.getX(i + 2)));
+      expect(b.dot(n)).toBeGreaterThan(0);
+    }
     dispose();
   });
 

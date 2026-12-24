@@ -487,6 +487,8 @@ export class LevelRenderer {
       }
       // Widened again: the pads and mounds above are taken for every cylinder there is by the checker.
       const column = collider as Collider;
+      // A cage's posts are drawn with their padding and rails (`buildCageDressing`).
+      if (column.kind === 'cylinder' && column.surface.material === 'cageMesh') return;
       if (isRockColumn(column)) {
         columns.push(column);
         if (!bedrock.has(column.surface.material)) bedrock.set(column.surface.material, []);
@@ -553,12 +555,12 @@ export class LevelRenderer {
     for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material));
     if (fence.length > 0) {
       const cage = buildCageFence(fence, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
-      this.group.add(cage.fence, cage.rails);
-      this.instanced.push(cage.fence, cage.rails);
+      this.group.add(cage.fence);
+      this.instanced.push(cage.fence);
       this.cageDisposers.push(cage.dispose);
       for (const arena of this.level.arenas ?? []) {
-        const dressing = buildCageDressing(arena, this.profile.shadows);
-        this.group.add(dressing.floor, dressing.pads);
+        const dressing = buildCageDressing(arena, this.profile.shadows, surfaceQualityFor(this.profile).normalMap);
+        this.group.add(dressing.floor, dressing.frame);
         this.cageDisposers.push(dressing.dispose);
       }
     }

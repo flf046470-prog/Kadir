@@ -12,5 +12,11 @@
   {"file": "textures/props/rock-grain.ktx2", "from": "Poly Haven rock_pitted_mossy", "author": "Dimitrios Savva, Rico Cilliers", "licence": "CC0", "url": "https://polyhaven.com/a/rock_pitted_mossy"},
   {"file": "textures/props/cover-jungle.ktx2", "from": "ambientCG Moss001", "author": "ambientCG", "licence": "CC0", "url": "https://ambientcg.com/view?id=Moss001"},
   {"file": "textures/props/cover-glacier.ktx2", "from": "ambientCG Snow006", "author": "ambientCG", "licence": "CC0", "url": "https://ambientcg.com/view?id=Snow006"},
-  {"file": "textures/props/cover-outback.ktx2", "from": "Poly Haven red_laterite_soil_stones", "author": "Amal Kumar", "licence": "CC0", "url": "https://polyhaven.com/a/red_laterite_soil_stones"}
+  {"file": "textures/props/cover-outback.ktx2", "from": "Poly Haven red_laterite_soil_stones", "author": "Amal Kumar", "licence": "CC0", "url": "https://polyhaven.com/a/red_laterite_soil_stones"},
+  {"file": "packages/client/public/textures/props/cage-floor.ktx2", "from": "hessian_230", "author": "colormass, Rico Cilliers", "licence": "CC0", "url": "https://polyhaven.com/a/hessian_230"},
+  {"file": "packages/client/public/textures/props/cage-floor.ktx2", "from": "leather_white", "author": "Rob Tuytel", "licence": "CC0", "url": "https://polyhaven.com/a/leather_white"},
+  {"file": "packages/client/public/textures/props/cage-weave.ktx2", "from": "hessian_230", "author": "colormass, Rico Cilliers", "licence": "CC0", "url": "https://polyhaven.com/a/hessian_230"},
+  {"file": "packages/client/public/textures/props/cage-frame-*.ktx2", "from": "leather_white", "author": "Rob Tuytel", "licence": "CC0", "url": "https://polyhaven.com/a/leather_white"},
+  {"file": "packages/client/public/textures/props/cage-frame-*.ktx2", "from": "fabric_leather_02", "author": "Rob Tuytel", "licence": "CC0", "url": "https://polyhaven.com/a/fabric_leather_02"},
+  {"file": "packages/client/public/textures/props/cage-frame-*.ktx2", "from": "rusty_metal_04", "author": "Amal Kumar", "licence": "CC0", "url": "https://polyhaven.com/a/rusty_metal_04"}
 ]
