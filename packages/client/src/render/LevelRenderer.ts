@@ -15,6 +15,7 @@ import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor
 import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
 import type { PlantKind } from './Plants.js';
 import { isTimber, timberGeometry, timberMaterial } from './Timber.js';
+import { HOLLOW_ATTRIBUTE } from './ice.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
 import { layGround } from './ground.js';
 import { createWaterMaterial } from './Water.js';
@@ -1098,6 +1099,8 @@ export const LOG_MODEL = 'log-scan';
 /** The ice tower models, `serac-1` to `serac-3`, made by `tools/blender/serac.py`. */
 export const SERAC_MODEL = 'serac';
 export const SERAC_VARIANTS = 3;
+/** The deepest `tools/blender/serac.py` cuts into a tower, as a share of its half width. */
+const SERAC_CARVE = 0.34;
 
 /**
  * An ice tower model fitted to the unit box (±1 on every axis, the shape `placeLogs` scales to a
@@ -1108,6 +1111,10 @@ export function fitSerac(source: THREE.BufferGeometry): THREE.BufferGeometry {
   const filled = fillUnitCube(source);
   const faceted = filled.index ? filled.toNonIndexed() : filled;
   if (faceted !== filled) filled.dispose();
+  // How far each point is cut back from the tower's face: the ice there is deeper in, and bluer.
+  const at = faceted.getAttribute('position');
+  const hollow = Float32Array.from({ length: at.count }, (_, i) => Math.min(1, (1 - Math.max(Math.abs(at.getX(i)), Math.abs(at.getZ(i)))) / SERAC_CARVE));
+  faceted.setAttribute(HOLLOW_ATTRIBUTE, new THREE.BufferAttribute(hollow, 1));
   faceted.computeVertexNormals();
   faceted.computeBoundingBox();
   faceted.computeBoundingSphere();

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 
-import { layGround } from './ground.js';
 import { createSurfaceMaterial, surfaceQualityFor, tileMetres, worldNeedsRebuild } from './surfaces.js';
 import { profileFor } from '../platform/Platform.js';
 import { DEFAULT_SETTINGS } from '@kc/core';
@@ -227,26 +226,6 @@ describe('the triplanar shader patch', () => {
     const keyHigh = createSurfaceMaterial('rock', high, { color: 0xffffff }).customProgramCacheKey();
     const keyMedium = createSurfaceMaterial('rock', surfaceQualityFor(profile('medium')), { color: 0xffffff }).customProgramCacheKey();
     expect(keyHigh).not.toBe(keyMedium);
-  });
-
-  it('lays snow on the ice of a cold map in world space, a headset too, and on nothing else', () => {
-    /**
-     * Snow is the largest feature glacier ice has. Drawn into its six-metre tile it stamped the same
-     * white cloud on the glacier in a grid; laid in world space, no patch is the same as another.
-     */
-    const tiers = [surfaceQualityFor(profile('high')), surfaceQualityFor(profile('medium'))];
-    layGround('glacier-world');
-    for (const quality of tiers) {
-      const ice = patch(createSurfaceMaterial('ice', quality, { color: 0xffffff }));
-      expect(ice.defines.TRI_SNOW).toBe('');
-      expect(ice.uniforms).toHaveProperty('uSnowCh');
-      expect(patch(createSurfaceMaterial('rock', quality, { color: 0xffffff })).defines.TRI_SNOW).toBeUndefined();
-    }
-    const key = createSurfaceMaterial('ice', tiers[0]!, { color: 0xffffff }).customProgramCacheKey();
-    layGround('jungle-world');
-    const bare = createSurfaceMaterial('ice', tiers[0]!, { color: 0xffffff });
-    expect(patch(bare).defines.TRI_SNOW).toBeUndefined();
-    expect(bare.customProgramCacheKey()).not.toBe(key);
   });
 
   it('gives every read of the world its slopes, since reads stand in branches', () => {

@@ -72,7 +72,8 @@
     "assets:boomerang": "python3 tools/blender/boomerang.py",
     "assets:pelt": "python3 tools/blender/pelt.py",
     "assets:paw": "python3 tools/blender/paw.py",
-    "assets:serac": "python3 tools/blender/serac.py"
+    "assets:serac": "python3 tools/blender/serac.py",
+    "assets:ice": "python3 tools/ice/make.py /tmp/ice.png && node scripts/scan.mjs /tmp/ice.png packages/client/public/textures/ice/ice.ktx2 --kind data --size 1024 --flip --uastc"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",
