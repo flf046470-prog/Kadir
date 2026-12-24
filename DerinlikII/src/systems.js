@@ -28,7 +28,7 @@ const WORLD = {
 };
 const world = () => WORLD[past()] || { radio: 'İkinci Ses', friend: 'deniz', hunter: 'ekin' };
 const NAMES = { deniz: 'Deniz', camille: 'Camille', elise: 'Élise', volkova: 'Volkova', hartmann: 'Hartmann', ekin: 'Öteki Ekin', chief: 'Şef' };
-const friendName = () => NAMES[world().friend];
+const friendName = () => t(NAMES[world().friend]);
 /** No save of the first game on this device: three questions choose the backstory, or it is skipped (the quiet default). */
 function askPast(go) {
   if (legacy()) return go();
@@ -193,4 +193,4 @@ FX.dress = [
 /** Runs fn on every respawn in the current chapter only. */
 function onRespawn(fn) { const gen = worldGen; FX.on('respawn', () => { if (gen === worldGen) fn(); }); }
 // for the automated play-through (test_play.mjs)
-window.__derinlik2 = { body, legacy, world, get PILLARS() { return PILLARS; }, get endingFor2() { return endingFor2; }, get ENDINGS2() { return ENDINGS2; } };
+window.__derinlik2 = { body, legacy, world, tr: t, get PILLARS() { return PILLARS; }, get endingFor2() { return endingFor2; }, get ENDINGS2() { return ENDINGS2; } };

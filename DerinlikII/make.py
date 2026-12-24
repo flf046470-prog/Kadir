@@ -3,7 +3,7 @@
 
 Takes DerinlikWeb/game.html (core: renderer, player, camcorder, audio, menus, save) and swaps the story:
 the chapter registry, the title screen, the save key. src/ holds the new game: systems.js (cold, battery, figures, the first
-game's legacy) and one file per chapter; i18n/en.json its English text. The page is written to
+game's legacy) and one file per chapter; i18n/*.json its translations (20 languages). The page is written to
 DerinlikII/build/game2.html, then DerinlikWeb/build.py bundles it with the shared fx-* modules, models and textures.
 
 Usage (repository root): python3 DerinlikII/make.py [--offline] [--out DerinlikII/dist/index.html]
@@ -42,10 +42,10 @@ swap(r"const CHAPTERS = \[.*?\n\];",
 ];""", regex=True)
 # no save of the first game on this device: three questions before a new game (a headset starts straight away)
 swap("$('startBtn').addEventListener('click', () => ready.then(() => begin(null)));", "$('startBtn').addEventListener('click', () => ready.then(() => askPast(() => begin(null))));")
-# languages: Turkish and English until the new story is translated into the others
-swap(r"const LANGS = \{.*?\n.*?\};", "const LANGS = { tr: 'Türkçe', en: 'English' };", regex=True)
-en = {**json.loads((web / "i18n" / "en.json").read_text(encoding="utf-8")), **json.loads((here / "i18n" / "en.json").read_text(encoding="utf-8"))}
-swap("{/*I18N*/}", json.dumps({"en": en}, ensure_ascii=False).replace("</", "<\\/"))
+# languages: the first game's list; every one has a file here for the sequel's own texts, on top of the first game's
+texts = {f.stem: {**json.loads((web / "i18n" / f.name).read_text(encoding="utf-8")), **json.loads(f.read_text(encoding="utf-8"))} for f in sorted((here / "i18n").glob("*.json"))}
+assert set(texts) == {f.stem for f in (web / "i18n").glob("*.json")} - {"source"}, "a language of the first game has no i18n file in the sequel"
+swap("{/*I18N*/}", json.dumps(texts, ensure_ascii=False).replace("</", "<\\/"))
 # saves and storage: its own key; never touch the first game's keys
 swap("const SAVE_KEY = 'derinlik.save.v2';", "const SAVE_KEY = 'derinlik2.save.v1';")
 swap("try { localStorage.removeItem('derinlik.save.v1'); } catch (_) {} // the old story's saves do not fit the new one", "")
@@ -54,7 +54,8 @@ swap("localStorage.setItem('derinlik.legacy.v1'", "void ('derinlik.legacy.v1'")
 swap("card('03.17\\'den önce oraya var.<br>Bundan sonra kimse sana inanmayacak.', 4200);", "card('78° GÜNEY · 03.17<br>Son sinyal buradan geldi.', 4200);")
 swap("<title>Derinlik · The Depths</title>", "<title>DERİNLİK II · 78° Güney</title>")
 swap('<div class="eyebrow">Birinci şahıs psikolojik korku · 4 bölüm · 7 son</div>', '<div class="eyebrow">Birinci şahıs psikolojik korku · 4 bölüm · 6 son</div>')
-swap("<h1>DERİNLİK</h1>", "<h1>DERİNLİK II</h1>")
+# one line, so the start button stays on the first screen
+swap("<h1>DERİNLİK</h1>", '<h1 style="font-size:min(11.5vw,4.7rem,17vh);white-space:nowrap">DERİNLİK II</h1>')
 swap('<p class="sub">THE DEPTHS: ECHOES OF THE FORGOTTEN</p>', '<p class="sub">78° GÜNEY</p>')
 swap(r'<p class="lede">2028\. Ekin Yalın.*?</p>',
      '<p class="lede">2029, kutup gecesi. Dört merkez bir şeyi içeride tutmak için kurulmuştu; KAYIT 00 son sinyalin 78° Güney\'den geldiğini söylüyordu. '

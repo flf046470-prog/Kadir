@@ -2,13 +2,13 @@
 
 İlk oyunun devamı. Hikâye ve bölüm planı: `DESIGN.md`.
 
-**Durum:** Dört bölüm ve altı son oynanabilir. Türkçe ve İngilizce. Gerçek VR gözlüğünde ve gerçek bir telefonda denenmedi.
+**Durum:** Dört bölüm ve altı son oynanabilir. 21 dil (ilk oyunla aynı). Çevirileri anadili konuşan biri okumadı. Gerçek VR gözlüğünde ve gerçek bir telefonda denenmedi.
 
 ## Nasıl çalışır
 Ayrı bir motor yok. `make.py` ilk oyunun `DerinlikWeb/game.html` çekirdeğini alır ve şunları değiştirir:
 - bölüm listesi (`src/chapters.js` İSTASYON, `src/kuyu.js`, `src/gol.js`, `src/kaynak.js`),
 - ortak yeni sistemler (`src/systems.js`: soğuk, ortak pil, ısıtıcı, nefes, önceki oyunun mirası),
-- dil listesi (Türkçe, İngilizce; yeni metinlerin İngilizcesi `i18n/en.json`),
+- yeni metinlerin çevirileri (`i18n/*.json`, Türkçe dışında 20 dil; dil listesi ilk oyununki),
 - başlık ekranı,
 - kayıt anahtarı (`derinlik2.save.v1`).
 
@@ -49,9 +49,11 @@ Efekt modülleri (`DerinlikWeb/src/fx-*.js`), modeller ve dokular ortak. Bu yüz
 ## Derlemek ve test etmek
 ```bash
 python3 DerinlikII/make.py --offline      # -> DerinlikII/dist/index.html (internetsiz, tek dosya)
-python3 DerinlikII/strings.py             # İngilizcesi eksik metin var mı
+python3 DerinlikII/strings.py             # 20 dilden birinde eksik metin var mı
 node DerinlikII/test_play.mjs             # 7 senaryo, 6 son: baştan sona yürüyerek oynar
+GAME_LANG=de node DerinlikII/test_play.mjs  # aynı senaryolar seçilen dilde; Türkçe kalan metni arar
 node DerinlikII/test_play.mjs nobetci shots/   # tek senaryo + ekran görüntüleri
+node DerinlikII/test_lang.mjs             # 20 dilin metinleri sayfaya geliyor ve ekrana sığıyor mu (masaüstü + telefon)
 node DerinlikII/test_systems.mjs          # soğuk, pil, düşmanlar, bozuk kayıt
 ```
 Testler Playwright'ı yerel ya da genel (`npm -g`) kurulumdan bulur.

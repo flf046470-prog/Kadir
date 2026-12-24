@@ -23,14 +23,18 @@ const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAw
 let html = fs.readFileSync(process.env.PAGE || path.join(here, 'dist/index.html'), 'utf8'); if (!shots) html = html.replace(/data:image\/jpeg;base64,[A-Za-z0-9+/=]+/g, PIXEL);
 const server = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html); }).listen(0);
 
+const texts = (l) => Object.assign({}, ...['../DerinlikWeb/i18n', 'i18n'].map((d) => JSON.parse(fs.readFileSync(path.join(here, d, `${l}.json`), 'utf8'))));
+
 async function play(id) {
-  const [fuel, name, chief, companion, film, source, legacy, lang] = RUNS[id], want = id.split('_')[0], log = [], t0 = Date.now();
+  const [fuel, name, chief, companion, film, source, legacy, own] = RUNS[id], lang = process.env.GAME_LANG || own, want = id.split('_')[0], log = [], t0 = Date.now();
   const check = (what, ok, extra = '') => log.push(`${ok ? 'ok  ' : 'FAIL'} ${String(Math.round((Date.now() - t0) / 1000)).padStart(3)}s ${what} ${extra}`);
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: shots ? { width: 960, height: 540 } : { width: 320, height: 180 } });
   const errors = []; page.on('pageerror', (e) => { if (!/AudioContext/.test(e.message)) errors.push(e.message); }); page.on('console', (m) => { if (m.type() === 'error' && !/AudioContext|favicon/.test(m.text())) errors.push(m.text()); });
   await page.addInitScript(([lg, ln, q]) => {
     localStorage.setItem('derinlik.quality', q); localStorage.setItem('derinlik.lang', ln);
+    // every text the player is shown, to look for Turkish left in another language
+    window.__shown = new Set(); addEventListener('DOMContentLoaded', () => new MutationObserver(() => { for (const s of ['#subs p', '#toast', '#objText', '#objChapter', '#prompt', '#cardText', '#readerTitle', '#readerText', '#endTitle', '#endText', '#endStats']) { const e = document.querySelector(s); if (e && e.textContent.trim()) window.__shown.add(e.textContent.trim()); } }).observe(document.body, { subtree: true, childList: true, characterData: true }));
     if (lg && lg !== 'q') localStorage.setItem('derinlik.legacy.v1', JSON.stringify({ ending: lg, choices: {}, time: 0 }));
   }, [legacy, lang, shots ? 'medium' : 'low']);
   const url = `http://127.0.0.1:${server.address().port}/`, ev = (fn, a) => page.evaluate(fn, a);
@@ -117,7 +121,9 @@ async function play(id) {
     await until(() => !document.getElementById('end').hidden, 20); await shot('50_end');
     const end = await ev(() => ({ title: document.getElementById('endTitle').textContent, text: document.getElementById('endText').textContent, stats: document.getElementById('endStats').textContent, want: null }));
     const title = await ev(([k, l]) => { const s = window.__derinlik2.ENDINGS2[k][1]; return l === 'tr' ? s : null; }, [want, lang]);
-    check('ending', title ? end.title === title : end.title && !/[ığşİĞŞ]/.test(end.title), end.title); check('ending text filled in', end.text.length > 80 && !/\{\d\}/.test(end.text)); if (lang === 'en') check('English to the end', !/[ığşİĞŞ]/.test((end.text + end.stats).replaceAll('Yalın', '')), end.stats);
+    check('ending', title ? end.title === title : end.title && !/[ığşİĞŞ]/.test(end.title), end.title); check('ending text filled in', end.text.length > (/^(zh|ja|ko)/.test(lang) ? 50 : 80) && !/\{\d\}/.test(end.text)); if (lang === 'en') check('English to the end', !/[ığşİĞŞ]/.test((end.text + end.stats).replaceAll('Yalın', '')), end.stats);
+    check(`the page is in ${lang}`, await ev((l) => document.documentElement.lang === l && (l === 'tr') === (window.__derinlik2.tr('KUYU') === 'KUYU'), lang));
+    if (lang !== 'tr') { const d = texts(lang), keys = Object.keys(d).filter((k) => k.length > 5 && /[çğıöşüÇĞİÖŞÜ ]/.test(k) && d[k] !== k), left = (await ev(() => [...window.__shown])).filter((s) => keys.some((k) => s.includes(k))); check(`no Turkish left (${lang})`, !left.length, left.slice(0, 3).join(' | ')); }
     check('the first game\'s storage untouched', await ev((lg) => localStorage.getItem('derinlik.save.v2') === null && (localStorage.getItem('derinlik.legacy.v1') === null) === (lg === '' || lg === 'q'), legacy)); check('save cleared', await ev(() => localStorage.getItem('derinlik2.save.v1') === null));
   } catch (e) { check('run', false, String(e.message).split('\n')[0]); }
   check('page errors', !errors.length, errors.slice(0, 3).join(' | '));
