@@ -87,6 +87,7 @@ describe('a refined surface', () => {
       bones: points.map((_, i) => Uint16Array.of(i, 0, 0, 0)),
       weights: points.map(() => Float32Array.of(1, 0, 0, 0)),
       extra: points.map((_, i) => Float32Array.of(i)),
+      uvs: [],
     };
   };
 

@@ -1,0 +1,84 @@
+<!doctype html>
+<!--
+  The kangaroo through the game's real Renderer and Avatar, for judging how it looks. A tool: the build
+  takes only index.html, so this never ships. Driven by scripts/look-kangaroo.mjs.
+  ?tier=low|medium|high&plat=pc|vr&level=&sky=&wait=ms
+-->
+<body style="margin:0;background:#000"><div id="c" style="position:fixed;inset:0"></div>
+<script type="module">
+import { buildLevel, DEFAULT_SETTINGS, LAUNCH_ANIMALS, LAUNCH_COSMETICS, SnapFlags, registerAnimals, registerCosmetics } from '@kc/core';
+import * as THREE from 'three';
+import { profileFor } from '/src/platform/Platform.ts';
+import { AssetLibrary } from '/src/render/AssetLibrary.ts';
+import { Avatar } from '/src/render/Avatar.ts';
+import { COAT_TIME } from '/src/render/coat.ts';
+import { furLayers, PELT } from '/src/render/dressModel.ts';
+import { loadPaw, PAW_PICTURE } from '/src/render/HandRig.ts';
+import { loadScan } from '/src/render/scan.ts';
+import { Renderer } from '/src/render/Renderer.ts';
+
+const q = new URLSearchParams(location.search);
+const vr = q.get('plat') === 'vr';
+const tier = q.get('tier') ?? 'high';
+registerAnimals(LAUNCH_ANIMALS);
+registerCosmetics(LAUNCH_COSMETICS);
+const profile = profileFor(vr ? 'vr' : 'pc', tier, DEFAULT_SETTINGS);
+if (vr) profile.renderScale = 1;
+const r = new Renderer({ container: document.getElementById('c'), platform: vr ? 'vr' : 'pc', profile, pixelRatio: 1 });
+r.setGovernorEnabled(false);
+r.applyLevel(buildLevel(q.get('level') ?? 'outback-station'));
+if (q.get('sky')) r.setMoment(q.get('sky'));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x7d5a41, roughness: 1 }));
+ground.receiveShadow = true;
+r.scene.add(ground);
+const assets = new AssetLibrary();
+const detail = !vr && tier === 'high' ? 'full' : 'lite';
+const url = LAUNCH_ANIMALS.find((a) => a.id === 'kangaroo').model;
+let shown = null;
+
+/** One picture. See scripts/look-kangaroo.mjs for what a shot may say. */
+window.shoot = async (s) => {
+  if (shown) { r.scene.remove(shown.group); shown.dispose(); }
+  const avatar = (shown = new Avatar('kangaroo', profile.shadows));
+  avatar.setLegless(s.legs !== true);
+  if (s.wear) avatar.setCosmetics(s.wear);
+  avatar.attachModel(await assets.load(url), detail);
+  avatar.setFirstPerson(s.first === true);
+  r.scene.add(avatar.group);
+  // A chat rather than a picture of one frame: the clip and whatever eases have settled.
+  const hands = s.hands ? s.hands.map(([x, y, z]) => ({ x, y, z })) : null;
+  const flags = SnapFlags.Grounded | (s.flags ?? 0);
+  const snapshot = { id: 'a', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: s.speed ?? 0, yaw: s.yaw ?? 0, pitch: s.pitch ?? 0, headY: s.head ?? 1.5, flags, voice: s.voice ?? 0, role: 'runner', emoteId: 0, health: 100, stamina: 100, score: 0, armour: 0, gadgetId: '', hands };
+  if (s.closed !== undefined) avatar.handHold.forEach((h) => (h.closed = s.closed));
+  const cam = new THREE.Vector3(...s.cam);
+  for (let i = 0; i < Math.round((s.t ?? 1) * 60); i++) avatar.update(snapshot, 1 / 60, cam);
+  // An open or turned palm, as a headset reports one.
+  if (s.palm) avatar.handHold.forEach((h, i) => {
+    const curl = s.curl ?? [0.15, 0.1, 0.1, 0.15, 0.2];
+    const e = [...s.palm]; if (i === 0) { e[1] *= -1; e[2] *= -1; }
+    h.pose = { palm: new THREE.Quaternion().setFromEuler(new THREE.Euler(...e, 'YXZ')).multiply(new THREE.Quaternion(0, 1, 0, 0)), joints: [], jointed: false, curl };
+  });
+  if (s.palm) avatar.update(snapshot, 1 / 60, cam);
+  COAT_TIME.value = 3;
+  avatar.setMarks(false);
+  avatar.setFur(furLayers(cam.length(), !vr && tier === 'high'));
+  r.camera.position.copy(cam);
+  r.camera.fov = s.fov ?? 50;
+  r.camera.updateProjectionMatrix();
+  r.camera.lookAt(new THREE.Vector3(...s.at));
+  r.camera.updateMatrixWorld();
+  r.updateShadowFocus(0, 0, 0);
+  // A picture that is already here is still handed over a moment later.
+  await new Promise((f) => setTimeout(f, 50));
+  if (s.wait) await new Promise((f) => setTimeout(f, s.wait));
+  r.renderer?.info?.reset?.();
+  r.render();
+  return document.querySelector('canvas').toDataURL('image/png');
+};
+await assets.load(url);
+await loadPaw();
+await loadScan(PELT, 'data', { repeat: false });
+await loadScan(PAW_PICTURE, 'data', { repeat: false });
+await new Promise((f) => setTimeout(f, Number(q.get('wait') ?? 2500)));
+document.title = 'ready';
+</script></body>

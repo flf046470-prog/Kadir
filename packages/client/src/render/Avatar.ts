@@ -70,6 +70,17 @@ export interface HandHold {
   closed: number | null;
 }
 
+/** A pair of a model's limbs with the body's own left one first, by where they stand. */
+function leftFirst<T extends THREE.Object3D>(pair: (T | undefined)[], body: THREE.Object3D): (T | undefined)[] {
+  const [a, b] = pair;
+  if (!a || !b) return pair;
+  const x = (o: THREE.Object3D): number => {
+    o.updateWorldMatrix(true, false);
+    return body.worldToLocal(o.getWorldPosition(new THREE.Vector3())).x;
+  };
+  return x(a) >= x(b) ? pair : [b, a];
+}
+
 /** Where an arm starts with no model to say: below the eyes, a kangaroo's narrow shoulders apart. */
 const SHOULDER_DROP = 0.3;
 const SHOULDER_WIDTH = 0.17;
@@ -974,7 +985,9 @@ export class Avatar {
 
     this.modelJaw = loaded.scene.getObjectByName('jaw') ?? null;
     this.legBones = LEG_BONES.flatMap((name) => boneNamed(loaded.scene, name) ?? []);
-    this.armBones = ARM_BONES.map((names) => names.map((name) => boneNamed(loaded.scene, name)).find(Boolean));
+    // The generator works facing the other way, so the arm its rig calls left is the body's right:
+    // left is whichever stands further along +X, which is a body's left at rest.
+    this.armBones = leftFirst(ARM_BONES.map((names) => names.map((name) => boneNamed(loaded.scene, name)).find(Boolean)), this.body);
     this.applyLegless();
 
     // Captured before a single frame runs, so it is the rig's pose rather than one the mixer has
@@ -1077,11 +1090,10 @@ export class Avatar {
     }
 
     // Hand sockets only exist on the model: the procedural body's hands *are* `this.hands`.
-    (['handL', 'handR'] as const).forEach((slot, i) => {
-      const node = authored(slot);
+    leftFirst([authored('handL') ?? undefined, authored('handR') ?? undefined], this.body).forEach((node, i) => {
       if (!node) return;
       const socket = new THREE.Group();
-      socket.name = `cosmetic_${slot}`;
+      socket.name = i === 0 ? 'cosmetic_handL' : 'cosmetic_handR';
       node.add(socket);
       node.updateWorldMatrix(true, false);
       socket.quaternion.copy(node.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(bodyRotation));

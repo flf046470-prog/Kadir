@@ -1,5 +1,6 @@
 import type { CosmeticDef } from '@kc/core';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cuffGeometry, gloveGeometry, laceGeometry, leatherTextures } from './gloves.js';
 
 /**
@@ -171,16 +172,98 @@ const RECIPES: Record<string, Recipe> = {
   },
   crown: (kit, c) => {
     const node = new THREE.Group();
-    const gold = kit.mat(c.main, { roughness: 0.35, metalness: 0.6 });
-    node.add(kit.mesh(kit.geo(new THREE.CylinderGeometry(0.16, 0.17, 0.08, 10, 1, true)), gold, 0, 0.04, 0));
-    const point = kit.geo(new THREE.ConeGeometry(0.035, 0.1, 4));
-    const gem = kit.geo(new THREE.OctahedronGeometry(0.025));
-    const gemMat = kit.mat(c.accent, { emissive: c.accent, emissiveIntensity: 0.4 });
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      node.add(kit.mesh(point, gold, Math.sin(a) * 0.16, 0.13, Math.cos(a) * 0.16));
-      node.add(kit.mesh(gem, gemMat, Math.sin(a) * 0.172, 0.04, Math.cos(a) * 0.172));
+    // Two metals: the band burnished with wear, the points polished.
+    // What gold sends back is paler than its picture: the colour deepens again in what it mirrors.
+    const metal = new THREE.Color(0xffdc94).lerp(new THREE.Color(c.main), 0.38);
+    const gold = kit.mat(metal.getHex(), { roughness: 0.27, metalness: 1, side: THREE.DoubleSide, flatShading: false });
+    const worn = kit.mat(metal.multiplyScalar(0.7).getHex(), { roughness: 0.42, metalness: 1, flatShading: false });
+    const RADIUS = 0.162;
+    const POINTS = 8;
+    // How tall the wall stands: a tall point, a dip, a short point, each side of it a hollow curve.
+    const height = (a: number): number => {
+      const t = (a / (Math.PI * 2)) * POINTS;
+      const near = Math.abs(t - Math.round(t)) * 2;
+      return 0.062 + (Math.round(t) % 2 === 0 ? 0.105 : 0.062) * (1 - near) ** 1.9;
+    };
+    // Sheet gold with a thickness, leaning out as it rises, and beaten: no two places quite level.
+    const ROUND = POINTS * 10;
+    const position: number[] = [];
+    const index: number[] = [];
+    const beaten = (i: number, k: number): number => 0.0011 * Math.sin(i * 2.4 + k * 1.7) * Math.cos(i * 0.9 - k * 2.3);
+    const wall = [[0, 0], [0, 0.35], [0, 0.7], [0, 1], [0.0045, 1], [0.007, 0.6], [0.007, 0]] as const;
+    for (let i = 0; i <= ROUND; i++) {
+      const a = (i / ROUND) * Math.PI * 2;
+      wall.forEach(([inward, up], k) => {
+        const y = 0.004 + height(a) * up;
+        const r = RADIUS + y * 0.16 + y * y * 0.5 - inward + (i % ROUND === 0 ? 0 : beaten(i, k));
+        position.push(Math.sin(a) * r, y, Math.cos(a) * r);
+      });
     }
+    for (let i = 0; i < ROUND; i++) {
+      for (let k = 0; k < wall.length - 1; k++) {
+        const [p, q] = [i * wall.length + k, (i + 1) * wall.length + k];
+        index.push(p, q, q + 1, p, q + 1, p + 1);
+      }
+    }
+    const sheet = kit.geo(new THREE.BufferGeometry());
+    sheet.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    sheet.setIndex(index);
+    sheet.computeVertexNormals();
+    node.add(kit.mesh(sheet, gold));
+
+    // Everything of one metal or one stone is one mesh: a crown is five draw calls, not forty.
+    const rims: THREE.BufferGeometry[] = [];
+    for (const [y, tube] of [[0.006, 0.0062], [0.054, 0.0046]] as const) {
+      rims.push(new THREE.TorusGeometry(RADIUS + y * 0.16 + 0.002, tube, 5, 40).rotateX(Math.PI / 2).translate(0, y, 0));
+    }
+    const beads: THREE.BufferGeometry[] = [];
+    const stones: THREE.BufferGeometry[] = [];
+    // A cushion-cut stone: a flat table, a crown of facets round it, its point hidden in the setting.
+    const stone = (r: number): THREE.BufferGeometry =>
+      new THREE.LatheGeometry([[0.0001, -0.35], [1, 0], [0.98, 0.12], [0.6, 0.52], [0.0001, 0.52]].map(([x, y]) => new THREE.Vector2(x! * r, y! * r)), 8).toNonIndexed();
+    const out = new THREE.Matrix4();
+    const place = (g: THREE.BufferGeometry, a: number, y: number, r: number): THREE.BufferGeometry =>
+      g.rotateX(Math.PI / 2).applyMatrix4(out.makeRotationY(a).setPosition(Math.sin(a) * r, y, Math.cos(a) * r));
+    for (let i = 0; i < POINTS; i++) {
+      const a = (i / POINTS) * Math.PI * 2;
+      const tall = i % 2 === 0;
+      const size = tall ? 0.0155 : 0.0105;
+      const at = RADIUS + 0.0095;
+      // Emeralds under the tall points, rubies under the short ones.
+      const cut = place(stone(size).scale(1, 1, tall ? 1.25 : 1), a, 0.031, at);
+      const hue = new THREE.Color(tall ? 0x04552e : 0x7d0718);
+      cut.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: cut.getAttribute('position').count }, () => hue.toArray()).flat(), 3));
+      stones.push(cut);
+      // The bezel that holds it, and four claws over its edge.
+      rims.push(place(new THREE.TorusGeometry(size * 1.06, 0.0026, 4, 12).rotateX(Math.PI / 2).scale(1, 1, tall ? 1.25 : 1), a, 0.031, at));
+      const top = 0.004 + height(a);
+      beads.push(new THREE.SphereGeometry(tall ? 0.0105 : 0.0078, 9, 6).translate(Math.sin(a) * (RADIUS + top * 0.16 + top * top * 0.5 - 0.002), top + 0.004, Math.cos(a) * (RADIUS + top * 0.16 + top * top * 0.5 - 0.002)));
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        const b = a + (dx * size * 0.78) / at;
+        rims.push(new THREE.SphereGeometry(0.0026, 4, 3).translate(Math.sin(b) * (at + 0.0035), 0.031 + dy * size * 0.86, Math.cos(b) * (at + 0.0035)));
+      }
+      for (let k = 1; k < 6; k++) {
+        const b = a + ((k / 6) * Math.PI * 2) / POINTS;
+        if (Math.abs(k - 3) < 2) beads.push(new THREE.SphereGeometry(0.0034, 5, 3).translate(Math.sin(b) * (RADIUS + 0.0075), 0.031, Math.cos(b) * (RADIUS + 0.0075)));
+      }
+    }
+    const merged = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => {
+      const whole = kit.geo(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p))));
+      for (const p of parts) p.dispose();
+      return whole;
+    };
+    const gems = merged(stones);
+    // Facets are flat, or a stone is a bead.
+    gems.computeVertexNormals();
+    node.add(
+      kit.mesh(merged(rims), worn),
+      kit.mesh(merged(beads), gold),
+      kit.mesh(gems, kit.mat(0xffffff, { roughness: 0.05, vertexColors: true, envMapIntensity: 1.3 })),
+    );
+    // The velvet cap inside it, dark and matt, so it is worn and not a ring to look down through.
+    const velvet = kit.mesh(kit.geo(new THREE.SphereGeometry(RADIUS - 0.008, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2)), kit.mat(0x4a0d16, { roughness: 1, flatShading: false }), 0, 0.004, 0);
+    velvet.scale.y = 0.42;
+    node.add(velvet);
     return { node, handNodes: [] };
   },
 

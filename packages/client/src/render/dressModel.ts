@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { SHELLS, wearCoat } from './coat.js';
 import { DEFAULT_FUR, furOf, hideAt, type Face, type Fur } from './hides.js';
@@ -19,6 +18,7 @@ const DARK_IRIS = 0x1c0f07;
 
 interface Triangle {
   part: number;
+  uv: number[];
   corners: [number, number, number];
   area: number;
 }
@@ -38,7 +38,12 @@ interface Sculpt {
   eyes: Eye[];
   names: string[];
   coats: Map<string, Dressed>;
+  /** The place each vertex stands for: one, or several where the pelt's picture is cut. */
+  places: Uint32Array;
 }
+
+/** The hair, shade and face marks of the sculpt, on its own texture coordinates (`tools/blender/pelt.py`). */
+export const PELT = '/textures/kangaroo/pelt.ktx2';
 
 /** One coat of it, made once and shared by everybody who wears it. */
 interface Dressed {
@@ -186,22 +191,28 @@ function pouchOf({ points }: Surface, x: number): THREE.Vector3 {
 }
 
 /** The head off the same sculpt in the same coat: a joey is a small kangaroo. */
-function joeyGeometry({ surface, names }: Sculpt, dressed: Dressed): THREE.BufferGeometry {
+function joeyGeometry({ geometry, surface, names, places }: Sculpt, dressed: Dressed): THREE.BufferGeometry {
   const cached = dressed.geometry.userData as { joey?: THREE.BufferGeometry };
   if (cached.joey) return cached.joey;
   const held = holder(surface, names);
   const isHead = surface.points.map((p, i) => held(i, ['head', 'jaw']) > 0.35 && p.y > 1.3);
   const g = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'color', 'aHide']) g.setAttribute(name, dressed.geometry.getAttribute(name));
-  g.setIndex(surface.triangles.filter((t) => t.every((i) => isHead[i])).flat());
+  for (const name of ['position', 'normal', 'uv', 'color', 'aHide']) g.setAttribute(name, dressed.geometry.getAttribute(name));
+  const all = geometry.getIndex()!.array;
+  const some: number[] = [];
+  for (let i = 0; i < all.length; i += 3) {
+    const corners = [all[i]!, all[i + 1]!, all[i + 2]!];
+    if (corners.every((v) => isHead[places[v]!])) some.push(...corners);
+  }
+  g.setIndex(some);
   return (cached.joey = g);
 }
 
 /** The patches of paint are wider than the eyes they stand for. */
-const LARGEST_EYE = 0.031;
-const LID_BRIGHTEST = 0.09;
+const LARGEST_EYE = 0.024;
+const LID_BRIGHTEST = 0.2;
 /** How much of a ball's radius is set into the head. */
-const SINK = 0.5;
+const SINK = 0.62;
 const UP = new THREE.Vector3(0, 1, 0);
 
 function layered(from: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
@@ -252,13 +263,14 @@ function measure(parts: THREE.Mesh[], detail: DressDetail): Sculpt {
   const ac = new THREE.Vector3();
   parts.forEach(({ geometry }, part) => {
     const index = geometry.getIndex();
+    const uv = geometry.getAttribute('uv');
     const count = index ? index.count : geometry.getAttribute('position').count;
     for (let i = 0; i < count; i += 3) {
-      const corner = (k: number): number => placeOf[part]![index ? index.getX(i + k) : i + k]!;
-      const corners: Triangle['corners'] = [corner(0), corner(1), corner(2)];
+      const at = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
+      const corners = at.map((v) => placeOf[part]![v]!) as Triangle['corners'];
       ab.subVectors(points[corners[1]]!, points[corners[0]]!);
       ac.subVectors(points[corners[2]]!, points[corners[0]]!);
-      triangles.push({ part, corners, area: ab.cross(ac).length() / 2 });
+      triangles.push({ part, uv: at.flatMap((v) => (uv ? [uv.getX(v), uv.getY(v)] : [0, 0])), corners, area: ab.cross(ac).length() / 2 });
     }
   });
 
@@ -309,21 +321,38 @@ function measure(parts: THREE.Mesh[], detail: DressDetail): Sculpt {
       weights[place] = Float32Array.from([0, 1, 2, 3], (k) => (weight ? weight.getComponent(i, k) : k === 0 ? 1 : 0));
     });
   });
-  const surface = refine({ points, normals, triangles: triangles.filter((t) => t.area > 0).map((t) => t.corners), bones, weights, extra: shares }, detail === 'full' ? 1 : 0);
+  const drawn = triangles.filter((t) => t.area > 0);
+  const surface = refine({ points, normals, triangles: drawn.map((t) => t.corners), uvs: drawn.map((t) => t.uv), bones, weights, extra: shares }, detail === 'full' ? 1 : 0);
   holdLegs(surface, skeleton?.bones.map((b) => b.name) ?? []);
-  return { geometry: bare(surface), surface, eyes, names: skeleton?.bones.map((b) => b.name) ?? [], coats: new Map() };
+  return { ...bare(surface), surface, eyes, names: skeleton?.bones.map((b) => b.name) ?? [], coats: new Map() };
 }
 
-/** What every coat of a sculpt shares: its shape and its bones. */
-function bare({ points, normals, bones, weights, triangles }: Surface): THREE.BufferGeometry {
+/** What every coat of a sculpt shares: its shape and its bones. A place on a cut of the picture is a vertex a side. */
+function bare({ points, normals, bones, weights, triangles, uvs }: Surface): { geometry: THREE.BufferGeometry; places: Uint32Array } {
+  const known = new Map<string, number>();
+  const places: number[] = [];
+  const uv: number[] = [];
+  const index = triangles.flatMap((corners, t) =>
+    corners.map((place, k) => {
+      const [u, v] = [uvs[t]![k * 2]!, uvs[t]![k * 2 + 1]!];
+      const key = `${place},${Math.round(u * 8192)},${Math.round(v * 8192)}`;
+      let vertex = known.get(key);
+      if (vertex === undefined) {
+        known.set(key, (vertex = places.push(place) - 1));
+        uv.push(u, v);
+      }
+      return vertex;
+    }),
+  );
   const g = new THREE.BufferGeometry();
-  const flat = (from: THREE.Vector3[]): THREE.BufferAttribute => new THREE.BufferAttribute(Float32Array.from(from.flatMap((v) => v.toArray())), 3);
+  const flat = (from: THREE.Vector3[]): THREE.BufferAttribute => new THREE.BufferAttribute(Float32Array.from(places.flatMap((i) => from[i]!.toArray())), 3);
   g.setAttribute('position', flat(points));
   g.setAttribute('normal', flat(normals));
-  g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(bones.flatMap((b) => [...b])), 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(weights.flatMap((w) => [...w])), 4));
-  g.setIndex(triangles.flat());
-  return g;
+  g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(uv), 2));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(places.flatMap((i) => [...bones[i]!])), 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(places.flatMap((i) => [...weights[i]!])), 4));
+  g.setIndex(index);
+  return { geometry: g, places: Uint32Array.from(places) };
 }
 
 const LOWER_LEGS = ['shin', 'foot'];
@@ -354,7 +383,7 @@ function holdLegs(surface: Surface, names: string[]): void {
 }
 
 /** Colour a sculpt by `hideAt`, and make what draws it. */
-function paint({ geometry: shape, surface, eyes, names }: Sculpt, fur: Fur, detail: DressDetail): Dressed {
+function paint({ geometry: shape, surface, eyes, names, places }: Sculpt, fur: Fur, detail: DressDetail): Dressed {
   const { points, normals, extra } = surface;
   const held = holder(surface, names);
   const between = eyes.reduce((v, e) => v.add(e.at), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, eyes.length));
@@ -378,16 +407,17 @@ function paint({ geometry: shape, surface, eyes, names }: Sculpt, fur: Fur, deta
     const above = eye.at.clone().addScaledVector(eye.out, eye.radius * SINK).setY(eye.at.y + eye.radius * 1.9);
     let best = 0;
     points.forEach((p, i) => (best = p.distanceToSquared(above) < points[best]!.distanceToSquared(above) ? i : best));
-    const lid = new THREE.Color().fromArray(color, best * 3).multiplyScalar(0.5);
+    const lid = new THREE.Color().fromArray(color, best * 3).multiplyScalar(0.62);
     // The edge of a lid is dark on a white coat as on a black one.
     return eyeGeometry(lid.multiplyScalar(Math.min(1, LID_BRIGHTEST / Math.max(lid.r, lid.g, lid.b, 1e-4))));
   });
   const geometry = new THREE.BufferGeometry();
   for (const name of Object.keys(shape.attributes)) geometry.setAttribute(name, shape.getAttribute(name));
-  geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  geometry.setAttribute('aHide', new THREE.BufferAttribute(hide, 3));
+  const spread = (from: Float32Array): THREE.BufferAttribute => new THREE.BufferAttribute(Float32Array.from({ length: places.length * 3 }, (_, i) => from[places[Math.floor(i / 3)]! * 3 + (i % 3)]!), 3);
+  geometry.setAttribute('color', spread(color));
+  geometry.setAttribute('aHide', spread(hide));
   geometry.setIndex(shape.getIndex());
-  const options = { hide: true, glow: fur.glow, metal: fur.metal ?? 0, stripe: fur.stripe && { every: fur.stripe.every, colour: new THREE.Color(fur.stripe.colour) } };
+  const options = { hide: true, pelt: PELT, glow: fur.glow, metal: fur.metal ?? 0, stripe: fur.stripe && { every: fur.stripe.every, colour: new THREE.Color(fur.stripe.colour) } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true });
   wearCoat(material, 'fur', options);
   let hair: Dressed['hair'] = null;
@@ -439,29 +469,61 @@ function eyePatches(triangles: Triangle[], points: THREE.Vector3[], normals: THR
   ]);
 }
 
+/** How far round the ball from straight ahead the lids open, in radians: wide, and lower than it is wide. */
+const opening = (angle: number): number => {
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  // The upper lid cuts across; the lower one hangs in a curve.
+  return 1.16 * Math.pow(Math.abs(c) ** 2.4 + Math.abs(s * (s > 0 ? 1.62 : 1.8)) ** 2.4, -1 / 2.4);
+};
+
 /**
- * The ball and its lids in one mesh. Without lids a whole ring of iris showed, and an animal that
- * shows all of its iris is a toy or terrified. The lids are its own skin: they read the texture's last row,
- * which is white and dry, and their colour is on their vertices.
+ * The ball and its lids in one mesh, only the part of each that can be seen. Without lids a whole ring
+ * of iris showed, and an animal that shows all of its iris is a toy or terrified. The lids are its own
+ * skin: they read the texture's last row, which is white and dry, and their colour is on their vertices,
+ * wet and black at the edge.
  */
 function eyeGeometry(skin: THREE.Color): THREE.BufferGeometry {
-  // The pole faces forward, so the rings of the sphere are the rings of the eye.
-  const globe = new THREE.SphereGeometry(1, 20, 16).rotateX(Math.PI / 2);
-  const lid = (covers: number, lean: number): THREE.BufferGeometry => {
-    const cap = new THREE.SphereGeometry(1.1, 18, 7, 0, Math.PI * 2, 0, covers).rotateX(lean);
-    const uv = cap.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.5 / EYE_ROWS);
-    return coloured(cap, skin);
+  const ROUND = 20;
+  const edge = new THREE.Color(0x0b0807);
+  const position: number[] = [];
+  const uv: number[] = [];
+  const color: number[] = [];
+  const index: number[] = [];
+  const ring = (radius: number, from: (open: number) => number, tint: THREE.Color | null): void => {
+    for (let i = 0; i <= ROUND; i++) {
+      const a = (i / ROUND) * Math.PI * 2;
+      const polar = from(opening(a));
+      position.push(Math.cos(a) * Math.sin(polar) * radius, Math.sin(a) * Math.sin(polar) * radius, Math.cos(polar) * radius);
+      // V says how far round the ball a place is; the texture's last row is the lids'.
+      uv.push(0.5, tint ? 0.5 / EYE_ROWS : 1 - polar / Math.PI);
+      color.push(...(tint ?? WHITE).toArray());
+    }
+    const start = position.length / 3 - 2 * (ROUND + 1);
+    if (start < 0) return;
+    for (let i = 0; i < ROUND; i++) {
+      const [p, q] = [start + i, start + ROUND + 1 + i];
+      index.push(p, q, q + 1, p, q + 1, p + 1);
+    }
   };
-  return mergeGeometries([coloured(globe, new THREE.Color(1, 1, 1)), lid(1.12, 0.06), lid(0.88, Math.PI)])!;
+  ring(1, () => 0.001, null);
+  ring(1, (open) => open * 0.4, null);
+  ring(1, (open) => open * 0.75, null);
+  ring(1, (open) => open + 0.06, null);
+  ring(1, (open) => open + 0.06, edge);
+  ring(1.05, (open) => open, edge);
+  ring(1.11, (open) => open + 0.09, edge);
+  ring(1.13, (open) => open + 0.3, skin);
+  ring(1.02, () => 1.75, skin);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
 }
 
-function coloured(geometry: THREE.BufferGeometry, colour: THREE.Color): THREE.BufferGeometry {
-  const data = new Float32Array(geometry.getAttribute('position').count * 3);
-  for (let i = 0; i < data.length; i += 3) colour.toArray(data, i);
-  return geometry.setAttribute('color', new THREE.BufferAttribute(data, 3));
-}
-
+const WHITE = new THREE.Color(1, 1, 1);
 const EYE_ROWS = 128;
 
 const irises = new Map<number, THREE.MeshStandardMaterial>();
@@ -478,11 +540,11 @@ function eyeMaterial(iris: number): THREE.MeshStandardMaterial {
     // V is 1 at the front of the eye; the visible cap is the first third.
     const angle = (1 - (y + 0.5) / height) * Math.PI;
     if (y < 2) c.set(0xffffff);
-    else if (angle < 0.46) c.set(0x050403);
-    else if (angle < 1.05) c.set(iris).multiplyScalar(1.1 - 0.75 * ((angle - 0.46) / 0.59) ** 2);
+    else if (angle < 0.42) c.set(0x050403);
+    else if (angle < 0.95) c.set(iris).multiplyScalar(1.7 - 1.3 * ((angle - 0.42) / 0.53) ** 2);
     else c.set(0x120d0a);
     c.convertLinearToSRGB();
-    dry.fill(y < 2 ? 210 : 16, y * width * 4, (y + 1) * width * 4);
+    dry.fill(y < 2 ? 210 : 24, y * width * 4, (y + 1) * width * 4);
     for (let x = 0; x < width; x++) data.set([c.r * 255, c.g * 255, c.b * 255, 255], (y * width + x) * 4);
   }
   const map = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
@@ -492,6 +554,12 @@ function eyeMaterial(iris: number): THREE.MeshStandardMaterial {
   const roughnessMap = new THREE.DataTexture(dry, width, height, THREE.RGBAFormat);
   roughnessMap.needsUpdate = true;
   const material = new THREE.MeshStandardMaterial({ map, roughnessMap, roughness: 1, metalness: 0, vertexColors: true });
+  // Brow, lashes and lid stand between an eye and most of the sky: without their shade it mirrored a
+  // bright band of horizon and read as glass. The sun's own glint is left alone.
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 0.3;');
+  };
+  material.customProgramCacheKey = () => 'eye';
   irises.set(iris, material);
   return material;
 }

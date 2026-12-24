@@ -139,3 +139,79 @@ describe('the shipped animals', () => {
     avatar.dispose();
   });
 });
+
+describe('the modelled paw', () => {
+  const shape = async () => {
+    const { scene } = await load('/models/paw.glb');
+    return (scene.getObjectByProperty('type', 'Mesh') as THREE.Mesh).geometry;
+  };
+  /** Where every vertex is drawn, in the hand's own frame, and the bone that carries most of it. */
+  const drawn = (rig: HandRig) => {
+    rig.mesh.updateWorldMatrix(true, true);
+    rig.mesh.skeleton.update();
+    const { skinIndex, skinWeight } = rig.mesh.geometry.attributes;
+    return Array.from({ length: skinIndex!.count }, (_, i) => {
+      const most = [0, 1, 2, 3].reduce((a, b) => (skinWeight!.getComponent(i, b) > skinWeight!.getComponent(i, a) ? b : a), 0);
+      return { at: rig.mesh.getVertexPosition(i, new THREE.Vector3()), bone: skinIndex!.getComponent(i, most) };
+    });
+  };
+
+  it.each([0, 1] as const)('hand %i is one draw call, its skin on its own bones however they are bent', async (side) => {
+    const rig = new HandRig(side, COLORS, false);
+    rig.wearPaw(await shape());
+    const geometry = rig.mesh.geometry;
+    expect(Array.isArray(rig.mesh.material)).toBe(false);
+    expect(geometry.index!.count / 3).toBeLessThan(1700);
+    const weight = geometry.getAttribute('skinWeight');
+    for (let i = 0; i < weight.count; i++) expect(weight.getX(i) + weight.getY(i) + weight.getZ(i) + weight.getW(i)).toBeCloseTo(1, 2);
+    for (const curl of [[0, 0, 0, 0, 0], [1, 1, 1, 1, 1]] as const) {
+      rig.curl([...curl]);
+      for (const { at, bone } of drawn(rig)) {
+        if (bone < 1 || bone > 15) continue;
+        const local = rig.bones[bone]!.worldToLocal(at.clone());
+        expect(Math.hypot(local.x, local.y), `bone ${bone}`).toBeLessThan(0.03);
+      }
+    }
+    rig.dispose();
+  });
+
+  it('closes its claws into the palm, and its left is the mirror of its right', async () => {
+    const right = new HandRig(1, COLORS, false);
+    const left = new HandRig(0, COLORS, false);
+    for (const rig of [right, left]) {
+      rig.wearPaw(await shape());
+      rig.curl([0, 0, 0, 0, 0]);
+      const reach = () => Math.max(...drawn(rig).filter((v) => v.bone > 3 && v.bone < 16).map((v) => v.at.z));
+      const open = reach();
+      rig.curl([1, 1, 1, 1, 1]);
+      expect(reach()).toBeLessThan(open - 0.05);
+      // Faces look outwards on both, or one hand would be drawn inside out.
+      const { position, normal } = rig.mesh.geometry.attributes;
+      const index = rig.mesh.geometry.index!;
+      const [a, b, c, n] = Array.from({ length: 4 }, () => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+      let out = 0;
+      for (let i = 0; i < index.count; i += 3) {
+        a.fromBufferAttribute(position!, index.getX(i));
+        b.fromBufferAttribute(position!, index.getX(i + 1)).sub(a);
+        c.fromBufferAttribute(position!, index.getX(i + 2)).sub(a);
+        if (b.cross(c).dot(n.fromBufferAttribute(normal!, index.getX(i))) > 0) out++;
+      }
+      expect(out / (index.count / 3)).toBeGreaterThan(0.97);
+    }
+    const [r, l] = [drawn(right), drawn(left)];
+    for (let i = 0; i < r.length; i += 7) expect(l[i]!.at.x).toBeCloseTo(-r[i]!.at.x, 4);
+    right.dispose();
+    left.dispose();
+  });
+});
+
+it('starts each tracked arm at the shoulder on its own side of the shipped kangaroo', async () => {
+  const avatar = new Avatar('kangaroo', false);
+  avatar.attachModel(await load(LAUNCH_ANIMALS[0]!.model!.url));
+  for (let i = 0; i < 3; i++) avatar.update(standing([{ x: 0.3, y: 1.0, z: 0.4 }, { x: -0.3, y: 1.0, z: 0.4 }]), 1 / 60, EYE);
+  avatar.group.updateMatrixWorld(true);
+  const [left, right] = (avatar as unknown as { rigs: HandRig[] }).rigs.map((rig) => rig.bones[16]!.getWorldPosition(new THREE.Vector3()).x);
+  expect(left).toBeGreaterThan(0.02);
+  expect(right).toBeLessThan(-0.02);
+  avatar.dispose();
+});

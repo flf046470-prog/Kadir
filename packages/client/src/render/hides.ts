@@ -94,13 +94,20 @@ function points({ p, accent, belly, bone }: Place, c: Coat, arm: number, hand: n
 
 export const FURS: Readonly<Record<string, Fur>> = {
   red: {
-    ground: [0x8a5030, 0xa8714a, 0xd2c0a6],
+    ground: [0x74432a, 0x986240, 0xc2ae94],
     length: 0.016,
     paint(at, face, c) {
-      c.over(0x9d8069, at.bone('head', 'jaw') * 0.6);
-      redFace(at, face, c, 0xd9ccb8, 0x54453b);
-      points(at, c, 0xc3a88a, 0x2f241d, 0xd2c0a6, 0xc3a88a);
-      if (at.p.y > face.eyes.y + 0.1) c.over(0x6d5546, at.bone('head') * 0.5);
+      const { p, n, bone } = at;
+      const head = bone('head', 'jaw');
+      const body = bone('spine', 'hips');
+      // Darker down the middle of the back; the shoulders and the back of the neck are the reddest.
+      c.over(0x5c3826, body * ramp(Math.abs(p.x), 0.11, 0.01) * ramp(-n.z + n.y, 0.2, 0.9) * 0.7);
+      c.over(0xa35f36, body * ramp(p.y, 0.95, 1.15) * ramp(-n.z, -0.5, 0.3) * 0.5);
+      c.over(0x85705f, head * 0.7);
+      redFace(at, face, c, 0xcabba5, 0x5a4a40);
+      points(at, c, 0xb0967b, 0x2f241d, 0xc2ae94, 0xb0967b);
+      // The backs of the ears are grey, the scoop pale skin under thin hair.
+      if (p.y > face.eyes.y + 0.09) c.over(n.z > 0.1 ? 0xb99c8a : 0x6d5a4d, head * 0.75);
     },
   },
   grey: {
@@ -362,7 +369,7 @@ export function hideAt(fur: Fur, at: Place, face: Face): Hide {
   fur.paint(at, face, c, extra);
   // The face is short-haired from the eyes forward, or the nose is lost in it.
   extra.fur *= 1 - 0.75 * head * ramp(p.z, face.eyes.z - 0.03, face.eyes.z + 0.03);
-  const pad = near(p, face.nose, 0.045);
+  const pad = near(p, face.nose, 0.028);
   c.over(fur.iris === 0x9c4a48 ? 0xc48a80 : 0x120f0e, ramp(pad, 0.12, 0.42));
   extra.bare = Math.max(extra.bare, ramp(pad, 0.3, 0.7));
   // Skin round an eye is dark on every one of them.
