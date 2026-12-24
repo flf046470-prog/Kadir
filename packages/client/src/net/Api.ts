@@ -27,6 +27,8 @@ export interface ProfileBundle {
   };
   /** This account moderates: the wardrobe shows it the moderators' coats. */
   moderator?: boolean;
+  /** The stores whose receipts the server can check: empty where opals cannot be bought. */
+  payments?: string[];
   achievements: { def: AchievementDef; value: number; done: boolean }[];
   /**
    * The running events (or the next one), with this player's progress — `eventProgress` on the
@@ -139,6 +141,10 @@ export class Api {
     return this.request('/api/purchase/coins', { method: 'POST', body: JSON.stringify({ itemId }) });
   }
 
+  purchaseWithOpals(itemId: string): Promise<{ granted: string[]; opals: number }> {
+    return this.request('/api/purchase/opals', { method: 'POST', body: JSON.stringify({ itemId }) });
+  }
+
   buyCrate(): Promise<{ crates: CrateState; coins: number }> {
     return this.request('/api/crates/buy', { method: 'POST' });
   }
@@ -147,7 +153,7 @@ export class Api {
     return this.request('/api/crates/open', { method: 'POST' });
   }
 
-  claimDaily(): Promise<{ claim: { ok: boolean; streak: number; reward?: { kind: string; amount?: number } }; coins: number }> {
+  claimDaily(): Promise<{ claim: { ok: boolean; streak: number; reward?: { kind: string; amount?: number }; opals?: number }; coins: number }> {
     return this.request('/api/daily/claim', { method: 'POST' });
   }
 

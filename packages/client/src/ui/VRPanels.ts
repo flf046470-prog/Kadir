@@ -51,6 +51,9 @@ export class VRMenu {
   private title = '';
   private subtitle = '';
   private columns = 1;
+  /** Beside the panel, a picture of what is on it. */
+  private readonly picture: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private pictured = '';
   private hovered = -1;
   /** Rows shrink to fit a long list — a tuning page needs more entries than a main menu. */
   private rowHeight = BUTTON_H;
@@ -76,6 +79,12 @@ export class VRMenu {
     if (options.scale) this.mesh.scale.setScalar(options.scale);
     else this.mesh.position.set(0, 1.35, -1.25);
     this.group.add(this.mesh);
+    this.picture = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial());
+    this.picture.visible = false;
+    // Turned in a little, so it is faced and not looked along.
+    this.picture.position.set(-0.86, 1.42, -1.08);
+    this.picture.rotation.y = 0.55;
+    this.group.add(this.picture);
     this.group.visible = false;
     options.renderer.rig.add(this.group);
 
@@ -100,6 +109,25 @@ export class VRMenu {
     const available = CANVAS_H - BUTTON_TOP - 16;
     this.rowHeight = Math.min(BUTTON_H, Math.max(MIN_BUTTON_H, Math.floor(available / Math.max(1, Math.ceil(this.buttons.length / columns)))));
     this.draw();
+  }
+
+  /** Put a picture beside the panel, or take it away. One that does not come leaves nothing there. */
+  setPicture(url: string): void {
+    if (url === this.pictured) return;
+    this.pictured = url;
+    this.picture.visible = false;
+    if (!url) return;
+    new THREE.TextureLoader().load(url, (texture) => {
+      if (this.pictured !== url) {
+        texture.dispose();
+        return;
+      }
+      texture.colorSpace = THREE.SRGBColorSpace;
+      this.picture.material.map?.dispose();
+      this.picture.material.map = texture;
+      this.picture.material.needsUpdate = true;
+      this.picture.visible = true;
+    });
   }
 
   show(): void {

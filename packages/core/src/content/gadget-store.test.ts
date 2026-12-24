@@ -5,29 +5,22 @@ import { createProfile } from '../progression/profile.js';
 import { equipGadgets, grantContent } from '../progression/inventory.js';
 import { listAnimals } from './animals.js';
 import { isStarterCosmetic, listCosmetics } from './cosmetics.js';
-import { LAUNCH_STORE, listStoreItems, validateCatalog } from './store.js';
+import { listStoreItems, validateCatalog } from './store.js';
 
 /**
- * Kangaroo Chase is free, and everything in it is free.
+ * The game is free, and money in it buys looks and nothing else.
  *
- * These are the tests that hold that decision in place. They are deliberately blunt: nothing is
- * sold for money, anywhere. The one thing coins buy is a season's own cosmetics — earned by
- * playing, never bought — so a coin price on anything else, or a money price on anything at all,
- * fails here before it reaches a build.
+ * Opals are the only thing with a price in money (`shop.test.ts`). Coins are earned, and buy a season's own
+ * cosmetics. Everything that touches play has no price of any kind.
  */
-describe('nothing in this game is sold', () => {
-  it('puts nothing on the shelf but season cosmetics, for coins', () => {
-    expect(LAUNCH_STORE).toEqual([]);
-    const shelf = listStoreItems();
+describe('nothing that touches play is sold', () => {
+  it('sells for coins only a season’s cosmetics', () => {
+    const shelf = listStoreItems().filter((item) => item.priceCoins > 0);
     expect(shelf.length).toBeGreaterThan(0);
     for (const item of shelf) {
       expect(item.priceCents, item.id).toBe(0);
-      expect(item.priceCoins, item.id).toBeGreaterThan(0);
-      for (const id of item.grants) {
-        const cosmetic = listCosmetics().find((c) => c.id === id);
-        expect(cosmetic, `${item.id} grants ${id}`).toBeDefined();
-        expect(isStarterCosmetic(cosmetic!), `${item.id} sells ${id}, which every account owns`).toBe(false);
-      }
+      expect(item.priceOpals, item.id).toBeUndefined();
+      for (const id of item.grants) expect(listCosmetics().find((c) => c.id === id)?.unlock, `${item.id} grants ${id}`).toBe('season');
     }
   });
 
@@ -56,7 +49,7 @@ describe('nothing in this game is sold', () => {
         grants: ['hat_crown'],
       },
     ]);
-    expect(problems.map((p) => p.problem).join(' ')).toContain('nothing in this game is sold');
+    expect(problems.map((p) => p.problem).join(' ')).toContain('only opals are sold for money');
   });
 
   it('prices every animal at nothing, premium roster included', () => {
@@ -70,7 +63,7 @@ describe('nothing in this game is sold', () => {
     for (const cosmetic of listCosmetics()) {
       expect(cosmetic.priceCents, cosmetic.id).toBe(0);
       if (isStarterCosmetic(cosmetic) || cosmetic.unlock === 'moderator') expect(cosmetic.priceCoins, cosmetic.id).toBe(0);
-      else if (cosmetic.unlock === 'crate') expect(cosmetic.priceCoins, cosmetic.id).toBe(-1);
+      else if (['crate', 'shop', 'pass'].includes(cosmetic.unlock)) expect(cosmetic.priceCoins, cosmetic.id).toBe(-1);
       else {
         expect(cosmetic.unlock, cosmetic.id).toBe('season');
         expect(cosmetic.seasonId, cosmetic.id).toBeDefined();

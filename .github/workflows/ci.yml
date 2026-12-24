@@ -98,6 +98,8 @@ jobs:
       # Two players befriend each other, form a party, and the member follows the leader into a
       # new room on their own — the loop no unit test can see end to end.
       - run: npm run check:party
+      # The opal shop as a player uses it, and a real server that has no store behind it selling nothing.
+      - run: npm run check:shop
       # A PC build's page and a browser player meet in one room on the hosted server, and the PC
       # page still starts, saying why, when the hosted server is gone.
       - run: npm run check:crossplay

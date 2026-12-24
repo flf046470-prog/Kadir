@@ -41,6 +41,18 @@ describe('storage selection', () => {
     expect((await reopened.leaderboard.top('lvl', 10))[0]?.playerId).toBe('a');
   });
 
+  it('remembers across a restart which account a payment was spent by', async () => {
+    const dataDir = await tempDir();
+    const { payments } = await createStorage({ dataDir, databaseUrl: '' });
+    // Two servers' worth of requests at the same moment: one of them has it.
+    const at = await Promise.all(['a', 'b', 'c'].map((id) => payments.claim('steam-1-T1', id)));
+    expect(at.filter(Boolean)).toHaveLength(1);
+    const holder = ['a', 'b', 'c'][at.indexOf(true)]!;
+    const again = (await createStorage({ dataDir, databaseUrl: '' })).payments;
+    expect(await again.claim('steam-1-T1', holder)).toBe(true);
+    expect(await again.claim('steam-1-T1', 'z')).toBe(false);
+  });
+
   it('fails loudly when a database is asked for but unavailable', async () => {
     // Falling back to files here would look like it worked, then lose purchases as soon as a
     // second instance served the same player. The driver is installed, so this is a real

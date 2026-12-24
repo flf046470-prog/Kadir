@@ -342,7 +342,8 @@ try {
     return { width: image.width, height: image.height, spread: Math.sqrt(light.reduce((sum, v) => sum + (v - mean) ** 2, 0) / light.length) };
   }, `data:image/png;base64,${readFileSync(PHOTO_PATH).toString('base64')}`);
   check('A/Cross saves a photo larger than the page', picture.width === 2560 && picture.height === 1600, `${picture.width}x${picture.height}, ${download.suggestedFilename()}`);
-  check('the photo is a picture, not a blank', picture.spread > 12, `brightness spread ${picture.spread.toFixed(1)}`);
+  // A blank is one colour, 0. A real photo in the shade of the canyon measured 10.1, so the bar is well under that.
+  check('the photo is a picture, not a blank', picture.spread > 4, `brightness spread ${picture.spread.toFixed(1)}`);
   const inPhoto = await self();
   check('a practice round holds still for it', inPhoto?.tick === tickBefore && inPhoto?.buttons === 0, `tick ${tickBefore} → ${inPhoto?.tick}`);
   fontReport.push({ screen: 'photo mode', ...(await smallestText()) });

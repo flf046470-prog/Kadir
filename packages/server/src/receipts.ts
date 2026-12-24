@@ -15,6 +15,7 @@
  * Credentials come from the environment. None of them may ever reach the client bundle.
  */
 
+import { getStoreItem } from '@kc/core';
 import type { ReceiptVerifier } from './purchases.js';
 
 /** Injected so verifiers can be tested without network access. */
@@ -87,8 +88,8 @@ export class MetaHorizonVerifier implements ReceiptVerifier {
     private readonly appId: string,
     appSecret: string,
     private readonly http: HttpClient = fetchHttpClient,
-    /** Durable goods (an animal you keep) are verified but never consumed. */
-    private readonly consumable = false,
+    /** Opals are used up once granted, so that the same pack can be bought again. */
+    private readonly consumable = true,
   ) {
     this.accessToken = `OC|${appId}|${appSecret}`;
   }
@@ -108,6 +109,11 @@ export class MetaHorizonVerifier implements ReceiptVerifier {
     });
     if (verified.status !== 200 || record(verified.body)?.success !== true) return null;
 
+    // The moment this one was bought is part of its name. Without it a second pack had the first one's name,
+    // was taken for a replay, and gave the player who had paid for it nothing.
+    const at = Number(record(verified.body)?.grant_time);
+    if (!Number.isFinite(at) || at <= 0) return null;
+
     if (this.consumable) {
       const consumed = await this.http.postForm(`https://graph.oculus.com/${this.appId}/consume_entitlement`, {
         access_token: this.accessToken,
@@ -119,7 +125,7 @@ export class MetaHorizonVerifier implements ReceiptVerifier {
       if (consumed.status !== 200 || record(consumed.body)?.success !== true) return null;
     }
 
-    return `meta-${this.appId}-${userId}-${itemId}`;
+    return `meta-${this.appId}-${userId}-${itemId}-${at}`;
   }
 }
 
@@ -160,7 +166,8 @@ export class SteamMicroTxnVerifier implements ReceiptVerifier {
     // The order must actually contain the item being granted — otherwise any paid order could
     // be replayed against the most expensive thing in the catalog.
     const items = Array.isArray(order.items) ? order.items : [];
-    const matched = items.some((entry) => String(record(entry)?.itemid ?? '') === itemId);
+    const number = String(getStoreItem(itemId)?.steamItemId ?? itemId);
+    const matched = items.some((entry) => String(record(entry)?.itemid ?? '') === number);
     if (!matched) return null;
 
     return `steam-${this.appId}-${String(order.transid ?? orderId)}`;

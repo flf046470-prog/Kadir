@@ -38,6 +38,7 @@ let shown = null;
 
 /** One picture. See scripts/look-kangaroo.mjs for what a shot may say. */
 window.shoot = async (s) => {
+  if (s.sky) r.setMoment(s.sky);
   if (shown) { r.scene.remove(shown.group); shown.dispose(); }
   const avatar = (shown = new Avatar('kangaroo', profile.shadows));
   avatar.setLegless(s.legs !== true);
@@ -51,7 +52,12 @@ window.shoot = async (s) => {
   const snapshot = { id: 'a', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: s.speed ?? 0, yaw: s.yaw ?? 0, pitch: s.pitch ?? 0, headY: s.head ?? 1.5, flags, voice: s.voice ?? 0, role: 'runner', emoteId: 0, health: 100, stamina: 100, score: 0, armour: 0, gadgetId: '', hands };
   if (s.closed !== undefined) avatar.handHold.forEach((h) => (h.closed = s.closed));
   const cam = new THREE.Vector3(...s.cam);
-  for (let i = 0; i < Math.round((s.t ?? 1) * 60); i++) avatar.update(snapshot, 1 / 60, cam);
+  // Running, it runs up to where the picture is taken, so that what it trails is behind it.
+  const steps = Math.round((s.t ?? 1) * 60);
+  for (let i = 1; i <= steps; i++) {
+    snapshot.z = ((i - steps) / 60) * (s.speed ?? 0);
+    avatar.update(snapshot, 1 / 60, cam);
+  }
   // An open or turned palm, as a headset reports one.
   if (s.palm) avatar.handHold.forEach((h, i) => {
     const curl = s.curl ?? [0.15, 0.1, 0.1, 0.15, 0.2];

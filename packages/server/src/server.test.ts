@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { MemorySaveStore, buildJungleWorld, createIntent, Buttons, eventProgress, listLevels, registerStoreItems } from '@kc/core';
+import { MemorySaveStore, buildJungleWorld, createIntent, Buttons, eventProgress, listLevels } from '@kc/core';
 import type { PlayerSnapshot, PlayerState } from '@kc/core';
 import { NEW_PRIVATE_ROOM, SlotTable, decodeSnapshot, encodeIntent } from '@kc/net';
 import type { ServerMessage } from '@kc/net';
@@ -510,48 +510,56 @@ describe('events, counted by the room', () => {
 });
 
 describe('purchases', () => {
-  /**
-   * Nothing is sold any more, so this exercises the verifier against a catalog entry registered
-   * for the test. The machinery is worth keeping correct: an unverified grant path is expensive
-   * to add back safely, and an empty shelf is one line to reverse.
-   */
-  it('grants only against a verified receipt', async () => {
-    registerStoreItems([
-      { id: 'test_grant', kind: 'bundle', name: 'Test', description: '', priceCents: 0, priceCoins: 0, grants: ['coins:250'] },
-    ]);
+  it('gives opals only for a receipt the store vouches for, and once', async () => {
     const harness = await makeHarness();
     const purchases = new PurchaseService(new DevReceiptVerifier(true));
     const profile = await harness.accounts.loadOrCreate('buyer', 'Buyer');
-    const before = profile.coins;
+    const before = profile.opals;
 
-    const bad = await purchases.purchase(profile, 'test_grant', 'forged');
-    expect(bad.ok).toBe(false);
-    expect(profile.coins).toBe(before);
+    expect((await purchases.purchase(profile, 'opals_100', 'forged')).ok).toBe(false);
+    expect(profile.opals).toBe(before);
 
-    const good = await purchases.purchase(profile, 'test_grant', 'dev:test_grant:1');
-    expect(good.ok).toBe(true);
-    expect(profile.coins).toBe(before + 250);
+    expect((await purchases.purchase(profile, 'opals_100', 'dev:opals_100:1')).ok).toBe(true);
+    expect(profile.opals).toBe(before + 100);
 
-    // Replaying the same receipt grants nothing further.
-    const replay = await purchases.purchase(profile, 'test_grant', 'dev:test_grant:1');
+    const replay = await purchases.purchase(profile, 'opals_100', 'dev:opals_100:1');
     expect(replay.granted).toEqual([]);
-    expect(profile.coins).toBe(before + 250);
+    expect(profile.opals).toBe(before + 100);
     expect(profile.purchases).toHaveLength(1);
+
+    // The same pack, paid for again, is another hundred.
+    await purchases.purchase(profile, 'opals_100', 'dev:opals_100:2');
+    expect(profile.opals).toBe(before + 200);
+  });
+
+  it('spends a payment on one account, however many send it', async () => {
+    const harness = await makeHarness();
+    const purchases = new PurchaseService(new DevReceiptVerifier(true));
+    const [one, two] = [await harness.accounts.loadOrCreate('one', 'One'), await harness.accounts.loadOrCreate('two', 'Two')];
+    await purchases.purchase(one, 'opals_625', 'dev:opals_625:x');
+    const before = two.opals;
+    expect(await purchases.purchase(two, 'opals_625', 'dev:opals_625:x')).toEqual({ ok: false, error: 'already-redeemed', granted: [] });
+    expect(two.opals).toBe(before);
+  });
+
+  it('takes no receipt for what is not sold for money', async () => {
+    const harness = await makeHarness();
+    const purchases = new PurchaseService(new DevReceiptVerifier(true));
+    const profile = await harness.accounts.loadOrCreate('buyer', 'Buyer');
+    expect((await purchases.purchase(profile, 'pass_club', 'dev:pass_club:1')).error).toBe('unknown-item');
+    expect(profile.passes).toEqual([]);
   });
 
   it('refuses every receipt when the dev verifier is disabled (production posture)', async () => {
-    registerStoreItems([
-      { id: 'test_prod', kind: 'bundle', name: 'Test', description: '', priceCents: 0, priceCoins: 0, grants: ['coins:250'] },
-    ]);
     const harness = await makeHarness();
     const purchases = new PurchaseService(new DevReceiptVerifier(false));
     const profile = await harness.accounts.loadOrCreate('buyer', 'Buyer');
-    const before = profile.coins;
+    const before = profile.opals;
 
-    const outcome = await purchases.purchase(profile, 'test_prod', 'dev:test_prod:1');
+    const outcome = await purchases.purchase(profile, 'opals_100', 'dev:opals_100:1');
 
     expect(outcome.ok).toBe(false);
-    expect(profile.coins).toBe(before);
+    expect(profile.opals).toBe(before);
   });
 });
 

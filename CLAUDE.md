@@ -22,11 +22,11 @@ what you would guess, and defects that were found by measuring rather than by re
   to keep — but gets no new work, and nothing is deleted without the owner asking for it.
 - **VR is OpenXR-compatible (WebXR) and hand/physics-driven.** The stick is an accessibility
   fallback, deliberately slower, never the primary locomotion.
-- **Fairness is a hard constraint.** No pay-to-win and nothing random that is paid for: crates are
-  earned by playing, hold looks only, and show their odds (owner, 2026-12-22). Every in-game item is
-  free. Premium content may differ *cosmetically only* — never speed, jump, health or attack. The
-  server validates purchases, currency, wins, level, unlocks and round results. Never trust the
-  client.
+- **Fairness is a hard constraint.** No pay-to-win and nothing random that is paid for. Money buys opals
+  (owner, 2026-12-24), opals buy looks and passes and never crates or coins; crates are earned by playing
+  and show their odds. Everything that touches play is free: premium content may differ *cosmetically only* —
+  never speed, jump, health or attack. The server validates purchases, currency, wins, level, unlocks and
+  round results. Never trust the client.
 - **Git: develop and push only to `claude/kangaroo-chase-game-w62laa`.** Never push elsewhere
   without explicit permission.
 - **Asset licences.** The game is web-delivered, so every served file is extractable. Only
@@ -4562,3 +4562,18 @@ list, nearest first, and `pack.ts` measures to where a piece is drawn. Sources: 
 - **Three unrelated channels in one ETC1S file bleed into each other** (far trees went black): give such a picture `--uastc`.
 - `tools/timber/pack.py` cuts photographs into eight boards a sheet; a board in `Timber.ts` is one of them, never stretched.
   `tools/blender/log.py` unrolls a scanned trunk the way `scans.py` does a boulder; `log-1.glb` is no longer drawn.
+
+## Opals, costumes and game passes
+
+`content/shop.ts` has every pack, costume, pass and price; `validateCatalog` and `shop.test.ts` hold what money may
+buy. It replaces every older note here that says nothing is sold. `npm run check:shop` buys, wears and reloads.
+
+- **A receipt is spent once, on one account** (`RedemptionLedger`, kept beside the profiles). Meta's receipt is only
+  "this person owns this", so `grant_time` is part of its id: without it a second pack gave nothing. Read it *before*
+  `consume_entitlement`.
+- The page finds a pack that was paid for and never granted when the shop opens (`Billing.unspent`), so a dropped
+  connection costs nobody their money. `payments` in `/api/profile` says what the server can check; empty, no pack
+  can be pressed. **Never run against Meta or Steam**: no account exists. The owner's steps are in `docs/STORES.md`.
+- Fine coat patterns go in the coat's shader (`MARKS` in `coat.ts`); painted per vertex they were shards.
+- `npm run shop:pictures` photographs what is on the shelf (needs `node scripts/look.mjs serve 5199`); a new item without its
+  picture fails `vrShop.test.ts`.

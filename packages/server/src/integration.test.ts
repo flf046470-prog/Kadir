@@ -147,7 +147,7 @@ describe('store → inventory → match', () => {
     const { accounts, rooms, store } = harness();
     const profile = await accounts.loadOrCreate('newbie', 'Newbie');
 
-    expect(getStoreItem('skin_tiger'), 'nothing is sold any more').toBeUndefined();
+    expect(getStoreItem('skin_tiger'), 'a starter coat is not for sale').toBeUndefined();
     expect(profile.ownedCosmetics).toContain('skin_tiger');
     expect(profile.ownedCosmetics).toContain('hat_crown');
 

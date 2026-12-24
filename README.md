@@ -23,12 +23,12 @@ starts: it drops into solo practice against bots.
 Everyone is a kangaroo, with the same speed, jump and hitbox. What differs is the coat, the joey in
 the pouch and what hangs on them, and all of that is looks only.
 
-**Everything in the game is free.** Every gadget and every launch outfit is
-unlocked from the moment an account is created. Nothing is sold for money — no currency to buy,
-nothing to pay for — and `validateCatalog()` and `validateGadgets()` refuse to boot the
-server if anything acquires a price, so the rule is enforced rather than remembered. What is left
-to earn is each season's own outfits: on the season track, or with the coins every round pays out.
-They are looks only, and a coin price on anything else is refused at boot too.
+**The game is free, and everything you play with is free.** Every gadget, map and mode is there from
+the moment an account is created. Money buys **opals** and nothing else, and opals buy looks and passes
+and nothing else (`content/shop.ts`): packs from $0.99, passes from 100 opals, 100 opals to start with
+and 20 free every day. They never buy crates or coins, so nobody pays for a chance. `validateCatalog()`
+and `validateGadgets()` refuse to boot the server on any price that breaks this. Coins are earned in
+rounds, and buy each season's own outfits.
 
 Crates are earned the same way: one for every three rounds played, or for coins. The draw is made on
 the server, the odds are printed on the crates screen (a legendary is 0.5 %, and comes by the 200th

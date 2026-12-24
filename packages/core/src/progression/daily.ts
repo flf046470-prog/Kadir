@@ -1,5 +1,6 @@
 import { DAILY_REWARDS } from '../content/rewards.js';
 import type { Reward } from '../content/rewards.js';
+import { DAILY_OPALS, getPass } from '../content/shop.js';
 import { grantContent } from './inventory.js';
 import type { PlayerProfile } from './profile.js';
 
@@ -15,7 +16,14 @@ export interface DailyClaim {
   day: number;
   streak: number;
   reward?: Reward;
+  /** Opals given beside it. */
+  opals?: number;
   nextClaimInMs: number;
+}
+
+/** The opals this player is given a day: everybody's, and a pass's. */
+export function dailyOpals(profile: Pick<PlayerProfile, 'passes'>): number {
+  return DAILY_OPALS + profile.passes.reduce((sum, id) => sum + (getPass(id)?.dailyOpals ?? 0), 0);
 }
 
 /**
@@ -38,11 +46,14 @@ export function claimDaily(profile: PlayerProfile, now = Date.now()): DailyClaim
   if (reward.kind === 'coins') profile.coins += reward.amount ?? 0;
   else if (reward.contentId) grantContent(profile, [reward.contentId]);
 
+  const opals = dailyOpals(profile);
+  profile.opals += opals;
+
   profile.daily.lastClaimDay = today;
   profile.daily.streak = streak;
   profile.updatedAt = now;
 
-  return { ok: true, day: today, streak, reward, nextClaimInMs };
+  return { ok: true, day: today, streak, reward, opals, nextClaimInMs };
 }
 
 export function dailyPreview(profile: PlayerProfile, now = Date.now()): { index: number; reward: Reward; claimable: boolean }[] {

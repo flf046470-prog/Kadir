@@ -401,7 +401,7 @@ function paint({ geometry: shape, surface, eyes, names, places }: Sculpt, fur: F
     colour.toArray(color, i * 3);
     // Stripes stop short of the muzzle and the eyes, whose marks are the coat's own.
     const front = held(i, ['head', 'jaw']) * THREE.MathUtils.smoothstep(p.z, between.z - 0.13, between.z - 0.05);
-    hide.set([hair, naked, fur.stripe ? 1 - front : 0], i * 3);
+    hide.set([hair, naked, fur.stripe || fur.marks ? 1 - front : 0], i * 3);
   });
   const lids = eyes.map((eye) => {
     const above = eye.at.clone().addScaledVector(eye.out, eye.radius * SINK).setY(eye.at.y + eye.radius * 1.9);
@@ -417,7 +417,7 @@ function paint({ geometry: shape, surface, eyes, names, places }: Sculpt, fur: F
   geometry.setAttribute('color', spread(color));
   geometry.setAttribute('aHide', spread(hide));
   geometry.setIndex(shape.getIndex());
-  const options = { hide: true, pelt: PELT, glow: fur.glow, metal: fur.metal ?? 0, stripe: fur.stripe && { every: fur.stripe.every, colour: new THREE.Color(fur.stripe.colour) } };
+  const options = { hide: true, pelt: PELT, glow: fur.glow, marks: fur.marks, metal: fur.metal ?? 0, stripe: fur.stripe && { every: fur.stripe.every, colour: new THREE.Color(fur.stripe.colour) } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true });
   wearCoat(material, 'fur', options);
   let hair: Dressed['hair'] = null;

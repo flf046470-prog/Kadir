@@ -19,19 +19,19 @@ config (`packaging/meta-quest/twa-manifest.template.json`) and every store packa
 
 ## Short description
 
-431 of a maximum 500 characters.
+432 of a maximum 500 characters.
 
 ```
 A social tag game built on real movement, not a stick: your hands and body drive locomotion in
 VR, no separate control scheme bolted on. Hop, climb and vault across a jungle in Kangaroo Chase,
 earn cash for traps and armour in The Hunt, or settle it with fists in Conversion Duel. Cross-play
-with friends on PC and mobile. Every coat and every gadget is earned or free — nothing purchasable is
+with friends on PC and mobile. Free to play: opals buy costumes and passes, and nothing you can buy is
 faster, jumps higher, or hits harder.
 ```
 
 ## Long description
 
-1486 of a maximum 1500 characters (line breaks counted as two — see `scripts/lib/copy.mjs`).
+1453 of a maximum 1500 characters (line breaks counted as two — see `scripts/lib/copy.mjs`).
 
 ```
 Kangaroo Chase is a physical-movement social game: in VR your hands and body are the controller,
@@ -56,9 +56,8 @@ Fifteen modes across three worlds:
 Up to 32 people per room, with voice chat that fades with distance so you hear who is near
 you. Cross-play with phone and PC.
 
-Fairness is a hard rule: every gadget is free, coats, hats and crates are earned by playing,
-and nothing for sale moves faster, jumps higher or hits harder. The server checks every purchase,
-win and round result — never the client.
+Free to play, and fair: every gadget is free and crates are only earned by playing. Opals, some free
+every day, buy costumes and passes: looks only. The server checks every purchase, win and result.
 
 Comfort: snap or smooth turning, a vignette that scales with how much you turn, seated play and
 height calibration.
@@ -70,7 +69,7 @@ under `packages/core/src/modes/` (`chase`, `hunt`, `duel`, `freezetag`, `hill`, 
 `KC_MAX_PLAYERS` defaults to 32 (`docs/DEPLOY.md`), capped lower per mode by its `maxPlayers`; voice falloff is `proximityGainAt` in
 `packages/core/src/modes/social.ts`, applied by `packages/client/src/audio/VoiceChat.ts`; the
 free-item and no-pay-to-win claims are
-`validateCatalog` refusing any priced item at boot and one animal with one set of movement numbers; the
+`validateCatalog` refusing at boot any price in money but an opal pack's, and any opal price on what is not a look, and one animal with one set of movement numbers; the
 comfort list is `packages/core/src/settings/index.ts`'s `ComfortSettings` (`snapTurn`,
 `smoothTurnSpeed`, `vignette`, `seated`, `heightCalibration`), all of it actually read by
 `platform/vr/VRInput.ts` and `platform/vr/comfort.ts` — not merely declared, per the standing
@@ -109,10 +108,8 @@ that are not in front of you at submission time.
   label Meta might score differently.
 - **Internet connectivity:** Required for real matches (the server is authoritative); the
   practice mode against bots works fully offline.
-- **In-app purchases:** None at launch — `LAUNCH_STORE` is empty and `validateCatalog` refuses
-  any priced item at boot. If that changes later, Horizon Billing needs a Meta Horizon
-  Application ID and receipts are already routed through `packages/server/src/receipts.ts`
-  (`meta:<userId>` prefix), server-verified before anything is granted.
+- **In-app purchases:** Yes: four consumable packs of opals, $0.99 to $4.99. Opals buy looks and passes,
+  never a crate or anything random. SKUs and set-up: `docs/STORES.md`, "In-app purchases".
 - **Languages:** English only at launch. No i18n system exists yet (`locale` was removed from
   `Settings` for exactly this reason — see CLAUDE.md's Settings section).
 

@@ -41,7 +41,7 @@ import { AudioSystem, handTapLevel } from '../audio/AudioSystem.js';
 import { VoiceChat } from '../audio/VoiceChat.js';
 import { NetClient } from '../net/NetClient.js';
 import type { NetStatus } from '../net/NetClient.js';
-import { Avatar } from '../render/Avatar.js';
+import { Avatar, CLUB_GOLD } from '../render/Avatar.js';
 import { COAT_TIME } from '../render/coat.js';
 import { furLayers } from '../render/dressModel.js';
 import { teamCoat } from '../render/hides.js';
@@ -204,6 +204,9 @@ export function landingKickFor(magnitude: number): number {
  * player is drawn from the interpolation buffer. Offline it drops into a solo practice match
  * with bots — the exact same code path, minus the socket.
  */
+/** Gold for a club member, white for everybody else. */
+const nameColour = (entry: RosterEntry): string | undefined => (entry.club ? CLUB_GOLD : undefined);
+
 /** Straight down, for asking what is under a player. */
 const DOWN = { x: 0, y: -1, z: 0 };
 
@@ -532,7 +535,7 @@ export class GameClient {
 
   /** Streamer mode was switched: every nameplate over another player's head is drawn again. */
   refreshNames(): void {
-    for (const [id, remote] of this.remotes) remote.avatar.setName(this.streamer.name(id, remote.entry.name));
+    for (const [id, remote] of this.remotes) remote.avatar.setName(this.streamer.name(id, remote.entry.name), nameColour(remote.entry));
   }
 
   /** Everyone else as the camera sees them — for the store-capture scripts only (`captureView.ts`). */
@@ -1323,7 +1326,9 @@ export class GameClient {
     // Somebody already here changed what they wear.
     const known = this.remotes.get(entry.id);
     if (known) {
+      const renamed = known.entry.name !== entry.name || known.entry.club !== entry.club;
       known.entry = entry;
+      if (renamed) known.avatar.setName(this.streamer.name(entry.id, entry.name), nameColour(entry));
       known.avatar.setCosmetics(entry.cosmetics);
       return;
     }
@@ -1331,7 +1336,7 @@ export class GameClient {
     // The same for everyone, whatever their platform; see `ensureLocalAvatar`.
     avatar.setLegless(true);
     avatar.setCosmetics(entry.cosmetics);
-    avatar.setName(this.streamer.name(entry.id, entry.name));
+    avatar.setName(this.streamer.name(entry.id, entry.name), nameColour(entry));
     this.renderer.scene.add(avatar.group);
     this.remotes.set(entry.id, { avatar, entry });
     this.upgradeToModel(avatar);

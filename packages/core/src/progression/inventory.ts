@@ -4,7 +4,9 @@ import type { CosmeticDef, CosmeticSlot } from '../content/cosmetics.js';
 import { getGadget } from '../gadgets/catalog.js';
 import { resolveLoadout } from '../gadgets/loadout.js';
 import type { LoadoutOutcome, LoadoutRequest } from '../gadgets/loadout.js';
+import { COSTUMES, costumePrice, getPass } from '../content/shop.js';
 import { getStoreItem } from '../content/store.js';
+import type { StoreItem } from '../content/store.js';
 import type { PlayerProfile, PurchaseRecord } from './profile.js';
 import { spendCoins } from './economy.js';
 
@@ -12,7 +14,10 @@ export type PurchaseError =
   | 'unknown-item'
   | 'already-owned'
   | 'insufficient-coins'
+  | 'insufficient-opals'
   | 'not-coin-purchasable'
+  | 'not-opal-purchasable'
+  | 'already-redeemed'
   | 'invalid-receipt';
 
 export interface PurchaseOutcome {
@@ -28,6 +33,18 @@ export function grantContent(profile: PlayerProfile, ids: string[]): string[] {
     if (id.startsWith('coins:')) {
       profile.coins += Number.parseInt(id.slice(6), 10) || 0;
       granted.push(id);
+      continue;
+    }
+    if (id.startsWith('opals:')) {
+      profile.opals += Number.parseInt(id.slice(6), 10) || 0;
+      granted.push(id);
+      continue;
+    }
+    if (id.startsWith('pass:')) {
+      const pass = getPass(id.slice(5));
+      if (!pass || profile.passes.includes(pass.id)) continue;
+      profile.passes.push(pass.id);
+      granted.push(id, ...grantContent(profile, pass.gives()));
       continue;
     }
     if (id.startsWith('season:')) {
@@ -104,12 +121,33 @@ export function purchaseWithCoins(profile: PlayerProfile, itemId: string, now = 
   return { ok: true, granted };
 }
 
+/** What an opal item costs this player: a costume is cheaper by the pieces they have. */
+export function opalPrice(profile: Pick<PlayerProfile, 'ownedCosmetics'>, item: StoreItem): number {
+  const costume = COSTUMES.find((c) => c.id === item.id);
+  return costume ? costumePrice(costume, profile.ownedCosmetics) : (item.priceOpals ?? -1);
+}
+
+/** Bought inside the game with opals the server is holding: nothing here touches money. */
+export function purchaseWithOpals(profile: PlayerProfile, itemId: string, now = Date.now()): PurchaseOutcome {
+  const item = getStoreItem(itemId);
+  if (!item) return { ok: false, error: 'unknown-item', granted: [] };
+  if (item.priceOpals === undefined) return { ok: false, error: 'not-opal-purchasable', granted: [] };
+  if (ownsAll(profile, item.grants)) return { ok: false, error: 'already-owned', granted: [] };
+  const price = opalPrice(profile, item);
+  if (!(price > 0) || profile.opals < price) return { ok: false, error: 'insufficient-opals', granted: [] };
+  profile.opals -= price;
+  const granted = grantContent(profile, item.grants);
+  profile.purchases.push({ itemId, priceCents: 0, transactionId: `opals:${price}:${now}`, at: now });
+  return { ok: true, granted };
+}
+
 export function ownsAll(profile: PlayerProfile, ids: string[]): boolean {
   return ids.every(
     (id) =>
       profile.ownedAnimals.includes(id) ||
       profile.ownedCosmetics.includes(id) ||
       profile.ownedGadgets.includes(id) ||
+      (id.startsWith('pass:') && profile.passes.includes(id.slice(5))) ||
       (id.startsWith('season:') && profile.season.premiumOwned),
   );
 }

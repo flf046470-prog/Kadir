@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import type { Glow } from './hides.js';
+import type { Glow, Marks } from './hides.js';
 import { fbm, valueNoise } from './noise.js';
 import { loadScan } from './scan.js';
 
@@ -102,6 +102,8 @@ export interface CoatOptions {
   stripe?: { every: number; colour: THREE.Color } | undefined;
   /** The geometry says a point's own: `aHide` is hair in metres, bareness and how striped it is. */
   hide?: boolean;
+  /** Marks too fine to paint point by point, drawn on the skin itself. */
+  marks?: Marks | undefined;
   /** Light moving in the coat, on its own clock (`COAT_TIME`). */
   glow?: Glow | undefined;
   /** 0..1: how much of the coat is metal. */
@@ -126,6 +128,55 @@ const GLOW_NOISE = /* glsl */ `
     return mix( mix( mix( glowHash( i ), glowHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( glowHash( i + vec3( 0, 1, 0 ) ), glowHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
       mix( mix( glowHash( i + vec3( 0, 0, 1 ) ), glowHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( glowHash( i + vec3( 0, 1, 1 ) ), glowHash( i + 1.0 ), f.x ), f.y ), f.z );
   }`;
+
+/**
+ * Where a coat's own pattern lies, `MARKED` of the way: 0 on the belly. The painter colours points of the
+ * sculpt, which are centimetres apart, and a spot three centimetres across came out as a shard.
+ */
+const MARKS: Readonly<Record<Marks, string>> = {
+  // White spots, one to a cell of a grid in space, some large and some not there.
+  quoll: /* glsl */ `
+  {
+    vec3 g = vCoatPos * vec3( 11.0, 10.0, 11.0 );
+    vec3 cell = floor( g );
+    float spot = 0.0;
+    for ( int i = 0; i < 8; i ++ ) {
+      vec3 c = cell + vec3( float( i & 1 ), float( ( i >> 1 ) & 1 ), float( i >> 2 ) ) - step( fract( g ), vec3( 0.5 ) );
+      vec3 h = fract( sin( vec3( dot( c, vec3( 127.1, 311.7, 74.7 ) ), dot( c, vec3( 269.5, 183.3, 246.1 ) ), dot( c, vec3( 113.5, 271.9, 124.6 ) ) ) ) * 43758.5453 );
+      float r = 0.16 + 0.24 * fract( h.x * 7.0 + h.y );
+      spot = max( spot, smoothstep( r + 0.05, r - 0.04, length( g - c - 0.3 - h * 0.4 ) + ( coatHeight - 0.55 ) * 0.12 ) );
+    }
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.9, 0.85, 0.77 ) * ( 0.55 + coatHeight * 0.65 ), spot * MARKED * smoothstep( 1.62, 1.35, vCoatPos.y ) );
+  }`,
+  // Cream bars over the back, closing up towards a black rump.
+  numbat: /* glsl */ `
+  {
+    float down = vCoatPos.y - vCoatPos.z * 0.45;
+    float back = MARKED * smoothstep( 1.36, 1.2, down ) * smoothstep( 0.42, 0.6, vCoatPos.y );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.012, 0.007, 0.006 ), back * smoothstep( 1.22, 0.9, down ) * 0.93 );
+    float bar = sin( down * 62.0 + sin( vCoatPos.x * 13.0 ) * 0.5 + ( coatHeight - 0.5 ) * 0.7 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.86, 0.76, 0.6 ) * ( 0.55 + coatHeight * 0.65 ), back * smoothstep( 0.62, 0.78, bar ) );
+  }`,
+  // Coloured tubes: hoops round the limbs and tail, two lines down the back, and a mask.
+  neon: /* glsl */ `
+  {
+    vec3 q = vCoatPos;
+    float trunk = smoothstep( 0.55, 0.62, q.y ) * smoothstep( 1.36, 1.3, q.y );
+    float w = max( fwidth( q.y ), 0.0015 );
+    float spine = abs( abs( q.x ) - 0.07 - 0.02 * sin( q.y * 15.0 ) );
+    float rib = abs( fract( ( q.y + q.z * 0.55 ) * 6.5 ) - 0.5 ) / 6.5;
+    vec3 tube = vec3( 0.02, 0.9, 0.58 ) * smoothstep( 0.0085 + w, 0.0085 - w, spine ) * smoothstep( 0.1, -0.25, normalize( vCoatNormal ).z ) * trunk;
+    tube += vec3( 1.0, 0.05, 0.4 ) * smoothstep( 0.0075 + w, 0.0075 - w, rib ) * smoothstep( 0.09, 0.12, abs( q.x ) ) * trunk;
+    float hoop = abs( fract( ( q.y - q.z * 0.7 ) * 8.0 ) - 0.5 ) / 8.0;
+    tube += vec3( 0.05, 0.28, 1.0 ) * smoothstep( 0.0085 + w, 0.0085 - w, hoop ) * smoothstep( 0.6, 0.55, q.y );
+    float brow = abs( q.y - 1.585 - abs( q.x ) * 0.45 );
+    float cheek = abs( q.y - 1.47 + ( q.z - 0.45 ) * 0.22 );
+    float face = smoothstep( 1.34, 1.4, q.y ) * smoothstep( 0.2, 0.3, q.z );
+    tube += face * ( vec3( 1.0, 0.05, 0.4 ) * smoothstep( 0.0065 + w, 0.0065 - w, brow ) + vec3( 0.02, 0.9, 0.58 ) * smoothstep( 0.0065 + w, 0.0065 - w, cheek ) );
+    float lit = clamp( max( max( tube.r, tube.g ), tube.b ), 0.0, 1.0 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, tube, lit );
+  }`,
+};
 
 /** Curtains climbing the body; rock with fire in its cracks; cloud and stars that twinkle. */
 const GLOW: Readonly<Record<Glow, string>> = {
@@ -171,7 +222,7 @@ const HAIRS = 430;
  * the skin; relief comes from the height's own screen derivatives, which needs no tangents. A `limb`
  * is modelled along Z, and its hair lies along it rather than down it.
  */
-export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { limb = false, stripe, hide = false, shell = false, glow, metal = 0, pelt }: CoatOptions = {}): void {
+export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { limb = false, stripe, marks, hide = false, shell = false, glow, metal = 0, pelt }: CoatOptions = {}): void {
   const lay = LAY[coat];
   material.metalness = metal;
   material.roughness = metal > 0 ? 0.42 : lay.roughness;
@@ -217,6 +268,7 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
         {
 ${pelt ? PELT_FRAGMENT : TILE_FRAGMENT(hide)}
           ${stripe ? STRIPE_GLSL.replace('STRIPED', hide ? 'vHide.z' : '1.0') : ''}
+          ${marks ? MARKS[marks].replaceAll('MARKED', hide ? 'vHide.z' : '1.0') : ''}
           ${shell ? SHELL_FRAGMENT : ''}
         }`,
       )
@@ -247,7 +299,7 @@ ${pelt ? PELT_FRAGMENT : TILE_FRAGMENT(hide)}
         #include <opaque_fragment>`,
       );
   };
-  material.customProgramCacheKey = () => `coat${limb ? '-limb' : ''}${stripe ? '-striped' : ''}${hide ? '-hide' : ''}${shell ? '-shell' : ''}${glow ? `-${glow}` : ''}${pelt ? '-pelt' : ''}`;
+  material.customProgramCacheKey = () => `coat${limb ? '-limb' : ''}${stripe ? '-striped' : ''}${marks ? `-${marks}` : ''}${hide ? '-hide' : ''}${shell ? '-shell' : ''}${glow ? `-${glow}` : ''}${pelt ? '-pelt' : ''}`;
 }
 
 /** The tile, where there is no picture to read. */

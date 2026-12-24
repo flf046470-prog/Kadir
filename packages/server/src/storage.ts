@@ -1,11 +1,13 @@
 import type { SaveStore } from '@kc/core';
 import { FileLeaderboardStore, SqlLeaderboardStore } from './leaderboard-store.js';
 import type { LeaderboardStore, SqlClient } from './leaderboard-store.js';
-import { FileSaveStore, SqlSaveStore } from './persistence.js';
+import { FileLedger, FileSaveStore, SqlLedger, SqlSaveStore } from './persistence.js';
+import type { RedemptionLedger } from './purchases.js';
 
 export interface StorageBundle {
   saves: SaveStore;
   leaderboard: LeaderboardStore;
+  payments: RedemptionLedger;
   /** How storage was resolved, for the boot log. */
   description: string;
 }
@@ -50,6 +52,7 @@ export async function createStorage(options: { dataDir: string; databaseUrl: str
     return {
       saves: new FileSaveStore(options.dataDir),
       leaderboard,
+      payments: new FileLedger(options.dataDir),
       description: `files in ${options.dataDir} (single instance only)`,
     };
   }
@@ -57,6 +60,7 @@ export async function createStorage(options: { dataDir: string; databaseUrl: str
   const sql = await createSqlClient(options.databaseUrl);
   const saves = new SqlSaveStore(sql);
   const leaderboard = new SqlLeaderboardStore(sql);
+  const payments = new SqlLedger(sql);
 
   // Never log the URL itself: it carries the password.
   const host = safeHost(options.databaseUrl);
@@ -68,6 +72,7 @@ export async function createStorage(options: { dataDir: string; databaseUrl: str
   try {
     await saves.migrate();
     await leaderboard.migrate();
+    await payments.migrate();
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     // No `cause` on purpose: Node prints the cause chain, which would restore the driver's
@@ -76,7 +81,7 @@ export async function createStorage(options: { dataDir: string; databaseUrl: str
     throw new Error(`Cannot reach the database at ${host}: ${redact(detail, options.databaseUrl)}`);
   }
 
-  return { saves, leaderboard, description: `postgres at ${host} (shared across instances)` };
+  return { saves, leaderboard, payments, description: `postgres at ${host} (shared across instances)` };
 }
 
 /**

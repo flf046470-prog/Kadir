@@ -1,5 +1,9 @@
 import { DEFAULT_COLOUR } from '@kc/core';
-import { ACHIEVEMENTS, COSMETIC_SLOTS, CRATE_COINS, CRATE_GUARANTEE, CRATE_PRICE_COINS, CRATE_RARITIES, CUSTOM_BASES, DEFAULT_MODE_CONFIG, EVENTS, ROUNDS_PER_CRATE, crateItems, crateOddsLabel, emptyCrates, getCosmetic, listCredits } from '@kc/core';
+import { ACHIEVEMENTS, COSMETIC_SLOTS, CRATE_COINS, CRATE_GUARANTEE, CRATE_PRICE_COINS, CRATE_RARITIES, CUSTOM_BASES, DEFAULT_MODE_CONFIG, EVENTS, OPAL_STORE, PASSES, ROUNDS_PER_CRATE, crateItems, dailyOpals, crateOddsLabel, emptyCrates, getCosmetic, getPass, getStoreItem, listCredits } from '@kc/core';
+import type { StoreItem } from '@kc/core';
+import { billingFor } from '../net/billing.js';
+import type { Billing } from '../net/billing.js';
+import { SHOP_ITEMS, shopTag } from './vrShop.js';
 import type {
   ModeConfig,
   CosmeticDef,
@@ -39,6 +43,7 @@ export type ScreenId =
   | 'friends'
   | 'challenges'
   | 'crates'
+  | 'shop'
   | 'crate'
   | 'none';
 
@@ -181,6 +186,7 @@ export type MenuAction =
   | 'friends'
   | 'challenges'
   | 'crates'
+  | 'shop'
   | 'leave';
 
 export interface MenuEntry {
@@ -229,6 +235,7 @@ export function menuEntries(state: { inMatch: boolean; online: boolean; photo?: 
     ...(state.online ? [{ action: 'friends' as const, label: 'Friends & party', variant: 'ghost' as const }] : []),
     { action: 'customize', label: 'Customise', variant: 'ghost' },
     { action: 'store', label: 'Season pass', variant: 'ghost' },
+    ...(state.online ? [{ action: 'shop' as const, label: 'Opal shop', variant: 'ghost' as const }] : []),
     ...(state.online ? [{ action: 'crates' as const, label: 'Crates', variant: 'ghost' as const }] : []),
     { action: 'challenges', label: 'Challenges', variant: 'ghost' },
     { action: 'settings', label: 'Settings', variant: 'ghost' },
@@ -451,6 +458,9 @@ export class Shell {
       case 'friends':
         this.element.append(this.friendsScreen());
         break;
+      case 'shop':
+        this.element.append(this.shopScreen());
+        break;
       case 'crates':
         this.element.append(this.cratesScreen());
         break;
@@ -533,6 +543,7 @@ export class Shell {
         case 'friends':
         case 'challenges':
         case 'crates':
+        case 'shop':
           this.show(action);
           return;
         default:
@@ -558,13 +569,14 @@ export class Shell {
             'div',
             { class: 'kc-row' },
             el('span', { class: 'kc-pill kc-currency' }, `🪙 ${coins}`),
+            el('span', { class: 'kc-pill kc-opals' }, `${this.profile?.profile.opals ?? 0} opals`),
             el('span', { class: 'kc-pill' }, `Lv ${level}`),
             claimable ? button('Claim daily reward', () => void this.claimDaily(), 'primary') : null,
           ),
       // Over the buttons and not under them: under a dozen of them it was off the bottom of the window.
       this.noticeNode(),
       menu,
-      el('p', { class: 'kc-note' }, 'Nothing here costs real money, and everybody moves exactly the same.'),
+      el('p', { class: 'kc-note' }, 'Free to play. Opals buy looks and nothing else: everybody moves exactly the same.'),
     );
   }
 
@@ -881,6 +893,7 @@ export class Shell {
     // the level that pays it out, and the coin price for anyone who would rather not wait.
     const level = this.seasonLevelFor(cosmetic.id);
     const shelf = this.shelfItemFor(cosmetic.id);
+    const from = cosmetic.unlock === 'shop' ? 'In the opal shop' : cosmetic.unlock === 'pass' ? `With the ${PASSES.find((p) => p.gives().includes(cosmetic.id))?.name} pass` : null;
     return el(
       'div',
       { class: `kc-card${equipped ? ' kc-card--selected' : ''}` },
@@ -889,7 +902,10 @@ export class Shell {
       el('span', { class: 'kc-tag' }, cosmetic.unlock === 'moderator' ? 'moderators only' : cosmetic.seasonId && !owned ? `${cosmetic.rarity} · season` : cosmetic.rarity),
       !owned && cosmetic.unlock === 'crate' ? el('p', {}, `Out of a crate: ${cosmetic.rarity}, ${crateOddsLabel(cosmetic.rarity as CrateRarity)}`) : null,
       !owned && level !== null ? el('p', {}, `Season level ${level}${shelf ? `, or 🪙 ${shelf.priceCoins}` : ''}`) : null,
-      owned || !shelf
+      !owned && from ? el('p', {}, from) : null,
+      !owned && from
+        ? button('See it in the shop', () => this.show('shop'))
+        : owned || !shelf
         ? button(
             equipped ? 'Equipped' : owned ? 'Equip' : 'Unavailable',
             () => void this.equipCosmetic(cosmetic.slot, cosmetic.id),
@@ -932,6 +948,174 @@ export class Shell {
           : `Could not buy ${name}: ${code}`,
       );
     }
+  }
+
+  // --- The opal shop -------------------------------------------------------------------------
+
+  /** How opals are paid for here, once the server has said what it can check. Null: they are not. */
+  private billing: Billing | null | undefined;
+  /** What each pack costs, once the store has said. */
+  opalPrices: Map<string, string> | null = null;
+  private shopBusy = false;
+
+  /** The first look at the shop: ask what packs cost, and hand over any that were paid for and never came. */
+  async openShop(): Promise<void> {
+    if (!this.profile || this.billing !== undefined) return;
+    this.billing = billingFor(this.profile.payments ?? []);
+    if (!this.billing) return;
+    this.opalPrices = await this.billing.prices(OPAL_STORE.map((i) => i.id));
+    for (const { id, receipt } of await this.billing.unspent()) {
+      const given = await this.options.api.purchase(id, receipt).catch(() => null);
+      if (given?.granted.length) this.notice = `Your ${getStoreItem(id)?.description ?? 'opals'} are here.`;
+    }
+    await this.refreshProfile();
+  }
+
+  /** Pay for a pack. Says what happened in the notice, whatever happened. */
+  async buyOpals(id: string): Promise<void> {
+    if (this.shopBusy || !this.billing) return;
+    this.shopBusy = true;
+    try {
+      const receipt = await this.billing.buy(id);
+      if (receipt === null) {
+        this.notice = 'Nothing was bought.';
+        return;
+      }
+      try {
+        const { granted } = await this.options.api.purchase(id, receipt);
+        this.notice = granted.length ? `${getStoreItem(id)?.description} are yours. Thank you!` : 'That pack is already in your opals.';
+      } catch {
+        // Paid, and the server did not take it: said plainly, because it is somebody's money.
+        this.notice = 'The store took your payment, but our server did not answer. Your opals are safe: open the shop again to get them.';
+        this.billing = undefined;
+      }
+    } catch (error) {
+      this.notice = `The store did not open: ${(error as Error).message}`;
+    } finally {
+      this.shopBusy = false;
+      await this.refreshProfile();
+    }
+  }
+
+  async buyWithOpals(itemId: string): Promise<boolean> {
+    if (this.shopBusy) return false;
+    this.shopBusy = true;
+    const name = getStoreItem(itemId)?.name ?? 'It';
+    try {
+      await this.options.api.purchaseWithOpals(itemId);
+      this.notice = `${name} is yours.`;
+      return true;
+    } catch (error) {
+      const code = (error as Error).message;
+      this.notice = code === 'insufficient-opals' ? 'Not enough opals yet. There are free ones every day.' : code === 'already-owned' ? `${name} is already yours.` : `Could not buy ${name}: ${code}`;
+      return false;
+    } finally {
+      this.shopBusy = false;
+      await this.refreshProfile();
+    }
+  }
+
+  /** Put on everything an item gave that can be worn at once. */
+  async wearItem(itemId: string): Promise<void> {
+    const item = getStoreItem(itemId);
+    const pass = item?.kind === 'pass' ? getPass(item.grants[0]!.slice(5)) : undefined;
+    const pieces = new Map((pass?.gives() ?? item?.grants ?? []).flatMap((id) => (getCosmetic(id) ? [[getCosmetic(id)!.slot, id] as const] : [])));
+    try {
+      for (const [slot, id] of pieces) {
+        const { equipped } = await this.options.api.equipCosmetic(slot, id);
+        if (this.profile) this.profile.profile.equipped = equipped;
+      }
+      if (this.profile) this.options.callbacks.onCosmeticsChanged(wornBy(this.profile.profile.equipped));
+      this.notice = `You are wearing ${item?.name}.`;
+    } catch (error) {
+      this.notice = `Could not put it on: ${(error as Error).message}`;
+    }
+  }
+
+  get dailyWaiting(): boolean {
+    return this.profile?.daily.some((d) => d.claimable) ?? false;
+  }
+
+  /** What the shop last said, once: for a headset, which has no notice line. */
+  takeNotice(): string {
+    const said = this.notice;
+    this.notice = '';
+    return said;
+  }
+
+  private shopCard(item: StoreItem): HTMLElement {
+    const profile = this.profile!.profile;
+    const { owned, price, short } = shopTag(profile, item);
+    const pass = item.kind === 'pass' ? getPass(item.grants[0]!.slice(5)) : undefined;
+    const picture = el('img', { class: 'kc-shop-picture', src: `shop/${item.id}.webp`, alt: item.name, loading: 'lazy', width: 384, height: 384 }) as HTMLImageElement;
+    picture.addEventListener('error', () => picture.remove());
+    const buy = owned
+      ? button('Wear it', () => void this.wearItem(item.id).then(() => this.render()))
+      : button(`${price} opals`, () => this.confirmOpals(item), short > 0 ? 'ghost' : 'primary');
+    return el(
+      'div',
+      { class: `kc-card kc-shop-card${owned ? ' kc-card--selected' : ''}` },
+      picture,
+      el('h3', {}, item.name),
+      pass ? el('ul', { class: 'kc-perks' }, ...pass.perks.map((perk) => el('li', {}, perk))) : item.kind === 'bundle' ? el('p', {}, item.description) : null,
+      buy,
+    );
+  }
+
+  /** The item about to be bought: opals can be paid for, so one press is not a yes. */
+  private wanted: StoreItem | null = null;
+
+  private confirmOpals(item: StoreItem): void {
+    const { short } = shopTag(this.profile!.profile, item);
+    if (short > 0) {
+      this.setNotice(`${short} opals short. There are free ones every day, and packs at the bottom of this page.`);
+      return;
+    }
+    this.wanted = item;
+    this.render();
+  }
+
+  private shopScreen(): HTMLElement {
+    void this.openShop();
+    const profile = this.profile?.profile;
+    const back = button('Back', () => this.show('menu'));
+    if (!profile) return el('div', { class: 'kc-screen' }, this.header('Opal shop'), el('p', { class: 'kc-note' }, 'The shop needs the server, and it has not answered yet.'), back);
+    const wanted = this.wanted;
+    if (wanted) {
+      const { price } = shopTag(profile, wanted);
+      const done = (): void => {
+        this.wanted = null;
+        this.render();
+      };
+      return el(
+        'div',
+        { class: 'kc-screen' },
+        this.header(`Buy ${wanted.name}?`, `${price} opals of your ${profile.opals}. It is yours for good.`),
+        el('img', { class: 'kc-shop-picture kc-shop-picture--large', src: `shop/${wanted.id}.webp`, alt: wanted.name }),
+        el('div', { class: 'kc-row' }, button(`Buy for ${price} opals`, () => void this.buyWithOpals(wanted.id).then(done), 'primary'), button('Not now', done)),
+      );
+    }
+    const shelf = (title: string, items: StoreItem[]): HTMLElement => el('div', { class: 'kc-shop-shelf' }, el('h2', {}, title), el('div', { class: 'kc-grid' }, ...items.map((item) => this.shopCard(item))));
+    const packs = el('div', { class: 'kc-grid' });
+    for (const item of SHOP_ITEMS.opals) {
+      const price = this.opalPrices?.get(item.id);
+      const pay = button(price ?? `$${(item.priceCents / 100).toFixed(2)}`, () => void this.buyOpals(item.id), 'primary');
+      pay.disabled = !price;
+      packs.append(el('div', { class: 'kc-card kc-shop-card' }, el('span', { class: 'kc-opal-count' }, item.grants[0]!.slice(6)), el('h3', {}, item.name), pay));
+    }
+    return el(
+      'div',
+      { class: 'kc-screen kc-opal-shop' },
+      this.header('Opal shop', `You have ${profile.opals} opals · ${dailyOpals(profile)} free every day`),
+      this.dailyWaiting ? button(`Take today's reward and ${dailyOpals(profile)} opals`, () => void this.claimDaily(), 'primary') : null,
+      this.noticeNode(),
+      shelf('Game passes', SHOP_ITEMS.passes),
+      shelf('Costumes and coats', SHOP_ITEMS.costumes),
+      shelf('Single pieces', SHOP_ITEMS.pieces),
+      el('div', { class: 'kc-shop-shelf' }, el('h2', {}, 'Get opals'), packs),
+      el('p', { class: 'kc-note' }, `${this.opalPrices ? '' : 'Packs are sold in the store version of the game, not on this page. '}Everything here is a look: nobody is faster or stronger for it. Opals do not buy crates or coins. If you are under 18, ask whoever pays first.`),
+      back,
+    );
   }
 
   // --- Crates -------------------------------------------------------------------------------
@@ -1056,7 +1240,7 @@ export class Shell {
       this.header('Crates', `🪙 ${coins} · next one free in ${togo} round${togo === 1 ? '' : 's'}`),
       el('div', { class: 'kc-row' }, open, buy),
       table,
-      el('p', { class: 'kc-note' }, 'Crates come from playing: one every third round, or for coins your rounds paid. They are never sold for money, and what is in them is only ever a look.'),
+      el('p', { class: 'kc-note' }, 'Crates come from playing: one every third round, or for coins your rounds paid. Neither they nor coins are sold, for money or for opals, and what is in them is only ever a look.'),
       this.noticeNode(),
       button('Back', () => this.show('menu')),
     );
@@ -1158,7 +1342,7 @@ export class Shell {
         { class: 'kc-note' },
         owned
           ? 'Both tracks are already yours, on every account from the moment it is created. ' +
-            'Nothing in this game is sold for money: the season\'s cosmetics are earned on the ' +
+            'Nothing on it is sold for money: the season\'s cosmetics are earned on the ' +
             'track or with coins from your rounds, and every one is a look — nobody is ' +
             'faster, jumps higher, or is tougher than anybody else.'
           : 'The premium track is not unlocked on this account. It is normally granted at sign-up ' +
@@ -2117,10 +2301,10 @@ export class Shell {
     this.showCosmeticSlot(slot);
   }
 
-  private async claimDaily(): Promise<void> {
+  async claimDaily(): Promise<void> {
     try {
       const response = await this.options.api.claimDaily();
-      this.notice = response.claim.ok ? `Day ${response.claim.streak} reward claimed!` : 'Already claimed today.';
+      this.notice = response.claim.ok ? `Day ${response.claim.streak} reward claimed!${response.claim.opals ? ` And ${response.claim.opals} opals.` : ''}` : 'Already claimed today.';
       await this.refreshProfile();
     } catch (error) {
       this.notice = `Could not claim: ${(error as Error).message}`;

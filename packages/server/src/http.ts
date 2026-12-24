@@ -311,6 +311,7 @@ async function handleApi(
     json(res, 200, {
       profile,
       ...(moderator ? { moderator } : {}),
+      payments: deps.purchases.platforms,
       daily: dailyPreview(profile),
       season: getSeasonProgress(profile),
       achievements: achievementProgress(profile),
@@ -389,6 +390,14 @@ async function handleApi(
     return;
   }
 
+  if (path === '/api/purchase/opals' && method === 'POST') {
+    const body = await readJson(req);
+    const outcome = deps.purchases.purchaseWithOpals(profile, String(body.itemId));
+    await finishPurchase(deps, res, profile, outcome);
+    if (outcome.ok) deps.rooms.roomOf(playerId)?.redress(playerId);
+    return;
+  }
+
   if (path === '/api/crates/buy' && method === 'POST') {
     if (!buyCrate(profile)) {
       json(res, 409, { error: 'insufficient-coins' });
@@ -413,7 +422,7 @@ async function handleApi(
   if (path === '/api/daily/claim' && method === 'POST') {
     const claim = claimDaily(profile);
     await deps.accounts.save(profile);
-    json(res, claim.ok ? 200 : 409, { claim, coins: profile.coins });
+    json(res, claim.ok ? 200 : 409, { claim, coins: profile.coins, opals: profile.opals });
     return;
   }
 
@@ -450,6 +459,8 @@ async function finishPurchase(
   json(res, 200, {
     granted: outcome.granted,
     coins: profile.coins,
+    opals: profile.opals,
+    passes: profile.passes,
     ownedAnimals: profile.ownedAnimals,
     ownedCosmetics: profile.ownedCosmetics,
   });

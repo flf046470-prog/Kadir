@@ -50,7 +50,7 @@ async function main(): Promise<void> {
     },
     config.allowDevPurchases ? new DevReceiptVerifier(true) : null,
   );
-  const purchases = new PurchaseService(receiptVerifier);
+  const purchases = new PurchaseService(receiptVerifier, storage.payments);
 
   const server = createServer(createHttpHandler({ config, accounts, rooms, leaderboard, purchases }));
   const wss = attachGateway(server, config, accounts, rooms);
@@ -65,7 +65,7 @@ async function main(): Promise<void> {
     console.log(`  websocket : ws://${config.host}:${config.port}/ws`);
     console.log(`  tick rate : ${config.tickRate} Hz, snapshots ${config.snapshotRate} Hz`);
     console.log(`  storage   : ${storage.description}`);
-    console.log(`  receipts  : ${receiptVerifier.platforms.join(', ') || 'NONE — all purchases will be refused'}`);
+    console.log(`  receipts  : ${receiptVerifier.platforms.join(', ') || 'none (opals cannot be bought here)'}`);
     if (config.sessionSecret === 'dev-only-insecure-secret') {
       console.warn('  WARNING: using the development session secret. Set KC_SESSION_SECRET in production.');
     }

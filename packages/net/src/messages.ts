@@ -164,6 +164,8 @@ export interface RosterEntry {
   slot: number;
   /** Shown as a badge, so players can tell a moderator from someone claiming to be one. */
   moderator?: boolean;
+  /** Has the Boomer Club pass: a gold name. */
+  club?: boolean;
   /** Nobody: the server is playing this one (`Room.bots`). Never called, muted, reported or befriended. */
   bot?: boolean;
 }

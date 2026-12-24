@@ -819,6 +819,7 @@ export class Room {
       platform: client.platform,
       slot: client.slot,
       ...(this.moderationService?.isModerator(client.playerId) ? { moderator: true } : {}),
+      ...(client.profile.passes.includes('club') ? { club: true } : {}),
     };
   }
 

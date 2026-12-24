@@ -49,12 +49,12 @@ official subtitle" on a capsule and nothing else, and there is no official subti
 
 ## Short description
 
-287 of a maximum 300 characters.
+269 of a maximum 300 characters.
 
 ```
 Hop, climb and wall-bounce as a kangaroo in a coat of your own through jungle, glacier and
 outback. Tag, hunt, fight in a cage and play Roo Ball across 15 game modes with up to 32 players and
-proximity voice chat. Nothing is sold for real money, and no item makes you faster or stronger.
+proximity voice chat. Free to play, and no item makes you faster or stronger.
 ```
 
 Used on both stores. Steamworks describes its limit only as "a few hundred characters"; the form
@@ -64,7 +64,7 @@ so the same 300 keeps one text for both.
 
 ## About this game
 
-2689 of a maximum 10,000 characters.
+2728 of a maximum 10,000 characters.
 
 ```
 Kangaroo Chase is a physical tag game for up to 32 players. You do not press a button to move
@@ -106,8 +106,9 @@ leader into a match. Practise offline against bots any time.
 
 FAIR BY DESIGN
 
-Nothing is sold for real money. No pay-to-win. Every gadget and game mode is yours from the start.
-Coats, hats and crates are earned by playing. Crates hold looks only, their odds are on the screen
+Free to play. No pay-to-win. Every gadget and game mode is yours from the start.
+Coats and hats are looks only: earn them by playing, or get them with opals, some free every day.
+Crates are only ever earned, their odds are on the screen
 you open them from, and the server, not your PC, decides
 every round result.
 
@@ -238,7 +239,7 @@ Hop, climb and wall-bounce
 15 game modes
 One kangaroo, every coat
 Up to 32 players
-Coming soon. Nothing for sale, no pay-to-win.
+Coming soon. Free to play, no pay-to-win.
 ```
 
 ## Putting the Steam page up, in Steamworks' own order
@@ -356,6 +357,6 @@ two days or more.
   own achievements live on its own server, so nothing is triggered. If Steam achievements are
   added, Epic's must be added in the same release.
 - **Epic: crossplay.** Satisfied by one shared server — once there is one (the blocker above).
-- **Both: no money in the game.** `LAUNCH_STORE` is empty and `validateCatalog` refuses any price
-  in cents at boot, so neither store's payment rules have anything to apply to. If that ever
-  changes, both require their own payment flow on their own build.
+- **Both: no pack is sold in the PC build yet.** The opal shop is there with its free daily opals, and says
+  packs are sold in the store version. Selling them needs each store's own checkout: Steam's
+  (`InitTxn` → `FinalizeTxn`) needs an app id and the player's SteamID, and only its receipt check is built.

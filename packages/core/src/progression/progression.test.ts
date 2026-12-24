@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LAUNCH_ANIMALS, getAnimal, listAnimals, registerAnimals } from '../content/animals.js';
 import { LAUNCH_COSMETICS, getCosmetic, isStarterCosmetic, listCosmetics } from '../content/cosmetics.js';
-import { LAUNCH_STORE, PRICE_POINTS, registerStoreItems, validateCatalog } from '../content/store.js';
+import { registerStoreItems, validateCatalog } from '../content/store.js';
 import { DAILY_REWARDS } from '../content/rewards.js';
 import { applyFeelProfile, DEFAULT_MOVEMENT, FEEL_BAND, FEEL_FIELDS } from '../player/config.js';
 import type { MatchResult } from '../modes/types.js';
@@ -82,40 +82,9 @@ describe('animal fairness', () => {
 
 describe('store', () => {
   it('passes catalog validation', () => {
-    expect(validateCatalog(LAUNCH_STORE)).toEqual([]);
+    expect(validateCatalog()).toEqual([]);
   });
 
-  it('has nothing on the shelf, because the game is free', () => {
-    expect(LAUNCH_STORE).toEqual([]);
-  });
-
-  it('rejects an item with a price', () => {
-    const problems = validateCatalog([
-      {
-        id: 'bad_bundle',
-        kind: 'bundle',
-        name: 'Bad Bundle',
-        description: '',
-        priceCents: 499,
-        priceCoins: -1,
-        grants: ['hat_crown'],
-      },
-    ]);
-    expect(problems.map((p) => p.problem).join(' ')).toMatch(/nothing in this game is sold/);
-  });
-
-  it('keeps the approved price points as a constraint, even with nothing to price', () => {
-    // Retained so a future decision to sell anything starts from the agreed list rather than
-    // from scratch — see the module comment in store.ts.
-    expect(PRICE_POINTS).toContain(99);
-  });
-
-  /**
-   * The shipped catalog is empty, but the purchase machinery is not gone — it is the part that
-   * takes real care to get right (verified receipts, idempotent grants, an audit trail), and it
-   * stays covered against a catalog registered here rather than one shipped to players. Coins
-   * are the grant used, because every piece of *content* is already owned.
-   */
   it('grants once per verified receipt and is idempotent on replay', () => {
     registerStoreItems([
       { id: 'test_coins', kind: 'bundle', name: 'Test Coins', description: '', priceCents: 0, priceCoins: 0, grants: ['coins:500'] },

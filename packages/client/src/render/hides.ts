@@ -65,6 +65,9 @@ type Paint = (at: Place, face: Face, c: Coat, extra: { fur: number; bare: number
 /** Light that moves in a coat (`coat.ts`): the moderators' three, and nobody else's. */
 export type Glow = 'aurora' | 'magma' | 'nebula';
 
+/** Patterns drawn on the skin rather than painted at its points (`coat.ts`). */
+export type Marks = 'quoll' | 'numbat' | 'neon';
+
 export interface Fur {
   /** Back, flank and belly before the marks. The hands and the stand-in body wear these. */
   ground: readonly [number, number, number];
@@ -73,6 +76,7 @@ export interface Fur {
   paint: Paint;
   iris?: number;
   stripe?: { every: number; colour: number };
+  marks?: Marks;
   metal?: number;
   glow?: Glow;
 }
@@ -299,6 +303,52 @@ export const FURS: Readonly<Record<string, Fur>> = {
       c.over(0xf0702a, flake(35, 0.045, 0.68));
       c.over(0xf7d04a, flake(36, 0.03, 0.7));
       c.over(0x0a1218, at.bone('head', 'jaw') * near(p, face.nose, 0.1) * 0.6);
+    },
+  },
+  // The shop's (`content/shop.ts`). A quoll is brown and scattered with white; a numbat goes from fox-red
+  // shoulders to a black rump barred with white, with a dark line through its eye.
+  quoll: {
+    ground: [0x5c3a22, 0x7d5232, 0xe9ddca],
+    length: 0.014,
+    marks: 'quoll',
+    paint(at, face, c) {
+      const { p, bone } = at;
+      points(at, c, 0x8a5f3c, 0x3a2416, 0xe9ddca, 0x54341f);
+      c.over(0xc9a586, bone('head', 'jaw') * near(p, face.nose, 0.12) * 0.7);
+    },
+  },
+  numbat: {
+    ground: [0x8a4522, 0xa65c30, 0xf0e4d0],
+    length: 0.017,
+    marks: 'numbat',
+    paint(at, face, c) {
+      const { p, bone } = at;
+      const head = bone('head', 'jaw');
+      points(at, c, 0xb8794c, 0x5a3420, 0xf0e4d0, 0x8a5a3c);
+      c.over(0xf4ead9, head * ramp(Math.abs(p.y - face.eyes.y - 0.045), 0.024, 0.012) * ramp(Math.abs(p.x), 0.02, 0.04));
+      c.over(0x1c1310, head * ramp(Math.abs(p.y - face.eyes.y + (face.eyes.z - p.z) * 0.12), 0.022, 0.012) * ramp(Math.abs(p.x), 0.02, 0.045));
+      c.over(0xf0e4d0, head * ramp(face.eyes.y - p.y, 0.045, 0.08) * 0.8);
+    },
+  },
+  neon: {
+    ground: [0x0b0c12, 0x14161f, 0x20232f],
+    length: 0.01,
+    iris: 0x29f3c3,
+    marks: 'neon',
+    paint({ p, n, bone }, face, c) {
+      if (p.y > face.eyes.y + 0.1) c.over(0x3f8cff, bone('head') * ramp(n.z, 0.3, 0.7) * 0.9);
+    },
+  },
+  midnight: {
+    ground: [0x0b1020, 0x18213d, 0x3a4668],
+    length: 0.02,
+    iris: 0xd9a93c,
+    paint(at, face, c) {
+      const { p, bone } = at;
+      points(at, c, 0x232e50, 0x080b16, 0x3a4668, 0x141b33);
+      // Tipped with silver where the light would catch it, and gold in the ears.
+      c.over(0x8d9cc4, ramp(mark(43, p, 0.05), 0.6, 0.85) * bone('spine', 'hips', 'tail') * 0.4);
+      if (p.y > face.eyes.y + 0.1) c.over(0xc9a24a, bone('head') * ramp(at.n.z, 0.2, 0.7) * 0.8);
     },
   },
   aurora: {

@@ -128,9 +128,31 @@ decisions follow from that and should not be casually undone:
 
 ### In-app purchases
 
-Horizon Billing is enabled during `bubblewrap init` and needs a Meta Horizon Application ID.
-Receipts are verified **server-side** (`packages/server/src/purchases.ts`) — the client never
-decides what it owns.
+The game is free with in-app purchases: four packs of opals (`OPAL_PACKS` in `content/shop.ts`). The page
+pays through Horizon Billing (`packages/client/src/net/billing.ts`: Digital Goods and Payment Request),
+which exists only in the game as installed from the Meta store. The server asks Meta about every purchase,
+uses it up and only then gives the opals (`receipts.ts`, `purchases.ts`). None of this has been run against
+Meta: it needs the account holder to do the following first.
+
+1. Turn on Horizon Billing in `bubblewrap init`, with the app's Horizon Application ID.
+2. Add four **consumable** add-ons with exactly these SKUs:
+
+   | SKU | Opals | Price |
+   | --- | --- | --- |
+   | `opals_100` | 100 | $0.99 |
+   | `opals_220` | 220 | $1.99 |
+   | `opals_350` | 350 | $2.99 |
+   | `opals_625` | 625 | $4.99 |
+
+3. Pass a Data Use Checkup for **User ID** and **In-App Purchases**, and upload a build: purchases do not work
+   before both.
+4. Set `KC_META_APP_ID` and `KC_META_APP_SECRET` on the server. Until then it says it can check nothing and
+   no pack can be pressed.
+5. Give the server a database (`KC_DATABASE_URL`). Opals and the list of payments already used are kept there; on
+   a host whose disk is wiped, what people paid for goes with it.
+6. Answer the rating questions with "in-app purchases: yes; random items for money: **no**" (crates cost only
+   coins, which cannot be bought). If the target age is Mixed Ages, Meta also requires asking for the age
+   category at each launch, which is not built.
 
 ### The Store listing
 

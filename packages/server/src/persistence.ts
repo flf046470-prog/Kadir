@@ -1,5 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
+import type { RedemptionLedger } from './purchases.js';
 import type { PlayerProfile, SaveStore } from '@kc/core';
 import type { SqlClient } from './leaderboard-store.js';
 import { parseProfile, serializeProfile } from '@kc/core';
@@ -95,5 +97,36 @@ export class SqlSaveStore implements SaveStore {
 
   async delete(playerId: string): Promise<void> {
     await this.sql.query('DELETE FROM player_profiles WHERE player_id = $1', [playerId]);
+  }
+}
+
+/** One file a payment, made only if it is not there: two requests at once cannot both make it. */
+export class FileLedger implements RedemptionLedger {
+  constructor(private readonly dir: string) {}
+
+  async claim(transactionId: string, playerId: string): Promise<boolean> {
+    const file = join(this.dir, 'redeemed', `${createHash('sha256').update(transactionId).digest('hex')}.txt`);
+    await mkdir(dirname(file), { recursive: true });
+    try {
+      await writeFile(file, playerId, { encoding: 'utf8', flag: 'wx' });
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      return (await readFile(file, 'utf8')) === playerId;
+    }
+  }
+}
+
+export class SqlLedger implements RedemptionLedger {
+  constructor(private readonly sql: SqlClient) {}
+
+  async migrate(): Promise<void> {
+    await this.sql.query('CREATE TABLE IF NOT EXISTS redeemed_payments (transaction_id TEXT PRIMARY KEY, player_id TEXT NOT NULL, at BIGINT NOT NULL)');
+  }
+
+  async claim(transactionId: string, playerId: string): Promise<boolean> {
+    await this.sql.query('INSERT INTO redeemed_payments (transaction_id, player_id, at) VALUES ($1, $2, $3) ON CONFLICT (transaction_id) DO NOTHING', [transactionId, playerId, Date.now()]);
+    const result = await this.sql.query('SELECT player_id FROM redeemed_payments WHERE transaction_id = $1', [transactionId]);
+    return result.rows[0]?.player_id === playerId;
   }
 }

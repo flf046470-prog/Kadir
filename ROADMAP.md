@@ -243,8 +243,8 @@ If Track B slips, Track A does not stop. It runs in order, and the store dates m
 
 ### What this plan does not do
 
-- No money in the game in year one. `LAUNCH_STORE` is empty, and `validateCatalog` refuses a
-  priced item at boot. Revisiting that is a decision (B7), not a roadmap item.
+- No money for anything but looks. The owner decided on 2026-12-24 to sell opals (`content/shop.ts`);
+  what they may buy is held by `validateCatalog` and `shop.test.ts`. Steam's checkout is not built.
 - No Quest Store submission in this window. The TWA needs the same origin and identity as B4, and
   Meta's review is its own project. It follows the PC release, not the other way round.
 - No Capacitor shell for Google Play or the App Store, and no region sharding. Both wait until

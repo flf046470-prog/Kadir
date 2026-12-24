@@ -51,6 +51,17 @@ export const UI_CSS = `
 .kc-card h3 { margin: 0; font-size: 16px; }
 .kc-card p { margin: 0; font-size: 13px; opacity: .72; line-height: 1.4; }
 .kc-card--selected { outline: 2px solid #ffd166; }
+.kc-shop-shelf { display: flex; flex-direction: column; gap: 10px; flex: none; }
+.kc-shop-shelf h2 { margin: 14px 0 0; font-size: 20px; }
+.kc-shop-shelf .kc-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.kc-shop-card { padding: 0 0 14px; overflow: hidden; }
+.kc-shop-card > :not(.kc-shop-picture) { margin-left: 14px; margin-right: 14px; }
+.kc-shop-card > .kc-btn { margin-top: auto; }
+.kc-shop-picture { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; display: block; }
+.kc-shop-picture--large { width: min(420px, 80vw); border-radius: 18px; flex: none; }
+.kc-perks { margin: 0; padding-left: 16px; font-size: 13px; line-height: 1.45; opacity: .85; }
+.kc-opal-count { padding-top: 16px; font-size: 38px; font-weight: 800; line-height: 1; background: linear-gradient(100deg, #7df0d2, #7ab8ff 35%, #d59bff 65%, #ffb38a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.kc-opals { color: #a8f3e2; }
 .kc-swatch { height: 54px; border-radius: 10px; }
 .kc-tag { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; opacity: .8; }
 .kc-panel { background: rgba(12,22,15,.9); border: 1px solid rgba(255,255,255,.12); border-radius: 16px; padding: 18px; width: min(620px, 94vw); display: flex; flex-direction: column; gap: 12px; max-height: 76vh; overflow-y: auto; }

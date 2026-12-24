@@ -6,7 +6,8 @@ import { cosmetic, registerCosmetics } from './cosmetics.js';
  *
  * The owner asked for rare things to come out of crates at published odds (2026-12-22). What the game
  * promised before still holds, and is what makes these different from the ones people hate: no money
- * buys a crate, or the coins that buy one (`validateCatalog` refuses any price in cents); nothing in one
+ * buys a crate, or the coins that buy one, or opals, which money does buy, turned into either
+ * (`validateCatalog`); nothing in one
  * changes how anybody plays; the odds are on the screen it is opened from; and the draw is the server's
  * (`openCrate`).
  */

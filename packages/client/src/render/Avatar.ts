@@ -716,6 +716,9 @@ const PLANS: Record<AnimalVisual['build'], BodyPlan> = {
  * a two-joint leg per side and a segmented tail. That is what lets one class render a kangaroo
  * and a person from the same code and have both look like themselves.
  */
+/** A Boomer Club member's name over their head. */
+export const CLUB_GOLD = '#ffcf5c';
+
 /**
  * How far `AnimalVisual.scale` may stretch an avatar, either way.
  *
@@ -1805,6 +1808,8 @@ export class Avatar {
     ctx.strokeText(name, 128, 32);
     ctx.fillStyle = color;
     ctx.fillText(name, 128, 32);
+    // A bar under a club member's.
+    if (color === CLUB_GOLD) ctx.fillRect(98, 55, 60, 4);
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;

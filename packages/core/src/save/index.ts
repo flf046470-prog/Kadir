@@ -1,6 +1,7 @@
 import { DEFAULT_LOADOUT, freeGadgetIds, getGadget } from '../gadgets/catalog.js';
 import { getAnimal, listAnimals } from '../content/animals.js';
 import { COSMETIC_SLOTS, getCosmetic, isStarterCosmetic, listCosmetics } from '../content/cosmetics.js';
+import { START_OPALS, getPass } from '../content/shop.js';
 import type { PlayerProfile } from '../progression/profile.js';
 import { SAVE_VERSION, createProfile, emptyStats, levelForXp } from '../progression/profile.js';
 
@@ -78,6 +79,8 @@ export function migrateProfile(input: unknown, playerId: string, name = 'Roo'): 
     ownedCosmetics: uniqueStrings(raw.ownedCosmetics, []),
     ownedGadgets: uniqueStrings(raw.ownedGadgets, freeGadgetIds()),
     purchases: Array.isArray(raw.purchases) ? (raw.purchases as PlayerProfile['purchases']) : [],
+    // Absent before the shop.
+    passes: uniqueStrings(raw.passes, []).filter((id) => getPass(id) !== undefined),
     mutedPlayerIds: uniqueStrings(raw.mutedPlayerIds, []),
     blockedPlayerIds: uniqueStrings(raw.blockedPlayerIds, []),
     // Absent on every save written before friends existed; filled rather than migrated, because
@@ -92,6 +95,7 @@ export function migrateProfile(input: unknown, playerId: string, name = 'Roo'): 
   };
 
   profile.coins = safeNumber(profile.coins, 0);
+  profile.opals = Math.max(0, Math.floor(safeNumber(raw.opals, START_OPALS)));
   profile.xp = safeNumber(profile.xp, 0);
   profile.level = levelForXp(profile.xp);
   // The list is the record; the stat is only its length, so a hand-edited stat cannot unlock anything.
@@ -101,6 +105,8 @@ export function migrateProfile(input: unknown, playerId: string, name = 'Roo'): 
   for (const animal of listAnimals()) if (!profile.ownedAnimals.includes(animal.id)) profile.ownedAnimals.push(animal.id);
   for (const item of listCosmetics()) if (isStarterCosmetic(item) && !profile.ownedCosmetics.includes(item.id)) profile.ownedCosmetics.push(item.id);
   for (const id of freeGadgetIds()) if (!profile.ownedGadgets.includes(id)) profile.ownedGadgets.push(id);
+  // What a pass gives can grow after it was bought.
+  for (const pass of profile.passes) for (const id of getPass(pass)!.gives()) if (!profile.ownedCosmetics.includes(id)) profile.ownedCosmetics.push(id);
   // An animal the game no longer has is owned by nobody: a player wearing one was a stand-in body.
   profile.ownedAnimals = profile.ownedAnimals.filter((id) => getAnimal(id) !== undefined);
   if (!profile.ownedAnimals.includes(profile.equipped.animalId)) profile.equipped.animalId = 'kangaroo';

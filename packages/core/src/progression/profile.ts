@@ -6,6 +6,7 @@ import { isStarterCosmetic, listCosmetics } from './../content/cosmetics.js';
 import type { GadgetSlot } from '../gadgets/types.js';
 import { emptyCrates } from './crates.js';
 import type { CrateState } from './crates.js';
+import { START_OPALS } from '../content/shop.js';
 import type { EventRecord } from './events.js';
 
 export const SAVE_VERSION = 3;
@@ -24,7 +25,7 @@ export interface EquippedLoadout {
 export interface PurchaseRecord {
   itemId: string;
   priceCents: number;
-  /** Store transaction id from the platform receipt (or "coins" for soft-currency buys). */
+  /** Store transaction id from the platform receipt (or `coins:`/`opals:` for what was bought inside the game). */
   transactionId: string;
   at: number;
 }
@@ -50,7 +51,10 @@ export interface PlayerProfile {
   createdAt: number;
   updatedAt: number;
 
+  /** Earned by playing, and never sold. */
   coins: number;
+  /** Given every day, and sold (`content/shop.ts`). Never turned into coins. */
+  opals: number;
   xp: number;
   level: number;
 
@@ -64,6 +68,8 @@ export interface PlayerProfile {
   daily: DailyState;
   season: SeasonState;
   purchases: PurchaseRecord[];
+  /** Passes bought, by id. */
+  passes: string[];
 
   /** Moderation state kept with the profile so it survives reconnects. */
   mutedPlayerIds: string[];
@@ -125,11 +131,11 @@ export function createProfile(playerId: string, name: string, now = Date.now()):
     createdAt: now,
     updatedAt: now,
     coins: 250,
+    opals: START_OPALS,
     xp: 0,
     level: 1,
     // Everything, from the moment the account exists — every animal, every gadget and every
-    // starter cosmetic. Nothing is sold; the only things left to own are a season's own cosmetics,
-    // which are earned by playing (`isStarterCosmetic`).
+    // starter cosmetic (`isStarterCosmetic`). What is left are looks: a season's, a crate's and the shop's.
     ownedAnimals: listAnimals().map((animal) => animal.id),
     ownedCosmetics: listCosmetics().filter(isStarterCosmetic).map((cosmetic) => cosmetic.id),
     ownedGadgets: freeGadgetIds(),
@@ -145,6 +151,7 @@ export function createProfile(playerId: string, name: string, now = Date.now()):
     // tracks remain distinguishable in the season data.
     season: { seasonId: 'season-1', xp: 0, premiumOwned: true, claimedFree: [], claimedPremium: [] },
     purchases: [],
+    passes: [],
     mutedPlayerIds: [],
     blockedPlayerIds: [],
     friendIds: [],

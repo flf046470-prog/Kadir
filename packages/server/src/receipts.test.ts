@@ -53,13 +53,13 @@ describe('receipt parsing', () => {
 
 describe('Meta Horizon verifier', () => {
   it('verifies the entitlement for the item actually being granted', async () => {
-    const { http, calls } = stubHttp(() => ok({ success: true }));
+    const { http, calls } = stubHttp(() => ok({ success: true, grant_time: 1744148687 }));
     const verifier = new MetaHorizonVerifier('app1', 'secret1', http);
 
     const id = await verifier.verify('wolf', 'meta:98765');
 
-    expect(id).toBe('meta-app1-98765-wolf');
-    expect(calls).toHaveLength(1);
+    expect(id).toBe('meta-app1-98765-wolf-1744148687');
+    expect(calls).toHaveLength(2);
     expect(calls[0]?.url).toBe('https://graph.oculus.com/app1/verify_entitlement');
     // The SKU sent is the item the server is about to grant, never anything the client chose.
     expect(calls[0]?.body).toEqual({ access_token: 'OC|app1|secret1', user_id: '98765', sku: 'wolf' });
@@ -77,7 +77,7 @@ describe('Meta Horizon verifier', () => {
 
   it('consumes a consumable before granting, and refuses if the consume fails', async () => {
     const { http, calls } = stubHttp((call) =>
-      call.url.endsWith('/consume_entitlement') ? ok({ success: false }) : ok({ success: true }),
+      call.url.endsWith('/consume_entitlement') ? ok({ success: false }) : ok({ success: true, grant_time: 1744148687 }),
     );
     const verifier = new MetaHorizonVerifier('app1', 's', http, true);
 
@@ -91,8 +91,8 @@ describe('Meta Horizon verifier', () => {
   });
 
   it('grants a consumable once the consume succeeds', async () => {
-    const { http } = stubHttp(() => ok({ success: true }));
-    expect(await new MetaHorizonVerifier('app1', 's', http, true).verify('coins_100', 'meta:5')).toBe('meta-app1-5-coins_100');
+    const { http } = stubHttp(() => ok({ success: true, grant_time: 7 }));
+    expect(await new MetaHorizonVerifier('app1', 's', http).verify('opals_100', 'meta:5')).toBe('meta-app1-5-opals_100-7');
   });
 
   it('rejects a user id that is not a plain number', async () => {
@@ -157,11 +157,34 @@ describe('Google Play verifier', () => {
   });
 });
 
+describe('a pack bought again', () => {
+  it('has another name than the first, or the second would give nothing', async () => {
+    let bought = 100;
+    const { http } = stubHttp(() => ok({ success: true, grant_time: bought }));
+    const verifier = new MetaHorizonVerifier('app1', 's', http);
+    const first = await verifier.verify('opals_100', 'meta:5');
+    bought = 200;
+    expect(await verifier.verify('opals_100', 'meta:5')).not.toBe(first);
+  });
+
+  it('is not used up when Meta does not say when it was bought', async () => {
+    const { http, calls } = stubHttp(() => ok({ success: true }));
+    expect(await new MetaHorizonVerifier('app1', 's', http).verify('opals_100', 'meta:5')).toBeNull();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('is looked for on a Steam order by the number Steam has for it', async () => {
+    const order = (itemid: string) => stubHttp(() => ok({ response: { params: { status: 'Succeeded', transid: 'T1', items: [{ itemid }] } } })).http;
+    expect(await new SteamMicroTxnVerifier('440', 'k', order('1001')).verify('opals_100', 'steam:2')).toBe('steam-440-T1');
+    expect(await new SteamMicroTxnVerifier('440', 'k', order('1001')).verify('opals_625', 'steam:2')).toBeNull();
+  });
+});
+
 describe('platform routing', () => {
   it('routes each receipt to the verifier for its store', async () => {
     const { http } = stubHttp((call) =>
       call.url.includes('graph.oculus.com')
-        ? ok({ success: true })
+        ? ok({ success: true, grant_time: 7 })
         : ok({ response: { params: { status: 'Succeeded', transid: 'T1', items: [{ itemid: 'wolf' }] } } }),
     );
     const verifier = createReceiptVerifier(

@@ -1,24 +1,20 @@
 import { getAnimal } from './animals.js';
 import { SEASON_ONE_COSMETICS, getCosmetic } from './cosmetics.js';
 import { getGadget } from '../gadgets/catalog.js';
+import { COSTUMES, OPAL_PACKS, PASSES, SHOP_COSMETICS, costumePrice, getPass, shopPrice } from './shop.js';
 
 /**
  * The storefront.
  *
- * The game is free, and everything in it is free — animals, gadgets and the launch cosmetics are
- * owned from the moment an account exists, and a season's own cosmetics are earned by playing
- * (its reward track, or coins won in matches). `validateCatalog()` is what holds that: it refuses
- * any item with a price in money and any coin price on something other than a season cosmetic,
- * and the server will not boot if it finds one.
- *
- * `PRICE_POINTS` survives as the list of prices that *would* be permissible if anything were
- * ever sold. It is not a plan; it is the constraint that was agreed once and is cheaper to keep
- * than to re-derive.
+ * The game is free, and everything that touches play is free: every gadget, map and mode is owned from the
+ * moment an account exists. Money buys opals and nothing else (`OPAL_PACKS`); opals buy the shop's looks and
+ * passes; coins, which are earned and never sold, buy a season's looks and crates. `validateCatalog()` is what
+ * holds those walls, and the server will not boot if one is down.
  */
-export const PRICE_POINTS = [99, 149, 199, 299, 499] as const;
-export type PriceCents = (typeof PRICE_POINTS)[number];
+/** The prices in money there may be. */
+export const PRICE_POINTS: readonly number[] = [99, 149, 199, 299, 499];
 
-export type StoreItemKind = 'animal' | 'cosmetic' | 'bundle' | 'season' | 'gadget';
+export type StoreItemKind = 'animal' | 'cosmetic' | 'bundle' | 'season' | 'gadget' | 'opals' | 'pass';
 
 export interface StoreItem {
   id: string;
@@ -30,6 +26,10 @@ export interface StoreItem {
   grants: string[];
   /** Optional soft-currency price; -1 when the item is real-money only. */
   priceCoins: number;
+  /** Price in opals; absent when opals do not buy it. */
+  priceOpals?: number;
+  /** The number Steam knows it by. */
+  steamItemId?: number;
   /** Marketing tag for the shelf ("new", "popular", "season"). */
   tag?: string;
   seasonId?: string;
@@ -58,17 +58,33 @@ export interface CatalogProblem {
 export function validateCatalog(items: StoreItem[] = listStoreItems()): CatalogProblem[] {
   const problems: CatalogProblem[] = [];
   for (const item of items) {
-    // The rule that makes this a free game, enforced rather than remembered.
-    if (item.priceCents !== 0) {
-      problems.push({ itemId: item.id, problem: `costs ${item.priceCents} cents; nothing in this game is sold` });
+    // Money buys opals, at an agreed price, and opals are bought with money and nothing else.
+    const opals = item.grants.some((grant) => grant.startsWith('opals:'));
+    if (item.priceCents !== 0 && !(item.kind === 'opals' && item.grants.every((grant) => /^opals:[1-9]\d*$/.test(grant)))) {
+      problems.push({ itemId: item.id, problem: `costs ${item.priceCents} cents; only opals are sold for money` });
+    }
+    if (item.priceCents !== 0 && !PRICE_POINTS.includes(item.priceCents)) {
+      problems.push({ itemId: item.id, problem: `costs ${item.priceCents} cents, which is not a price point` });
+    }
+    if (opals && item.priceCents <= 0) problems.push({ itemId: item.id, problem: 'gives opals for nothing' });
+    if (item.priceOpals !== undefined && !(Number.isInteger(item.priceOpals) && item.priceOpals > 0)) {
+      problems.push({ itemId: item.id, problem: `costs ${item.priceOpals} opals` });
     }
     if (item.grants.length === 0) {
       problems.push({ itemId: item.id, problem: 'grants nothing' });
     }
     for (const grant of item.grants) {
       const known = getAnimal(grant) ?? getCosmetic(grant) ?? getGadget(grant);
-      if (!known && !grant.startsWith('season:') && !grant.startsWith('coins:')) {
+      if (!known && !grant.startsWith('season:') && !grant.startsWith('coins:') && !grant.startsWith('opals:') && !getPass(grant.replace(/^pass:/, ''))) {
         problems.push({ itemId: item.id, problem: `grants unknown content "${grant}"` });
+      }
+      // Opals can be paid for, so they may buy only a look somebody chose or a pass: no coins, which buy
+      // crates, and nothing a player already has or can only earn.
+      if (item.priceOpals !== undefined) {
+        const passes = item.kind === 'pass' && grant.startsWith('pass:');
+        if (!passes && getCosmetic(grant)?.unlock !== 'shop') {
+          problems.push({ itemId: item.id, problem: `sells "${grant}" for opals, and only the shop's own looks may be` });
+        }
       }
       // Coins may buy only what is left to earn: a season's own cosmetics. A coin price on anything
       // every account already owns — an animal, a gadget, a starter cosmetic — would be a price on
@@ -85,26 +101,24 @@ export function validateCatalog(items: StoreItem[] = listStoreItems()): CatalogP
   return problems;
 }
 
-/**
- * The storefront, deliberately empty.
- *
- * Kangaroo Chase ships with everything unlocked: every animal, every cosmetic and every gadget is
- * owned by every account from the moment it is created, and so is the season pass's premium
- * track — `createProfile` sets `premiumOwned: true`. There is nothing to sell, so there is
- * nothing on the shelf.
- *
- * A pass item was written for this shelf and then removed, which is worth recording because the
- * reasoning looked sound: a premium track unlocked with earned coins keeps "nothing is sold for
- * money" intact while still being a premium track. It was wrong for a simpler reason — every
- * player already owns it. Adding a price, even in coins, would have taken away something they
- * have had since their account existed. The pass is not missing a purchase; it was missing a
- * screen.
- *
- * The purchase machinery below it — receipt verification, idempotent grants, the audit trail —
- * is kept and still tested. It is the part that takes real effort to get right, and an empty
- * catalog is a one-line decision to reverse; an unverified receipt path bolted on later is not.
- */
-export const LAUNCH_STORE: StoreItem[] = [];
+/** Opals, for money. A pack is granted only on a receipt the store it came from has vouched for. */
+export const OPAL_STORE: StoreItem[] = OPAL_PACKS.map((pack) => ({
+  id: pack.id,
+  steamItemId: pack.steamItemId,
+  kind: 'opals' as const,
+  name: pack.name,
+  description: `${pack.opals} opals`,
+  priceCents: pack.priceCents,
+  grants: [`opals:${pack.opals}`],
+  priceCoins: -1,
+}));
+
+/** Costumes, the pieces they are made of, coats and passes, for opals. */
+export const OPAL_SHELF: StoreItem[] = [
+  ...PASSES.map((pass) => ({ id: `pass_${pass.id}`, kind: 'pass' as const, name: pass.name, description: pass.perks.join('. '), priceCents: 0, grants: [`pass:${pass.id}`], priceCoins: -1, priceOpals: pass.priceOpals })),
+  ...COSTUMES.map((costume) => ({ id: costume.id, kind: 'bundle' as const, name: costume.name, description: costume.description, priceCents: 0, grants: [...costume.pieces], priceCoins: -1, priceOpals: costumePrice(costume) })),
+  ...SHOP_COSMETICS.map((c) => ({ id: `shop_${c.id}`, kind: 'cosmetic' as const, name: c.name, description: c.slot, priceCents: 0, grants: [c.id], priceCoins: -1, priceOpals: shopPrice(c) })),
+];
 
 /**
  * The coin shelf: each of a season's own cosmetics, for coins won in matches.
@@ -126,5 +140,6 @@ export const SEASON_SHELF: StoreItem[] = SEASON_ONE_COSMETICS.map((cosmetic) => 
   ...(cosmetic.seasonId ? { seasonId: cosmetic.seasonId } : {}),
 }));
 
-registerStoreItems(LAUNCH_STORE);
+registerStoreItems(OPAL_STORE);
+registerStoreItems(OPAL_SHELF);
 registerStoreItems(SEASON_SHELF);

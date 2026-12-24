@@ -111,6 +111,34 @@ function leafShape(length: number, width: number): THREE.Shape {
   return shape;
 }
 
+/** Move every point of a geometry, and light it as it is now. */
+function bend(geometry: THREE.BufferGeometry, move: (v: THREE.Vector3) => void): void {
+  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    move(v.fromBufferAttribute(position, i));
+    position.setXYZ(i, v.x, v.y, v.z);
+  }
+  geometry.computeVertexNormals();
+}
+
+/** Parts of one material as one mesh. */
+function join(kit: Kit, parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const whole = kit.geo(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p))));
+  for (const p of parts) p.dispose();
+  return whole;
+}
+
+/** Round soft points of light, `size` metres across, coloured one by one; black is not there. */
+function softPoints(kit: Kit, size: number): THREE.PointsMaterial {
+  const material = new THREE.PointsMaterial({ size, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  { float d = length(gl_PointCoord - 0.5) * 2.0; diffuseColor.rgb *= exp(-d * d * 14.0) * 2.4 + max(0.0, 1.0 - d) * max(0.0, 1.0 - d) * 0.5; }');
+  };
+  kit.materials.push(material);
+  return material;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Trails: world-space history, drawn in the node's own frame every tick.
 // ---------------------------------------------------------------------------------------------
@@ -741,6 +769,715 @@ const RECIPES: Record<string, Recipe> = {
           mesh.scale.setScalar(size * (0.85 + twinkle * 0.2));
           m.emissiveIntensity = 0.2 + twinkle * 0.6;
         }
+      },
+    };
+  },
+
+  // --- The opal shop (`content/shop.ts`): costumes made to be worn together ---
+
+  // A drover's hat in oiled leather: creased crown, brim rolled up at the sides, plaited band.
+  stockman: (kit, c) => {
+    const node = new THREE.Group();
+    const { map, normalMap } = leatherTextures();
+    const hide = kit.mat(shade(c.main, 0.1), { flatShading: false, roughness: 0.55, map, normalMap, side: THREE.DoubleSide });
+    const profile = [[0.0001, 0.17], [0.05, 0.176], [0.095, 0.17], [0.122, 0.14], [0.138, 0.07], [0.148, 0.018], [0.175, 0.006], [0.235, 0.004], [0.3, 0.012], [0.303, 0.006], [0.235, -0.004], [0.15, -0.006]];
+    const g = kit.geo(new THREE.LatheGeometry(profile.toReversed().map(([x, y]) => new THREE.Vector2(x, y)), 40));
+    bend(g, (v) => {
+      const r = Math.hypot(v.x, v.z);
+      // Pinched at the front, a crease along the top, and a brim that rolls up at the sides and dips before.
+      if (v.y > 0.1) v.x *= 1 - 0.3 * THREE.MathUtils.smoothstep(v.z, 0, 0.12);
+      if (v.y > 0.15) v.y -= 0.034 * Math.exp(-((v.x / 0.03) ** 2));
+      if (r > 0.16) v.y += (r - 0.16) * (0.62 * (v.x / r) ** 4 - 0.16 * Math.abs(v.z / r));
+      v.z *= 1.12;
+    });
+    node.add(kit.mesh(g, hide));
+    const plait: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 44; i++) {
+      const a = (i / 44) * Math.PI * 2;
+      plait.push(new THREE.SphereGeometry(0.0105, 6, 4).scale(1.25, 0.75, 0.55).rotateZ(i % 2 ? 0.6 : -0.6).rotateY(a).translate(Math.sin(a) * 0.147, 0.03 + (i % 2 ? 0.005 : -0.005), Math.cos(a) * 0.165));
+    }
+    node.add(kit.mesh(join(kit, plait), kit.mat(c.accent, { flatShading: false, roughness: 0.6 })));
+    return { node, handNodes: [] };
+  },
+
+  // A bandana over the muzzle, printed with dots, knotted behind.
+  bandana: (kit, c) => {
+    const node = new THREE.Group();
+    const cloth = kit.mat(0xffffff, { flatShading: false, roughness: 0.95, side: THREE.DoubleSide, vertexColors: true });
+    // A strip round the back of the head, falling to a point under the chin in front.
+    const [U, V] = [72, 18];
+    const position: number[] = [];
+    const colour: number[] = [];
+    const index: number[] = [];
+    const [ground, print] = [new THREE.Color(c.main), new THREE.Color(c.accent)];
+    for (let i = 0; i <= U; i++) {
+      const a = (i / U - 0.5) * Math.PI * 2;
+      const front = Math.max(0, Math.cos(a)) ** 1.6;
+      for (let k = 0; k <= V; k++) {
+        const t = k / V;
+        const fold = 0.006 * Math.sin(a * 11 + t * 3) * t;
+        const r = 0.172 + fold + front * 0.06 * Math.sin(t * Math.PI * 0.75);
+        position.push(Math.sin(a) * r, -0.035 - t * (0.045 + 0.2 * front), Math.cos(a) * r * (1 + front * 0.55) - 0.15);
+        const dot = Math.hypot((((i / 3) % 1) + 1) % 1 - 0.5, (((k / 3 + (Math.floor(i / 3) % 2) * 0.5) % 1) + 1) % 1 - 0.5) < 0.3;
+        colour.push(...(dot || k === V ? print : ground).toArray());
+        if (i < U && k < V) {
+          const at = i * (V + 1) + k;
+          index.push(at, at + 1, at + V + 2, at, at + V + 2, at + V + 1);
+        }
+      }
+    }
+    const g = kit.geo(new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    node.add(kit.mesh(g, cloth));
+    const plain = kit.mat(c.main, { flatShading: false, roughness: 0.95, side: THREE.DoubleSide });
+    const knot = kit.mesh(kit.geo(new THREE.SphereGeometry(0.03, 10, 7)), plain, 0, -0.055, -0.33);
+    knot.scale.set(1.2, 0.8, 0.8);
+    node.add(knot);
+    const tail = kit.geo(new THREE.ShapeGeometry(leafShape(0.15, 0.05)));
+    for (const side of [-1, 1]) {
+      const end = kit.mesh(tail, plain, side * 0.012, -0.06, -0.345);
+      end.rotation.set(0.25, 0, Math.PI + side * 0.4);
+      node.add(end);
+    }
+    return { node, handNodes: [] };
+  },
+
+  // A swagman's bedroll across the back, strapped, with a billy can swinging under it.
+  swag: (kit, c) => {
+    const node = new THREE.Group();
+    const canvas = kit.mat(c.main, { flatShading: false, roughness: 0.96 });
+    const roll = kit.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 26, 8));
+    roll.rotateZ(Math.PI / 2);
+    bend(roll, (v) => {
+      // Soft: pulled in under the straps, and lumpy between them.
+      const strap = Math.exp(-(((Math.abs(v.x) - 0.13) / 0.03) ** 2));
+      const k = 1 - strap * 0.13 + 0.03 * Math.sin(v.x * 41 + v.y * 30) + 0.02 * Math.sin(v.x * 17 - v.z * 50);
+      v.y *= k;
+      v.z *= k;
+    });
+    node.add(kit.mesh(roll, canvas, 0, 0.08, -0.11));
+    const blanket = kit.mat(0xb9a27a, { flatShading: false, roughness: 1 });
+    const coil: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1]) for (const r of [0.028, 0.052, 0.076]) coil.push(new THREE.TorusGeometry(r, 0.012, 6, 22).rotateY(Math.PI / 2).translate(side * 0.249, 0.08, -0.11));
+    node.add(kit.mesh(join(kit, coil), blanket));
+    const leather = kit.mat(c.accent, { flatShading: false, roughness: 0.6 });
+    const straps: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1]) straps.push(new THREE.TorusGeometry(0.094, 0.0085, 5, 30).scale(1, 1, 2.6).rotateY(Math.PI / 2).translate(side * 0.13, 0.08, -0.11));
+    node.add(kit.mesh(join(kit, straps), leather));
+    const brass = kit.mat(0xc79b4b, { roughness: 0.35, metalness: 0.9 });
+    const buckle = kit.geo(new THREE.TorusGeometry(0.018, 0.004, 5, 4));
+    for (const side of [-1, 1]) {
+      const b = kit.mesh(buckle, brass, side * 0.13, 0.08, -0.207);
+      b.rotation.z = Math.PI / 4;
+      node.add(b);
+    }
+    const billy = new THREE.Group();
+    billy.position.set(0.13, -0.02, -0.12);
+    const tin = kit.mat(0x8b8f92, { flatShading: false, roughness: 0.42, metalness: 0.85, side: THREE.DoubleSide });
+    billy.add(kit.mesh(kit.geo(new THREE.LatheGeometry([[0.0001, -0.16], [0.05, -0.16], [0.054, -0.152], [0.054, -0.07], [0.058, -0.066], [0.054, -0.062]].map(([x, y]) => new THREE.Vector2(x, y)), 22)), tin));
+    const wire = kit.mesh(kit.geo(new THREE.TorusGeometry(0.055, 0.0028, 4, 20, Math.PI)), tin, 0, -0.066, 0);
+    billy.add(wire);
+    node.add(billy);
+    return { node, handNodes: [], animate: ({ time, speed }) => billy.rotation.set(-Math.min(0.5, speed * 0.05), 0, Math.sin(time * 6) * Math.min(0.35, 0.03 + speed * 0.04)) };
+  },
+
+  // The quartered cap of a surf patrol, tied under the chin.
+  patrol: (kit, c) => {
+    const node = new THREE.Group();
+    const cloth = kit.mat(0xffffff, { flatShading: false, roughness: 0.9, vertexColors: true });
+    const cap = kit.geo(new THREE.SphereGeometry(0.168, 32, 14, 0, Math.PI * 2, 0, Math.PI * 0.52).toNonIndexed());
+    const position = cap.getAttribute('position');
+    const colours: number[] = [];
+    const [red, yellow] = [new THREE.Color(c.main), new THREE.Color(c.accent)];
+    for (let i = 0; i < position.count; i += 3) {
+      const a = Math.atan2((position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3, (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3);
+      const of = Math.floor((a + Math.PI) / (Math.PI / 2)) % 2 ? red : yellow;
+      for (let k = 0; k < 3; k++) colours.push(of.r, of.g, of.b);
+    }
+    cap.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+    node.add(kit.mesh(cap, cloth, 0, -0.012, -0.005));
+    const seams: THREE.BufferGeometry[] = [new THREE.TorusGeometry(0.168, 0.006, 5, 36).rotateX(Math.PI / 2)];
+    for (const a of [0, Math.PI / 2]) seams.push(new THREE.TorusGeometry(0.1685, 0.0032, 4, 24, Math.PI).rotateY(a));
+    // The ties, down both cheeks to a bow.
+    for (const side of [-1, 1]) {
+      const way = new THREE.CatmullRomCurve3([new THREE.Vector3(side * 0.167, 0, 0.01), new THREE.Vector3(side * 0.165, -0.12, 0.035), new THREE.Vector3(side * 0.09, -0.24, 0.06), new THREE.Vector3(0, -0.275, 0.065)]);
+      seams.push(new THREE.TubeGeometry(way, 14, 0.0055, 5));
+      seams.push(new THREE.TorusGeometry(0.022, 0.005, 5, 12).scale(1, 0.6, 1).translate(side * 0.026, -0.278, 0.068));
+    }
+    node.add(kit.mesh(join(kit, seams), kit.mat(0xf4efe4, { flatShading: false, roughness: 0.9 }), 0, -0.012, -0.005));
+    return { node, handNodes: [] };
+  },
+
+  aviator: (kit, c) => {
+    const node = new THREE.Group();
+    const gold = kit.mat(c.accent, { flatShading: false, roughness: 0.25, metalness: 1 });
+    const glass = kit.mat(c.main, { flatShading: false, roughness: 0.06, metalness: 0.75, transparent: true, opacity: 0.92, side: THREE.DoubleSide });
+    // A teardrop, wider at the outside corner.
+    const outline = Array.from({ length: 30 }, (_, i) => {
+      const a = (i / 30) * Math.PI * 2;
+      return new THREE.Vector3(Math.cos(a) * 0.066 + Math.max(0, -Math.sin(a)) * 0.012, Math.sin(a) * (Math.sin(a) > 0 ? 0.043 : 0.066), 0);
+    });
+    const parts: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1]) {
+      const at = (v: THREE.Vector3): THREE.Vector3 => new THREE.Vector3(side * (0.085 + v.x), 0.035 + v.y, 0.052 - ((0.085 + v.x) / 0.16) ** 2 * 0.03);
+      const loop = outline.map(at);
+      parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(loop, true), 40, 0.0036, 5, true));
+      const lens = new THREE.ShapeGeometry(new THREE.Shape(loop.map((v) => new THREE.Vector2(v.x, v.y))));
+      bend(lens, (v) => {
+        v.z = 0.05 - (Math.abs(v.x) / 0.16) ** 2 * 0.03;
+      });
+      node.add(kit.mesh(kit.geo(lens), glass));
+      parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(side * 0.155, 0.06, 0.03), new THREE.Vector3(side * 0.18, 0.06, -0.05), new THREE.Vector3(side * 0.178, 0.045, -0.17), new THREE.Vector3(side * 0.172, 0, -0.21)]), 14, 0.0038, 5));
+    }
+    for (const y of [0.044, 0.066]) parts.push(new THREE.CylinderGeometry(0.003, 0.003, 0.06, 5).rotateZ(Math.PI / 2).translate(0, y, 0.054));
+    node.add(kit.mesh(join(kit, parts), gold));
+    return { node, handNodes: [] };
+  },
+
+  // A short board under a strap, nose up, with three fins and a stripe down its deck.
+  surfboard: (kit, c) => {
+    const node = new THREE.Group();
+    const [U, V] = [30, 18];
+    const position: number[] = [];
+    const colour: number[] = [];
+    const index: number[] = [];
+    const [deck, stripe, rail] = [new THREE.Color(c.main), new THREE.Color(c.accent), new THREE.Color(shade(c.accent, -0.12))];
+    const LENGTH = 0.92;
+    for (let i = 0; i <= U; i++) {
+      const t = i / U;
+      const wide = 0.125 * Math.max(0, Math.sin(Math.PI * Math.min(1, 0.06 + t * 0.9) ** 1.15)) ** 0.62 * (1 - 0.15 * t);
+      const thick = 0.02 * Math.min(1, Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, t))) * 2.2);
+      const rocker = 0.05 * t ** 4 + 0.012 * (1 - t) ** 4;
+      for (let k = 0; k <= V; k++) {
+        const a = (k / V) * Math.PI * 2;
+        const x = Math.sin(a) * wide;
+        position.push(x, (t - 0.5) * LENGTH, Math.cos(a) * thick - rocker);
+        const band = Math.abs(x) < 0.012 || i === 20 || i === 21 || i === 23;
+        colour.push(...(band ? stripe : Math.abs(Math.sin(a)) > 0.97 ? rail : deck).toArray());
+        if (i < U && k < V) {
+          const at = i * (V + 1) + k;
+          index.push(at, at + 1, at + V + 2, at, at + V + 2, at + V + 1);
+        }
+      }
+    }
+    const g = kit.geo(new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    const board = new THREE.Group();
+    board.position.set(0, 0.06, -0.09);
+    board.rotation.set(0.1, 0, 0.32);
+    board.add(kit.mesh(g, kit.mat(0xffffff, { flatShading: false, roughness: 0.18, vertexColors: true, side: THREE.DoubleSide })));
+    const fin = kit.geo(new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0.06, 0), new THREE.Vector2(0.035, 0.035), new THREE.Vector2(0.004, 0.07)]), { depth: 0.004, bevelEnabled: false }));
+    const black = kit.mat(0x17191c, { roughness: 0.35 });
+    for (const [x, y] of [[0, -0.42], [-0.05, -0.36], [0.05, -0.36]] as const) {
+      const f = kit.mesh(fin, black, x, y, -0.018);
+      f.rotation.set(0, Math.PI / 2, -Math.PI / 2);
+      board.add(f);
+    }
+    node.add(board);
+    const strap = kit.mesh(kit.geo(new THREE.TorusGeometry(0.115, 0.007, 5, 26).scale(1, 0.32, 3)), kit.mat(0x22262b, { flatShading: false, roughness: 0.9 }), 0, 0.03, -0.09);
+    strap.rotation.set(Math.PI / 2, 0, 0.32);
+    node.add(strap);
+    return { node, handNodes: [] };
+  },
+
+  // Three corners turned up, gold braid along the edge, and a cockade.
+  tricorn: (kit, c) => {
+    const node = new THREE.Group();
+    const felt = kit.mat(c.main, { flatShading: false, roughness: 0.95, side: THREE.DoubleSide });
+    const lift = (a: number): number => (0.5 + 0.5 * Math.cos(a * 3 + Math.PI)) ** 0.8;
+    const edge = (a: number, t: number): THREE.Vector3 => {
+      const up = lift(a);
+      const reach = 0.145 + t * (0.17 - up * 0.125);
+      return new THREE.Vector3(Math.sin(a) * reach, 0.004 + t * (0.02 + up * 0.12) * (0.6 + 0.4 * t), Math.cos(a) * reach);
+    };
+    const [U, V] = [72, 8];
+    const position: number[] = [];
+    const index: number[] = [];
+    for (let i = 0; i <= U; i++) {
+      for (let k = 0; k <= V; k++) {
+        position.push(...edge((i / U) * Math.PI * 2, k / V).toArray());
+        if (i < U && k < V) {
+          const at = i * (V + 1) + k;
+          index.push(at, at + 1, at + V + 2, at, at + V + 2, at + V + 1);
+        }
+      }
+    }
+    const brim = kit.geo(new THREE.BufferGeometry());
+    brim.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    brim.setIndex(index);
+    brim.computeVertexNormals();
+    const crown = kit.geo(new THREE.LatheGeometry([[0.146, 0], [0.14, 0.06], [0.122, 0.1], [0.08, 0.122], [0.0001, 0.128]].map(([x, y]) => new THREE.Vector2(x, y)), 30));
+    node.add(kit.mesh(brim, felt), kit.mesh(crown, felt));
+    const braid = kit.mat(c.accent, { flatShading: false, roughness: 0.4, metalness: 0.7 });
+    const trim: THREE.BufferGeometry[] = [new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 72 }, (_, i) => edge((i / 72) * Math.PI * 2, 1)), true), 144, 0.0052, 5, true)];
+    const rosette = edge(Math.PI / 3, 0.75);
+    for (const [r, z] of [[0.024, 0.006], [0.014, 0.012]] as const) trim.push(new THREE.TorusGeometry(r, 0.005, 5, 14).rotateY(Math.PI / 3).translate(rosette.x + Math.sin(Math.PI / 3) * z, rosette.y, rosette.z + Math.cos(Math.PI / 3) * z));
+    node.add(kit.mesh(join(kit, trim), braid));
+    return { node, handNodes: [] };
+  },
+
+  eyepatch: (kit, c) => {
+    const node = new THREE.Group();
+    const { map, normalMap } = leatherTextures();
+    const patch = kit.geo(new THREE.SphereGeometry(0.056, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1.12, 0.45));
+    node.add(kit.mesh(patch, kit.mat(shade(c.main, 0.05), { flatShading: false, roughness: 0.5, map, normalMap }), 0.082, 0.028, 0.028));
+    const strap = kit.mat(c.accent, { flatShading: false, roughness: 0.7 });
+    const way = new THREE.CatmullRomCurve3([[0.082, 0.075, 0.045], [0.0, 0.105, 0.045], [-0.11, 0.12, -0.02], [-0.168, 0.1, -0.14], [-0.11, 0.05, -0.28], [0, 0.015, -0.32], [0.12, 0, -0.27], [0.182, 0.005, -0.14], [0.155, 0.02, -0.01], [0.12, 0.03, 0.035]].map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    node.add(kit.mesh(kit.geo(new THREE.TubeGeometry(way, 60, 0.0062, 5)), strap));
+    return { node, handNodes: [] };
+  },
+
+  // A rainbow lorikeet that has decided your shoulder is a branch.
+  lorikeet: (kit, c) => {
+    const node = new THREE.Group();
+    const feathers = kit.mat(0xffffff, { flatShading: false, roughness: 0.75, vertexColors: true });
+    const tint = (g: THREE.BufferGeometry, of: (v: THREE.Vector3) => number): THREE.BufferGeometry => {
+      const p = g.getAttribute('position');
+      const v = new THREE.Vector3();
+      const hue = new THREE.Color();
+      g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => hue.set(of(v.fromBufferAttribute(p, i))).toArray()).flat(), 3));
+      return g;
+    };
+    const bird = new THREE.Group();
+    bird.position.set(0.1, 0.225, 0.17);
+    const trunk = tint(new THREE.SphereGeometry(0.06, 20, 14).scale(0.86, 1.35, 0.95), (v) => (v.z > 0.014 ? (v.y > 0.03 ? 0xf0601e : v.y > -0.02 ? 0xe8421a : 0x2446b8) : c.main));
+    const tail = tint(new THREE.ConeGeometry(0.03, 0.17, 9).scale(1, 1, 0.45).rotateX(Math.PI - 0.5).translate(0, -0.125, -0.055), () => shade(c.main, -0.05));
+    bird.add(kit.mesh(join(kit, [trunk, tail]), feathers));
+    const head = new THREE.Group();
+    head.position.set(0, 0.09, 0.012);
+    const skull = tint(new THREE.SphereGeometry(0.043, 18, 12), (v) => (v.y < -0.024 && v.z < 0.02 ? 0xb8d63a : c.accent));
+    head.add(kit.mesh(kit.geo(skull), feathers));
+    const beak = kit.geo(new THREE.ConeGeometry(0.016, 0.042, 10).rotateX(Math.PI / 2 + 0.75).translate(0, -0.012, 0.048));
+    head.add(kit.mesh(beak, kit.mat(0xe23a1c, { flatShading: false, roughness: 0.35 })));
+    const eye = kit.geo(new THREE.SphereGeometry(0.0075, 10, 8));
+    const iris = kit.mat(0x5a0f08, { flatShading: false, roughness: 0.08 });
+    for (const side of [-1, 1]) head.add(kit.mesh(eye, iris, side * 0.034, 0.008, 0.022));
+    bird.add(head);
+    const quill = kit.geo(new THREE.SphereGeometry(0.06, 14, 10).scale(0.22, 1.2, 0.66).translate(0, -0.035, 0));
+    const wings = [-1, 1].map((side) => {
+      const wing = new THREE.Group();
+      wing.position.set(side * 0.05, 0.035, -0.012);
+      wing.add(kit.mesh(quill, kit.mat(shade(c.main, side * 0.015), { flatShading: false, roughness: 0.75 })));
+      bird.add(wing);
+      return wing;
+    });
+    node.add(bird);
+    return {
+      node,
+      handNodes: [],
+      // It looks about, bobs, and beats its wings to stay on when you leave the ground.
+      animate: ({ time, grounded, dt }) => {
+        const glance = Math.sin(time * 0.7) + Math.sin(time * 1.9) * 0.6;
+        head.rotation.y += (Math.round(glance) * 0.75 - head.rotation.y) * Math.min(1, dt * 14);
+        head.rotation.z = Math.sin(time * 1.1) * 0.12;
+        bird.position.y = 0.225 + Math.max(0, Math.sin(time * 2.6)) * 0.006;
+        for (const [i, wing] of wings.entries()) {
+          const open = grounded ? 0.06 : 1.0 + Math.sin(time * 38) * 0.55;
+          wing.rotation.z = (i === 0 ? -1 : 1) * open;
+        }
+      },
+    };
+  },
+
+  // A clear bowl on a metal collar, with a gold visor pushed up, open at the front of the muzzle.
+  dome: (kit, c) => {
+    const node = new THREE.Group();
+    const shell = kit.mat(c.main, { flatShading: false, roughness: 0.32, side: THREE.DoubleSide });
+    const [R, y] = [0.275, -0.115];
+    // The back and crown are hard shell; the face is glass.
+    node.add(kit.mesh(kit.geo(new THREE.SphereGeometry(R, 36, 20, Math.PI * 1.02, Math.PI * 0.96, 0, Math.PI * 0.76)), shell, 0, y, 0.03));
+    const glass = kit.mat(0xbfe3f5, { flatShading: false, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.2, depthWrite: false });
+    node.add(kit.mesh(kit.geo(new THREE.SphereGeometry(R * 1.0, 32, 18, 0, Math.PI, Math.PI * 0.12, Math.PI * 0.4)), glass, 0, y, 0.03));
+    const visor = kit.mat(c.accent, { flatShading: false, roughness: 0.08, metalness: 1, side: THREE.DoubleSide });
+    node.add(kit.mesh(kit.geo(new THREE.SphereGeometry(R * 1.035, 32, 8, Math.PI * 0.08, Math.PI * 0.84, Math.PI * 0.1, Math.PI * 0.17)), visor, 0, y, 0.03));
+    const steel = kit.mat(0xb8bec4, { flatShading: false, roughness: 0.3, metalness: 0.9 });
+    const parts: THREE.BufferGeometry[] = [
+      new THREE.TorusGeometry(R * 1.005, 0.011, 7, 44).translate(0, 0, 0),
+    ];
+    for (const side of [-1, 1]) parts.push(new THREE.CylinderGeometry(0.045, 0.05, 0.03, 20).rotateZ(Math.PI / 2).translate(side * (R + 0.01), 0, 0), new THREE.CylinderGeometry(0.004, 0.004, 0.16, 6).translate(side * (R + 0.018), 0.09, -0.02));
+    node.add(kit.mesh(join(kit, parts), steel, 0, y, 0.03));
+    return { node, handNodes: [] };
+  },
+
+  lifesupport: (kit, c) => {
+    const node = new THREE.Group();
+    const white = kit.mat(c.main, { flatShading: false, roughness: 0.45 });
+    const box = (w: number, h: number, d: number, r: number): THREE.BufferGeometry => {
+      const s = new THREE.Shape();
+      const [x, y] = [w / 2 - r, h / 2 - r];
+      s.absarc(x, y, r, 0, Math.PI / 2).absarc(-x, y, r, Math.PI / 2, Math.PI).absarc(-x, -y, r, Math.PI, Math.PI * 1.5).absarc(x, -y, r, Math.PI * 1.5, Math.PI * 2);
+      return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 5 });
+    };
+    node.add(kit.mesh(join(kit, [box(0.3, 0.4, 0.12, 0.035).translate(0, 0.02, -0.17), box(0.22, 0.12, 0.02, 0.02).translate(0, 0.11, -0.2)]), white));
+    const dark = kit.mat(0x2a2e33, { flatShading: false, roughness: 0.6 });
+    const grille: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 6; i++) grille.push(new THREE.BoxGeometry(0.17, 0.007, 0.012).translate(0, -0.12 + i * 0.018, -0.185));
+    grille.push(box(0.06, 0.035, 0.006, 0.006).translate(-0.06, 0.11, -0.222));
+    node.add(kit.mesh(join(kit, grille), dark));
+    const orange = kit.mat(c.accent, { flatShading: false, roughness: 0.5 });
+    const hoses: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1]) hoses.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(side * 0.1, 0.2, -0.13), new THREE.Vector3(side * 0.15, 0.3, -0.1), new THREE.Vector3(side * 0.19, 0.28, 0.03), new THREE.Vector3(side * 0.17, 0.2, 0.12)]), 26, 0.013, 8));
+    hoses.push(box(0.3, 0.02, 0.004, 0.005).translate(0, -0.03, -0.19));
+    node.add(kit.mesh(join(kit, hoses), orange));
+    const lamp = kit.mat(0x6dff9a, { emissive: 0x39ff7a, emissiveIntensity: 1.2 });
+    node.add(kit.mesh(kit.geo(new THREE.SphereGeometry(0.011, 10, 8)), lamp, 0.05, 0.11, -0.214));
+    return { node, handNodes: [], animate: ({ time }) => void (lamp.emissiveIntensity = 0.5 + 1.1 * (Math.sin(time * 3) > 0 ? 1 : 0)) };
+  },
+
+  // A pressure glove: quilted white, ribbed at the wrist, a coloured locking ring.
+  spacegloves: (kit, c, hands) => {
+    const quilt = kit.mat(c.main, { flatShading: false, roughness: 0.8 });
+    const grip = kit.mat(0x6b7178, { flatShading: false, roughness: 0.9 });
+    const lock = kit.mat(c.accent, { flatShading: false, roughness: 0.35, metalness: 0.5 });
+    const cuff = kit.geo(cuffGeometry(0.8));
+    cuff.computeBoundingBox();
+    const { min, max } = cuff.boundingBox!;
+    const ribs = join(kit, [0.18, 0.5, 0.82].map((t) => new THREE.TorusGeometry((max.x - min.x) * 0.52, 0.0075, 6, 26).translate(0, (min.y + max.y) / 2, min.z + (max.z - min.z) * t)));
+    return {
+      node: new THREE.Group(),
+      handNodes: Array.from({ length: hands }, (_, i) => new THREE.Group().add(kit.mesh(kit.geo(gloveGeometry(i === 0, 0.8)), quilt), kit.mesh(cuff, grip), kit.mesh(ribs, lock))),
+    };
+  },
+
+  clubcap: (kit, c) => {
+    const node = new THREE.Group();
+    const cloth = kit.mat(c.main, { flatShading: false, roughness: 0.85, side: THREE.DoubleSide });
+    const crown = kit.geo(new THREE.SphereGeometry(0.17, 36, 14, 0, Math.PI * 2, 0, Math.PI / 2));
+    bend(crown, (v) => {
+      // Six panels, puffed between their seams.
+      const a = Math.atan2(v.x, v.z);
+      const puff = 1 + 0.018 * Math.abs(Math.sin(a * 3)) * Math.min(1, Math.hypot(v.x, v.z) / 0.1);
+      v.x *= puff;
+      v.z *= puff * 1.06;
+      v.y *= 0.88;
+    });
+    node.add(kit.mesh(crown, cloth, 0, -0.012, 0));
+    const peak = kit.geo(new THREE.CylinderGeometry(0.15, 0.15, 0.008, 30, 1, false, -Math.PI / 2, Math.PI).toNonIndexed());
+    bend(peak, (v) => {
+      v.z = v.z * 0.95 + 0.105;
+      v.y -= ((v.x / 0.15) ** 2) * 0.03 + Math.max(0, v.z - 0.15) * 0.12;
+    });
+    node.add(kit.mesh(peak, cloth, 0, 0.004, 0.03));
+    const gold = kit.mat(c.accent, { flatShading: false, roughness: 0.35, metalness: 0.75 });
+    const badge = new THREE.ExtrudeGeometry(star(0.034, 0.015), { depth: 0.004, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 1 });
+    badge.rotateX(-0.38).translate(0, 0.068, 0.164);
+    const ring = new THREE.TorusGeometry(0.046, 0.0032, 5, 30).rotateX(-0.38).translate(0, 0.068, 0.164);
+    node.add(kit.mesh(join(kit, [badge, ring, new THREE.SphereGeometry(0.011, 10, 6).translate(0, 0.138, 0), new THREE.TorusGeometry(0.171, 0.0042, 5, 40).rotateX(Math.PI / 2).scale(1, 1, 1.06).translate(0, -0.01, 0)]), gold));
+    return { node, handNodes: [] };
+  },
+
+  // Fireflies: each wanders its own way and lights when it likes.
+  fireflies: (kit, c) => {
+    const node = new THREE.Group();
+    const COUNT = 22;
+    const geometry = kit.geo(new THREE.BufferGeometry());
+    const [position, colour] = [new Float32Array(COUNT * 3), new Float32Array(COUNT * 3)];
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colour, 3));
+    const points = new THREE.Points(geometry, softPoints(kit, 0.15));
+    points.frustumCulled = false;
+    node.add(points);
+    const glow = new THREE.Color(c.main);
+    return {
+      node,
+      handNodes: [],
+      animate: ({ time }) => {
+        for (let i = 0; i < COUNT; i++) {
+          const s = i * 2.399;
+          const a = s + time * (0.18 + (i % 5) * 0.05) * (i % 2 ? 1 : -1);
+          const r = 0.42 + 0.2 * Math.sin(time * 0.7 + s * 3);
+          position.set([Math.sin(a) * r + Math.sin(time * 2.1 + s) * 0.05, -0.45 + ((i * 0.618) % 1) * 1.15 + Math.sin(time * 0.9 + s * 2) * 0.13, 0.18 + Math.cos(a) * r], i * 3);
+          const lit = Math.max(0, Math.sin(time * (1.1 + (i % 4) * 0.23) + s * 5)) ** 2.5;
+          colour.set([glow.r * lit, glow.g * lit, glow.b * lit], i * 3);
+        }
+        geometry.getAttribute('position').needsUpdate = true;
+        geometry.getAttribute('color').needsUpdate = true;
+      },
+    };
+  },
+
+  // A comet's tail: a bright thread with dust falling out of it.
+  comet: (kit, c) => {
+    const node = new THREE.Group();
+    const [COUNT, LIFE] = [90, 1.2];
+    const history = new TrailHistory(COUNT / 3, 0.11, LIFE);
+    const geometry = kit.geo(new THREE.BufferGeometry());
+    const [position, colour] = [new Float32Array(COUNT * 3), new Float32Array(COUNT * 3)];
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colour, 3));
+    geometry.setDrawRange(0, 0);
+    const points = new THREE.Points(geometry, softPoints(kit, 0.16));
+    points.frustumCulled = false;
+    node.add(points);
+    const [cool, hot, hue, local] = [new THREE.Color(c.main), new THREE.Color(c.accent), new THREE.Color(), new THREE.Vector3()];
+    return {
+      node,
+      handNodes: [],
+      animate: ({ origin, dt, speed }) => {
+        history.step(origin, dt, speed > 1.2);
+        node.updateWorldMatrix(true, false);
+        for (const [i, point] of history.points.entries()) {
+          const life = point.age / LIFE;
+          toLocal(node, point.position, local);
+          for (let k = 0; k < 3; k++) {
+            const s = point.position.x * 31.7 + point.position.z * 17.3 + k * 2.1;
+            const spread = k === 0 ? 0.015 : 0.05 + life * 0.22;
+            position.set([local.x + Math.sin(s * 7) * spread, local.y + 0.62 + Math.cos(s * 5) * spread - life * life * 0.35 * k, local.z + Math.sin(s * 3) * spread], (i * 3 + k) * 3);
+            hue.copy(hot).lerp(cool, Math.min(1, life * 2.5 + k * 0.2)).multiplyScalar((1 - life) ** 1.6 * (k === 0 ? 1 : 0.55));
+            colour.set([hue.r, hue.g, hue.b], (i * 3 + k) * 3);
+          }
+        }
+        geometry.setDrawRange(0, history.points.length * 3);
+        geometry.getAttribute('position').needsUpdate = true;
+        geometry.getAttribute('color').needsUpdate = true;
+      },
+    };
+  },
+
+  // --- Passes ---
+
+  goldgloves: (kit, c, hands) => {
+    const { map, normalMap } = leatherTextures();
+    const hide = kit.mat(shade(c.main, 0.12), { flatShading: false, roughness: 0.3, metalness: 0.85, map, normalMap });
+    const cuffs = kit.mat(c.accent, { flatShading: false, roughness: 0.5 });
+    const thread = kit.mat(0xf0e2c0, { flatShading: false });
+    const [cuff, lace] = [kit.geo(cuffGeometry()), kit.geo(laceGeometry())];
+    return {
+      node: new THREE.Group(),
+      handNodes: Array.from({ length: hands }, (_, i) => new THREE.Group().add(kit.mesh(kit.geo(gloveGeometry(i === 0)), hide), kit.mesh(cuff, cuffs), kit.mesh(lace, thread))),
+    };
+  },
+
+  // A championship belt slung from shoulder to hip: leather, a great plate, and two smaller.
+  belt: (kit, c) => {
+    const node = new THREE.Group();
+    const { map, normalMap } = leatherTextures();
+    const strap = kit.geo(new THREE.BoxGeometry(0.62, 0.105, 0.012, 24, 1, 1));
+    const curve = (v: THREE.Vector3): void => {
+      v.z -= 0.075 - v.x * v.x * 0.85;
+    };
+    bend(strap, curve);
+    const sash = new THREE.Group();
+    sash.position.set(0, 0.08, 0);
+    sash.rotation.z = -0.72;
+    sash.add(kit.mesh(strap, kit.mat(c.main, { flatShading: false, roughness: 0.45, map, normalMap })));
+    const plate = (r: number, x: number, points: number): THREE.BufferGeometry[] => {
+      const face = new THREE.ExtrudeGeometry(star(r, r * 0.86, points), { depth: 0.006, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.003, bevelSegments: 1 });
+      const parts: THREE.BufferGeometry[] = [face, new THREE.TorusGeometry(r * 0.74, 0.005, 6, 34).translate(0, 0, -0.002), new THREE.ExtrudeGeometry(star(r * 0.55, r * 0.24), { depth: 0.006, bevelEnabled: false }).translate(0, 0, -0.008)];
+      for (let i = 0; i < points; i++) parts.push(new THREE.SphereGeometry(0.0045, 6, 4).translate(Math.sin((i / points) * Math.PI * 2) * r * 0.86, Math.cos((i / points) * Math.PI * 2) * r * 0.86, -0.001));
+      const z = -0.094 + x * x * 0.85;
+      return parts.map((g) => (g.index ? g.toNonIndexed() : g).rotateY(-x * 1.5).translate(x, 0, z));
+    };
+    sash.add(kit.mesh(join(kit, [...plate(0.088, 0, 14), ...plate(0.043, -0.175, 10), ...plate(0.043, 0.175, 10)]), kit.mat(c.accent, { flatShading: true, roughness: 0.25, metalness: 1 })));
+    node.add(sash);
+    return { node, handNodes: [] };
+  },
+
+  // A cloud that follows one kangaroo about and rains on it.
+  raincloud: (kit, c) => {
+    const node = new THREE.Group();
+    const cloud = new THREE.Group();
+    cloud.position.set(0, 1.0, 0.2);
+    const vapour = kit.mat(0xffffff, { flatShading: false, roughness: 1, vertexColors: true });
+    const puffs = [[0, 0, 0, 0.16], [0.15, -0.02, 0.03, 0.12], [-0.16, -0.015, -0.01, 0.13], [0.06, 0.08, -0.05, 0.12], [-0.07, 0.07, 0.05, 0.115], [0.25, -0.045, -0.02, 0.075], [-0.27, -0.04, 0.03, 0.08], [0.02, -0.02, 0.13, 0.1], [0.0, -0.02, -0.13, 0.1]] as const;
+    const body = join(kit, puffs.map(([x, y, z, r]) => new THREE.SphereGeometry(r, 14, 10).scale(1, 0.82, 1).translate(x, y, z)));
+    const position = body.getAttribute('position');
+    const [dark, light] = [new THREE.Color(shade(c.main, -0.32)), new THREE.Color(shade(c.main, 0.12))];
+    const hue = new THREE.Color();
+    body.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: position.count }, (_, i) => hue.copy(dark).lerp(light, THREE.MathUtils.smoothstep(position.getY(i), -0.13, 0.14)).toArray()).flat(), 3));
+    cloud.add(kit.mesh(body, vapour));
+    node.add(cloud);
+    const COUNT = 26;
+    const drop = kit.geo(new THREE.CylinderGeometry(0.0035, 0.006, 0.085, 5));
+    const rain = new THREE.InstancedMesh(drop, kit.basic({ color: c.accent, transparent: true, opacity: 0.8, depthWrite: false }), COUNT);
+    rain.frustumCulled = false;
+    node.add(rain);
+    const at = new THREE.Matrix4();
+    return {
+      node,
+      handNodes: [],
+      animate: ({ time, speed }) => {
+        cloud.position.set(Math.sin(time * 0.6) * 0.04, 1.0 + Math.sin(time * 1.1) * 0.02, 0.2 - Math.min(0.2, speed * 0.02));
+        for (let i = 0; i < COUNT; i++) {
+          const fall = (time * 1.6 + i * 0.618) % 1;
+          const a = i * 2.399;
+          const r = 0.25 * Math.sqrt((i + 0.5) / COUNT);
+          rain.setMatrixAt(i, at.makeTranslation(cloud.position.x + Math.sin(a) * r, 0.88 - fall * 1.35, cloud.position.z + Math.cos(a) * r * 0.75));
+        }
+        rain.instanceMatrix.needsUpdate = true;
+      },
+    };
+  },
+
+  // Rings of ice crystals left on the ground, melting.
+  frostprints: (kit, c) => {
+    const node = new THREE.Group();
+    const [COUNT, LIFE] = [16, 1.8];
+    const history = new TrailHistory(COUNT, 0.42, LIFE);
+    const arms: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const arm = [new THREE.BoxGeometry(0.012, 0.004, 0.17).translate(0, 0, 0.085)];
+      for (const [z, l] of [[0.07, 0.05], [0.115, 0.036]] as const) for (const side of [-1, 1]) arm.push(new THREE.BoxGeometry(0.008, 0.004, l).translate(0, 0, l / 2).rotateY(side * 0.95).translate(0, 0, z));
+      for (const g of arm) arms.push(g.rotateY(a));
+    }
+    const flake = join(kit, arms);
+    const flakes = Array.from({ length: COUNT }, () => {
+      const m = kit.basic({ color: c.main, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+      const mesh = kit.mesh(flake, m);
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      node.add(mesh);
+      return { mesh, m };
+    });
+    const local = new THREE.Vector3();
+    return {
+      node,
+      handNodes: [],
+      animate: ({ origin, dt, speed, grounded }) => {
+        history.step(origin, dt, grounded && speed > 1.2);
+        node.updateWorldMatrix(true, false);
+        for (const [i, { mesh, m }] of flakes.entries()) {
+          const point = history.points[i];
+          mesh.visible = point !== undefined;
+          if (!point) continue;
+          const life = point.age / LIFE;
+          toLocal(node, point.position, local);
+          mesh.position.set(local.x, local.y + 0.02, local.z);
+          mesh.rotation.y = point.position.x * 7 + point.position.z * 3;
+          mesh.scale.setScalar(Math.min(1, life * 9) * 1.5);
+          m.opacity = 0.75 * (1 - life) ** 0.8;
+        }
+      },
+    };
+  },
+
+  confetti: (kit, c) => {
+    const node = new THREE.Group();
+    const COUNT = 46;
+    const paper = kit.mat(0xffffff, { side: THREE.DoubleSide, roughness: 0.6 });
+    const slip = kit.geo(new THREE.PlaneGeometry(0.03, 0.045));
+    const shower = new THREE.InstancedMesh(slip, paper, COUNT);
+    shower.frustumCulled = false;
+    const hues = [c.main, c.accent, 0x3ddc97, 0x3f8cff, 0xb15cff, 0xffffff].map((h) => new THREE.Color(h));
+    for (let i = 0; i < COUNT; i++) shower.setColorAt(i, hues[i % hues.length]!);
+    node.add(shower);
+    const [place, turn, spin, at, one] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Euler(), new THREE.Matrix4(), new THREE.Vector3()];
+    return {
+      node,
+      handNodes: [],
+      // Thrown up in the middle, falling outside, over and over.
+      animate: ({ time }) => {
+        for (let i = 0; i < COUNT; i++) {
+          const t = (time * 0.32 + i * 0.618) % 1;
+          const a = Math.abs(Math.sin(i * 12.9898) * 43758.5) % (Math.PI * 2) + time * 0.15;
+          const r = 0.12 + (0.25 + 0.4 * ((i * 0.37) % 1)) * Math.sqrt(t) + Math.sin(time * 2 + i) * 0.03;
+          place.set(Math.sin(a) * r, 0.55 + 1.0 * t * (1 - t) * 1.6 - t * t * 1.2, 0.18 + Math.cos(a) * r);
+          turn.setFromEuler(spin.set(time * (3 + (i % 5)) + i, time * 2.2 + i * 1.7, i));
+          shower.setMatrixAt(i, at.compose(place, turn, one.setScalar(Math.min(1, t * 8, (1 - t) * 6))));
+        }
+        shower.instanceMatrix.needsUpdate = true;
+      },
+    };
+  },
+
+  petals: (kit, c) => {
+    const node = new THREE.Group();
+    const [COUNT, LIFE] = [36, 1.9];
+    const history = new TrailHistory(COUNT, 0.16, LIFE);
+    const petal = kit.geo(new THREE.SphereGeometry(0.034, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.42).scale(0.72, 0.5, 1));
+    const silk = kit.mat(0xffffff, { flatShading: false, side: THREE.DoubleSide, roughness: 0.7 });
+    const fall = new THREE.InstancedMesh(petal, silk, COUNT);
+    fall.frustumCulled = false;
+    const [pink, pale, hue] = [new THREE.Color(c.main), new THREE.Color(c.accent), new THREE.Color()];
+    for (let i = 0; i < COUNT; i++) fall.setColorAt(i, hue.copy(pink).lerp(pale, (i * 0.37) % 1));
+    node.add(fall);
+    const [place, turn, spin, at, one, local] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Euler(), new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3()];
+    return {
+      node,
+      handNodes: [],
+      animate: ({ origin, dt, speed }) => {
+        history.step(origin, dt, speed > 1.2);
+        node.updateWorldMatrix(true, false);
+        fall.count = history.points.length;
+        for (const [i, point] of history.points.entries()) {
+          const life = point.age / LIFE;
+          const s = point.position.x * 23.1 + point.position.z * 41.7;
+          toLocal(node, point.position, local);
+          const sway = Math.sin(s + life * 7) * 0.16;
+          place.set(local.x + sway, Math.max(local.y + 0.02, local.y + (0.6 + 0.5 * Math.abs(Math.sin(s * 3))) * (1 - life * 1.15)), local.z + Math.cos(s * 1.3 + life * 5) * 0.14);
+          turn.setFromEuler(spin.set(Math.sin(s + life * 9) * 1.1, s, sway * 5));
+          fall.setMatrixAt(i, at.compose(place, turn, one.setScalar(Math.min(1, life * 12, (1 - life) * 5))));
+        }
+        fall.instanceMatrix.needsUpdate = true;
+      },
+    };
+  },
+
+  // One curved bar across both eyes, lit from inside.
+  visor: (kit, c) => {
+    const node = new THREE.Group();
+    const bar = kit.geo(new THREE.CylinderGeometry(0.19, 0.185, 0.07, 40, 1, true, -1.05, 2.1));
+    const glass = kit.mat(0x0c1016, { flatShading: false, roughness: 0.05, metalness: 0.6, side: THREE.DoubleSide, emissive: c.main, emissiveIntensity: 0.18 });
+    node.add(kit.mesh(bar, glass, 0, 0.035, -0.115));
+    const tube = (y: number, r: number): THREE.BufferGeometry => new THREE.TorusGeometry(r, 0.0052, 6, 40, 2.1).rotateZ(Math.PI / 2 - 1.05).rotateX(Math.PI / 2).translate(0, y, -0.115);
+    const top = kit.mat(c.main, { flatShading: false, emissive: c.main, emissiveIntensity: 1.6 });
+    const low = kit.mat(c.accent, { flatShading: false, emissive: c.accent, emissiveIntensity: 1.6 });
+    node.add(kit.mesh(kit.geo(tube(0.071, 0.191)), top), kit.mesh(kit.geo(tube(-0.001, 0.186)), low));
+    const strap = kit.mesh(kit.geo(new THREE.CylinderGeometry(0.182, 0.182, 0.028, 30, 1, true, 1.05, Math.PI * 2 - 2.1)), kit.mat(0x15181d, { flatShading: false, side: THREE.DoubleSide }), 0, 0.035, -0.115);
+    strap.scale.z = 1.12;
+    node.add(strap);
+    return { node, handNodes: [], animate: ({ time }) => void (low.emissiveIntensity = 1.3 + Math.sin(time * 2.4) * 0.5) };
+  },
+
+  scuba: (kit, c) => {
+    const node = new THREE.Group();
+    const profile = [[0.0001, -0.24], [0.05, -0.235], [0.074, -0.205], [0.076, 0.13], [0.06, 0.175], [0.024, 0.2], [0.022, 0.215]].map(([x, y]) => new THREE.Vector2(x, y));
+    node.add(kit.mesh(kit.geo(new THREE.LatheGeometry(profile, 30)), kit.mat(c.main, { flatShading: false, roughness: 0.28, metalness: 0.3 }), 0, 0.03, -0.12));
+    const black = kit.mat(c.accent, { flatShading: false, roughness: 0.7 });
+    const parts: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(0.08, 0.082, 0.05, 28).translate(0, -0.2, -0.12), new THREE.BoxGeometry(0.2, 0.3, 0.025, 1, 1, 1).translate(0, 0.02, -0.035)];
+    for (const y of [-0.06, 0.09]) parts.push(new THREE.TorusGeometry(0.079, 0.009, 6, 32).rotateX(Math.PI / 2).scale(1, 2, 1).translate(0, y, -0.12));
+    parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.03, 0.27, -0.12], [0.12, 0.32, -0.1], [0.2, 0.26, 0.02], [0.17, 0.2, 0.14]].map(([x, y, z]) => new THREE.Vector3(x, y, z))), 26, 0.0095, 8));
+    node.add(kit.mesh(join(kit, parts), black));
+    const steel: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(0.02, 0.02, 0.05, 14).translate(0, 0.265, -0.12), new THREE.CylinderGeometry(0.016, 0.016, 0.08, 12).rotateZ(Math.PI / 2).translate(0, 0.275, -0.12), new THREE.TorusGeometry(0.018, 0.006, 6, 14).rotateY(Math.PI / 2).translate(-0.05, 0.275, -0.12)];
+    node.add(kit.mesh(join(kit, steel), kit.mat(0xb9bec3, { flatShading: false, roughness: 0.25, metalness: 1 })));
+    return { node, handNodes: [] };
+  },
+
+  bubbles: (kit, c) => {
+    const node = new THREE.Group();
+    const COUNT = 20;
+    const skin = kit.mat(c.main, { flatShading: false, roughness: 0.02, metalness: 0.2, transparent: true, opacity: 0.38, depthWrite: false });
+    const swarm = new THREE.InstancedMesh(kit.geo(new THREE.SphereGeometry(0.05, 14, 10)), skin, COUNT);
+    const glint = new THREE.InstancedMesh(kit.geo(new THREE.SphereGeometry(0.009, 6, 5).translate(-0.02, 0.026, 0.03)), kit.basic({ color: c.accent }), COUNT);
+    swarm.frustumCulled = glint.frustumCulled = false;
+    node.add(swarm, glint);
+    const at = new THREE.Matrix4();
+    const size = new THREE.Vector3();
+    const place = new THREE.Vector3();
+    const still = new THREE.Quaternion();
+    return {
+      node,
+      handNodes: [],
+      animate: ({ time }) => {
+        for (let i = 0; i < COUNT; i++) {
+          const t = (time * (0.2 + (i % 4) * 0.035) + i * 0.618) % 1;
+          const a = i * 2.399;
+          const r = 0.34 + 0.16 * ((i * 0.37) % 1);
+          place.set(Math.sin(a) * r + Math.sin(time * 2.6 + i) * 0.035, -0.6 + t * 1.6, 0.18 + Math.cos(a) * r + Math.cos(time * 2.1 + i * 2) * 0.035);
+          const s = (0.4 + ((i * 0.73) % 1)) * Math.min(1, t * 7) * (t > 0.96 ? 0 : 1);
+          const wobble = 1 + Math.sin(time * 9 + i * 3) * 0.05;
+          at.compose(place, still, size.set(s * wobble, s / wobble, s * wobble));
+          swarm.setMatrixAt(i, at);
+          glint.setMatrixAt(i, at);
+        }
+        swarm.instanceMatrix.needsUpdate = glint.instanceMatrix.needsUpdate = true;
       },
     };
   },
