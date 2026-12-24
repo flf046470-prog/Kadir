@@ -111,8 +111,10 @@ export interface BoxCollider extends ColliderBase {
    * player sees never stands outside what they collide with and its top is the box's top.
    *
    * `mover` is moved every tick (`LevelDef.movers`), so nothing static may draw it.
+   *
+   * `thing` is something somebody left there (`LevelDef.things`), drawn as its scan (`render/Things.ts`).
    */
-  drawAs?: 'log' | 'cliff' | 'branch' | 'cage' | 'serac' | 'mover';
+  drawAs?: 'log' | 'cliff' | 'branch' | 'cage' | 'serac' | 'mover' | 'thing';
 }
 
 export interface SphereCollider extends ColliderBase {
@@ -133,8 +135,10 @@ export interface CylinderCollider extends ColliderBase {
    * post or a windmill's leg is wood too and is not marked. Physics never reads it.
    *
    * `mound`: a termite mound (`LevelBuilder.mound`), drawn inside the cylinder (`render/Plants.ts`).
+   *
+   * `thing`: a drum, a barrel or a bucket somebody left there (`LevelDef.things`).
    */
-  drawAs?: 'trunk' | 'mound';
+  drawAs?: 'trunk' | 'mound' | 'thing';
 }
 
 /**

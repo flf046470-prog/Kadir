@@ -6,6 +6,8 @@ import { SurfaceFlags, makeRaycastResult, makeSurfaceQueryResult } from '../phys
 import { PhysicsWorld } from '../physics/world.js';
 import { colliderAabb, colliderBottom, colliderReach, colliderTop, makeAabb } from '../physics/geometry.js';
 import { heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '../physics/heightfield.js';
+import { THINGS } from './things.js';
+import type { ThingDef, ThingKind } from './things.js';
 import type { ArenaDef, BoardDef, BodyKind, CrossingDef, MoverDef, BodySpawn, CheckpointDef, GripDef, GripKind, LevelDef, PoolDef, PropInstance, PropKind, SecretDef, SpawnPoint, VineDef, ZoneDef } from './level.js';
 
 /** A boomerang is a climb, not a hop: its top at least this far over the ground beside it… */
@@ -226,6 +228,7 @@ export class LevelBuilder {
   readonly secrets: SecretDef[] = [];
   readonly pools: PoolDef[] = [];
   readonly vines: VineDef[] = [];
+  readonly things: ThingDef[] = [];
   private nextId = 0;
   /** Raycasts against what is built so far, rebuilt when something is added. */
   private probe: { world: PhysicsWorld; count: number } | null = null;
@@ -596,6 +599,26 @@ export class LevelBuilder {
 
   zone(name: string, center: Vec3, radius: number, ambience: ZoneDef['ambience'], darkness = 0): void {
     this.zones.push({ name, center, radius, ambience, darkness });
+  }
+
+  /**
+   * Something somebody left here (`world/things.ts`), standing on whatever is under it, the last one
+   * placed included: `y` is about where that is. Plants growing where it stands give way to it. Call it
+   * once the ground is final.
+   */
+  thing(kind: ThingKind, x: number, y: number, z: number, yaw = 0, zone?: string): void {
+    const { half, solid, surface } = THINGS[kind];
+    const hit = this.probeWorld().raycast(makeRaycastResult(), vec3(x, y + 0.6, z), vec3(0, -1, 0), 1.6);
+    if (!hit.hit) throw new Error(`${this.colliders.length} solids and none under a ${kind} at ${x}, ${y}, ${z}`);
+    const position = vec3(x, hit.point.y + half.y, z);
+    const made = solid === 'box' ? this.box(position, half, surface, yaw, zone) : solid === 'cylinder' ? this.cylinder(position, half.x, half.y, surface, zone) : null;
+    if (made && (made.kind === 'box' || made.kind === 'cylinder')) made.drawAs = 'thing';
+    this.things.push({ kind, position, yaw });
+    const plant = new Set<PropKind>(['bush', 'flower', 'mushroom']);
+    for (let i = this.props.length - 1; i >= 0; i--) {
+      const p = this.props[i]!;
+      if (plant.has(p.kind) && Math.hypot(p.position.x - x, p.position.z - z) < 0.6 && Math.abs(p.position.y - hit.point.y) < 0.5) this.props.splice(i, 1);
+    }
   }
 
   /** Declare the way out of a zone you can be down in: its foot, then its top. See `ZoneDef.exits`. */
@@ -1296,6 +1319,7 @@ export class LevelBuilder {
       ...(this.pools.length > 0 ? { // The crocodile's is a set for one mode: the map's own water is first.
         pools: [...this.pools].sort((a, b) => Number(this.crossings.some((c) => c.pool === a)) - Number(this.crossings.some((c) => c.pool === b))) } : {}),
       ...(this.vines.length > 0 ? { vines: this.vines } : {}),
+      ...(this.things.length > 0 ? { things: this.things } : {}),
     };
   }
 }

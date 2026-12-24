@@ -4,6 +4,7 @@ import { fractalNoise2 } from '../math/noise.js';
 import { LOG_HALF_LENGTH, LOG_RADIUS, LevelBuilder } from './builder.js';
 import { registerLevel } from './registry.js';
 import { heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '../physics/heightfield.js';
+import type { ThingKind } from './things.js';
 import type { BoxCollider, HeightfieldCollider } from '../physics/types.js';
 import type { LevelDef, PropKind } from './level.js';
 
@@ -73,6 +74,8 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
   b.raft(46, 23.4, -0.15, 7.6, Math.PI / 2, 18, 'jungle');
   b.ropeBridge(vec3(77.6, 22.35, 24), vec3(92.4, 24.75, 29.2), 0.6, 'canyon');
 
+  buildLeftBehind(b);
+
   return b.build({
     id: 'jungle-world',
     name: 'Jungle World',
@@ -93,7 +96,8 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
     // 12: vines to swing on, over the river and between tree-village platforms, and their four trees.
     // 14: diving boards over the pool, and an eleventh door (Cannonball).
     // 15: a raft on the pool and a rope bridge across the canyon.
-    version: 17,
+    // 18: barrels, crates and lanterns left by the cage, on the docks and on two platforms.
+    version: 18,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every
@@ -626,3 +630,32 @@ registerLevel({
   description: 'Climb the trees, hop the branches, bounce the mushrooms. The map the game teaches you on.',
   build: buildJungleWorld,
 });
+
+/** What the people who built the platforms left lying about: against walls and in corners, in nobody's way. */
+function buildLeftBehind(b: LevelBuilder): void {
+  // Stacked against the fight floor, on the side the lobby looks at.
+  b.thing('barrel', -10.38, 0, -21.6, 0.4, 'jungle');
+  b.thing('barrel', -10.36, 0, -20.78, 2.1, 'jungle');
+  b.thing('bucket', -9.92, 0, -21.2, 0.9, 'jungle');
+  b.thing('crate', -10.52, 0, -19.9, Math.PI / 2 + 0.04, 'jungle');
+  b.thing('lantern', -10.5, 0.35, -19.75, 0.5, 'jungle');
+  b.thing('tub', -10.42, 0, -19.05, 1.3, 'jungle');
+  // On the far dock of the crossing, in the corners. The near one is where sixteen players start.
+  b.thing('crate', -16.35, 1.75, -28.83, 0.05, 'jungle');
+  b.thing('lantern', -16.5, 2.1, -28.83, 1.1, 'jungle');
+  b.thing('bucket', -15.7, 1.75, -28.8, 2, 'jungle');
+  b.thing('barrel', -7.65, 1.75, -28.95, 1, 'jungle');
+  b.thing('tub', -8.45, 1.75, -28.88, 0, 'jungle');
+  // Two platforms somebody slept on.
+  corner(b, vec3(-23.1, 12.22, -4.4), 2.69, [['crate', -1.95, -2.1, 0], ['axe', -1.95, -2.1, 0.5], ['lantern', -1.3, -2.2, 0.8]]);
+  corner(b, vec3(-17.5, 14.42, 20), 0.9, [['barrel', -2, -2, 0], ['bucket', -1.35, -2.2, 0.7]]);
+}
+
+/** Things on a platform turned by `yaw`, placed in its own directions. */
+function corner(b: LevelBuilder, deck: { x: number; y: number; z: number }, yaw: number, things: readonly (readonly [ThingKind, number, number, number])[]): void {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  for (const [kind, x, z, turn] of things) {
+    b.thing(kind, deck.x + x * c + z * s, kind === 'axe' ? deck.y + 0.35 : deck.y, deck.z - x * s + z * c, yaw + turn, 'jungle');
+  }
+}

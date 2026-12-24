@@ -11,11 +11,11 @@ import { boulderMaterial, boulderMeshes, boulderPlace, boulderShapes, isBoulder 
 import { cliffCrest, cliffGeometry } from './Cliffs.js';
 import { buildCreepers } from './Creepers.js';
 import { rockFaceMaterial } from './rockFace.js';
-import { buildCageDressing, buildCageFence } from './Cage.js';
+import { buildCageDressing, buildCageFence, isCagePost } from './Cage.js';
 import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
 import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
 import type { PlantKind } from './Plants.js';
-import { isTimber, timberGeometry, timberMaterial } from './Timber.js';
+import { isTimber, isTimberPost, timberGeometry, timberMaterial } from './Timber.js';
 import { HOLLOW_ATTRIBUTE } from './ice.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
 import { layGround } from './ground.js';
@@ -25,6 +25,7 @@ import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
 import { packStill } from './pack.js';
 import { loadScan } from './scan.js';
+import { thingMaterial, thingMeshes } from './Things.js';
 import type { FarShape, Pack } from './pack.js';
 import { plantUndergrowth } from './Undergrowth.js';
 
@@ -131,6 +132,7 @@ export class LevelRenderer {
   /** Instanced meshes built from procedural geometry, replaced if authored models arrive. */
   private proceduralProps: THREE.InstancedMesh[] = [];
   /** Rock sphere colliders drawn as smooth balls until the rock models arrive. */
+  private things: THREE.InstancedMesh[] = [];
   private rockSpheres: { mesh: THREE.InstancedMesh; boulders: { collider: SphereCollider; seed: number }[] }[] = [];
   /** Fallen logs (`BoxCollider.drawAs`), drawn as plain wooden cylinders until the log model arrives. */
   private logs: { mesh: THREE.InstancedMesh; colliders: BoxCollider[] } | null = null;
@@ -156,8 +158,9 @@ export class LevelRenderer {
     this.buildColliders();
     this.buildProps();
     this.buildCheckpoints();
+    this.buildThings();
     this.disposables.push(...plantUndergrowth(this.group, this.level, this.profile));
-    if (this.assets) this.arriving = Promise.all([this.upgradeProps(this.assets), this.upgradeRockSpheres(this.assets), this.upgradeLogs(this.assets), this.upgradeSeracs(this.assets)]);
+    if (this.assets) this.arriving = Promise.all([this.upgradeProps(this.assets), this.upgradeRockSpheres(this.assets), this.upgradeLogs(this.assets), this.upgradeSeracs(this.assets), this.upgradeThings(this.assets)]);
   }
 
   private arriving: Promise<unknown> = Promise.resolve();
@@ -437,6 +440,7 @@ export class LevelRenderer {
     const fence: BoxCollider[] = [];
     const seracs: BoxCollider[] = [];
     const timber: BoxCollider[] = [];
+    const posts: CylinderCollider[] = [];
     const cliffs = new Map<SurfaceMaterial, BoxCollider[]>();
     const bedrock = new Map<SurfaceMaterial, BoxCollider[]>();
     this.level.colliders.forEach((collider, index) => {
@@ -489,6 +493,13 @@ export class LevelRenderer {
       }
       // Widened again: the pads and mounds above are taken for every cylinder there is by the checker.
       const column = collider as Collider;
+      if ((column.kind === 'box' || column.kind === 'cylinder') && column.drawAs === 'thing') return;
+      // A cage's posts are drawn with their padding and rails (`buildCageDressing`).
+      if (column.kind === 'cylinder' && isCagePost(this.level, column)) return;
+      if (isTimberPost(column)) {
+        posts.push(column);
+        return;
+      }
       if (isRockColumn(column)) {
         columns.push(column);
         if (!bedrock.has(column.surface.material)) bedrock.set(column.surface.material, []);
@@ -548,19 +559,19 @@ export class LevelRenderer {
     if (logs.length > 0) this.buildLogs(logs);
     if (seracs.length > 0) this.buildSeracs(seracs);
     if (pads.length > 0) this.buildPads(pads);
-    if (timber.length > 0) this.buildTimber(timber);
+    if (timber.length > 0 || posts.length > 0) this.buildTimber(timber, posts);
     if (mounds.length > 0) this.buildMounds(mounds);
     const faces = [...cliffs.values()].map((walls) => ({ walls, rock: this.buildCliffs(walls) }));
     if (trees) this.buildTrees(faces);
     for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material));
     if (fence.length > 0) {
       const cage = buildCageFence(fence, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
-      this.group.add(cage.fence, cage.rails);
-      this.instanced.push(cage.fence, cage.rails);
+      this.group.add(cage.fence);
+      this.instanced.push(cage.fence);
       this.cageDisposers.push(cage.dispose);
       for (const arena of this.level.arenas ?? []) {
-        const dressing = buildCageDressing(arena, this.profile.shadows);
-        this.group.add(dressing.floor, dressing.pads);
+        const dressing = buildCageDressing(arena, this.profile.shadows, surfaceQualityFor(this.profile).normalMap);
+        this.group.add(dressing.floor, dressing.frame);
         this.cageDisposers.push(dressing.dispose);
       }
     }
@@ -842,6 +853,39 @@ export class LevelRenderer {
     this.rockSpheres = [];
   }
 
+  /** What people left about, plain until its scans are here. See `Things.ts`. */
+  private buildThings(): void {
+    const material = new THREE.MeshStandardMaterial({ color: 0x5b4330, roughness: 0.9 });
+    this.disposables.push(material);
+    this.showThings(thingMeshes(this.level, material, null));
+  }
+
+  private showThings(meshes: THREE.InstancedMesh[]): void {
+    for (const mesh of meshes) {
+      mesh.castShadow = this.profile.shadows;
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
+    this.things = meshes;
+  }
+
+  private async upgradeThings(assets: AssetLibrary): Promise<void> {
+    const quality = surfaceQualityFor(this.profile);
+    if (this.things.length === 0 || !quality.textures) return;
+    const [shapes, material] = await Promise.all([assets.loadMeshes('/models/props/things.glb'), thingMaterial(quality.normalMap)]);
+    if (shapes.size === 0 || !material || this.disposed) {
+      material?.dispose();
+      return;
+    }
+    this.disposables.push(material);
+    for (const old of this.things) {
+      old.removeFromParent();
+      old.geometry.dispose();
+      old.dispose();
+    }
+    this.showThings(thingMeshes(this.level, material, shapes));
+  }
+
   /** Decorative props: instanced, budgeted by quality tier, sorted so nearby ones survive culling. */
   private buildProps(): void {
     const byKind = this.propsByKind();
@@ -896,8 +940,8 @@ export class LevelRenderer {
   }
 
   /** Everything sawn and nailed, as one mesh of boards. See `Timber.ts`. */
-  private buildTimber(boxes: readonly BoxCollider[]): void {
-    const geometry = timberGeometry(boxes, this.level.seed);
+  private buildTimber(boxes: readonly BoxCollider[], posts: readonly CylinderCollider[]): void {
+    const geometry = timberGeometry(boxes, this.level.seed, posts);
     const quality = surfaceQualityFor(this.profile);
     // The lowest tier has no textures: the mean of the grain's own colour instead.
     const wood = quality.textures ? timberMaterial(this.level.id, quality.normalMap) : null;

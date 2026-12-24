@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { CAGE_APRON, CAGE_FLOOR } from '@kc/core';
-import type { ArenaDef, BoxCollider } from '@kc/core';
+import type { ArenaDef, BoxCollider, CylinderCollider, LevelDef } from '@kc/core';
 
 import { fbm, heightToNormal } from './noise.js';
+import { loadScan } from './scan.js';
 
 /** The chain-link's diamond, in metres across, and the wire's share of it. */
-export const CHAIN_LINK_CELL = 0.22;
-const WIRE = 0.16;
+export const CHAIN_LINK_CELL = 0.15;
+const WIRE = 0.115;
 const TEXTURE_SIZE = 128;
 
 /**
@@ -76,17 +77,15 @@ function tiling(data: Uint8Array, size: number): THREE.DataTexture {
 export interface CageMeshes {
   /** The chain-link, one instance per fence panel. */
   fence: THREE.InstancedMesh;
-  /** A padded tube along the top of each panel and a thinner one along its foot. */
-  rails: THREE.InstancedMesh;
   dispose(): void;
 }
 
 /**
  * A fight cage's fence (`LevelBuilder.cage`, `drawAs: 'cage'`), drawn as chain-link you can see the
- * fight through, with a padded top rail and a bar at the foot so the octagon reads at a distance.
+ * fight through. The posts and rails it hangs on are `buildCageDressing`'s.
  *
  * Each panel is a plane through the middle of its box, placed by the same `matrixOf` the solid
- * boxes use, so the wire a player sees is where the fence stops them. Two draw calls for the whole
+ * boxes use, so the wire a player sees is where the fence stops them. One draw call for the whole
  * cage. The chain-link casts no shadow: a shadow pass alpha-tests nothing, so it would cast a solid
  * octagon of shade over the floor.
  *
@@ -112,8 +111,10 @@ export function buildCageFence(panels: BoxCollider[], matrixOf: (collider: BoxCo
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    metalness: 0.7,
-    roughness: 0.42,
+    // Zinc that has stood outdoors: it takes the light of the sky and gives back half of it.
+    color: 0x9a9da0,
+    metalness: 0.55,
+    roughness: 0.62,
   });
   fenceMaterial.forceSinglePass = true;
   const fence = new THREE.InstancedMesh(plane, fenceMaterial, panels.length);
@@ -128,40 +129,19 @@ export function buildCageFence(panels: BoxCollider[], matrixOf: (collider: BoxCo
   fence.position.copy(middle);
   const toLocal = new THREE.Matrix4().makeTranslation(-middle.x, -middle.y, -middle.z);
 
-  // A tube along X, a unit long and a unit across, so a box-shaped matrix lays it along a panel.
-  const bar = new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1).rotateZ(Math.PI / 2);
-  const railMaterial = new THREE.MeshStandardMaterial({ color: 0x1d1f24, metalness: 0.2, roughness: 0.65 });
-  const rails = new THREE.InstancedMesh(bar, railMaterial, panels.length * 2);
-  rails.userData.kind = 'cage-rail';
-  rails.castShadow = shadows;
-  rails.receiveShadow = shadows;
-
   const matrix = new THREE.Matrix4();
   panels.forEach((panel, i) => {
     fence.setMatrixAt(i, matrixOf(panel, matrix).premultiply(toLocal));
-    const top = panel.center.y + panel.half.y;
-    const bottom = panel.center.y - panel.half.y;
-    const rail = (y: number, size: number): BoxCollider => ({
-      ...panel,
-      center: { x: panel.center.x, y, z: panel.center.z },
-      half: { x: panel.half.x + 0.04, y: size / 2, z: size / 2 },
-    });
-    rails.setMatrixAt(i * 2, matrixOf(rail(top - 0.06, 0.2), matrix));
-    rails.setMatrixAt(i * 2 + 1, matrixOf(rail(bottom + 0.05, 0.1), matrix));
   });
   fence.instanceMatrix.needsUpdate = true;
-  rails.instanceMatrix.needsUpdate = true;
 
   return {
     fence,
-    rails,
     dispose() {
       plane.dispose();
-      bar.dispose();
       texture.dispose();
       normals.dispose();
       fenceMaterial.dispose();
-      railMaterial.dispose();
     },
   };
 }
@@ -237,62 +217,210 @@ function paw(x: number, z: number): boolean {
 
 export interface CageDressing {
   floor: THREE.Mesh;
-  pads: THREE.InstancedMesh;
+  /** Posts, their padding and the rails, in one mesh. */
+  frame: THREE.Mesh;
   dispose(): void;
 }
 
+/** The strips down `cage-frame`, foot of the picture first (`tools/cage/pack.py`): what a thing is covered in. */
+const STRIP = { red: 0, blue: 1, black: 2, rail: 3, zinc: 4 } as const;
+const STRIP_COLOR = [RED, BLUE, BLACK, BLACK, 0x9aa0a6];
+const STRIP_WIDTH = 192 / 1024;
+/** Where the padding is sewn across, as shares of a strip's length. Between them it is stuffed. */
+const SEAMS = [0, 0.02, 0.258, 0.503, 0.745, 0.98, 1];
+
 /**
- * What a cage wears over the boards and posts that stop you: the canvas with its skirt, and padding
- * on the posts, a red and a blue corner among the black. Two draw calls. Nothing here is solid; the
- * pads stand 6 cm proud of their posts, as padding does.
+ * How far padding stands out at `t` along a strip, 1 at its fullest: drawn in at each seam, and
+ * fuller towards the foot of every length, where the stuffing has slid.
  */
-export function buildCageDressing(arena: ArenaDef, shadows: boolean): CageDressing {
+export function stuffing(t: number): number {
+  for (let i = 1; i < SEAMS.length; i++) {
+    const from = SEAMS[i - 1]!;
+    const to = SEAMS[i]!;
+    if (t > to) continue;
+    const along = Math.max(0, (t - from) / (to - from));
+    return Math.sin(Math.PI * Math.pow(along, 0.75)) ** 0.5;
+  }
+  return 0;
+}
+
+/** Tubes in one geometry, each wearing one strip of the frame's picture. */
+class Tubes {
+  readonly positions: number[] = [];
+  readonly normals: number[] = [];
+  readonly uvs: number[] = [];
+  readonly colors: number[] = [];
+  readonly index: number[] = [];
+
+  /** `at(t, angle)` is a point of the skin, `t` along it and `angle` round it; `rows` are the values of `t`. */
+  add(strip: number, rows: readonly number[], sides: number, at: (t: number, angle: number, out: THREE.Vector3) => THREE.Vector3): void {
+    const first = this.positions.length / 3;
+    const color = new THREE.Color(STRIP_COLOR[strip]);
+    const p = new THREE.Vector3();
+    const along = new THREE.Vector3();
+    const round = new THREE.Vector3();
+    const q = new THREE.Vector3();
+    for (const t of rows) {
+      for (let i = 0; i <= sides; i++) {
+        const angle = (i / sides) * Math.PI * 2;
+        at(t, angle, p);
+        along.copy(at(Math.min(1, t + 0.004), angle, q)).sub(at(Math.max(0, t - 0.004), angle, round));
+        round.copy(at(t, angle + 0.01, q)).sub(at(t, angle - 0.01, new THREE.Vector3()));
+        const n = round.cross(along).normalize();
+        this.positions.push(p.x, p.y, p.z);
+        this.normals.push(n.x, n.y, n.z);
+        this.uvs.push((strip + 0.015 + (i / sides) * 0.97) * STRIP_WIDTH, t);
+        this.colors.push(color.r, color.g, color.b);
+      }
+    }
+    for (let r = 1; r < rows.length; r++) {
+      for (let i = 0; i < sides; i++) {
+        const a = first + (r - 1) * (sides + 1) + i;
+        const b = a + sides + 1;
+        this.index.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+    }
+  }
+
+  build(): THREE.BufferGeometry {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+    geometry.setIndex(this.index);
+    return geometry;
+  }
+}
+
+/** Rows for padding: both sides of every seam, and enough between to round it. */
+const PAD_ROWS = SEAMS.flatMap((s, i) => (i === 0 || SEAMS[i]! - SEAMS[i - 1]! < 0.05 ? [s] : [0.06, 0.2, 0.45, 0.75, 0.94, 1].map((k) => SEAMS[i - 1]! + (s - SEAMS[i - 1]!) * k)));
+
+/** A post that stops you is this thick (`LevelBuilder.cage`). */
+const POST = 0.09;
+
+/** One of the posts a cage hangs on, which are drawn with their padding. */
+export const isCagePost = (level: LevelDef, c: CylinderCollider): boolean =>
+  c.radius <= POST && (level.arenas ?? []).some((a) => Math.abs(Math.hypot(c.center.x - a.center.x, c.center.z - a.center.z) - a.radius / Math.cos(Math.PI / 8)) < 0.01);
+
+/** The cage's posts, pads and rails, in the level's own space. */
+export function cageFrameGeometry(arena: ArenaDef): THREE.BufferGeometry {
+  const { x, y, z } = arena.center;
+  const tubes = new Tubes();
+  const reach = arena.radius / Math.cos(Math.PI / 8);
+  const side = arena.radius * Math.tan(Math.PI / 8);
+  const height = arena.fenceHeight - 0.1;
+  for (let i = 0; i < 8; i++) {
+    const corner = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const px = x + Math.sin(corner) * reach;
+    const pz = z + Math.cos(corner) * reach;
+    const dz = Math.cos(corner) * reach;
+    const strip = dz > arena.radius * 0.7 ? STRIP.blue : dz < -arena.radius * 0.7 ? STRIP.red : STRIP.black;
+    // The bare pipe, up to the height that stops you, with a cap on it.
+    tubes.add(STRIP.zinc, [0, 0.01, 0.955, 0.956, 0.985, 1], 10, (t, a, out) => {
+      const r = t > 0.999 || t < 0.001 ? 0.002 : t > 0.99 ? POST * 0.8 : t > 0.955 ? POST * 1.12 : POST;
+      return out.set(px + Math.sin(a) * r, y + t * (arena.fenceHeight + 0.2), pz + Math.cos(a) * r);
+    });
+    // Its padding, laced up the outside, no two hanging alike.
+    const lean = Math.sin(i * 2.4) * 0.012;
+    tubes.add(strip, PAD_ROWS, 12, (t, a, out) => {
+      const full = stuffing(t);
+      const r = POST + (POST_PAD - POST) * (0.45 + 0.55 * full) * (1 - 0.1 * (1 + Math.cos(a)) * 0.5) - (t < 0.001 || t > 0.999 ? 0.02 : 0);
+      // The lacing is at the middle of the strip, so half a turn from where the angle starts.
+      const turn = corner + Math.PI + a;
+      return out.set(px + Math.sin(turn) * r + lean * t, y + 0.05 + t * height, pz + Math.cos(turn) * r);
+    });
+
+    // Along the panel that starts at this corner's right.
+    const facing = (i / 8) * Math.PI * 2;
+    const cx = x + Math.sin(facing) * arena.radius;
+    const cz = z + Math.cos(facing) * arena.radius;
+    const rail = (at: number, radius: (t: number) => number, sag: number) => (t: number, a: number, out: THREE.Vector3) => {
+      const l = (t * 2 - 1) * (side + 0.04);
+      const r = radius(t);
+      const outward = Math.sin(a) * r;
+      return out.set(cx + Math.cos(facing) * l + Math.sin(facing) * outward, y + at - sag * Math.sin(Math.PI * t) - Math.cos(a) * r, cz - Math.sin(facing) * l + Math.cos(facing) * outward);
+    };
+    tubes.add(STRIP.rail, [0, 0.1, 0.25, 0.4, 0.49, 0.5, 0.51, 0.6, 0.75, 0.9, 1], 10, rail(arena.fenceHeight - 0.06, (t) => 0.082 + 0.018 * Math.sqrt(Math.abs(Math.sin(Math.PI * 2 * t))), 0.02));
+    tubes.add(STRIP.zinc, [0, 1], 8, rail(0.05, () => 0.045, 0));
+  }
+  return tubes.build();
+}
+
+/**
+ * What a cage wears over the boards and posts that stop you: the canvas with its skirt, and posts,
+ * padding and rails, a red and a blue corner among the black. Two draw calls. Nothing here is solid;
+ * the pads stand 6 cm proud of their posts, as padding does.
+ *
+ * Its canvas, leather and zinc are photographs (`tools/cage/pack.py`). Until they arrive the floor is
+ * painted by `canvasTexture` and the frame by its corners' colours.
+ */
+export function buildCageDressing(arena: ArenaDef, shadows: boolean, normals = true): CageDressing {
   const half = arena.radius + CAGE_APRON;
   const texture = canvasTexture(arena.radius, half);
   const { x, y, z } = arena.center;
 
-  // A lid: its top carries the canvas, its sides the texture's own black border.
+  // A lid: its top carries the canvas, its sides the last half metre of the apron, turned down.
   const lid = new THREE.BoxGeometry(half * 2 + 0.03, CAGE_FLOOR + CANVAS_LIFT, half * 2 + 0.03);
   const normal = lid.getAttribute('normal');
   const at = lid.getAttribute('position');
   const uv = lid.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) {
     if (normal.getY(i) > 0.5) uv.setXY(i, at.getX(i) / (half * 2) + 0.5, at.getZ(i) / (half * 2) + 0.5);
-    else uv.setXY(i, 0.01 + uv.getX(i) * 0.03, 0.01 + uv.getY(i) * 0.03);
+    else uv.setXY(i, 0.005 + uv.getX(i) * 0.99, 0.005 + (1 - uv.getY(i)) * 0.034);
   }
-  const canvas = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.93, metalness: 0 });
+  const canvas = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.9, metalness: 0 });
   const floor = new THREE.Mesh(lid, canvas);
   floor.position.set(x, y + CANVAS_LIFT - (CAGE_FLOOR + CANVAS_LIFT) / 2, z);
   floor.receiveShadow = shadows;
   floor.userData.kind = 'cage-floor';
 
-  const height = arena.fenceHeight - 0.1;
-  const pad = new THREE.CapsuleGeometry(POST_PAD, height - POST_PAD * 2, 3, 12);
-  const vinyl = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0 });
-  const pads = new THREE.InstancedMesh(pad, vinyl, 8);
-  pads.userData.kind = 'cage-pad';
-  pads.castShadow = shadows;
-  pads.receiveShadow = shadows;
-  const matrix = new THREE.Matrix4();
-  const color = new THREE.Color();
-  const reach = arena.radius / Math.cos(Math.PI / 8);
-  for (let i = 0; i < 8; i++) {
-    const corner = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    const dz = Math.cos(corner) * reach;
-    pads.setMatrixAt(i, matrix.makeTranslation(x + Math.sin(corner) * reach, y + 0.05 + height / 2, z + dz));
-    pads.setColorAt(i, color.set(dz > arena.radius * 0.7 ? BLUE : dz < -arena.radius * 0.7 ? RED : BLACK));
-  }
-  pads.instanceMatrix.needsUpdate = true;
+  const tubes = cageFrameGeometry(arena);
+  const cover = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 });
+  const frame = new THREE.Mesh(tubes, cover);
+  frame.userData.kind = 'cage-frame';
+  frame.castShadow = shadows;
+  frame.receiveShadow = shadows;
+
+  let gone = false;
+  const files = '/textures/props/cage';
+  void Promise.all([loadScan(`${files}-floor.ktx2`, 'color', { repeat: false, anisotropy: 8 }), normals ? loadScan(`${files}-weave.ktx2`, 'normal') : null]).then(([map, weave]) => {
+    if (gone || !map) return;
+    canvas.map = map;
+    if (weave) {
+      // The scan's cloth is 27 cm across.
+      weave.repeat.setScalar((half * 2) / 0.27);
+      canvas.normalMap = weave;
+      canvas.normalScale.setScalar(0.5);
+    }
+    canvas.needsUpdate = true;
+    texture.dispose();
+  });
+  void Promise.all([
+    loadScan(`${files}-frame-color.ktx2`, 'color', { repeat: false }),
+    normals ? loadScan(`${files}-frame-normal.ktx2`, 'normal', { repeat: false }) : null,
+    loadScan(`${files}-frame-arm.ktx2`, 'data', { repeat: false }),
+  ]).then(([map, relief, arm]) => {
+    if (gone || !map) return;
+    cover.map = map;
+    cover.vertexColors = false;
+    if (relief) cover.normalMap = relief;
+    if (arm) {
+      cover.roughnessMap = cover.metalnessMap = arm;
+      cover.roughness = cover.metalness = 1;
+    }
+    cover.needsUpdate = true;
+  });
   return {
     floor,
-    pads,
+    frame,
     dispose() {
+      gone = true;
       lid.dispose();
       texture.dispose();
       canvas.dispose();
-      pad.dispose();
-      vinyl.dispose();
-      pads.dispose();
+      tubes.dispose();
+      cover.dispose();
     },
   };
 }

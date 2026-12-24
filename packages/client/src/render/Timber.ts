@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rand } from '@kc/core';
-import type { BoxCollider, Collider } from '@kc/core';
+import type { BoxCollider, Collider, CylinderCollider } from '@kc/core';
 import { fbm, heightToNormal } from './noise.js';
 import { loadScan } from './scan.js';
 
@@ -32,6 +32,9 @@ const LONGEST = 4.8;
 /** Any wooden box nothing else draws: a branch and a log have their own shapes. */
 export const isTimber = (c: Collider): c is BoxCollider & { drawAs?: undefined } => c.kind === 'box' && c.surface.material === 'wood' && c.drawAs === undefined;
 
+/** A wooden cylinder nothing else draws: the posts of fences, sheds and towers. */
+export const isTimberPost = (c: Collider): c is CylinderCollider & { drawAs?: undefined } => c.kind === 'cylinder' && c.surface.material === 'wood' && c.drawAs === undefined;
+
 class Joinery {
   readonly positions: number[] = [];
   readonly normals: number[] = [];
@@ -57,6 +60,53 @@ class Joinery {
       b[along] = i === n - 1 ? to : to - GAP / 2;
       this.board(a, b, along);
       from = to + GAP / 2;
+    }
+  }
+
+  /** A round post squared with an adze: eight long faces, their arrises on the cylinder, and a weathered top. */
+  post(radius: number, half: number): void {
+    const row = Math.floor(this.rand.range(0, SHEET_ROWS - 1e-6));
+    const tone = this.rand.range(0.8, 1.05);
+    const turned = this.rand.range(0, Math.PI / 4);
+    const chamfer = Math.min(0.05, radius * 0.25);
+    const width = 2 * radius * Math.sin(Math.PI / 8);
+    const share = Math.min(1, width / (BOARD * 0.8));
+    const at = (i: number, r: number, y: number): THREE.Vector3 => {
+      const a = turned + (i / 8) * Math.PI * 2;
+      return this.place(Math.sin(a) * r, y, Math.cos(a) * r);
+    };
+    const put = (p: THREE.Vector3, n: THREE.Vector3, u: number, t: number, shade: number): void => {
+      this.positions.push(p.x, p.y, p.z);
+      this.normals.push(n.x, n.y, n.z);
+      this.uvs.push(u, (row + 0.04 + 0.92 * t) / SHEET_ROWS);
+      this.colors.push(tone * shade, tone * shade, tone * shade);
+    };
+    for (let i = 0; i < 8; i++) {
+      const a = turned + ((i + 0.5) / 8) * Math.PI * 2;
+      const u0 = this.rand.range(0, 1);
+      const t0 = this.rand.range(0, 1 - share);
+      const shade = this.rand.range(0.9, 1.06);
+      // The arris is worn, so light turns it rather than breaking on it.
+      const flat = this.turn(Math.sin(a), 0, Math.cos(a));
+      const edge = (k: number): THREE.Vector3 => at(k, 1, 0).sub(this.place(0, 0, 0)).lerp(flat, 0.55).normalize();
+      const [l, r] = [edge(i), edge(i + 1)];
+      const rows: [number, number][] = [[-half, radius], [half - chamfer, radius], [half, radius - chamfer]];
+      for (let k = 1; k < rows.length; k++) {
+        const [y0, r0] = rows[k - 1]!;
+        const [y1, r1] = rows[k]!;
+        const up = k === 2 ? this.turn(0, 0.8, 0) : this.turn(0, 0, 0);
+        const [nl, nr] = [l.clone().add(up).normalize(), r.clone().add(up).normalize()];
+        const quad = [[i, r0, y0, nl, 0], [i + 1, r0, y0, nr, 1], [i + 1, r1, y1, nr, 1], [i, r1, y1, nl, 0]] as const;
+        for (const q of [0, 1, 2, 0, 2, 3]) {
+          const [c, rad, y, n, side] = quad[q]!;
+          put(at(c, rad, y), n, u0 + (y + half) / SHEET_LENGTH, t0 + share * side, k === 2 ? shade * 0.85 : shade);
+        }
+      }
+      const top = this.turn(0, 1, 0);
+      const cap = radius - chamfer;
+      put(this.place(0, half, 0), top, u0, 0.5, 0.6);
+      put(at(i, cap, half), top, u0 + cap / SHEET_LENGTH, 0.5 - share / 2, 0.6);
+      put(at(i + 1, cap, half), top, u0 + cap / SHEET_LENGTH, 0.5 + share / 2, 0.6);
     }
   }
 
@@ -106,12 +156,15 @@ function courses(lo: number, hi: number): [number, number][] {
   return Array.from({ length: n }, (_, i) => [lo + i * w + (i === 0 ? 0 : GAP / 2), lo + (i + 1) * w - (i === n - 1 ? 0 : GAP / 2)]);
 }
 
-/** Every timber box as one mesh of boards, in world coordinates. */
-export function timberGeometry(boxes: readonly BoxCollider[], seed: number): THREE.BufferGeometry {
+/** Every timber box as one mesh of boards, and every post with them, in world coordinates. */
+export function timberGeometry(boxes: readonly BoxCollider[], seed: number, posts: readonly CylinderCollider[] = []): THREE.BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
   const colors: number[] = [];
+  const keep = (j: Joinery): void => {
+    for (const [from, to] of [[j.positions, positions], [j.normals, normals], [j.uvs, uvs], [j.colors, colors]] as const) for (const v of from) to.push(v);
+  };
   boxes.forEach((box, index) => {
     const rand = new Rand((seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0);
     const s = Math.sin(box.yaw);
@@ -167,7 +220,13 @@ export function timberGeometry(boxes: readonly BoxCollider[], seed: number): THR
       }
       for (const [a, b] of courses(-hz, hz)) j.run([-hx, hy - cap, a], [hx, hy - rand.range(0, SINK * 0.5), b], 0);
     }
-    for (const [from, to] of [[j.positions, positions], [j.normals, normals], [j.uvs, uvs], [j.colors, colors]] as const) for (const v of from) to.push(v);
+    keep(j);
+  });
+  posts.forEach((c, index) => {
+    const turn = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+    const j = new Joinery(new Rand((seed ^ Math.imul(index + 1, 0x85ebca6b)) >>> 0), (x, y, z) => turn(x + c.center.x, y + c.center.y, z + c.center.z), turn);
+    j.post(c.radius, c.halfHeight);
+    keep(j);
   });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

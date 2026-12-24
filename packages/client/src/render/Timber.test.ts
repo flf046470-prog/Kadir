@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { buildLevel } from '@kc/core';
-import { SINK, grainTextures, isTimber, timberGeometry } from './Timber.js';
+import { SINK, grainTextures, isTimber, isTimberPost, timberGeometry } from './Timber.js';
 import { colliderMatrix } from './LevelRenderer.js';
 
 describe('timber', () => {
@@ -28,6 +28,25 @@ describe('timber', () => {
       expect(hits, `box at ${box.center.x.toFixed(1)}, ${box.center.z.toFixed(1)}`).toBeGreaterThan(29);
     }
     expect(timberGeometry(boxes, 1).getAttribute('position').count / 3).toBeLessThan(40_000);
+  });
+
+  it('hews every bare post out of the cylinder that stops you', () => {
+    const level = buildLevel('outback-station');
+    const posts = level.colliders.filter(isTimberPost);
+    expect(posts.length).toBeGreaterThan(20);
+    for (const post of posts) {
+      const g = timberGeometry([], 1, [post]);
+      const p = g.getAttribute('position');
+      let most = 0;
+      for (let i = 0; i < p.count; i++) most = Math.max(most, Math.hypot(p.getX(i) - post.center.x, p.getZ(i) - post.center.z));
+      expect(most).toBeCloseTo(post.radius, 4);
+      expect(g.boundingBox!.max.y).toBeCloseTo(post.center.y + post.halfHeight, 4);
+      const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial());
+      const side = new THREE.Raycaster(new THREE.Vector3(post.center.x + 3, post.center.y, post.center.z + 0.01), new THREE.Vector3(-1, 0, 0)).intersectObject(mesh)[0];
+      expect(side!.point.x - post.center.x).toBeGreaterThan(post.radius * 0.9);
+      const down = new THREE.Raycaster(new THREE.Vector3(post.center.x + 0.01, post.center.y + 20, post.center.z + 0.02), new THREE.Vector3(0, -1, 0)).intersectObject(mesh)[0];
+      expect(down!.point.y).toBeCloseTo(post.center.y + post.halfHeight, 4);
+    }
   });
 
   it('has a grain that is not flat, blank or broken at the seam', () => {
