@@ -22,6 +22,7 @@ import { RippleField } from './WaterSurface.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
 import { packStill } from './pack.js';
+import { loadScan } from './scan.js';
 import type { FarShape, Pack } from './pack.js';
 
 /**
@@ -717,25 +718,21 @@ export class LevelRenderer {
    */
   private async upgradeLogs(assets: AssetLibrary): Promise<void> {
     if (!this.logs) return;
-    const source = await assets.loadGeometry(`/models/props/${LOG_MODEL}.glb`);
+    const [source, distant] = await Promise.all([assets.loadGeometry(`/models/props/${LOG_MODEL}.glb`), assets.loadGeometry(`/models/props/${LOG_MODEL}-far.glb`)]);
     if (!source || this.disposed || !this.logs) return;
     const geometry = fitLogBody(source);
-    // The bark the trees wear, over the log's own paint. Drawn as a prop — faceted, its paint alone —
-    // it was a lump of tan clay beside a tree with bark on it. The model ships without normals.
-    geometry.computeVertexNormals();
-    const material = createSurfaceMaterial('wood', surfaceQualityFor(this.profile), {
-      color: 0xffffff,
-      vertexColors: true,
-      flatShading: false,
-    });
-    // Paint and bark are both mid-tones, and their product is darker than either and redder.
-    material.color.setRGB(2.2, 2.7, 2.7);
+    const material = this.logMaterial();
     this.disposables.push(geometry, material);
     const { mesh: old, colliders } = this.logs;
     const mesh = new THREE.InstancedMesh(geometry, material, colliders.length);
     mesh.castShadow = old.castShadow;
     mesh.receiveShadow = true;
     mesh.userData.kind = 'log';
+    if (distant) {
+      const far = fitLogBody(distant);
+      this.disposables.push(far);
+      mesh.userData.far = [{ geometry: far, from: 14 }] satisfies FarShape[];
+    }
     this.placeLogs(mesh, colliders);
     this.group.add(mesh);
     this.instanced.push(mesh);
@@ -744,6 +741,34 @@ export class LevelRenderer {
     old.dispose();
     this.instanced = this.instanced.filter((m) => m !== old);
     this.logs = { mesh, colliders };
+  }
+
+  /** A photographed trunk that has lain in the wet, or, in the desert, in the sun. See `tools/blender/log.py`. */
+  private logMaterial(): THREE.MeshStandardMaterial {
+    const material = new THREE.MeshStandardMaterial({ color: 0x5a4a34, roughness: 0.95, metalness: 0 });
+    const quality = surfaceQualityFor(this.profile);
+    if (!quality.textures) return material;
+    const from = '/textures/props/log';
+    void Promise.all([
+      loadScan(`${from}_color.ktx2`, 'color', { anisotropy: 4 }),
+      quality.normalMap ? loadScan(`${from}_normal.ktx2`, 'normal') : null,
+      loadScan(`${from}_arm.ktx2`, 'data'),
+    ]).then(([map, normalMap, arm]) => {
+      if (this.disposed || !map) return;
+      material.map = map;
+      if (this.nativeStone() === 'redRock') material.color.setRGB(3.4, 2.75, 2.9);
+      else material.color.setScalar(1.9);
+      if (normalMap) {
+        material.normalMap = normalMap;
+        material.normalScale.set(1.2, -1.2);
+      }
+      if (arm) {
+        material.aoMap = material.roughnessMap = arm;
+        material.roughness = 1;
+      }
+      material.needsUpdate = true;
+    });
+    return material;
   }
 
   /**
@@ -1067,7 +1092,7 @@ function rockSphereSites(level: LevelDef): Set<string> {
 }
 
 /** The model a fallen log is drawn with. Its siblings have root flares and stubs a box cannot follow. */
-export const LOG_MODEL = 'log-1';
+export const LOG_MODEL = 'log-scan';
 /** The ice tower models, `serac-1` to `serac-3`, made by `tools/blender/serac.py`. */
 export const SERAC_MODEL = 'serac';
 export const SERAC_VARIANTS = 3;

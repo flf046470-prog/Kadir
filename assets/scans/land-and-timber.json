@@ -103,5 +103,12 @@
   "author": "U.S. Geological Survey",
   "licence": "Public domain",
   "url": "https://registry.opendata.aws/terrain-tiles/"
+ },
+ {
+  "for": "fallen logs",
+  "from": "Dead Tree Trunk",
+  "author": "Rob Tuytel (Poly Haven)",
+  "licence": "CC0",
+  "url": "https://polyhaven.com/a/dead_tree_trunk"
  }
 ]

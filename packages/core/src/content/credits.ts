@@ -11,7 +11,7 @@
  * regenerates `ASSET_PACK_CREDITS` from it so the two can never disagree.
  */
 
-export type LicenceId = 'CC0-1.0' | 'CC-BY-4.0' | 'CC-BY-3.0' | 'MIT' | 'Apache-2.0' | 'proprietary';
+export type LicenceId = 'CC0-1.0' | 'CC-BY-4.0' | 'CC-BY-3.0' | 'MIT' | 'Apache-2.0' | 'Public domain' | 'proprietary';
 
 export interface Credit {
   /** What is being credited — a pack name, a library, a single model. */
@@ -27,7 +27,7 @@ export interface Credit {
 
 /** True when the licence obliges us to name the author in the shipped product. */
 export function requiresAttribution(licence: LicenceId): boolean {
-  return licence !== 'CC0-1.0';
+  return licence !== 'CC0-1.0' && licence !== 'Public domain';
 }
 
 const credits: Credit[] = [];
@@ -115,6 +115,7 @@ export const ASSET_PACK_CREDITS: readonly Credit[] = [
  * unlike the packs above. Each one's licence was read at its source before it went in.
  */
 export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
+  { work: 'Dead Tree Trunk — fallen logs', author: 'Rob Tuytel (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/dead_tree_trunk' },
   { work: 'Brown Planks 03 (brown_planks_03) — boards', author: 'Rob Tuytel (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/brown_planks_03' },
   { work: 'Wood Planks Grey (wood_planks_grey) — boards', author: 'Rob Tuytel (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wood_planks_grey' },
   { work: 'Corrugated Iron 03 (corrugated_iron_03) — iron', author: 'Charlotte Baglioni (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/corrugated_iron_03' },

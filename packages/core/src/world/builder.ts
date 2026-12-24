@@ -66,7 +66,7 @@ const CAGE_PANEL = 0.08;
 const MIN_STEP_THICKNESS = 0.6;
 
 /**
- * A fallen log at scale 1: half its length and its radius. The body of `log-1.glb`, which is what
+ * A fallen log at scale 1: half its length and its radius. The body of `log-scan.glb`, which is what
  * draws it, measured: 4.0 m long, top 0.93–0.98 m, ±0.48 m wide at mid-height.
  */
 export const LOG_HALF_LENGTH = 2;
@@ -422,7 +422,7 @@ export class LevelBuilder {
   }
 
   /**
-   * A fallen log: solid, lying down, long along the box's local X, and drawn as `log-1.glb` fitted
+   * A fallen log: solid, lying down, long along the box's local X, and drawn as `log-scan.glb` fitted
    * to the box (`BoxCollider.drawAs`), so the log a player sees is the one they stand on.
    *
    * It rests on the lowest ground under it, turned in 45° steps from `yaw` to whichever way lies
