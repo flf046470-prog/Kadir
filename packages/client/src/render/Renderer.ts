@@ -45,6 +45,9 @@ const EXPOSURE = 1.05;
  */
 const SUN_OFFSET = new THREE.Vector3(DAY_LIGHT.x, DAY_LIGHT.y, DAY_LIGHT.z);
 
+/** How much thicker than a mountain morning the air over a map is. */
+const HORIZON_AIR = 1.7;
+
 /**
  * The lights where the map's own light has been worked out (`lightVolume.ts`). The sky only reaches
  * what sees it then, and the sun only what it shines on, so the two can stand as far apart as they do
@@ -487,11 +490,14 @@ export class Renderer {
     const fog = this.scene.fog;
     if (!(fog instanceof THREE.FogExp2)) return;
     // A lamp's strength over pi is what a white thing facing it gives back.
-    HORIZON_LIGHT.sun.value.copy(this.sun.color).multiplyScalar(this.sun.intensity / Math.PI);
+    // The air it comes through has taken some of a low sun's colour before it is seen from here.
+    const { sun } = HORIZON_LIGHT;
+    const grey = this.sun.color.r * 0.2126 + this.sun.color.g * 0.7152 + this.sun.color.b * 0.0722;
+    sun.value.copy(this.sun.color).lerp(this.skyFill.setRGB(grey, grey, grey), 0.45).multiplyScalar(this.sun.intensity / Math.PI);
     HORIZON_LIGHT.sky.value.copy(fog.color).multiplyScalar(this.scene.environmentIntensity);
     if (this.hemi) HORIZON_LIGHT.sky.value.add(this.skyFill.copy(this.hemi.color).multiplyScalar(this.hemi.intensity / Math.PI));
     HORIZON_LIGHT.air.value.copy(fog.color);
-    HORIZON_LIGHT.haze.value = this.baseFogDensity > 0 ? fog.density / this.baseFogDensity : 1;
+    HORIZON_LIGHT.haze.value = this.baseFogDensity > 0 ? (fog.density / this.baseFogDensity) * HORIZON_AIR : 1;
   }
 
   /**
