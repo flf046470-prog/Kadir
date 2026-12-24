@@ -173,8 +173,10 @@ const RECIPES: Record<string, Recipe> = {
   crown: (kit, c) => {
     const node = new THREE.Group();
     // Two metals: the band burnished with wear, the points polished.
-    const gold = kit.mat(c.main, { roughness: 0.24, metalness: 1, side: THREE.DoubleSide });
-    const worn = kit.mat(new THREE.Color(c.main).multiplyScalar(0.72).getHex(), { roughness: 0.46, metalness: 1 });
+    // What gold sends back is paler than its picture: the colour deepens again in what it mirrors.
+    const metal = new THREE.Color(0xffdc94).lerp(new THREE.Color(c.main), 0.38);
+    const gold = kit.mat(metal.getHex(), { roughness: 0.27, metalness: 1, side: THREE.DoubleSide, flatShading: false });
+    const worn = kit.mat(metal.multiplyScalar(0.7).getHex(), { roughness: 0.42, metalness: 1, flatShading: false });
     const RADIUS = 0.162;
     const POINTS = 8;
     // How tall the wall stands: a tall point, a dip, a short point, each side of it a hollow curve.
@@ -188,7 +190,7 @@ const RECIPES: Record<string, Recipe> = {
     const position: number[] = [];
     const index: number[] = [];
     const beaten = (i: number, k: number): number => 0.0011 * Math.sin(i * 2.4 + k * 1.7) * Math.cos(i * 0.9 - k * 2.3);
-    const wall = [[0, 0], [0, 0.35], [0, 0.7], [0, 1], [0.0045, 1], [0.0045, 0.6], [0.0045, 0]] as const;
+    const wall = [[0, 0], [0, 0.35], [0, 0.7], [0, 1], [0.0045, 1], [0.007, 0.6], [0.007, 0]] as const;
     for (let i = 0; i <= ROUND; i++) {
       const a = (i / ROUND) * Math.PI * 2;
       wall.forEach(([inward, up], k) => {
@@ -215,10 +217,10 @@ const RECIPES: Record<string, Recipe> = {
       rims.push(new THREE.TorusGeometry(RADIUS + y * 0.16 + 0.002, tube, 7, 56).rotateX(Math.PI / 2).translate(0, y, 0));
     }
     const beads: THREE.BufferGeometry[] = [];
-    const reds: THREE.BufferGeometry[] = [];
+    const stones: THREE.BufferGeometry[] = [];
     // A cushion-cut stone: a flat table, a crown of facets round it, its point hidden in the setting.
     const stone = (r: number): THREE.BufferGeometry =>
-      new THREE.LatheGeometry([[0.0001, -0.5], [1, 0], [0.98, 0.12], [0.6, 0.52], [0.0001, 0.52]].map(([x, y]) => new THREE.Vector2(x! * r, y! * r)), 8).toNonIndexed();
+      new THREE.LatheGeometry([[0.0001, -0.35], [1, 0], [0.98, 0.12], [0.6, 0.52], [0.0001, 0.52]].map(([x, y]) => new THREE.Vector2(x! * r, y! * r)), 8).toNonIndexed();
     const out = new THREE.Matrix4();
     const place = (g: THREE.BufferGeometry, a: number, y: number, r: number): THREE.BufferGeometry =>
       g.rotateX(Math.PI / 2).applyMatrix4(out.makeRotationY(a).setPosition(Math.sin(a) * r, y, Math.cos(a) * r));
@@ -227,7 +229,11 @@ const RECIPES: Record<string, Recipe> = {
       const tall = i % 2 === 0;
       const size = tall ? 0.0155 : 0.0105;
       const at = RADIUS + 0.0095;
-      reds.push(place(stone(size).scale(1, 1, tall ? 1.25 : 1), a, 0.031, at));
+      // Emeralds under the tall points, rubies under the short ones.
+      const cut = place(stone(size).scale(1, 1, tall ? 1.25 : 1), a, 0.031, at);
+      const hue = new THREE.Color(tall ? 0x04552e : 0x7d0718);
+      cut.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: cut.getAttribute('position').count }, () => hue.toArray()).flat(), 3));
+      stones.push(cut);
       // The bezel that holds it, and four claws over its edge.
       rims.push(place(new THREE.TorusGeometry(size * 1.06, 0.0026, 6, 16).rotateX(Math.PI / 2).scale(1, 1, tall ? 1.25 : 1), a, 0.031, at));
       const top = 0.004 + height(a);
@@ -246,16 +252,16 @@ const RECIPES: Record<string, Recipe> = {
       for (const p of parts) p.dispose();
       return whole;
     };
-    const gems = merged(reds);
+    const gems = merged(stones);
     // Facets are flat, or a stone is a bead.
     gems.computeVertexNormals();
     node.add(
       kit.mesh(merged(rims), worn),
       kit.mesh(merged(beads), gold),
-      kit.mesh(gems, kit.mat(c.accent, { roughness: 0.06, metalness: 0, emissive: c.accent, emissiveIntensity: 0.1 })),
+      kit.mesh(gems, kit.mat(0xffffff, { roughness: 0.05, vertexColors: true, envMapIntensity: 1.3 })),
     );
     // The velvet cap inside it, dark and matt, so it is worn and not a ring to look down through.
-    const velvet = kit.mesh(kit.geo(new THREE.SphereGeometry(RADIUS - 0.004, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2)), kit.mat(0x4a0d16, { roughness: 1 }), 0, 0.004, 0);
+    const velvet = kit.mesh(kit.geo(new THREE.SphereGeometry(RADIUS - 0.004, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2)), kit.mat(0x4a0d16, { roughness: 1, flatShading: false }), 0, 0.004, 0);
     velvet.scale.y = 0.42;
     node.add(velvet);
     return { node, handNodes: [] };

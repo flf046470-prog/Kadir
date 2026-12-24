@@ -203,6 +203,7 @@ describe('gloves on a loaded model', () => {
   function modelWithHands(): { scene: THREE.Object3D; clips: THREE.AnimationClip[]; sockets: THREE.Object3D[] } {
     const scene = new THREE.Object3D();
     scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.5, 0.4)));
+    // As the shipped file has them: the hand its rig calls left is on the body's right (-X).
     const sockets = ['socket_hand_L', 'socket_hand_R'].map((name, i) => {
       const s = new THREE.Object3D();
       s.name = name;
@@ -250,7 +251,7 @@ describe('gloves on a loaded model', () => {
     expect(gloves.length).toBe(2);
     gloves.forEach((glove, i) => {
       expect(drawn(glove), `glove ${i} is not drawn`).toBe(true);
-      expect(glove.parent?.parent).toBe(sockets[i]);
+      expect(glove.parent?.parent, 'the left glove is on the hand at the body\'s left').toBe(sockets[1 - i]);
     });
     avatar.dispose();
   });

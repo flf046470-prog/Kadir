@@ -211,12 +211,12 @@ def marks(P, N):
             ink(smooth(np.hypot(y - at[0], z - at[1]) + rough * 0.0012, 0.0022, 0.001) * 0.45 * smooth(x, 0.012, 0.018))
     # Skin round the eye, a tear line towards the nose and a crease behind.
     eye = np.sqrt((x - EYE[0]) ** 2 * 0.25 + (y - EYE[1]) ** 2 * 1.35 + (z - EYE[2]) ** 2)
-    ink(smooth(eye + rough * 0.003, 0.0265, 0.0185) * 0.9)
+    ink(smooth(eye + rough * 0.003, 0.0235, 0.0165) * 0.8)
     ink(smooth(eye, 0.042, 0.022) * 0.22)
     ink(smooth(near_line(yz, (1.525, 0.55), [(1.514, 0.565), (1.503, 0.572)]) + rough * 0.003, 0.006, 0.001) * 0.75)
     ink(smooth(near_line(yz, (1.534, 0.51), [(1.531, 0.492)]) + rough * 0.002, 0.004, 0.001) * 0.6)
     # The gland on the cheek, and the dark parting up the forehead.
-    ink(smooth(np.hypot(y - 1.468, z - 0.462) + rough * 0.002, 0.0055, 0.0025) * 0.8 * smooth(x, 0.03, 0.04))
+    ink(smooth(np.hypot(y - 1.468, z - 0.462) + rough * 0.002, 0.0055, 0.0025) * 0.3 * smooth(x, 0.03, 0.04))
     ink(smooth(x + rough * 0.004, 0.0055, 0.001) * smooth(y, 1.535, 1.56) * smooth(z, 0.42, 0.46) * 0.38)
     # Veins in the scoop of an ear, three from the root out to the edge.
     inside = ear * smooth(N[:, 2] + N[:, 0] * np.sign(P[:, 0]) * 0.5, 0.15, 0.5)
