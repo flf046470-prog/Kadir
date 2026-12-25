@@ -183,6 +183,8 @@ describe('tree leaves', () => {
     const gum = compile(barkMaterial(new THREE.MeshStandardMaterial(), 'eucalypt'));
     expect(gum.vertexShader).not.toContain('uWind');
     expect(gum.fragmentShader).toContain('smoothBark');
+    // The lowest tier has no photograph to read by hand, and nothing may name what is worked out from it.
+    expect(gum.fragmentShader).not.toMatch(/ridge|byHand/);
   });
 
   it('cover as much of a card far away as close up', () => {
