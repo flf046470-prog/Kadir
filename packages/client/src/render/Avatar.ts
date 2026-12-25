@@ -10,6 +10,7 @@ import type { CosmeticBuild, CosmeticFrame } from './cosmetics.js';
 import { DEFAULT_FUR, furOf, ownCoat } from './hides.js';
 import { dressAsBunyip } from './bunyipDress.js';
 import { plainForm, type BodyForm } from './wearForm.js';
+import { trunkOf } from './wearTrunk.js';
 import { dressModel, type DressDetail, type Dressing } from './dressModel.js';
 import { HandRig, handQuaternion, reachQuaternion } from './HandRig.js';
 import type { ArmPose } from './HandRig.js';
@@ -769,6 +770,8 @@ export class Avatar {
   /** What was asked for, to be cut again to the sculpt when it lands. */
   private outfit: Record<string, string> = {};
   private form: BodyForm = plainForm();
+  /** The bones the coat hangs on, for what is worn round the body and has to bend with it. */
+  private skeleton: THREE.Skeleton | undefined;
   /**
    * Where a glove goes on the loaded model, one per hand, or null before a model (or on an art
    * pack without hand sockets). The avatar's own hand groups are hidden once a model loads —
@@ -1739,7 +1742,7 @@ export class Avatar {
       if (slot === 'pouch') this.joeys = def.visual.shape === 'twins' ? 2 : 1;
       const parent = this.sockets[socketForSlot(slot)];
       if (!parent) continue;
-      const build = buildCosmetic(def, this.hands.length, this.form);
+      const build = buildCosmetic(def, this.hands.length, this.form, this.skeleton);
       if (!build) continue;
       parent.add(build.node);
       this.cosmetics.push(build);
@@ -1755,6 +1758,9 @@ export class Avatar {
   private beMeasured(scene: THREE.Object3D): void {
     if (!this.dressing) return;
     this.form = this.dressing.form;
+    this.skeleton = (scene.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh | undefined)?.skeleton;
+    // Now, with the rest of what a new body costs, and not when the first pack is put on.
+    trunkOf(this.form);
     scene.updateWorldMatrix(true, true);
     const inverse = scene.matrixWorld.clone().invert();
     for (const [slot, socket] of Object.entries(this.sockets)) this.form.sockets.set(slot, inverse.clone().multiply(socket.matrixWorld));

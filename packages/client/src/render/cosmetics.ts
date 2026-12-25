@@ -2,6 +2,7 @@ import type { CosmeticDef } from '@kc/core';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cuffGeometry, gloveGeometry, laceGeometry, leatherTextures } from './gloves.js';
+import { PACKS } from './wearPacks.js';
 import { plainForm, type BodyForm } from './wearForm.js';
 import { HATS } from './wearHats.js';
 import { FACES } from './wearFaces.js';
@@ -1309,7 +1310,7 @@ const SLOT_FALLBACK: Record<string, string> = {
 };
 
 /** Things cut to the head they are worn on (`wearHats.ts`, `wearFaces.ts`). */
-const FITTED: Record<string, Fitted> = { ...HATS, ...FACES };
+const FITTED: Record<string, Fitted> = { ...HATS, ...FACES, ...PACKS };
 const has = (shapes: object, shape: string): boolean => Object.prototype.hasOwnProperty.call(shapes, shape);
 
 /** Whether `shape` has a recipe of its own, rather than borrowing its slot's fallback. */
@@ -1328,10 +1329,10 @@ export function socketForSlot(slot: string): string {
  * Build one cosmetic for an avatar with `hands` hands and the body `form`. `null` for slots with
  * nothing to draw (emotes) and for a slot this client does not know.
  */
-export function buildCosmetic(def: CosmeticDef, hands = 2, form: BodyForm = plainForm()): CosmeticBuild | null {
+export function buildCosmetic(def: CosmeticDef, hands = 2, form: BodyForm = plainForm(), skeleton?: THREE.Skeleton): CosmeticBuild | null {
   const shape = hasRecipe(def.visual.shape) ? def.visual.shape : SLOT_FALLBACK[def.slot];
   if (shape === undefined) return null;
-  const kit = new Kit();
+  const kit = new Kit(skeleton);
   const colors: Colors = { main: def.visual.color, accent: def.visual.accent ?? shade(def.visual.color, -0.25) };
   const owned = { geometries: kit.geometries, materials: kit.materials };
   if (has(FITTED, shape)) {

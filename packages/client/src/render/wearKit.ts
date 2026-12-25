@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { CosmeticFrame } from './cosmetics.js';
 import { sewn } from './wearCloth.js';
 import type { BodyForm } from './wearForm.js';
+import type { Column } from './wearTrunk.js';
 
 export interface Colors {
   main: number;
@@ -13,6 +14,9 @@ export interface Colors {
 export class Kit {
   readonly geometries: THREE.BufferGeometry[] = [];
   readonly materials: THREE.Material[] = [];
+
+  /** `skeleton` is the wearer's, for what moves with the skin under it; none for a thing on a shelf. */
+  constructor(private readonly skeleton?: THREE.Skeleton) {}
 
   geo<T extends THREE.BufferGeometry>(geometry: T): T {
     this.geometries.push(geometry);
@@ -44,6 +48,31 @@ export class Kit {
     const mesh = new THREE.Mesh(this.geo(sewn(parts)), material);
     mesh.castShadow = true;
     return mesh;
+  }
+
+  /** The same for what lies on the skin and goes where it goes: straps, a sock, the pad of a pack. */
+  cling(parts: readonly THREE.BufferGeometry[], material: THREE.Material, column: Column): THREE.Mesh {
+    const mesh = this.sew(parts, material);
+    if (!this.skeleton) return mesh;
+    const { geometry } = mesh;
+    const at = geometry.getAttribute('position');
+    const [bones, weights] = [new Uint16Array(at.count * 4), new Float32Array(at.count * 4)];
+    const p = new THREE.Vector3();
+    for (let i = 0; i < at.count; i++) {
+      const [bone, weight] = column.skin(p.fromBufferAttribute(at, i));
+      bones.set(bone, i * 4);
+      weights.set(weight, i * 4);
+    }
+    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(bones, 4));
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+    const skinned = new THREE.SkinnedMesh(geometry, material);
+    skinned.castShadow = true;
+    skinned.bind(this.skeleton, new THREE.Matrix4());
+    // It never strays far from where it was cut.
+    geometry.computeBoundingSphere();
+    skinned.boundingSphere = geometry.boundingSphere!.clone();
+    skinned.boundingSphere.radius *= 1.8;
+    return skinned;
   }
 }
 
