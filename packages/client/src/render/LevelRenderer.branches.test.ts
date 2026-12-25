@@ -257,5 +257,5 @@ describe('the trees as a whole', () => {
     expect(asked.filter((u) => /\/(tree|bush)-/.test(u))).toEqual([]);
     // With no samples to cover, a part-covered edge is drawn as a pale outline round every leaf.
     expect(leafMaterial('broadleaf', 'lite', false).alphaToCoverage).toBe(false);
-  });
+  }, 60_000); // Two whole maps, and what a map costs is not what is asked here.
 });
