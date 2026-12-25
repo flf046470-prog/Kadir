@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DERİNLİK</title>
+<script src="app.js"></script>
+<link rel="stylesheet" href="fonts.css">
+<style>
+/* the menu is the three doors themselves: each game's own place, its own light, its own lamp */
+:root { --void: #050506; --bone: #e4ded2; --ash: #a49d90; --lamp: #ffb03a; --ui: "IBM Plex Sans Condensed", system-ui, sans-serif; --osd: VT323, monospace; }
+* { box-sizing: border-box; } html, body { height: 100%; margin: 0; } [hidden] { display: none !important; }
+body { background: var(--void); color: var(--bone); font: 1rem/1.45 var(--ui); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: clamp(.5rem, 1.6vh, 1.1rem);
+  padding: calc(clamp(.7rem, 2.4vh, 1.6rem) + env(safe-area-inset-top, 0px)) calc(clamp(1rem, 3vw, 2.6rem) + env(safe-area-inset-right, 0px)) calc(clamp(.7rem, 2vh, 1.4rem) + env(safe-area-inset-bottom, 0px)) calc(clamp(1rem, 3vw, 2.6rem) + env(safe-area-inset-left, 0px)); }
+header { display: flex; align-items: baseline; gap: 1rem 1.4rem; flex-wrap: wrap; }
+h1 { margin: 0; font-weight: 300; font-size: clamp(1.7rem, 7vh, 3.6rem); line-height: 1; letter-spacing: .2em; }
+header p { margin: 0; font: clamp(1.05rem, 3.2vh, 1.5rem)/1 var(--osd); color: var(--lamp); letter-spacing: .06em; }
+header .end { margin-inline-start: auto; display: flex; gap: .5rem; align-items: center; }
+button, select { font: inherit; color: inherit; } button { cursor: pointer; }
+.ghost, header select { min-height: 2.75rem; padding: 0 .9rem; background: rgba(5, 5, 6, .5); border: 1px solid rgba(228, 222, 210, .3); } header select { max-width: 10.5rem; } select option { color: #000; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+#doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.5rem, 1.2vw, 1rem); min-height: 0; }
+.door { position: relative; overflow: hidden; border: 0; padding: 0; text-align: start; background: #000 center/cover; display: flex; align-items: flex-end; min-height: 11rem; isolation: isolate; }
+.door::before { content: ""; position: absolute; inset: 0; background: var(--img) center/cover; filter: saturate(.8) brightness(.72); transform: scale(1.02); transition: transform 1.2s cubic-bezier(.2, .7, .2, 1), filter .6s; z-index: -2; }
+.door::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(5, 5, 6, .92) 8%, rgba(5, 5, 6, .35) 52%, transparent 78%); z-index: -1; }
+.door:hover::before, .door:focus-visible::before, .door:active::before { transform: scale(1.07); filter: saturate(1) brightness(.98); }
+.door > div { padding: clamp(.7rem, 2.2vh, 1.3rem) clamp(.8rem, 1.4vw, 1.4rem); display: grid; gap: .3rem; width: 100%; }
+.door b { font-weight: 300; font-size: clamp(1.25rem, 5vh, 2.3rem); letter-spacing: .12em; line-height: 1.05; } .door:nth-child(3) b { font-family: var(--osd); letter-spacing: .06em; color: var(--lamp); }
+.door span { color: #cfc8ba; font-size: clamp(.86rem, 2.5vh, 1.02rem); max-width: 34ch; } .door i { font: 1.1rem/1 var(--osd); font-style: normal; color: var(--lamp); display: flex; gap: .45em; align-items: center; }
+.door i::before { content: ""; width: .5em; height: .5em; border-radius: 50%; background: var(--lamp); box-shadow: 0 0 .7em var(--lamp); } .door.shut i { color: var(--ash); } .door.shut i::before { background: none; box-shadow: inset 0 0 0 1.5px var(--ash); }
+.door.shut::before { filter: saturate(.25) brightness(.5); }
+footer { display: flex; gap: .7rem 1.1rem; align-items: center; flex-wrap: wrap; } footer p { margin: 0; flex: 1 1 16rem; color: var(--ash); font-size: .92rem; max-width: 60ch; }
+.buy { border: 0; background: var(--lamp); color: #140b02; font-weight: 600; min-height: 3rem; padding: .3rem 1.3rem; letter-spacing: .03em; } .buy[disabled] { opacity: .55; } footer .buy { margin-inline-start: auto; }
+dialog { border: 0; padding: 0; color: var(--bone); background: #0e0d0c; width: min(100% - 2rem, 52rem); max-height: calc(100% - 1.5rem); box-shadow: 0 0 0 1px rgba(228, 222, 210, .16), 0 30px 90px #000; } dialog::backdrop { background: rgba(0, 0, 0, .74); }
+dialog > div { padding: 1.1rem 1.3rem 1.3rem; display: grid; gap: .9rem; } dialog h2 { margin: 0; font-weight: 300; font-size: 1.6rem; letter-spacing: .08em; } .top { display: flex; justify-content: space-between; gap: 1rem; align-items: center; position: sticky; top: 0; background: #0e0d0c; padding-block: .3rem; }
+.list { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .55rem; } .it { display: flex; justify-content: space-between; align-items: center; gap: .9rem; padding: .7rem .85rem; background: rgba(255, 255, 255, .045); border: 0; border-inline-start: 2px solid rgba(228, 222, 210, .22); text-align: start; min-height: 3.2rem; }
+.it.on { border-color: var(--lamp); } .it b { font-weight: 600; } .it small { display: block; color: var(--ash); line-height: 1.4; margin-top: .1rem; } .it em { font: 1.15rem/1 var(--osd); color: var(--lamp); white-space: nowrap; } .it .buy { flex: none; } .it[disabled] { opacity: .42; cursor: default; }
+.full { background: rgba(255, 176, 58, .1); grid-column: 1 / -1; } .links { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; } .links a { color: var(--ash); padding: .7rem 0; } #msg { color: var(--lamp); min-height: 1.4em; }
+html:is([lang=ar], [lang=fa], [lang=ur], [lang=hi], [lang=bn], [lang=ta], [lang=he], [lang=th]) body *:not(h1):not(.door b) { letter-spacing: 0 !important; }
+@media (max-width: 640px) and (orientation: portrait) { body { height: auto; min-height: 100%; } #doors { grid-template-columns: 1fr; } .door { min-height: 25vh; } header .end { margin: 0; } }
+@media (max-height: 430px) { header h1 { font-size: 1.6rem; } footer p { font-size: .84rem; } .door { min-height: 0; } }
+@media (prefers-reduced-motion: reduce) { .door::before { transition: none; } }
+</style>
+<header><h1>DERİNLİK</h1><p data-t="üç oyun, tek hikâye"></p>
+  <div class="end"><button class="ghost" type="button" id="badgesBtn" data-t="Başarımlar"></button><button class="ghost" type="button" id="storeBtn" data-t="Mağaza"></button><select id="lang" aria-label="Language"></select></div></header>
+<main id="doors"></main>
+<footer id="offer"><p data-t="Üç oyun, tek hikâye. İlk bölüm ücretsiz. Tek satın alma üç oyunun tamamını açar."></p><button class="buy" type="button" id="fullBtn"></button></footer>
+<dialog id="game"><div><div class="top"><h2 id="gTitle"></h2><button class="ghost" type="button" data-close data-t="Kapat"></button></div><div class="links"><button class="buy" type="button" id="gPlay"></button></div><div class="list" id="gList"></div></div></dialog>
+<dialog id="store"><div><div class="top"><h2 data-t="Mağaza"></h2><button class="ghost" type="button" data-close data-t="Kapat"></button></div><div class="list" id="sList"></div><div id="msg" role="status"></div><div class="links"><button class="ghost" type="button" id="restoreBtn" data-t="Satın alımları geri yükle"></button><a href="privacy.html" data-t="Gizlilik"></a></div></div></dialog>
+<dialog id="badges"><div><div class="top"><h2 data-t="Başarımlar"></h2><button class="ghost" type="button" data-close data-t="Kapat"></button></div><div class="list" id="bList"></div></div></dialog>
+<script>
+const $ = (id) => document.getElementById(id), LANGS = /*LANGS*/{}, TEXTS = /*TEXTS*/{}, GAMES = /*GAMES*/[], FULL = window.DL_FULL, PACKS = window.DL_PACKS, BILLING = 'https://quest.meta.com/billing';
+const G = [{ key: 'derinlik', save: 'derinlik.save.v2', page: '/*FIRST*/', name: 'DERİNLİK', text: "Dört kapı: Sakarya, Nevşehir, Kola ve Paris'in altı." }, { key: 'derinlik2', save: 'derinlik2.save.v1', page: 'g2.html', name: 'DERİNLİK II', text: 'Antarktika. Buzun altında beşinci mühür.' }, { key: 'derinlik3', save: 'derinlik3.save.v1', page: 'g3.html', name: 'DERİNLİK III', text: 'Beş ülkeden beş sinyal ve dönüşü olmayan bir gece treni.' }];
+const BADGES = ['door:İlk kapıdan geç.', 'ticket:Trende biletini zımbalat.', 'end1:Birinci oyunda bir sona ulaş.', 'end2:İkinci oyunda bir sona ulaş.', 'unseen:Bir bölümü hiç yakalanmadan bitir.', 'dark:Bir bölümü feneri hiç açmadan bitir.', 'evidence:Otuz kanıt topla.', 'nightmare:Bir bölümü kâbus modunda bitir.'];
+const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } }, put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) { /* no storage */ } };
+let lang = (() => { let l; try { l = localStorage.getItem('derinlik.lang'); } catch (_) { /* no storage */ } if (LANGS[l]) return l; const n = navigator.language || 'en', b = n.split('-')[0]; return LANGS[n] ? n : b === 'pt' ? 'pt-BR' : b === 'zh' ? (/-(TW|HK|MO|Hant)\b/i.test(n) ? 'zh-TW' : 'zh-CN') : b === 'no' || b === 'nn' ? 'nb' : LANGS[b] ? b : 'en'; })();
+const t = (s) => (lang === 'tr' ? s : TEXTS[lang]?.[s] ?? TEXTS.en?.[s] ?? s), el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+let full = read('derinlik.full.v1', 0) === 1, mine = new Set(read('derinlik.packs.v1', [])), price = {}, svc = null, busy = false, asked = null;
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function paint() {
+  document.documentElement.lang = lang; document.documentElement.dir = /^(ar|he|fa|ur)$/.test(lang) ? 'rtl' : 'ltr';
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
+  $('doors').replaceChildren(...G.map((g, i) => { const open = full || i === 0, state = !open ? 'Kilitli' : !full ? 'Birinci bölüm ücretsiz' : read(g.save) ? 'Devam et' : 'Oyna', b = el('button', `door${open ? '' : ' shut'}`, el('div', '', el('i', '', t(state)), el('b', '', g.name), el('span', '', t(g.text)))); b.type = 'button'; b.style.setProperty('--img', `url(art/door${i + 1}.jpg)`); b.onclick = () => (open ? openGame(i) : openStore()); return b; }));
+  $('offer').hidden = full; $('fullBtn').textContent = t('Tüm oyunun kilidini aç') + (price[FULL] ? ` · ${price[FULL]}` : ''); $('storeBtn').hidden = false; paintStore();
+  const have = read('derinlik.badges.v1', {}); $('bList').replaceChildren(...BADGES.map((x) => { const k = x.slice(0, x.indexOf(':')); return el('div', `it${have[k] ? ' on' : ''}`, el('span', '', t(x.slice(k.length + 1))), el('em', '', have[k] ? '●' : '○')); }));
+}
+function item(sku, name, text, own) { const e = el('div', `it${own ? ' on' : ''}${sku === FULL ? ' full' : ''}`, el('div', '', el('b', '', t(name)), el('small', '', t(text)))); if (own) e.append(el('em', '', t('Satın alındı'))); else if (svc) { const b = el('button', 'buy', price[sku] || t('Satın al')); b.type = 'button'; b.disabled = busy; b.onclick = () => buy(sku); e.append(b); } return e; }
+function paintStore() { $('sList').replaceChildren(item(FULL, 'Tam sürüm', 'Üç oyun, tek hikâye. İlk bölüm ücretsiz. Tek satın alma üç oyunun tamamını açar.', full), ...Object.entries(PACKS).map(([k, p]) => item(k, p.name, p.text, mine.has(k))), el('div', 'it', el('small', '', t('Ek paketler isteğe bağlıdır. Hikâyenin tamamı tam sürümün içindedir.')))); $('restoreBtn').hidden = !svc; if (!svc && !$('msg').textContent) $('msg').textContent = t('Satın almalar yalnızca mağazadan kurulan uygulamada yapılabilir.'); else if (svc && $('msg').textContent === t('Satın almalar yalnızca mağazadan kurulan uygulamada yapılabilir.')) $('msg').textContent = ''; }
+function openStore() { $('msg').textContent = ''; paintStore(); if (!$('store').open) $('store').showModal(); }
+function openGame(i) {
+  const g = G[i], saved = read(g.save), chapters = read(`${g.key}.chapters.v1`, {}), best = read(`${g.key}.best.v1`, {}); $('gTitle').textContent = g.name; $('gPlay').textContent = t(saved ? 'Devam et' : 'Oyna'); $('gPlay').onclick = () => { location.href = g.page; };
+  $('gList').replaceChildren(...GAMES[i].map(([place, title], c) => { const shut = !full && (i > 0 || c > 0), can = !!chapters[c] && !shut, b = el('button', `it${can ? ' on' : ''}`, el('span', '', el('b', '', `${c + 1} · ${t(place)}`), el('small', '', t(title))), el('em', '', shut ? t('Kilitli') : best[c] ? clock(best[c]) : can || !c ? '▶' : '○')); b.type = 'button'; b.disabled = !can && !shut && c > 0; b.onclick = () => { if (shut) { $('game').close(); openStore(); } else location.href = can ? `${g.page}?chapter=${c}` : g.page; }; return b; }));
+  $('game').showModal();
+}
+async function check() {
+  if (!('getDigitalGoodsService' in window)) return; try { svc = await window.getDigitalGoodsService(BILLING); } catch (e) { console.warn('store', e); return; }
+  try { const ids = (await svc.listPurchases()).map((p) => p.itemId); full = ids.includes(FULL); mine = new Set(ids.filter((k) => PACKS[k])); put('derinlik.full.v1', full ? '1' : null); put('derinlik.packs.v1', JSON.stringify([...mine])); paint();
+    for (const d of await svc.getDetails([FULL, ...Object.keys(PACKS)])) if (d.price) price[d.itemId] = new Intl.NumberFormat(lang, { style: 'currency', currency: d.price.currency }).format(Number(d.price.value)); paint(); }
+  catch (e) { console.warn('store', e); $('msg').textContent = t('Mağazaya ulaşılamadı. Bağlantını kontrol edip yeniden dene.'); }
+}
+async function buy(sku) {
+  if (busy) return; if (!svc) { openStore(); return; } busy = true; $('msg').textContent = ''; paintStore();
+  try { const res = await new PaymentRequest([{ supportedMethods: BILLING, data: { sku } }], { total: { label: 'Total', amount: { currency: 'USD', value: '0' } } }).show(); await res.complete('success'); if (sku === FULL) { full = true; put('derinlik.full.v1', '1'); } else { mine.add(sku); put('derinlik.packs.v1', JSON.stringify([...mine])); } $('msg').textContent = t('Satın alındı'); }
+  catch (e) { console.warn('store', e); $('msg').textContent = t('Satın alma tamamlanmadı.'); }
+  busy = false; paint();
+}
+$('fullBtn').onclick = () => (svc ? (openStore(), buy(FULL)) : openStore()); $('storeBtn').onclick = openStore; $('badgesBtn').onclick = () => $('badges').showModal();
+$('restoreBtn').onclick = async () => { try { if (window.dlApp) await window.dlApp.restorePurchases(); await check(); $('msg').textContent = full || mine.size ? t('Satın alındı') : t('Geri yüklenecek bir satın alma bulunamadı.'); } catch (e) { console.warn('store', e); $('msg').textContent = t('Mağazaya ulaşılamadı. Bağlantını kontrol edip yeniden dene.'); } };
+for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
+for (const d of document.querySelectorAll('dialog')) d.onclick = (e) => { if (e.target === d) d.close(); };
+$('lang').append(...Object.entries(LANGS).map(([k, n]) => new Option(n, k))); $('lang').value = lang; $('lang').onchange = (e) => { lang = e.target.value; put('derinlik.lang', lang); paint(); };
+addEventListener('dl-owned', check); addEventListener('pageshow', (e) => { if (e.persisted) { full = read('derinlik.full.v1', 0) === 1; paint(); check(); } });
+paint(); (async () => { try { if (await window.dlApp?.restoreSaves()) paint(); } catch (e) { console.warn('saves', e); } check(); })();
+</script>
+</html>

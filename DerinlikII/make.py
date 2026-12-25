@@ -15,7 +15,7 @@ web = here.parent / "DerinlikWeb"
 ap = argparse.ArgumentParser()
 ap.add_argument("--offline", action="store_true")
 ap.add_argument("--out", default=str(here / "dist" / "index.html"))
-args = ap.parse_args()
+args, rest = ap.parse_known_args()   # the rest goes on to build.py
 
 src = (web / "game.html").read_text(encoding="utf-8")
 PARTS = ["systems.js", "realism.js", "kit.js", "chapters.js", "kamp.js", "kuyu.js", "gol.js", "kaynak.js"]   # in this order: each may use the ones before it
@@ -44,8 +44,11 @@ swap(r"const CHAPTERS = \[.*?\n\];",
 # no save of the first game on this device: three questions before a new game (a headset starts straight away)
 swap("$('startBtn').addEventListener('click', () => ready.then(() => begin(null)));", "$('startBtn').addEventListener('click', () => ready.then(() => askPast(() => begin(null))));")
 # languages: the first game's list; every one has a file here for the sequel's own texts, on top of the first game's
-texts = {f.stem: {**json.loads((web / "i18n" / f.name).read_text(encoding="utf-8")), **json.loads(f.read_text(encoding="utf-8"))} for f in sorted((here / "i18n").glob("*.json"))}
-assert set(texts) == {f.stem for f in (web / "i18n").glob("*.json")} - {"source"}, "a language of the first game has no i18n file in the sequel"
+texts = {}   # the first game's table with the sequel's own on top; strings.py tells which language still misses what
+for f in sorted((web / "i18n").glob("*.json")):
+    if f.stem == "source": continue
+    own = here / "i18n" / f.name
+    texts[f.stem] = {**json.loads(f.read_text(encoding="utf-8")), **(json.loads(own.read_text(encoding="utf-8")) if own.exists() else {})}
 swap("{/*I18N*/}", json.dumps(texts, ensure_ascii=False).replace("</", "<\\/"))
 # saves and storage: its own key; never touch the first game's keys
 swap("const SAVE_KEY = 'derinlik.save.v2';", "const SAVE_KEY = 'derinlik2.save.v1';")
@@ -68,5 +71,5 @@ swap(r'<p class="lede">2028\. Ekin Yalın.*?</p>',
 out = here / "build" / "game2.html"
 out.parent.mkdir(exist_ok=True)
 out.write_text(src, encoding="utf-8")
-cmd = [sys.executable, str(web / "build.py"), "--src", str(out), "--out", str(pathlib.Path(args.out).resolve())] + (["--offline"] if args.offline else [])
+cmd = [sys.executable, str(web / "build.py"), "--src", str(out), "--out", str(pathlib.Path(args.out).resolve())] + (["--offline"] if args.offline else []) + rest
 sys.exit(subprocess.call(cmd))

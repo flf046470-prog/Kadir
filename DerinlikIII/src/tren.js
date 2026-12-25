@@ -34,9 +34,31 @@ function brakes() {
   e.gain.setValueAtTime(0, t0); e.gain.linearRampToValueAtTime(.1, t0 + 1.2); e.gain.linearRampToValueAtTime(0, t0 + 5.8); o.connect(f).connect(e).connect(out({ x: 0, y: -.8, z: player.z - 4 })); o.start(t0); o.stop(t0 + 6); sfx.rumble(null, 5);
 }
 
+/** What the car is made of, drawn once: walnut veneer with a grain, worn linoleum-cream paint, a woven runner, bottle-green cloth. */
+function carTexture(kind) {
+  const R = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5; return x - Math.floor(x); };
+  const tex = picture(512, 512, (g) => {
+    if (kind === 'veneer') {
+      g.fillStyle = '#6b3d22'; g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 260; i++) { const x = R(i) * 512, w = 1 + R(i + 400) * 5, a = .05 + R(i + 800) * .16, sway = 6 + R(i + 90) * 16; g.strokeStyle = R(i + 33) > .45 ? `rgba(28,10,3,${a})` : `rgba(196,120,66,${a * .8})`; g.lineWidth = w; for (const o of [-512, 0, 512]) { g.beginPath(); g.moveTo(x + o, 0); g.bezierCurveTo(x + o + sway, 150, x + o - sway, 360, x + o, 512); g.stroke(); } }
+      for (let i = 0; i < 5; i++) { const x = 60 + R(i + 7) * 390, y = 60 + R(i + 17) * 390; for (let k = 6; k > 0; k--) { g.strokeStyle = `rgba(30,11,4,${.05 + .03 * (6 - k)})`; g.lineWidth = 2; g.beginPath(); g.ellipse(x, y, k * 3, k * 9, 0, 0, 7); g.stroke(); } }
+    } else if (kind === 'cream') {
+      g.fillStyle = '#a3977a'; g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 420; i++) { g.fillStyle = R(i) > .5 ? `rgba(70,52,30,${R(i + 9) * .07})` : `rgba(214,204,176,${R(i + 9) * .08})`; g.beginPath(); g.ellipse(R(i + 2) * 512, R(i + 3) * 512, 4 + R(i + 4) * 42, 3 + R(i + 5) * 20, R(i) * 3, 0, 7); g.fill(); }
+    } else if (kind === 'runner') {
+      g.fillStyle = '#4e141b'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#1d0a0d'; g.fillRect(0, 0, 46, 512); g.fillRect(466, 0, 46, 512); g.fillStyle = '#a5813f'; for (const x of [50, 66, 440, 456]) g.fillRect(x, 0, 5, 512);
+      g.strokeStyle = 'rgba(176,132,66,.55)'; g.lineWidth = 5; for (const y of [0, 256, 512]) for (const [r, w] of [[92, 5], [62, 3], [22, 6]]) { g.lineWidth = w; g.beginPath(); g.moveTo(256, y - r); g.lineTo(256 + r * 1.2, y); g.lineTo(256, y + r); g.lineTo(256 - r * 1.2, y); g.closePath(); g.stroke(); }
+      for (let i = 0; i < 512; i += 3) { g.fillStyle = `rgba(0,0,0,${.1 + R(i) * .14})`; g.fillRect(0, i, 512, 1); } g.fillStyle = 'rgba(10,6,5,.28)'; for (let i = 0; i < 60; i++) { g.beginPath(); g.ellipse(180 + R(i) * 150, R(i + 5) * 512, 8 + R(i + 6) * 34, 12 + R(i + 8) * 40, 0, 0, 7); g.fill(); }
+    } else {
+      g.fillStyle = '#24453a'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 512; i += 4) { g.fillStyle = `rgba(0,0,0,${.06 + R(i) * .1})`; g.fillRect(0, i, 512, 2); g.fillStyle = `rgba(150,190,160,${R(i + 3) * .06})`; g.fillRect(i, 0, 2, 512); }
+    }
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8; return tex;
+}
+
 /* ---------------------------------------------------------------- CHAPTER 1 — AKTARMA: one sleeping car, x -2..1.4, z 0..20.4 */
 function buildTren() {
-  const back = visited('baykal'), H = 2.35, panel = plainMat('d3-panel', { color: 0x4a2c1a, roughness: .42 }), cream = plainMat('d3-cream', { color: 0x8f8468, roughness: .7 }), carpet = plainMat('d3-carpet', { color: 0x3a1014, roughness: 1 }), seat = plainMat('d3-seat', { color: 0x23382f, roughness: .95 }), brass = plainMat('d3-brass', { color: 0x9a7a3a, roughness: .3, metalness: .8 });
+  const back = visited('baykal'), H = 2.35, panel = plainMat('d3-panel', { map: carTexture('veneer'), color: 0xc8b09a, roughness: .38 }), cream = plainMat('d3-cream', { map: carTexture('cream'), roughness: .62 }), carpet = plainMat('d3-carpet', { color: 0x241210, roughness: .9 }), seat = plainMat('d3-seat', { map: carTexture('cloth'), roughness: .95 }), brass = plainMat('d3-brass', { color: 0x9a7a3a, roughness: .3, metalness: .8 });
   const cab = (i) => 2.4 + i * 2.4;   // where compartment i begins
   // the shell
   box([-2.1, -.1, -.1], [1.5, 0, 20.5], carpet).userData.surface = 'floor'; box([-2.1, H, -.1], [1.5, H + .1, 20.5], cream).userData.surface = 'ceiling';
@@ -47,6 +69,17 @@ function buildTren() {
   for (const x of [1.44, -2.04]) { const g = new THREE.Mesh(new THREE.PlaneGeometry(20.4, .9), glass); g.position.set(x, 1.4, 10.2); g.rotation.y = x > 0 ? -Math.PI / 2 : Math.PI / 2; W.group.add(g); }
   box([1.34, 1.0, .3], [1.38, 1.03, 20.2], brass, { collide: false, tile: .5 });   // the handrail under the windows
   for (const x of [.24, 1.32]) box([x, 0, 0], [x + .05, .09, 20.4], M.dark, { collide: false });
+  // the corridor's dress: a woven runner, cream above a brass-edged rail, mouldings, curtains tied at every window, glass shades on brass
+  { const m = plainMat('d3-runner', { map: carTexture('runner'), roughness: 1 }), r = new THREE.Mesh(new THREE.PlaneGeometry(.86, 20.3), m); m.map.repeat.set(1, 20.3 / .86); r.rotation.x = -Math.PI / 2; r.position.set(.83, .006, 10.2); r.receiveShadow = true; W.group.add(r); }
+  const wins = [3.6, 6, 8.4, 10.8, 13.2, 16, 18.4], doors = [0, 1, 2, 3, 4].map((i) => cab(i) + 1.2), strip = (x0, x1, y0, y1, z0, z1, mat) => box([x0, y0, z0], [x1, y1, z1], mat, { collide: false, cast: false, tile: 1.1 });
+  let from = .02; for (const c of [...wins, 21]) { const to = Math.min(20.38, c - .6); if (to - from > .1) { strip(1.375, 1.4, .92, 2.1, from, to, cream); for (const y of [.9, 2.1]) strip(1.36, 1.4, y, y + .022, from, to, brass); } from = c + .6; }   // between the windows
+  strip(1.38, 1.4, 1.9, 2.1, .02, 20.38, cream); for (let z = .5; z < 20; z += 1.2) { for (const x of [[1.372, 1.4]]) { strip(...x, .2, .23, z, z + .94, brass); strip(...x, .76, .79, z, z + .94, brass); strip(...x, .2, .79, z, z + .025, brass); strip(...x, .2, .79, z + .915, z + .94, brass); } }
+  let at = 2.42; for (const c of [...doors, 15.1]) { const to = Math.min(14.38, c - .47); if (to - at > .1) { strip(.2, .222, 1.0, 2.0, at, to, cream); for (const y of [.98, 2.0]) strip(.2, .234, y, y + .022, at, to, brass); } at = c + .47; }
+  for (const c of doors) for (const z of [c - .47, c + .43]) strip(.18, .235, 0, 2.06, z, z + .04, panel); for (const c of doors) strip(.18, .235, 2.02, 2.06, c - .47, c + .47, panel);
+  const drape = new THREE.PlaneGeometry(.24, 1.02, 14, 6), dp = drape.attributes.position; for (let i = 0; i < dp.count; i++) { const u = dp.getX(i), v = dp.getY(i); dp.setZ(i, Math.sin(u * 88) * .018); if (v < .1) dp.setX(i, u * (1 - .3 * Math.exp(-((v + .22) ** 2) / .02))); } drape.computeVertexNormals();
+  const cloth = plainMat('d3-drape', { map: carTexture('cloth'), color: 0xb8c8b8, roughness: .95, side: THREE.DoubleSide }), drapes = new THREE.InstancedMesh(drape, cloth, wins.length * 2), dm = new THREE.Matrix4(), turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)); wins.forEach((c, i) => [-1, 1].forEach((k, j) => drapes.setMatrixAt(i * 2 + j, dm.compose(new THREE.Vector3(1.345, 1.42, c + k * .47), turn, new THREE.Vector3(1, 1, 1))))); W.group.add(drapes);
+  for (const c of wins) strip(1.33, 1.35, 1.93, 1.95, c - .64, c + .64, brass);
+  const shade = new THREE.InstancedMesh(new THREE.SphereGeometry(.095, 18, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a2410, emissive: 0xffa850, emissiveIntensity: .75, roughness: .3, transparent: true, opacity: .85, side: THREE.DoubleSide }), 5), rose = new THREE.InstancedMesh(new THREE.CylinderGeometry(.11, .11, .03, 20), brass, 5); [1.2, 6, 11.4, 16, 19].forEach((z, i) => { shade.setMatrixAt(i, dm.makeTranslation(.82, 2.3, z)); rose.setMatrixAt(i, dm.makeTranslation(.82, 2.33, z)); }); W.group.add(shade, rose);
   // the compartments, x -2..0.12; one door each
   wall('z', 0, 2.4, .1, H, panel); wall('z', cab(0), cab(5), .1, H, panel, [0, 1, 2, 3, 4].map((i) => ({ c: cab(i) + 1.2, w: .86, h: 2.02 })));
   for (let i = 0; i < 5; i++) {
@@ -59,7 +92,7 @@ function buildTren() {
     if (i < 3) bulb([-.95, 2.2, z + 1.2], i === 0 && back ? 0x9ad4ff : 0xffb467, i === 1 ? .25 : .55, 3.6, { shade: false });
   }
   box([-2, 0, cab(5) - .05], [.1, H, cab(5) + .05], panel);
-  for (const z of [1.2, 6, 11.4, 16, 19]) bulb([.82, 2.24, z], 0xffb467, z > 15 ? .8 : .5, 5, { shade: false });
+  for (const z of [1.2, 6, 11.4, 16, 19]) bulb([.82, 2.24, z], 0xffb467, z > 15 ? .95 : .75, 5.6, { shade: false });
 
   // the place you wake in (compartment 3), the ticket, and the other passenger's ice when you come back
   note(paper([-1.62, .745, cab(2) + 1.42], .4), 'ticket', () => { if (!state.evidence.has('punched')) objective('Biletin zımbalanmamış. Biletçi gözle görünmez.'); });
@@ -79,7 +112,12 @@ function buildTren() {
   const gen = worldGen; FX.on('frame', () => { if (gen !== worldGen || !settings.bob || (FX.xr && FX.xr.on)) return; camera.rotation.z += (Math.sin(sway * 1.9) * .0045 + Math.sin(sway * 3.3 + 1) * .002) * run.v; camera.position.y += Math.sin(sway * 7.1) * .0025 * run.v; });
 
   // the conductor: only the camcorder sees him, and each time it is lowered he has come nearer
-  const spots = [[.82, 18.2, 0], [.82, 13.2, 0], [.82, 10.3, 0]], man = makeFigure({ coat: plainMat('d3-uniform', { color: 0x141a2c, roughness: .8 }), h: 1.86 }), cap = new THREE.Mesh(new THREE.CylinderGeometry(.115, .1, .08, 20), plainMat('d3-uniform', {})); cap.position.set(0, 1.74 / (man.scale.y || 1), -.01); man.add(cap);
+  const spots = [[.82, 18.2, 0], [.82, 13.2, 0], [.82, 10.3, 0]], man = makeFigure({ coat: plainMat('d3-uniform', { color: 0x2b3a63, roughness: .75 }), h: 1.86 }), cap = new THREE.Mesh(new THREE.CylinderGeometry(.115, .1, .08, 20), plainMat('d3-uniform', {})); cap.position.set(0, 1.74 / (man.scale.y || 1), -.01); man.add(cap);
+  { // his signal lamp: the one thing about him that is lit
+    const k = man.scale.y || 1, glow = picture(64, 64, (g) => { const q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, 'rgba(255,120,70,.95)'); q.addColorStop(.25, 'rgba(255,50,25,.5)'); q.addColorStop(1, 'rgba(255,20,10,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); });
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .13, 12), new THREE.MeshBasicMaterial({ color: 0xff5a38, fog: false })), halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    lamp.position.set(-.3 / k, .74 / k, -.12); halo.position.copy(lamp.position); halo.position.z -= .1; halo.scale.setScalar(.5); man.add(lamp, halo);
+  }
   let stage = state.evidence.has('punched') ? 3 : 0; onlyThroughCamera(man); W.group.add(man); const stand = () => { if (stage > 2) { man.userData.camOnly = false; man.visible = false; W.hiddenOnly.splice(W.hiddenOnly.indexOf(man), 1); return; } man.position.set(spots[stage][0], 0, spots[stage][1]); }; stand();
   spots.forEach(([x, z], i) => camTarget(hitPlane(.7, 1.8, [x, .95, z], 0), i === 2 ? 1.2 : .9, () => {
     raiseEcho(); if (i < 2) { sfx.steps({ x, y: 0, z }, 3); say([['Ekin', i ? 'Yaklaşıyor. Kamerayı indirince yürüyor.' : 'Koridorun sonunda biri var. Gözümle görmüyorum.', 2800]]); } else { sfx.slam({ x, y: 1.2, z }); sfx.click(); addEvidence('punched'); save(); objective('Biletin zımbalandı. Koridorun kuzeyindeki panodan bir durak seç.'); }
