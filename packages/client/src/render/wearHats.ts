@@ -321,7 +321,7 @@ const dome: Fitted = (kit, c, form) => {
   const white = tone(dyed(c.main, 0.5, 0.93));
   const hard = cloth(18, 10, (u, v) => at(SEAM + u * (TURN - SEAM * 2), v), { tint: () => white });
   const inside = cloth(12, 7, (u, v) => at(SEAM + u * (TURN - SEAM * 2), v, R - 0.004), { flip: true, tint: () => tone(0x8d9196) });
-  const glass = kit.own(new THREE.MeshPhysicalMaterial({ color: 0xdff0f5, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.16, depthWrite: false, clearcoat: 1, envMapIntensity: 1.5 }));
+  const glass = kit.own(new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.16, depthWrite: false, clearcoat: 1, envMapIntensity: 1.5 }));
   const bowl = new THREE.Mesh(kit.geo(cloth(20, 12, (u, v) => at(-SEAM + u * SEAM * 2, v))), glass);
   const visor = cloth(18, 5, (u, v) => at(-1.45 + u * 2.9, 0.72 + v * 0.22, R + 0.007), {});
   const gold = kit.own(new THREE.MeshStandardMaterial({ color: 0xff9d3d, roughness: 0.2, metalness: 1, side: THREE.DoubleSide }));

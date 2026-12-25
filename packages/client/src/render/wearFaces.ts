@@ -340,7 +340,7 @@ function outward(form: BodyForm, p: THREE.Vector3, side: number, off: number): T
 
 const oval = (count: number, wide: number, high = wide): [number, number][] => Array.from({ length: count }, (_, i) => [Math.cos((i / count) * TURN) * wide, Math.sin((i / count) * TURN) * high]);
 
-/** Glass with the sky in it. */
+/** Glass with the sky in it. A colour is a film over what is behind, so clear glass is black: it only shines. */
 const glassOf = (kit: Kit, color: number, opacity: number, options: THREE.MeshPhysicalMaterialParameters = {}): THREE.MeshPhysicalMaterial =>
   kit.own(new THREE.MeshPhysicalMaterial({ color, roughness: 0.04, metalness: 0, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6, ...options }));
 
@@ -361,7 +361,7 @@ const round: Fitted = (kit, c, form) => {
   const acetate = kit.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16 }));
   const black = tone(dyed(c.main, 0.6, 0.55));
   for (const g of [...made.rims, made.bridge, ...made.arms]) dye(g, black);
-  return { parts: [kit.sew([...made.rims, made.bridge, ...made.arms, ...hinges], acetate), pane(kit, made.lenses, glassOf(kit, 0xcfdbe0, 0.13))] };
+  return { parts: [kit.sew([...made.rims, made.bridge, ...made.arms, ...hinges], acetate), pane(kit, made.lenses, glassOf(kit, 0x000000, 0.13))] };
 };
 
 /** Two stars of moulded pink plastic, dark enough to be sunglasses and clear enough to wear. */
@@ -451,7 +451,7 @@ const goggles: Fitted = (kit, c, form) => {
   const place = (x: number, y: number): THREE.Vector3 => at.p.clone().addScaledVector(ahead, x).addScaledVector(down, y).addScaledVector(at.n, 0.0035);
   brass.push(cord(thread([place(-0.007, -0.0105), place(0.007, -0.0105), place(0.007, 0.0105), place(-0.007, 0.0105)], 20, true), 0.0013, { closed: true, sides: 5 }));
   return {
-    parts: [kit.sew([...parts, strapping], stuffMaterial('leather', dyed(c.accent, 0.8, 0.95), { worn: 0x8a5a30 })), kit.sew(brass, stuffMaterial('metal', 0xc49a52, { roughness: 0.32 })), pane(kit, lenses, glassOf(kit, dyed(c.main, 0.8, 0.7), 0.3))],
+    parts: [kit.sew([...parts, strapping], stuffMaterial('leather', dyed(c.accent, 0.8, 0.95), { worn: 0x8a5a30 })), kit.sew(brass, stuffMaterial('metal', 0xc49a52, { roughness: 0.32 })), pane(kit, lenses, glassOf(kit, dyed(c.main, 0.8, 0.2), 0.3))],
   };
 };
 
@@ -539,7 +539,7 @@ const snorkel: Fitted = (kit, c, form) => {
   // A clip from the tube to the strap.
   const clip = cord([temple, form.round(x * 1.55, eye + 0.006, 0.003)], 0.0048, { sides: 6, tint: () => tone(0x1b1d20) });
   const rubber = kit.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: THREE.DoubleSide }));
-  return { parts: [kit.sew([skirt, ...frame, strapping, tube, ring, clip], rubber), pane(kit, [lens], glassOf(kit, 0xbfe0ea, 0.16))] };
+  return { parts: [kit.sew([skirt, ...frame, strapping, tube, ring, clip], rubber), pane(kit, [lens], glassOf(kit, 0x000000, 0.16))] };
 };
 
 /** Whatever lies on the skin presses the hair under it flat. */

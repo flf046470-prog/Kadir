@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { Avatar } from './Avatar.js';
 import { buildCosmetic, disposeCosmetic, type CosmeticBuild } from './cosmetics.js';
 import { dressModel } from './dressModel.js';
 import type { BodyForm } from './wearForm.js';
@@ -202,5 +203,39 @@ describe('what it is made of', () => {
       }
     }
     expect(size).toBeLessThan(1.5e6);
+  });
+});
+
+describe('a hat on a player', () => {
+  /** Where every point of what they wear is, and the hair left on them. */
+  async function wearing(order: 'hat first' | 'body first'): Promise<{ hat: number[]; hair: number[]; bare: number[] }> {
+    const file = readFileSync(fileURLToPath(new URL('../../public/models/kangaroo.glb', import.meta.url)));
+    const { scene } = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, '');
+    const avatar = new Avatar('kangaroo', true);
+    if (order === 'hat first') avatar.setCosmetics({ hat: 'hat_explorer' });
+    // The full detail: the other has no hair.
+    avatar.attachModel({ scene, clips: [] }, 'full');
+    if (order === 'body first') avatar.setCosmetics({ hat: 'hat_explorer' });
+    avatar.group.updateMatrixWorld(true);
+    const [build] = (avatar as unknown as { cosmetics: CosmeticBuild[] }).cosmetics;
+    const all: THREE.Mesh[] = [];
+    build!.node.traverse((o) => (o as THREE.Mesh).isMesh && all.push(o as THREE.Mesh));
+    const fur = scene.getObjectByName('fur') as THREE.Mesh;
+    const shown = (): number[] => Array.from({ length: fur.geometry.getAttribute('aHide').count }, (_, i) => fur.geometry.getAttribute('aHide').getX(i));
+    const hair = shown();
+    const hat = places(all).flatMap((p) => p.toArray());
+    avatar.setCosmetics({});
+    const bare = shown();
+    avatar.dispose();
+    return { hat, hair, bare };
+  }
+
+  it('is fitted to the sculpt, and its hair flat under it, whichever arrives first', async () => {
+    const [early, late] = [await wearing('hat first'), await wearing('body first')];
+    expect(late.hat.length).toBeGreaterThan(1000);
+    expect(early.hat.length).toBe(late.hat.length);
+    expect(Math.max(...early.hat.map((v, i) => Math.abs(v - late.hat[i]!)))).toBeLessThan(1e-4);
+    expect(late.hair.filter((left, i) => left < late.bare[i]! * 0.1).length, 'points of the skin whose hair the hat flattens').toBeGreaterThan(50);
+    expect(early.hair).toEqual(late.hair);
   });
 });
