@@ -10,14 +10,19 @@ const AFTER2 = {
   dogum: 'Kaynağa girdin. Oradan biri çıktı, evine gitti, kameraya el salladı. Bu trene binenin hangisi olduğunu bilmiyorsun.',
 };
 const STOPS = [   // the five signals, in the order of the board; built: is the place playable in this version
-  { id: 'baykal', name: 'BAYKAL', native: 'БАЙКАЛ', at: '53° K', built: true, chapter: 1 }, { id: 'taklamakan', name: 'TAKLAMAKAN', native: '塔克拉玛干', at: '39° K' },
-  { id: 'jirisan', name: 'JIRISAN', native: '지리산', at: '35° K' }, { id: 'kii', name: 'KII', native: '紀伊', at: '34° K' }, { id: 'ladakh', name: 'LADAKH', native: 'लद्दाख़', at: '34° K' },
+  { id: 'baykal', name: 'BAYKAL', native: 'БАЙКАЛ', at: '53° K', built: true, chapter: 1 }, { id: 'taklamakan', name: 'TAKLAMAKAN', native: '塔克拉玛干', at: '39° K', built: true, chapter: 2 },
+  { id: 'jirisan', name: 'JIRISAN', native: '지리산', at: '35° K', built: true, chapter: 3 }, { id: 'kii', name: 'KII', native: '紀伊', at: '34° K', built: true, chapter: 4 }, { id: 'ladakh', name: 'LADAKH', native: 'लद्दाख़', at: '34° K', built: true, chapter: 5 },
 ];
 const visited = (id) => !!state.choices[id];
 Object.assign(CHOICES, { baykal: ['cut', 'open'] });
 Object.assign(CHOICE_TEXT, { baykal: { cut: 'Baykal: kabloyu kestin. Göl artık kimseyi duymuyor.', open: 'Baykal: mikrofonu açık bıraktın. Göl dinlemeyi sürdürüyor.' } });
 Object.assign(EVIDENCE, {
   ticket: { cat: 'Belgeler', title: 'Zımbalanmamış bilet', get text() { const l = legacy2(); return t('Beş durak, dönüş yok. Arkasında kendi el yazın: “Aynı gece, 03.17\'de, beş yer aynı soruyu sordu: Bizi kim uyandırdı? Biletini zımbalatmadan inemezsin. Biletçi gözle görünmez.”') + (l ? ` ${t(AFTER2[l.ending])}` : ''); } },
+  seat_baykal: { cat: 'Belgeler', title: 'Birinci kompartımanın notu', text: '“Göl, kumdan sonra konuştu; sanatoryumdan önce. Bunu bana yaşlı bir yolcu söyledi. Biletinde benim adım vardı.”' },
+  seat_taklamakan: { cat: 'Belgeler', title: 'İkinci kompartımanın notu', text: '“Dağ sustuktan bir nefes sonra çanak döndü. Demek ki kum ikinci sıradaydı. Ben bu trene ikinci kez biniyorum.”' },
+  seat_jirisan: { cat: 'Belgeler', title: 'Üçüncü kompartımanın notu', text: '“Sanatoryum konuştuğunda telefonlar daha çalmamıştı, göl çoktan susmuştu. Uyuyanlardan birinin yüzü bendim.”' },
+  seat_kii: { cat: 'Belgeler', title: 'Dördüncü kompartımanın notu', text: '“Telefonlar en son çaldı. Öteki dördü bitirmişti; biz yalnızca adı söyledik. Biletçi yanımdan geçti ve bana bakmadı. Utanıyordu.”' },
+  seat_ladakh: { cat: 'Belgeler', title: 'Beşinci kompartımanın notu', text: '“Saat 03.17 oldu ve ilk dağ konuştu. Bizden önce ses yoktu. Bu notu bulan ben değilsem, lütfen in.”' },
   punched: { cat: 'Belgeler', title: 'Zımbalı bilet', text: 'Zımbanın deliği yuvarlak değil. İçinde halka olan bir halka: beşinci mührün işareti.' },
 });
 
@@ -58,7 +63,7 @@ function carTexture(kind) {
 
 /* ---------------------------------------------------------------- CHAPTER 1 — AKTARMA: one sleeping car, x -2..1.4, z 0..20.4 */
 function buildTren() {
-  const back = visited('baykal'), H = 2.35, panel = plainMat('d3-panel', { map: carTexture('veneer'), color: 0xc8b09a, roughness: .38 }), cream = plainMat('d3-cream', { map: carTexture('cream'), roughness: .62 }), carpet = plainMat('d3-carpet', { color: 0x241210, roughness: .9 }), seat = plainMat('d3-seat', { map: carTexture('cloth'), roughness: .95 }), brass = plainMat('d3-brass', { color: 0x9a7a3a, roughness: .3, metalness: .8 });
+  const been = STOPS.filter((s) => visited(s.id)).length, back = been > 0, all = been === STOPS.length, H = 2.35, panel = plainMat('d3-panel', { map: carTexture('veneer'), color: 0xc8b09a, roughness: .38 }), cream = plainMat('d3-cream', { map: carTexture('cream'), roughness: .62 }), carpet = plainMat('d3-carpet', { color: 0x241210, roughness: .9 }), seat = plainMat('d3-seat', { map: carTexture('cloth'), roughness: .95 }), brass = plainMat('d3-brass', { color: 0x9a7a3a, roughness: .3, metalness: .8 });
   const cab = (i) => 2.4 + i * 2.4;   // where compartment i begins
   // the shell
   box([-2.1, -.1, -.1], [1.5, 0, 20.5], carpet).userData.surface = 'floor'; box([-2.1, H, -.1], [1.5, H + .1, 20.5], cream).userData.surface = 'ceiling';
@@ -83,7 +88,7 @@ function buildTren() {
   // the compartments, x -2..0.12; one door each
   wall('z', 0, 2.4, .1, H, panel); wall('z', cab(0), cab(5), .1, H, panel, [0, 1, 2, 3, 4].map((i) => ({ c: cab(i) + 1.2, w: .86, h: 2.02 })));
   for (let i = 0; i < 5; i++) {
-    const z = cab(i), s = STOPS[i], open = i === 2 || i === 0;
+    const z = cab(i), s = STOPS[i], open = i === 2 || i === 0 || visited(s.id);
     if (i) box([-2, 0, z - .05], [.1, H, z + .05], panel); else box([-2, 0, z - .05], [.1, H, z + .05], panel);
     for (const [a, b] of [[z + .05, z + .62], [z + 1.78, z + 2.35]]) { box([-1.95, .3, a], [-.15, .46, b], seat, { tile: .6 }); box([-1.95, 0, a], [-.15, .3, b], panel, { tile: .8 }); box([-1.95, .46, a === z + .05 ? a : b - .1], [-.15, 1.1, a === z + .05 ? a + .1 : b], seat, { tile: .6 }); box([-1.95, 1.62, a], [-.15, 1.66, b], brass, { collide: false, tile: .4 }); }
     box([-1.98, .7, z + .85], [-1.35, .74, z + 1.55], panel); prop('radio', [-1.72, .74, z + 1.2], Math.PI / 2);
@@ -95,7 +100,9 @@ function buildTren() {
   for (const z of [1.2, 6, 11.4, 16, 19]) bulb([.82, 2.24, z], 0xffb467, z > 15 ? .95 : .75, 5.6, { shade: false });
 
   // the place you wake in (compartment 3), the ticket, and the other passenger's ice when you come back
-  note(paper([-1.62, .745, cab(2) + 1.42], .4), 'ticket', () => { if (!state.evidence.has('punched')) objective('Biletin zımbalanmamış. Biletçi gözle görünmez.'); });
+  // whoever sat there before you: a compartment opens for every place you have been to
+  STOPS.forEach((s, i) => { if (!visited(s.id)) return; note(paper([-1.62, .745, cab(i) + 1.42], .4), `seat_${s.id}`, () => {}); const coat = lookFigure(['crew', 'hartmann', 'unborn', 'deniz', 'camille'][i]); if (been % 2 === i % 2) { coat.position.set(-1.5, 0, cab(i) + 1.95); coat.rotation.y = -Math.PI / 2; onlyThroughCamera(coat); W.group.add(coat); } });
+  if (!back) note(paper([-1.62, .745, cab(2) + 1.42], .4), 'ticket', () => { if (!state.evidence.has('punched')) objective('Biletin zımbalanmamış. Biletçi gözle görünmez.'); });
   if (back) { const drip = snowMat(); for (const [x, z, s] of [[-1, 3.2, .5], [-.4, 3.9, .3], [.5, 3.6, .22], [.7, 4.6, .16]]) { const m = new THREE.Mesh(new THREE.CircleGeometry(s, 18), drip); m.rotation.x = -Math.PI / 2; m.position.set(x, .006, z); W.group.add(m); } }
 
   // the outside: a dark plain that runs past, and the lamps of a line that never seems to end
@@ -132,12 +139,14 @@ function buildTren() {
     const m = new THREE.MeshStandardMaterial({ color: 0x120806, emissive: done ? 0x3a7a5a : 0xffa030, emissiveIntensity: done ? 1.2 : 0 }), l = new THREE.Mesh(new THREE.SphereGeometry(.035, 14, 10), m); l.position.set(-1.24, y, 20.36); W.group.add(l);
     addInteract(hitPlane(1.8, .22, [-.4, y, 20.33], Math.PI), { get prompt() { return `${t('Durak seç')} · ${t(s.name)}`; }, enabled: () => !done && !state.transit && !chosen, interact() {
       if (!state.evidence.has('punched')) { sfx.rattle({ x: -.4, y, z: 20.3 }); toast('Zımbasız biletle durak seçilmez.'); return; }
-      if (back) { finishSlice(); return; }
-      if (!s.built) { sfx.static(.4, .06); toast('Bu durağın sinyali henüz zayıf. Şimdilik yalnızca Baykal duyuluyor.'); return; }
       chosen = s; m.emissiveIntensity = 3; sfx.click(); brakes(); objective('Tren yavaşlıyor. Güneydeki kapıdan in.');
     } });
     return m;
   }); let chosen = null; if (!back) rows[0].emissiveIntensity = .5;
+  if (all) {   // every place has spoken: a sixth line on the board
+    decal(textTexture('SON VAGON  03.17', { w: 640, h: 96, fg: '#ff6a48', bg: '#0e0b08', font: '64px VT323, monospace', align: 'left' }), 1.5, .2, [-.34, .62, 20.36], Math.PI); const m = new THREE.MeshStandardMaterial({ color: 0x120806, emissive: 0xff4020, emissiveIntensity: 1 }), l = new THREE.Mesh(new THREE.SphereGeometry(.035, 14, 10), m); l.position.set(-1.24, .62, 20.36); W.group.add(l); W.updaters.push(() => { m.emissiveIntensity = 1.2 + Math.sin(simTime * 5); });
+    addInteract(hitPlane(1.8, .3, [-.4, .62, 20.33], Math.PI), { prompt: 'Son vagona geç', enabled: () => !state.transit, interact() { sfx.slam({ x: 0, y: 1, z: 20 }); goChapter(6); } });
+  }
   W.updaters.push((dt) => { if (!back && !chosen) rows[0].emissiveIntensity = .5 + .5 * Math.max(0, Math.sin(simTime * 4)); if (chosen && run.v > 0) { run.v = Math.max(0, run.v - dt / 6); if (run.v === 0) { exit.go(); sfx.slam({ x: .8, y: 1, z: .4 }); } } });
   bulb([-.4, 2.2, 19], 0xffe0a8, .5, 3, { shade: false });
   // the vestibule: the way out, at the south end
@@ -145,12 +154,7 @@ function buildTren() {
   W.updaters.push(() => { cold.visible = exit.done || run.v === 0; }); zone([.2, 0, 0], [1.4, 3, 1], () => { if (chosen && run.v === 0) goChapter(chosen.chapter); }, { once: false });
 
   climate(0); if (ac) { ambienceWind(140, .05); ambienceHum({ x: 0, y: -.5, z: 10 }, [41, 62], .03); }
-  if (back) later(5200, () => say([['Ekin', 'Beş kelimeden biri bende. Üçüncü kompartıman ıslak. Oraya oturmadım.', 4200]]));
+  if (back) later(5200, () => say([['Ekin', ['Beş kelimeden biri bende. Üçüncü kompartıman ıslak. Oraya oturmadım.', 'İki kelime. Açık kompartımanlardaki notların hepsi aynı elle yazılmış.', 'Üç kelime. El yazısını tanıyorum. Tanımak istemiyorum.', 'Dört kelime. Notları yazan bendim. Hangi yolculukta, bilmiyorum.', 'Beş kelime de bende. Panoda altıncı bir satır yanıyor.'][been - 1], 4400]]));
   else later(5600, () => say([['Ekin', 'Bu trene bindiğimi hatırlamıyorum.', 2600]]));
-  return { spawn: back ? [.82, 3.4, Math.PI] : [-.6, cab(2) + 1.2, -Math.PI / 2], fog: [0x07090d, .02], ambient: [0xb08a60, .03], objective: back ? 'Panodan sıradaki durağı seç.' : 'Bir trendesin. Masada bir bilet var.' };
-}
-/** This version ends on the board: what the player carries on, and what comes next. */
-function finishSlice() {
-  if (state.ended) return; state.ended = true; player.enabled = false; if (state.camRaised) toggleCam(); sfx.whisper(null, 3, .3); $('fade').style.opacity = '1'; try { document.exitPointerLock(); } catch (_) { /* not locked */ }
-  later(2200, () => { $('hud').hidden = true; $('touch').hidden = true; $('endEyebrow').textContent = t('Devam edecek'); $('endTitle').textContent = t('BİR KELİME'); $('endText').textContent = t(state.choices.baykal === 'cut' ? 'Göl sustu. Kasette tek bir kelime var: “Bizi”. Tren hızlanıyor ve panoda dört lamba yanmaya başlıyor.' : 'Göl dinlemeyi sürdürüyor. Kasette tek bir kelime var: “Bizi”. Tren hızlanıyor. Rayların altından biri aynı ritimle vuruyor.'); $('endStats').textContent = t('Bu ilk sürüm burada bitiyor: Taklamakan, Jirisan, Kii ve Ladakh yapım aşamasında.'); showTape(); $('end').hidden = false; });
+  return { spawn: back ? [.82, 3.4, Math.PI] : [-.6, cab(2) + 1.2, -Math.PI / 2], fog: [0x07090d, .02], ambient: [0xb08a60, .03], objective: all ? 'Panodaki altıncı satır: son vagon.' : back ? 'Açılan kompartımanlara bak ya da panodan sıradaki durağı seç.' : 'Bir trendesin. Masada bir bilet var.' };
 }

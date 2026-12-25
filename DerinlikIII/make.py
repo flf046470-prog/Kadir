@@ -14,7 +14,7 @@ ap.add_argument("--out", default=str(here / "dist" / "index.html"))
 args, rest = ap.parse_known_args()   # the rest goes on to build.py
 
 src = (web / "game.html").read_text(encoding="utf-8")
-PARTS = [two / "src" / f for f in ("systems.js", "realism.js", "kit.js")] + [here / "src" / f for f in ("kulak.js", "tren.js", "baykal.js")]
+PARTS = [two / "src" / f for f in ("systems.js", "realism.js", "kit.js")] + [here / "src" / f for f in ("kulak.js", "ortak.js", "tren.js", "baykal.js", "taklamakan.js", "jirisan.js", "kii.js", "ladakh.js", "son.js")]
 chapters = "\n".join(f.read_text(encoding="utf-8") for f in PARTS)
 
 
@@ -32,6 +32,11 @@ swap(r"const CHAPTERS = \[.*?\n\];",
      """const CHAPTERS = [
   { place: 'AKTARMA', title: 'GECE TRENİ', year: '2030', build: () => buildTren() },
   { place: 'BAYKAL', title: 'BUZUN ALTINDAKİ KULAK', year: '2030', build: () => buildBaykal() },
+  { place: 'TAKLAMAKAN', title: 'KUMUN SAATİ', year: '2030', build: () => buildTaklamakan() },
+  { place: 'JIRISAN', title: 'AYNI KORİDOR', year: '2030', build: () => buildJirisan() },
+  { place: 'KII', title: 'KİMSENİN AÇMADIĞI TELEFON', year: '2030', build: () => buildKii() },
+  { place: 'LADAKH', title: 'ÜÇ ÇİZGİ', year: '2030', build: () => buildLadakh() },
+  { place: 'SON VAGON', title: 'BEŞ KELİME', year: '03.17', build: () => buildSon() },
 ];""", regex=True)
 texts = {}
 for f in sorted((web / "i18n").glob("*.json")):
@@ -47,7 +52,7 @@ swap("localStorage.setItem('derinlik.legacy.v1'", "void ('derinlik.legacy.v1'")
 swap("</style>", (here / "src" / "style.css").read_text(encoding="utf-8") + "\n</style>")
 swap("card('03.17\\'den önce oraya var.<br>Bundan sonra kimse sana inanmayacak.', 4200);", "card('03.17 · BEŞ SİNYAL<br>Bizi kim uyandırdı?', 4200);")
 swap("<title>Derinlik · The Depths</title>", "<title>DERİNLİK III · Beş Sinyal</title>")
-swap('<div class="eyebrow">Birinci şahıs psikolojik korku · 4 bölüm · 7 son</div>', '<div class="eyebrow">Birinci şahıs psikolojik korku · ilk kesit</div>')
+swap('<div class="eyebrow">Birinci şahıs psikolojik korku · 4 bölüm · 7 son</div>', '<div class="eyebrow">Birinci şahıs psikolojik korku · 7 bölüm · 5 son</div>')
 swap("<h1>DERİNLİK</h1>", '<h1 style="font-size:min(11.5vw,4.7rem,17vh);white-space:nowrap">DERİNLİK III</h1>')
 swap('<p class="sub">THE DEPTHS: ECHOES OF THE FORGOTTEN</p>', '<p class="sub">BEŞ SİNYAL</p>')
 swap(r'<p class="lede">2028\. Ekin Yalın.*?</p>', '<p class="lede">2030. Aynı gece beş yerden aynı soru geldi: “Bizi kim uyandırdı?” Ekin nereden bindiğini hatırlamadığı bir gece treninde uyanıyor. Beş durak var, dönüş yok.</p>', regex=True)

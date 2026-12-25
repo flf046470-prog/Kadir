@@ -27,7 +27,12 @@ FX.on('frame', (dt) => {
 FX.grades = [
   { lift: [.012, .006, .002], gain: [1.08, .98, .86], sat: .95 },   // the train: lamp gold, oxblood, bottle green
   { lift: [.0, .008, .016], gain: [.9, 1.0, 1.1], sat: 1.12 },      // Baikal: moon on black turquoise ice
+  { lift: [.014, .006, .0], gain: [1.05, .99, .88], sat: .84 },       // Taklamakan: ochre under a copper sky
+  { lift: [.004, .012, .011], gain: [.94, 1.04, 1.0], sat: .72 },   // Jirisan: washed mint, almost no blood in it
+  { lift: [.0, .008, .006], gain: [.94, 1.02, .98], sat: .95 },     // Kii: wet moss, small amber lamps
+  { lift: [.002, .005, .016], gain: [.93, 1.0, 1.16], sat: 1.05 },  // Ladakh: high blue, starlight
+  { lift: [.012, .004, .002], gain: [1.08, .96, .86], sat: 1.0 },   // the last carriage
 ];
-FX.dress = [() => {}, () => {}];
+FX.dress = Array(7).fill(() => {});
 onSnow = (x, z) => state.chapter === 1 && x < 20 && z > 7.2 && z < 40 && Math.abs(x) > 9.2;
-spaceNow = () => (state.chapter === 0 ? 'hut' : player.x > 20 ? (player.z > 27.6 ? 'hall' : 'tunnel') : player.z < 7.2 || player.z > 40 ? 'hut' : 'open');
+spaceNow = () => [() => 'hut', () => (player.x > 20 ? (player.z > 27.6 ? 'hall' : 'tunnel') : player.z < 7.2 || player.z > 40 ? 'hut' : 'open'), () => (player.z > 8.1 && player.z < 30 && !(Math.abs(Math.abs(player.x) - 8) < 2 && Math.abs(player.z - 19) < 2) ? 'open' : player.z > 30 ? 'hall' : 'hut'), () => (player.x > 30 ? 'hall' : 'tunnel'), () => (player.z > 9.2 ? 'open' : 'hut'), () => (player.z > 6.4 ? 'hall' : 'hut'), () => 'tunnel'][state.chapter]?.() ?? 'hut';

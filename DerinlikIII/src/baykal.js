@@ -4,7 +4,7 @@ Object.assign(EVIDENCE, {
   lakeLog: { cat: 'Belgeler', title: 'Dinleme defteri', text: 'Baykal-9 dinleme istasyonu, son sayfa. “Kapsülü dokuz bayraktan birinin altına indirdik, hangisi olduğunu bilen gitti. Çınlat, üç mikrofonun kaç saniye sonra yandığını say, dairenin yarıçapını o sayıya getir. Üç daire tek bir bayrakta buluşur. Buzun üstünde koşma. Aşağıdaki görmez, duyar.”' },
   capsule: { cat: 'Kayıtlar', title: 'Buzun altındaki kapsül', text: 'Pirinç bir kapsül, içinde bir anahtar ve boş bir makara. Makaranın etiketinde yarının tarihi var ve şu yazıyor: “Ekin için. On iki saniye sus.”' },
   crewLast: { cat: 'Belgeler', title: 'Vardiya notu', text: '“Altı kişiydik. Her gece birimiz sesini kaybetti; ağzını açıyor, ses gölden geliyordu. Sonuncusu benim. Bunu yazıyorum çünkü artık söyleyemem. Kayıt odasında ses çıkarma: göl duyduğunu geri verir, ama önce kendine alır.”' },
-  word1: { cat: 'Kayıtlar', title: 'Birinci kelime: “Bizi”', text: 'On iki saniye sessizliğin altında tek bir kelime var: “Bizi”. Altı ses aynı anda söylüyor. Yedincisi seninki ve ötekilerden yarım saniye önce başlıyor.' },
+  word1: { cat: 'Kayıtlar', title: 'Baykal kelimesi: “Bizi”', text: 'On iki saniye sessizliğin altında tek bir kelime var: “Bizi”. Altı ses aynı anda söylüyor. Yedincisi seninki ve ötekilerden yarım saniye önce başlıyor.' },
 });
 /** The lake's own voice: a crack running through kilometres of ice reaches the ear highs first, a falling chirp. */
 function icePing(pos, gain = .16, len = .5) {
