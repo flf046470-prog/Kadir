@@ -1,4 +1,4 @@
-import { OPAL_SHELF, OPAL_STORE, dailyOpals, getPass, opalPrice, ownsAll } from '@kc/core';
+import { OPAL_SHELF, OPAL_STORE, dailyOpals, getCosmetic, getPass, opalPrice, ownsAll } from '@kc/core';
 import type { PlayerProfile, StoreItem } from '@kc/core';
 import type { VrButton } from './VRPanels.js';
 
@@ -13,6 +13,21 @@ export const SHOP_ITEMS: Readonly<Record<Exclude<ShopPage, 'home'>, StoreItem[]>
 };
 
 export type ShopProfile = Pick<PlayerProfile, 'opals' | 'passes' | 'ownedCosmetics' | 'ownedAnimals' | 'ownedGadgets' | 'season'>;
+
+/** Everything an item gives that can be worn at once, by where it is worn. */
+export function piecesOf(item: StoreItem): Record<string, string> {
+  const ids = item.kind === 'pass' ? (getPass(item.grants[0]!.slice(5))?.gives() ?? []) : item.grants;
+  return Object.fromEntries(ids.flatMap((id) => (getCosmetic(id) ? [[getCosmetic(id)!.slot, id]] : [])));
+}
+
+/** What the kangaroo in the shop has on: the item, over the player's own coat and nothing else of theirs to hide it. */
+export function triedOn(item: StoreItem | undefined, worn: Readonly<Record<string, string>>): { wear: Record<string, string>; behind: boolean } {
+  if (!item) return { wear: { ...worn }, behind: false };
+  const pieces = piecesOf(item);
+  const { skin, colour } = worn;
+  const slots = Object.keys(pieces);
+  return { wear: { ...(skin ? { skin } : {}), ...(colour ? { colour } : {}), ...pieces }, behind: slots.length > 0 && slots.every((s) => s === 'backpack' || s === 'tail' || s === 'trail') };
+}
 
 /** What an item says beside its name: that you have it, or what it costs you. */
 export function shopTag(profile: ShopProfile, item: StoreItem): { owned: boolean; price: number; short: number } {

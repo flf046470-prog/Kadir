@@ -4588,3 +4588,14 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
   deep. `Creepers.ts` hangs green off the jungle's edge walls inside the tree-leaf mesh, so it is no draw call.
 - `LevelBuilder.thing` stands scanned crates, barrels and tools about (`world/things.ts`, `render/Things.ts`), each with its
   own collider, and they are solids: bump the map and bake its light again after moving one.
+
+## The shop is a room, and arms can be made longer
+
+- `tools/shop/store.py` builds an outfitter's from Poly Haven scans with `tools/treasure/hut.py`'s workshop (fetch, `mesh`,
+  `bake floor|room|goods`, `probe`, `grade`, then `scripts/scan.mjs`); one light sheet a piece, three calls to draw.
+  `render/ShopRoom.ts` stands the player's kangaroo on its stand in whatever `triedOn` says: the card pressed on a flat
+  screen (`ui/ShopStage.ts`), the row pointed at in a headset, where it takes the place of the world (`Renderer.room`).
+  `scripts/look.mjs shop` takes pictures; `check:headset --only shop` counts it. The stage outlives each redraw of the screen.
+- `comfort.armLength` (0.85-1.15) stretches the hands out from between the shoulders in `VRInput.reach`, for the picture
+  and the simulation alike. In a headset: menu, Arm length, push a stick. The band is narrow because reach is stride.
+- `check:smoke` waits for three frames before its first click: on a slow CI runner the first picture outlasted a click's 30 s.

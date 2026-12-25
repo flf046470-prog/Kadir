@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- The shop with the kangaroo on its stand, for judging it and for the pictures on its cards. Driven by `scripts/look.mjs shop` and `scripts/shop-pictures.mjs`. -->
+<body style="margin:0;background:#000"><canvas id="c" style="position:fixed;inset:0;width:100vw;height:100vh"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { getAnimal } from '@kc/core';
+import { AssetLibrary } from '/src/render/AssetLibrary.ts';
+import { ShopRoom, loadShop } from '/src/render/ShopRoom.ts';
+import { prepareScans } from '/src/render/scan.ts';
+import { stageScene } from '/src/ui/CrateStage.ts';
+import { lookAtShop } from '/src/ui/ShopStage.ts';
+
+const detail = new URLSearchParams(location.search).get('detail') ?? 'full';
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.toneMapping = THREE.AgXToneMapping;
+prepareScans(renderer);
+const set = await loadShop();
+const library = new AssetLibrary();
+const model = await library.load(getAnimal('kangaroo').model);
+const stage = stageScene(renderer, set);
+stage.scene.environmentIntensity = 0.9;
+window.shoot = async ({ wear = {}, turn = 0, t = 1.2, eye, fov }) => {
+  const room = new ShopRoom({ set, model: Promise.resolve(model), detail, reduced: true });
+  room.wear(wear);
+  stage.scene.add(room.group);
+  await new Promise((f) => setTimeout(f, 60));
+  room.turn(turn);
+  for (let s = 0; s < t; s += 1 / 30) room.update(1 / 30);
+  lookAtShop(stage.camera, innerWidth, innerHeight);
+  if (eye) { stage.camera.position.set(...eye[0]); stage.camera.lookAt(...eye[1]); }
+  if (fov) { stage.camera.fov = fov; stage.camera.updateProjectionMatrix(); }
+  renderer.render(stage.scene, stage.camera);
+  const url = renderer.domElement.toDataURL('image/png');
+  const { calls, triangles } = renderer.info.render;
+  room.dispose();
+  return { url, calls, triangles };
+};
+document.title = set ? 'ready' : 'ready without the shop';
+</script></body>

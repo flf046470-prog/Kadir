@@ -6,6 +6,7 @@
  *   PORT=<port> node scripts/look.mjs <out prefix> <level id> '<shots>' [low|medium|high] [extra query]
  *
  *   PORT=<port> node scripts/look.mjs crate <out prefix> '<openings>' [full|lite] [width]x[height]x[ratio]
+ *   PORT=<port> node scripts/look.mjs shop <out prefix> '[{"wear":{"hat":"hat_crown"},"turn":0,"eye":…}]' [full|lite] [size]
  *
  * Openings are `{"rarity","id","coins","t","reduced","eye":[[camera],[look-at]]}` (look-crate.html). Shots are `[[camera xyz],[look-at xyz],seconds,darkness 0-1]`. What a headset sees is
  * `medium '&plat=vr'` with the camera 0.6-0.8 m over the ground. Writes <prefix>-0.png, -1.png …
@@ -16,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const client = path.join(path.dirname(fileURLToPath(import.meta.url)), '../packages/client');
 const [first, second, shots, tier = 'high', extra = ''] = process.argv.slice(2);
-const crate = first === 'crate';
+const crate = first === 'crate' || first === 'shop';
 
 if (first === 'serve') {
   const { createServer } = await import('vite');
@@ -42,7 +43,7 @@ if (first === 'serve') {
     page.setDefaultTimeout(110_000);
     page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
     page.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 600)));
-    const at = crate ? `look-crate.html?detail=${tier === 'high' ? 'full' : tier}` : `look.html?level=${second}&tier=${tier}${extra}`;
+    const at = crate ? `look-${first}.html?detail=${tier === 'high' ? 'full' : tier}` : `look.html?level=${second}&tier=${tier}${extra}`;
     await page.goto(`http://127.0.0.1:${process.env.PORT ?? 5199}/${at}`);
     await page.waitForFunction(() => document.title.startsWith('ready'));
     if (crate) console.log(await page.title());

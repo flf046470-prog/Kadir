@@ -172,6 +172,42 @@ function run(set: Headset, player: PlayerState, hands: [number, number, number][
   return { grabBits, climbing, gadget, anchored };
 }
 
+describe('arm length', () => {
+  it('is measured out from the shoulders, and leaves everybody else’s hands where they are', () => {
+    const player = createPlayerState({ id: 'vr', position: vec3(3, 0, -2) });
+    const at = (armLength: number, yaw: number) => {
+      const set = headset();
+      return frame(set, player, yaw, [[-0.2, 1.36, 0.5], [0.2, 0.86, 0]], settingsWith({ armLength })).hands!.map(({ pos }) => pos);
+    };
+    for (const yaw of [0, 1.1, -2.4]) {
+      const [own, long, short] = [at(1, yaw), at(1.1, yaw), at(0.9, yaw)];
+      expect(own[0]!.z).toBeCloseTo(0.5, 6);
+      // At shoulder height it goes straight out; half a metre under them, 5 cm further down.
+      expect(long[0]!.z).toBeCloseTo(0.55, 5);
+      expect(long[0]!.x).toBeCloseTo(-0.22, 5);
+      expect(long[0]!.y).toBeCloseTo(own[0]!.y, 5);
+      expect(long[1]!.y).toBeCloseTo(own[1]!.y - 0.05, 5);
+      expect(short[0]!.z).toBeCloseTo(0.45, 5);
+    }
+  });
+
+  it('draws the hand where it is played', () => {
+    const set = headset();
+    const player = createPlayerState({ id: 'vr', position: vec3(0, 0, 0) });
+    frame(set, player, 0, [[0, 1.36, 0.5], [0, 1.36, 0.5]], settingsWith({ armLength: 1.1 }));
+    expect(set.input.handPosition(1, new THREE.Vector3()).z).toBeCloseTo(0.55, 5);
+  });
+
+  it('reads whichever stick is pushed further, and neither at rest', () => {
+    const set = headset();
+    expect(set.input.stickPush()).toBe(0);
+    set.pads[0]!.axes[3] = -0.8;
+    expect(set.input.stickPush()).toBeCloseTo(0.8, 6);
+    set.pads[1]!.axes[3] = 1;
+    expect(set.input.stickPush()).toBeCloseTo(-1, 6);
+  });
+});
+
 describe('a VR grab', () => {
   it('holds nobody to a wall a closed fist is not touching', () => {
     const set = headset();

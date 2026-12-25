@@ -79,7 +79,11 @@ await page.getByRole('button', { name: /Take today/ }).click();
 await page.waitForFunction(() => /You have 120 opals/.test(document.body.innerText));
 check('the day’s opals are free', true, '100 → 120');
 
-await card(page, 'Surf Patrol').getByRole('button').click();
+await card(page, 'Surf Patrol').getByRole('button', { name: 'Try on' }).click();
+check('a picture is pressed to try it on', (await card(page, 'Surf Patrol').locator('.kc-shop-try').getAttribute('aria-pressed')) === 'true' && (await page.locator('.kc-shop-stage canvas').count()) === 1);
+await page.waitForTimeout(shots ? 6000 : 0);
+await shot(page, 'trying');
+await card(page, 'Surf Patrol').locator('.kc-btn').click();
 await shot(page, 'confirm');
 check('one press buys nothing', await page.getByRole('button', { name: /^Buy for/ }).isVisible());
 await page.getByRole('button', { name: /^Buy for/ }).click();
@@ -87,14 +91,14 @@ await card(page, 'Surf Patrol').getByRole('button', { name: 'Wear it' }).click()
 await page.getByText('You are wearing Surf Patrol.').waitFor();
 check('a costume is bought and put on', (await opals(page)) === 20, `${await opals(page)} opals left`);
 
-await card(page, 'Boomer Club').getByRole('button').click();
+await card(page, 'Boomer Club').locator('.kc-btn').click();
 check('what cannot be paid for is not taken', /opals short/.test(await page.locator('.kc-opal-shop').innerText()));
-await page.locator('.kc-shop-card', { hasText: 'Pouch of Opals' }).getByRole('button').click();
+await page.locator('.kc-shop-card', { hasText: 'Pouch of Opals' }).locator('.kc-btn').click();
 await page.waitForFunction(() => /You have 370 opals/.test(document.body.innerText));
 check('a pack adds its opals once', true, '20 → 370');
 await page.locator('.kc-shop-card', { hasText: 'Pouch of Opals' }).scrollIntoViewIfNeeded();
 await shot(page, 'packs');
-await card(page, 'Boomer Club').getByRole('button').click();
+await card(page, 'Boomer Club').locator('.kc-btn').click();
 await page.getByRole('button', { name: /^Buy for/ }).click();
 await page.getByText('Boomer Club is yours.').waitFor();
 
@@ -108,7 +112,7 @@ check('all of it is there after a reload', kept.opals === 170 && kept.passes.inc
 await page.close();
 
 const live = await open(real);
-const pays = await live.locator('.kc-shop-card', { hasText: 'of Opals' }).getByRole('button').evaluateAll((all) => all.map((b) => b.disabled));
+const pays = await live.locator('.kc-shop-card', { hasText: 'of Opals' }).locator('.kc-btn').evaluateAll((all) => all.map((b) => b.disabled));
 check('a real server with no store behind it sells no packs', pays.length === 4 && pays.every(Boolean), 'and says so');
 const forged = await live.evaluate(async () => {
   const token = JSON.parse(localStorage.getItem('kc.session.v1')).token;

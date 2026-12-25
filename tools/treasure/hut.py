@@ -277,6 +277,9 @@ def probe():
 WHITE = {'lamp': 0.42, 'glow': 0.3}
 
 
+NARROW = False   # `tools/shop/store.py` asks for it: its goods are small on their sheet.
+
+
 def filled(rgb, covered):
     """The gaps between pieces take the colour beside them, so a small copy of the sheet does not darken at every seam."""
     import numpy as np
@@ -303,6 +306,11 @@ def grade():
         s.render.image_settings.file_format = 'OPEN_EXR'; s.view_settings.view_transform = 'Raw' if False else 'Standard'; s.render.filepath = WORK + '/clean.exr'
         cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera = cam; s.render.engine = 'CYCLES'; s.cycles.samples = 1; bpy.ops.render.render(write_still=True)
         al = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(al); covered = al.reshape(size, size, 4)[:, :, 3] > 0.5
+        # The outermost texel of a piece is half of what is behind it: it takes its neighbour's colour instead.
+        rim = covered.copy()
+        for axis in (0, 1):
+            for step in (-1, 1): rim &= np.roll(covered, step, axis)
+        covered = np.where(NARROW, rim, covered)
         c = bpy.data.images.load(WORK + '/clean.exr'); px = np.empty(size * size * 4, np.float32); c.pixels.foreach_get(px); rgb = filled(px.reshape(size, size, 4)[:, :, :3], covered)
         print(part, state, 'mean', rgb.mean((0, 1)).round(4), 'p50/99/99.9', np.percentile(rgb, (50, 99, 99.9)).round(3))
         v = np.clip(rgb / WHITE[state], 0, 1); v = np.where(v <= 0.0031308, v * 12.92, 1.055 * np.maximum(v, 1e-9) ** (1 / 2.4) - 0.055)

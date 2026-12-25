@@ -1,9 +1,9 @@
-import { DEFAULT_COLOUR } from '@kc/core';
+import { ARM_LENGTH, DEFAULT_COLOUR } from '@kc/core';
 import { ACHIEVEMENTS, COSMETIC_SLOTS, CRATE_COINS, CRATE_GUARANTEE, CRATE_PRICE_COINS, CRATE_RARITIES, CUSTOM_BASES, DEFAULT_MODE_CONFIG, EVENTS, OPAL_STORE, PASSES, ROUNDS_PER_CRATE, crateItems, dailyOpals, crateOddsLabel, emptyCrates, getCosmetic, getPass, getStoreItem, listCredits } from '@kc/core';
 import type { StoreItem } from '@kc/core';
 import { billingFor } from '../net/billing.js';
 import type { Billing } from '../net/billing.js';
-import { SHOP_ITEMS, shopTag } from './vrShop.js';
+import { SHOP_ITEMS, piecesOf, shopTag, triedOn } from './vrShop.js';
 import type {
   ModeConfig,
   CosmeticDef,
@@ -110,6 +110,8 @@ export interface ShellOptions {
   crateStage?(draw: CrateDraw, onShown: () => void): { element: HTMLElement; finished: boolean; skip(): void; dispose(): void };
   /** A crate may be opened soon: what it is opened in can be fetched meanwhile. */
   crateSoon?(): void;
+  /** The shop as a place, with the player's kangaroo in it to try things on; none where it cannot be drawn. */
+  shopStage?(): { element: HTMLElement; wear(cosmetics: Record<string, string>, behind: boolean): void; dispose(): void };
   /** Streamer mode's names (`ui/streamer.ts`). Absent, every name is shown as it is. */
   streamer?: StreamerMask;
 }
@@ -420,6 +422,7 @@ export class Shell {
     clear(this.element);
     this.noticeElement = null;
     if (this.screen !== 'crate') this.closeStage();
+    if (this.screen !== 'shop') this.closeShopStage();
     if (this.screen === 'none') return;
     switch (this.screen) {
       case 'name':
@@ -1018,8 +1021,7 @@ export class Shell {
   /** Put on everything an item gave that can be worn at once. */
   async wearItem(itemId: string): Promise<void> {
     const item = getStoreItem(itemId);
-    const pass = item?.kind === 'pass' ? getPass(item.grants[0]!.slice(5)) : undefined;
-    const pieces = new Map((pass?.gives() ?? item?.grants ?? []).flatMap((id) => (getCosmetic(id) ? [[getCosmetic(id)!.slot, id] as const] : [])));
+    const pieces = item ? (Object.entries(piecesOf(item)) as [CosmeticSlot, string][]) : [];
     try {
       for (const [slot, id] of pieces) {
         const { equipped } = await this.options.api.equipCosmetic(slot, id);
@@ -1049,13 +1051,18 @@ export class Shell {
     const pass = item.kind === 'pass' ? getPass(item.grants[0]!.slice(5)) : undefined;
     const picture = el('img', { class: 'kc-shop-picture', src: `shop/${item.id}.webp`, alt: item.name, loading: 'lazy', width: 384, height: 384 }) as HTMLImageElement;
     picture.addEventListener('error', () => picture.remove());
+    const look = el('button', { class: 'kc-shop-try', type: 'button' }, picture);
+    look.setAttribute('aria-label', `Try on ${item.name}`);
+    look.setAttribute('aria-pressed', String(this.trying === item));
+    look.dataset.item = item.id;
+    look.addEventListener('click', () => this.tryOn(item));
     const buy = owned
       ? button('Wear it', () => void this.wearItem(item.id).then(() => this.render()))
       : button(`${price} opals`, () => this.confirmOpals(item), short > 0 ? 'ghost' : 'primary');
     return el(
       'div',
       { class: `kc-card kc-shop-card${owned ? ' kc-card--selected' : ''}` },
-      picture,
+      look,
       el('h3', {}, item.name),
       pass ? el('ul', { class: 'kc-perks' }, ...pass.perks.map((perk) => el('li', {}, perk))) : item.kind === 'bundle' ? el('p', {}, item.description) : null,
       buy,
@@ -1072,6 +1079,7 @@ export class Shell {
       return;
     }
     this.wanted = item;
+    this.trying = item;
     this.render();
   }
 
@@ -1091,7 +1099,7 @@ export class Shell {
         'div',
         { class: 'kc-screen' },
         this.header(`Buy ${wanted.name}?`, `${price} opals of your ${profile.opals}. It is yours for good.`),
-        el('img', { class: 'kc-shop-picture kc-shop-picture--large', src: `shop/${wanted.id}.webp`, alt: wanted.name }),
+        this.shopFloor() ?? el('img', { class: 'kc-shop-picture kc-shop-picture--large', src: `shop/${wanted.id}.webp`, alt: wanted.name }),
         el('div', { class: 'kc-row' }, button(`Buy for ${price} opals`, () => void this.buyWithOpals(wanted.id).then(done), 'primary'), button('Not now', done)),
       );
     }
@@ -1107,6 +1115,7 @@ export class Shell {
       'div',
       { class: 'kc-screen kc-opal-shop' },
       this.header('Opal shop', `You have ${profile.opals} opals · ${dailyOpals(profile)} free every day`),
+      this.shopFloor(),
       this.dailyWaiting ? button(`Take today's reward and ${dailyOpals(profile)} opals`, () => void this.claimDaily(), 'primary') : null,
       this.noticeNode(),
       shelf('Game passes', SHOP_ITEMS.passes),
@@ -1133,6 +1142,32 @@ export class Shell {
   private drawn: CrateDraw | null = null;
   /** A request is out: a second press must not open a second crate. */
   private crateBusy = false;
+
+  private shopStage: ReturnType<NonNullable<ShellOptions['shopStage']>> | null = null;
+  /** What the kangaroo in the shop is trying on. */
+  private trying: StoreItem | null = null;
+
+  private closeShopStage(): void {
+    this.shopStage?.dispose();
+    this.shopStage = null;
+    this.trying = null;
+  }
+
+  /** The shop's floor, kept from one drawing of the screen to the next. */
+  private shopFloor(): HTMLElement | null {
+    const equipped = this.profile?.profile.equipped;
+    if (!equipped) return null;
+    this.shopStage ??= this.options.shopStage?.() ?? null;
+    const { wear, behind } = triedOn(this.trying ?? undefined, wornBy(equipped));
+    this.shopStage?.wear(wear, behind);
+    return this.shopStage?.element ?? null;
+  }
+
+  private tryOn(item: StoreItem): void {
+    this.trying = item;
+    this.shopFloor();
+    for (const picture of this.element.querySelectorAll('.kc-shop-try')) picture.setAttribute('aria-pressed', String((picture as HTMLElement).dataset.item === item.id));
+  }
 
   private closeStage(): void {
     this.stage?.dispose();
@@ -1752,6 +1787,9 @@ export class Shell {
       slider('Height calibration (m, 0 = auto)', s.comfort.heightCalibration, 0, 2.2, 0.01, (v) => {
         s.comfort.heightCalibration = v;
       }),
+      slider('Arm length (VR, 1 = your own)', s.comfort.armLength, ARM_LENGTH.min, ARM_LENGTH.max, 0.01, (v) => {
+        s.comfort.armLength = v;
+      }),
       toggle('Seated mode', s.comfort.seated, (v) => {
         s.comfort.seated = v;
       }),
@@ -2285,6 +2323,7 @@ export class Shell {
   hide(): void {
     this.screen = 'none';
     this.closeStage();
+    this.closeShopStage();
     clear(this.element);
   }
 

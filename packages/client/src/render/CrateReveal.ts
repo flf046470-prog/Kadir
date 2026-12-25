@@ -457,7 +457,7 @@ const IDENTITY = new THREE.Quaternion();
 const TURN = new THREE.Quaternion();
 const REST = new THREE.Quaternion();
 const dummy = new THREE.Object3D();
-const FAR = new THREE.Vector3(0, 1.4, 3);
+export const FAR = new THREE.Vector3(0, 1.4, 3);
 
 /** Dust hanging in the lamplight, driven out from under the chest as it lands, and up out of it as it opens. */
 function dustPoints(count: number): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
@@ -509,7 +509,7 @@ function dustPoints(count: number): THREE.Points<THREE.BufferGeometry, THREE.Sha
 const SIZE = new THREE.Vector2();
 
 /** The kangaroo on show: standing, and now and then pleased with itself. */
-function standing(time: number): PlayerSnapshot {
+export function standing(time: number): PlayerSnapshot {
   return {
     id: 'crate', name: '', animalId: 'kangaroo',
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,

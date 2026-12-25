@@ -2,11 +2,30 @@ import { existsSync } from 'node:fs';
 import { OPAL_SHELF, OPAL_STORE, createProfile, getStoreItem, purchaseWithOpals } from '@kc/core';
 import { describe, expect, it } from 'vitest';
 import { MAX_BUTTONS } from './VRPanels.js';
-import { SHOP_ITEMS, vrShopContent, vrShopItem } from './vrShop.js';
+import { SHOP_ITEMS, piecesOf, triedOn, vrShopContent, vrShopItem } from './vrShop.js';
 import type { ShopPage } from './vrShop.js';
 
 const profile = () => createProfile('p', 'P');
 const prices = new Map(OPAL_STORE.map((i) => [i.id, '$1']));
+
+describe('trying things on', () => {
+  const worn = { skin: 'skin_wolf', colour: '#123456', hat: 'hat_crown', backpack: 'backpack_wings' };
+
+  it('shows the item over your own coat, with nothing else of yours in the way', () => {
+    const hat = OPAL_SHELF.find((i) => i.kind === 'cosmetic' && i.description === 'hat')!;
+    expect(triedOn(hat, worn)).toEqual({ wear: { skin: worn.skin, colour: worn.colour, hat: hat.grants[0] }, behind: false });
+    expect(triedOn(undefined, worn)).toEqual({ wear: worn, behind: false });
+  });
+
+  it('turns round what is worn behind, and has something to show for everything on the shelf', () => {
+    for (const item of OPAL_SHELF) {
+      const slots = Object.keys(piecesOf(item));
+      expect(slots.length, item.id).toBeGreaterThan(0);
+      if (slots.join() === 'backpack') expect(triedOn(item, {}).behind, item.id).toBe(true);
+      if (slots.includes('hat')) expect(triedOn(item, {}).behind, item.id).toBe(false);
+    }
+  });
+});
 
 describe('the shop in a headset', () => {
   it('puts everything that is sold within reach, and never more rows than the panel has', () => {

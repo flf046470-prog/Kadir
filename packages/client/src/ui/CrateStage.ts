@@ -8,7 +8,7 @@ import { drawWords } from './crateWords.js';
 import { el } from './dom.js';
 
 /** The scene a chest is opened in: black but for what the hut brings, and what shiny things reflect there. */
-export function stageScene(renderer: THREE.WebGLRenderer, treasure: Treasure | null): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; dispose(): void } {
+export function stageScene(renderer: THREE.WebGLRenderer, treasure: Pick<Treasure, 'probe'> | null): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; dispose(): void } {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x050403);
   let environment: THREE.WebGLRenderTarget | null = null;

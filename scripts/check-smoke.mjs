@@ -114,6 +114,16 @@ for (const [label, vp] of [['desktop',{width:1280,height:720}], ['phone-landscap
   await page.locator('input[type=text]').first().fill('SmokeTester');
   await page.locator('button', { hasText: 'Start' }).first().click();
   await page.waitForTimeout(2500);
+  // The world has just been built behind this screen, and its first picture asks a software renderer for every
+  // shader at once: on a slow runner one frame outlasted a click's whole 30 s. A click is only a fair question
+  // once the page is drawing, so wait for three frames, and say how long that took.
+  const drawnMs = await page.evaluate(() => new Promise((done) => {
+    const from = performance.now();
+    let left = 3;
+    const next = () => (left-- > 0 ? requestAnimationFrame(next) : done(Math.round(performance.now() - from)));
+    next();
+  }));
+  console.log(`[${label}] drawing after ${drawnMs} ms`);
 
   const sawTutorial = ((await page.textContent('body')) ?? '').includes('How to play');
   await page.locator('button', { hasText: 'Got it' }).first().click();

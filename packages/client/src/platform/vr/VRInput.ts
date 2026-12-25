@@ -166,7 +166,7 @@ export class VRInput implements PlatformInput {
 
   /** Where hand `i` (0 left, 1 right) is, in the world. */
   handPosition(i: number, out: THREE.Vector3): THREE.Vector3 {
-    return handWorld(this.handAt(i), out);
+    return this.reach(this.handAt(i), out);
   }
 
   /** How hand `i` (0 left, 1 right) is held this frame, for drawing it. */
@@ -293,12 +293,31 @@ export class VRInput implements PlatformInput {
     this.session = null;
   }
 
+  /** How far a stick is pushed away (+1) or pulled back, for a panel that is set by feel. */
+  stickPush(): number {
+    const [left, right] = (['left', 'right'] as const).map((side) => -(this.readStick(side)?.y ?? 0)) as [number, number];
+    const most = Math.abs(left) > Math.abs(right) ? left : right;
+    return Math.abs(most) < 0.25 ? 0 : most;
+  }
+
+  /** Where a hand is, in the world, on arms of the length the player has set: measured out from between the shoulders. */
+  private reach(hand: HandTracker, out: THREE.Vector3): THREE.Vector3 {
+    handWorld(hand, out);
+    if (this.armLength === 1) return out;
+    SHOULDERS.copy(this.renderer.renderer.xr.getCamera().position);
+    SHOULDERS.y -= SHOULDER_DROP;
+    this.renderer.rig.localToWorld(SHOULDERS);
+    return out.sub(SHOULDERS).multiplyScalar(this.armLength).add(SHOULDERS);
+  }
+  private armLength = 1;
+
   /** Called every XR frame before `sample`, to differentiate hand positions over real time. */
   updateTracking(dt: number, settings: Settings): void {
     if (this.isPresenting) {
       this.frames.push(dt * 1000);
       this.renderer.setDisplayRate(displayRateOf(this.session?.frameRate, this.frames.rate()));
     }
+    this.armLength = settings.comfort.armLength;
     const xrCamera = this.renderer.renderer.xr.getCamera();
     // The head's height above the play space's floor, which is the pose itself: three.js sets the
     // XR camera from the viewer pose in the reference space, and the camera is not in the scene
@@ -327,7 +346,7 @@ export class VRInput implements PlatformInput {
         hand.palm = null;
         hand.lost = false;
       }
-      handWorld(hand, WORLD);
+      this.reach(hand, WORLD);
       if (dt > 0) {
         hand.velocity.subVectors(WORLD, hand.lastWorld).divideScalar(dt);
       }
@@ -482,7 +501,7 @@ export class VRInput implements PlatformInput {
       intentHand.grip = shapeGrip(hand.gripValue, threshold);
       if (!hand.tracked) continue;
 
-      handWorld(hand, WORLD);
+      this.reach(hand, WORLD);
       toBodyLocal(HAND_LOCAL, WORLD, this.renderer.rig.position, bodyYaw);
       // Position only. Hand *velocity* is never sent: both the server and this client's own
       // prediction derive it from consecutive positions in `locomotion.ts`, which is exactly what
@@ -675,6 +694,9 @@ function gripToPalm(side: 1 | -1): THREE.Quaternion {
   return new THREE.Quaternion().setFromRotationMatrix(m);
 }
 
+/** The shoulders' height under the eyes. */
+const SHOULDER_DROP = 0.24;
+const SHOULDERS = new THREE.Vector3();
 const PALM_TMP = new THREE.Vector3();
 const PALM_OUT = new THREE.Vector3();
 

@@ -54,8 +54,15 @@ export const UI_CSS = `
 .kc-shop-shelf { display: flex; flex-direction: column; gap: 10px; flex: none; }
 .kc-shop-shelf h2 { margin: 14px 0 0; font-size: 20px; }
 .kc-shop-shelf .kc-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.kc-shop-stage { position: sticky; top: -20px; z-index: 2; flex: none; width: min(1080px, 100%); height: clamp(230px, 46vh, 520px); border-radius: 18px; overflow: hidden; background: #0b0806; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.kc-shop-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
+.kc-shop-canvas:active { cursor: grabbing; }
+.kc-shop-canvas:focus-visible { outline: 3px solid #ffd166; outline-offset: -3px; }
+.kc-shop-try { padding: 0; border: 0; background: none; cursor: pointer; display: block; width: 100%; }
+.kc-shop-try[aria-pressed=true] { box-shadow: inset 0 -4px 0 #7df0d2; }
+.kc-shop-try:focus-visible { outline: 3px solid #ffd166; outline-offset: -3px; }
 .kc-shop-card { padding: 0 0 14px; overflow: hidden; }
-.kc-shop-card > :not(.kc-shop-picture) { margin-left: 14px; margin-right: 14px; }
+.kc-shop-card > :not(.kc-shop-try) { margin-left: 14px; margin-right: 14px; }
 .kc-shop-card > .kc-btn { margin-top: auto; }
 .kc-shop-picture { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; display: block; }
 .kc-shop-picture--large { width: min(420px, 80vw); border-radius: 18px; flex: none; }

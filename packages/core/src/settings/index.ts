@@ -73,6 +73,11 @@ export interface ComfortSettings {
   vignette: number;
   /** Player height in metres; 0 = use the runtime's floor calibration. */
   heightCalibration: number;
+  /**
+   * How long a headset player's arms are in the game, times their own: `ARM_LENGTH`. Anybody may set it,
+   * and the band is narrow, because on arms a longer reach is a longer stride.
+   */
+  armLength: number;
   seated: boolean;
   handedness: Handedness;
   /**
@@ -84,6 +89,9 @@ export interface ComfortSettings {
   grabSensitivity: number;
   vrLocomotion: VrLocomotion;
 }
+
+/** The shortest and the longest anybody's arms may be made. */
+export const ARM_LENGTH = { min: 0.85, max: 1.15 };
 
 /**
  * Where a flat-screen camera sits: at the eyes, or behind the head.
@@ -162,6 +170,7 @@ export const DEFAULT_SETTINGS: Settings = {
     smoothTurnSpeed: 120,
     vignette: 0.35,
     heightCalibration: 0,
+    armLength: 1,
     seated: false,
     handedness: 'right',
     grabSensitivity: 1,
@@ -221,6 +230,7 @@ export function mergeSettings(stored: unknown): Settings {
   base.comfort.smoothTurnSpeed = clamp(base.comfort.smoothTurnSpeed, 60, 240);
   base.comfort.vignette = clamp01(base.comfort.vignette);
   base.comfort.grabSensitivity = clamp(base.comfort.grabSensitivity, 0.2, 3);
+  base.comfort.armLength = clamp(base.comfort.armLength, ARM_LENGTH.min, ARM_LENGTH.max);
   base.comfort.heightCalibration = clamp(base.comfort.heightCalibration, 0, 2.4);
   // comfort is merged with Object.assign, so a stored value reaches here unchecked. An
   // unrecognised mode would silently disable hand locomotion, so it falls back to the default.
