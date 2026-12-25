@@ -38,13 +38,15 @@ export interface RockLook {
   relief: number;
   /** Rock laid down in level beds: they run on across a joint, and only what is along the wall is shifted. */
   layered?: boolean;
+  /** How much paler the walls round the map are over everybody's reach, where the sun has bleached them. */
+  bleached?: readonly [number, number, number];
 }
 
 const LOOKS: Record<string, RockLook> = {
   'outback-station': {
     scan: 'outback', tile: 8.5, near: 2.1, mean: 0x8f553a,
     cover: [0.36, 0.14, 0.06], coverRough: 1, cling: 0.6, hides: 0.6,
-    silt: [0.33, 0.12, 0.05], rough: [0.9, 1], relief: 1.25, layered: true,
+    silt: [0.33, 0.12, 0.05], rough: [0.9, 1], relief: 1.25, layered: true, bleached: [1.42, 1.3, 1.16],
   },
   'glacier-world': {
     scan: 'glacier', tile: 7.5, near: 1.9, mean: 0x54575c,
@@ -92,6 +94,8 @@ function decode(text: string): Uint8Array {
  */
 export class RockBreaks {
   private readonly heights: Uint8Array;
+  /** Average length of a stretch here: far off, beds that stop every seven metres are a paling. */
+  private readonly long: number;
   constructor(
     private readonly seed: number,
     readonly look: RockLook,
@@ -99,21 +103,22 @@ export class RockBreaks {
     private readonly uneven = false,
   ) {
     this.heights = decode(ROCK_HEIGHTS[look.scan]);
+    this.long = STRETCH * (uneven && look.layered ? 2.3 : 1);
   }
 
   /** Where joint `k` stands. */
   joint(axis: number, k: number): number {
-    return (k + 0.7 * (rockHash(this.seed ^ JOINT_SALT, axis, k) - 0.5)) * STRETCH;
+    return (k + 0.7 * (rockHash(this.seed ^ JOINT_SALT, axis, k) - 0.5)) * this.long;
   }
 
   /** 1 for a column that stands on a joint. */
   isJoint(axis: number, a: number): 0 | 1 {
-    return Math.abs(a - this.joint(axis, Math.round(a / STRETCH))) < 1e-3 ? 1 : 0;
+    return Math.abs(a - this.joint(axis, Math.round(a / this.long))) < 1e-3 ? 1 : 0;
   }
 
   /** The stretch a point is in: from its own joint up to the next. */
   stretch(axis: number, a: number): number {
-    const k = Math.round(a / STRETCH);
+    const k = Math.round(a / this.long);
     return a >= this.joint(axis, k) ? k : k - 1;
   }
 
@@ -132,8 +137,9 @@ export class RockBreaks {
 
   /** How open a joint is, 0 to 1. Most are only a line; every one a black slot, they are a colonnade. */
   opening(axis: number, a: number): number {
-    const h = rockHash(this.seed ^ 223, axis, Math.round(a / STRETCH));
-    return this.isJoint(axis, a) * (!this.uneven && !this.look.layered ? 1 : h < 0.45 ? 0.35 * h : 0.55 + 0.45 * h);
+    const h = rockHash(this.seed ^ 223, axis, Math.round(a / this.long));
+    if (!this.uneven && !this.look.layered) return this.isJoint(axis, a);
+    return this.isJoint(axis, a) * (h < (this.look.layered ? 0.75 : 0.45) ? 0.35 * h : 0.55 + 0.45 * h);
   }
 
   /** The columns a wall from `from` to `to` is built on, both ends included: joints and what is between. */
@@ -176,7 +182,7 @@ export class RockBreaks {
     const face = 0.6 + (this.height((turn * a + du) / tile, (y + dv) / tile) - 0.6) * whole;
     // A bed is worn back by its own amount, and in some stretches by another: a block is missing.
     const all = rockHash(this.seed, bed, 5);
-    const back = all + (rockHash(this.seed + axis, bed, k + 1000) - all) * whole * 0.8;
+    const back = all + (rockHash(this.seed + axis, bed, k + 1000) - all) * whole * (this.look.layered ? 1 : 0.8);
     const gully = 0.5 + 0.75 * valueNoise2(this.seed ^ JOINT_SALT, a / 8 + axis * 40, y / 24);
     const crack = (1 - whole) * rockHash(this.seed ^ 5, axis, start < end ? k : k + 1);
     return clamp(0.34 * back * back + 0.52 * (1 - face) + 0.3 * gully + 0.45 * crack - 0.17);

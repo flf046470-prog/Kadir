@@ -18,6 +18,8 @@ export const BED_DEPTH = 0.45;
 /** How far a worn rim is drawn in from the edge of a top or an overhang, and down it. */
 export const RIM = 0.12;
 const RIM_DROP = 0.2;
+/** How much further down a rim's wear runs in places, on a wall tall enough to have beds. */
+const RIM_RUN = 0.8;
 /** How far off a face a solid may be and still count as lying against it. */
 export const TOUCH = 0.15;
 /** How far a bed's line wanders up and down along a wall, metres. Dead level, a cliff is masonry. */
@@ -39,7 +41,13 @@ const FACE_SALT = 0x66616365;
 const STAIN_SALT = 0x7374616e;
 const MOSS_SALT = 0x6d6f7373;
 const SILT_SALT = 0x73696c74;
+const RIM_SALT = 0x72696d73;
 const JOINT = 0x6a6e74;
+
+/** How bitten off the edge of a top is at a place, 0..1: whole for a stretch, then gone. */
+export function rimBite(seed: number, x: number, z: number): number {
+  return ease(0.42 + 1.15 * fractalNoise2(seed ^ RIM_SALT, x, z, 4.2, 3, 0.65));
+}
 
 export type RockDetail = 'full' | 'lite';
 /** Metres between columns and rows; `far` is for a wall round the map, `floor` for a slab. */
@@ -53,7 +61,7 @@ const THICK = 4.2;
 
 /** How far from its own height a bed's line is at a place: the same for every wall that passes there. */
 export function bedWander(seed: number, x: number, z: number): number {
-  return WANDER * Math.max(-1, Math.min(1, 1.5 * fractalNoise2(seed ^ BED_SALT, x, z, 13, 2, 0.5)));
+  return WANDER * Math.max(-1, Math.min(1, 1.7 * fractalNoise2(seed ^ BED_SALT, x, z, 11, 3, 0.68)));
 }
 
 /** Where the beds of a whole map meet, from the bottom up: one list, so every wall is cut alike. */
@@ -287,6 +295,7 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
     // together, so that the step from one to the next is a step, and what is thick is cut between.
     const rows: { y: number; bed: number; rim: number }[] = [];
     const drop = Math.min(RIM_DROP, half.y * 0.5);
+    const runs = !crest && half.y > 1.5 ? RIM_RUN : 0;
     let first = lines.findIndex((y) => y > bottom);
     if (first < 0) first = lines.length;
     rows.push({ y: bottom, bed: first, rim: -1 }, { y: bottom + drop, bed: first, rim: 0 });
@@ -320,7 +329,10 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
         const inner = r > 1 && r < rows.length - 2;
         // Round a whole map the beds dip and rise by metres: level for eighty of them, they are courses.
         const dip = crest ? 3.2 * fractalNoise2(seed ^ BED_SALT ^ 9, x, z, 47, 2, 0.5) : 0;
-        const line = inner ? Math.min(top - drop, Math.max(bottom + drop, row.y + dip + bedWander(seed, x, z))) : row.y;
+        // The worn edge is a hand deep here and a metre there: at one depth it is a coping stone.
+        const bite = crest ? 0 : rimBite(seed, x, z);
+        const lip = top - drop - runs * bite;
+        const line = inner ? Math.min(lip, Math.max(bottom + drop, row.y + dip + bedWander(seed, x, z))) : r === rows.length - 2 ? lip : row.y;
         const y = Math.min(line, colTop);
         const covered = [false, false, false, false];
         let [dx, dz, cut] = [0, 0, 0];
@@ -347,7 +359,8 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
           const low = crest || foot === -Infinity ? Infinity : Math.max(0.1, (boxTop - foot) * 0.3);
           // The end of a short wall keeps its length: what stands over the wall has to have rock under it.
           const share = crest && (across === 1) === half.x >= half.z ? 0.18 : 0.5;
-          let d = Math.min(limit * share, low, depth) + (worn ? Math.min(RIM, limit * 0.2) : 0);
+          const wear = !worn ? 0 : row.rim > 0 ? Math.min(RIM + BED_DEPTH * bite, low + RIM, limit * 0.3) : Math.min(RIM, limit * 0.2);
+          let d = Math.min(BED_DEPTH + RIM, Math.min(limit * share, low, depth) + wear);
           if (crest && p.sides.length === 1) {
             // Over everybody's head the wall may lean out: buttresses, and what hangs between them.
             const { stand } = fronts[i] as { stand: number };
@@ -442,6 +455,11 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
     const put = (n: Node, u: number, v: number, joint = 0): number => {
       const l = Math.hypot(n.nx, n.ny, n.nz) || 1;
       const cover = rockTint(tint, seed, palette, n);
+      if (crest && look.bleached) {
+        const pale = ease((n.foot === 9 ? 6 : n.foot) / 6);
+        const [r, g, b] = look.bleached;
+        tint.setRGB(tint.r * (1 + (r - 1) * pale), tint.g * (1 + (g - 1) * pale), tint.b * (1 + (b - 1) * pale));
+      }
       return sink.corner(n.x, n.y, n.z, n.nx / l, n.ny / l, n.nz / l, u, v, tint, cover, joint);
     };
     const { tile } = look;

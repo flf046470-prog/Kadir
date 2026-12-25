@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { heightfieldMaxX, heightfieldMaxZ } from '@kc/core';
-import { heightfieldHeight } from '@kc/core';
+import { heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '@kc/core';
 import type { HeightfieldCollider } from '@kc/core';
 import { bankColumns, setBack } from './Banks.js';
 import type { Bank } from './Banks.js';
