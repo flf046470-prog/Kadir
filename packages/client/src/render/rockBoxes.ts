@@ -213,6 +213,38 @@ export interface RockBoxOptions {
   crest?: (x: number, z: number) => number;
 }
 
+/**
+ * Each side of an outline is cut back by itself, so near a corner a column of one side can be left standing
+ * out past the other: the outline crosses itself, and the top of the rock has a hole in it. Nothing stands out
+ * past the side it runs into, and the corner is no further in than what runs into it. Local to the box.
+ */
+export function square(nodes: { x: number; z: number }[], plan: readonly { x: number; z: number }[], corners: readonly number[]): void {
+  const n = nodes.length;
+  corners.forEach((c, k) => {
+    const corner = nodes[c] as { x: number; z: number };
+    // The side before a corner and the one after it: which way each runs, and how many columns to its other end.
+    const sides = [
+      { along: k % 2 ? 'x' : 'z', across: k % 2 ? 'z' : 'x', step: -1, length: (c - (corners[(k + 3) % 4] as number) + n) % n },
+      { along: k % 2 ? 'z' : 'x', across: k % 2 ? 'x' : 'z', step: 1, length: ((corners[(k + 1) % 4] as number) - c + n) % n },
+    ] as const;
+    sides.forEach((side, i) => {
+      const other = sides[1 - i] as (typeof sides)[number];
+      const sign = Math.sign((plan[c] as { x: number; z: number })[side.along]);
+      // Where the other side has been cut back to, near the corner.
+      let limit = Infinity;
+      for (let j = 1; j < other.length && j <= 3; j++) limit = Math.min(limit, sign * (nodes[(c + other.step * j + n) % n] as { x: number; z: number })[side.along]);
+      for (let j = 1; j < side.length; j++) {
+        const at = (c + side.step * j + n) % n;
+        const node = nodes[at] as { x: number; z: number };
+        if (sign * node[side.along] > limit) node[side.along] = sign * limit;
+        else if (sign * (plan[at] as { x: number; z: number })[side.along] < limit - 1) break;
+      }
+      const first = side.length > 1 ? sign * (nodes[(c + side.step + n) % n] as { x: number; z: number })[side.along] : -Infinity;
+      if (sign * corner[side.along] < first) corner[side.along] = sign * first;
+    });
+  });
+}
+
 /** Boxes as one mesh of broken rock. */
 export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { detail, crest }: RockBoxOptions): RockSink {
   const { seed } = level;
@@ -334,8 +366,8 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
         bite: crest ? 0 : rimBite(seed, x, z),
       };
     });
-    const rings = rows.map((row, r): Node[] =>
-      plan.map((p, i) => {
+    const rings = rows.map((row, r): Node[] => {
+      const nodes = plan.map((p, i): Node => {
         const { dip, wander, bite } = uprights[i] as (typeof uprights)[number];
         const colTop = tops[i] as number;
         const inner = r > 1 && r < rows.length - 2;
@@ -394,9 +426,16 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
         }
         const [lx, lz] = [p.x + dx, p.z + dz];
         const { foot } = fronts[i] as { foot: number };
-        return { x: wx(lx, lz), y, z: wz(lx, lz), covered, cut, bed: row.bed, hollow: 0, under: 0, up: 0, foot: foot === -Infinity || y < foot ? 9 : y - foot, open: true, nx: 0, ny: 0, nz: 0 };
-      }),
-    );
+        return { x: lx, y, z: lz, covered, cut, bed: row.bed, hollow: 0, under: 0, up: 0, foot: foot === -Infinity || y < foot ? 9 : y - foot, open: true, nx: 0, ny: 0, nz: 0 };
+      });
+      if (!crest) square(nodes, plan, [0, nx, nx + nz, 2 * nx + nz]);
+      for (const n of nodes) {
+        const { x, z } = n;
+        n.x = wx(x, z);
+        n.z = wz(x, z);
+      }
+      return nodes;
+    });
 
     const ringSize = plan.length;
     const node = (r: number, i: number): Node => (rings[r] as Node[])[(i + ringSize) % ringSize] as Node;
