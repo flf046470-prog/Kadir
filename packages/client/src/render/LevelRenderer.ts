@@ -1,8 +1,8 @@
 import { DistantLand } from './DistantLand.js';
 import { loadHorizon } from './Horizon.js';
 import * as THREE from 'three';
-import { PhysicsWorld, SURFACES, colliderBottom, heightfieldMaxX, heightfieldMaxZ, vec3 } from '@kc/core';
-import type { BoxCollider, Collider, CylinderCollider, HeightfieldCollider, LevelDef, PropInstance, SphereCollider, SurfaceMaterial } from '@kc/core';
+import { SURFACES, colliderBottom, heightfieldMaxX, heightfieldMaxZ, vec3 } from '@kc/core';
+import type { PhysicsWorld, BoxCollider, Collider, CylinderCollider, HeightfieldCollider, LevelDef, PropInstance, SphereCollider, SurfaceMaterial } from '@kc/core';
 import { terrainGeometry } from './Terrain.js';
 import { bankGeometry, banksOf } from './Banks.js';
 import type { Bank } from './Banks.js';
@@ -31,6 +31,7 @@ import { packStill } from './pack.js';
 import { loadScan } from './scan.js';
 import { thingMaterial, thingMeshes } from './Things.js';
 import type { FarShape, Pack } from './pack.js';
+import { worldOf } from './solids.js';
 import { plantUndergrowth } from './Undergrowth.js';
 
 /**
@@ -837,7 +838,7 @@ export class LevelRenderer {
 
   private buildTerrain(collider: HeightfieldCollider): void {
     // Baked from the same colliders players stand among, once, at load (`groundOcclusion.ts`).
-    this.occlusionWorld ??= new PhysicsWorld(this.level.colliders);
+    this.occlusionWorld ??= worldOf(this.level);
     const banks = banksOf(collider, this.occlusionWorld);
     if (banks.length > 0) this.banks.push({ hf: collider, banks });
     const geometry = terrainGeometry(collider, banks, this.level.seed, treeDetailFor(this.profile.foliageBudget));
@@ -872,7 +873,7 @@ export class LevelRenderer {
       return;
     }
     if (scanned) this.disposables.push(scanned);
-    this.occlusionWorld ??= new PhysicsWorld(this.level.colliders);
+    this.occlusionWorld ??= worldOf(this.level);
     for (const { mesh: ball, boulders } of this.rockSpheres) {
       for (const mesh of boulderMeshes(boulders, shapes, scanned ?? (ball.material as THREE.Material), this.occlusionWorld, !scanned)) {
         mesh.castShadow = ball.castShadow;

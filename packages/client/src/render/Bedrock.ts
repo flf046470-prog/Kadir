@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { PhysicsWorld, fractalNoise2, makeRaycastResult, valueNoise2 } from '@kc/core';
+import { fractalNoise2, makeRaycastResult, valueNoise2 } from '@kc/core';
 import type { BoxCollider, Collider, CylinderCollider, LevelDef, SurfaceMaterial } from '@kc/core';
 import { BED_DEPTH, RIM, RockSink, SLAB, bedLines, rockBoxes, rockPalette, rockTint } from './rockBoxes.js';
 import type { RockDetail } from './rockBoxes.js';
 import { rockLook } from './rockFace.js';
+import { worldOf } from './solids.js';
 
 export { BED_DEPTH } from './rockBoxes.js';
 
@@ -111,7 +112,7 @@ export function columnGeometry(level: LevelDef, columns: readonly CylinderCollid
  */
 export function dripstoneGeometry(level: LevelDef, boxes: readonly BoxCollider[], detail: RockDetail): THREE.BufferGeometry | null {
   const { seed } = level;
-  const world = new PhysicsWorld(level.colliders);
+  const world = worldOf(level);
   const palette = rockPalette(level.id);
   const ray = makeRaycastResult();
   const sink = new RockSink();

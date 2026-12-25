@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { PhysicsWorld, fractalNoise2, makeRaycastResult, valueNoise2 } from '@kc/core';
+import { fractalNoise2, makeRaycastResult, valueNoise2 } from '@kc/core';
 import type { LevelDef } from '@kc/core';
 import { LeafMesh } from './Trees.js';
 import { rockHash } from './rockFace.js';
+import { worldOf } from './solids.js';
 
 /**
  * What hangs down a forest cliff: curtains of creeper off its edge and scrub along its top.
@@ -22,7 +23,7 @@ const SALT = 0x76696e65;
 export function buildCreepers(level: Pick<LevelDef, 'colliders' | 'seed'>, cliffs: THREE.BufferGeometry, crest: (x: number, z: number) => number, share: number, size = 1, tops = true): THREE.BufferGeometry | null {
   const seed = level.seed ^ SALT;
   const leaves = new LeafMesh();
-  const world = new PhysicsWorld(level.colliders);
+  const world = worldOf(level);
   const ray = makeRaycastResult();
   const at = cliffs.getAttribute('position');
   const index = cliffs.getIndex() as THREE.BufferAttribute;

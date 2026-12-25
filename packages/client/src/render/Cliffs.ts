@@ -63,13 +63,16 @@ function footprint(c: BoxCollider): Footprint {
  * plus a ragged edge that only ever adds, `rise` times as high as elsewhere. At a point on a wall's own top this is at least that top.
  */
 export function cliffCrest(walls: readonly BoxCollider[], seed: number, rise = 1): (x: number, z: number) => number {
-  const prints = walls.map(footprint);
+  // The highest first: once one stands lower than the crest already is, so does every one after it.
+  const prints = walls.map(footprint).sort((a, b) => b.top - a.top);
   return (x, z) => {
     let best = -Infinity;
     for (const f of prints) {
+      if (f.top <= best) break;
       const dx = Math.max(f.minX - x, 0, x - f.maxX);
       const dz = Math.max(f.minZ - z, 0, z - f.maxZ);
-      best = Math.max(best, f.top - SKYLINE_FALL * Math.hypot(dx, dz));
+      if (f.top - SKYLINE_FALL * Math.max(dx, dz) <= best) continue;
+      best = Math.max(best, f.top - SKYLINE_FALL * Math.sqrt(dx * dx + dz * dz));
     }
     // A fall as straight as a roof's is a roof's. It goes down in ledges, none level with the next one's.
     const lift = 3 * fractalNoise2(seed ^ CREST_SALT ^ 7, x, z, 23, 2, 0.5);

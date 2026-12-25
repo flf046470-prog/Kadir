@@ -206,7 +206,9 @@ class FloorMap {
       this.stamp(x - ex, x + ex, z - ez, z + ez, (px, pz) => {
         const dx = px - x;
         const dz = pz - z;
-        return Math.hypot(Math.max(0, Math.abs(dx * k - dz * s) - box.half.x), Math.max(0, Math.abs(dx * s + dz * k) - box.half.z));
+        const ax = Math.max(0, Math.abs(dx * k - dz * s) - box.half.x);
+        const az = Math.max(0, Math.abs(dx * s + dz * k) - box.half.z);
+        return Math.sqrt(ax * ax + az * az);
       }, bottom, top);
     }
   }
@@ -308,16 +310,19 @@ interface Place {
   tint: Tint;
 }
 
+/** Vertices a square starts with room for. Most hold a few plants, and there are a thousand squares on a map. */
+const FIRST = 384;
+
 /** Everything one square of one layer is made of. Local to `x`, `y`, `z`. */
 class Patchwork {
-  private at = new Float32Array(3072);
-  private normals = new Int8Array(4096);
-  private uvs = new Uint16Array(2048);
+  private at = new Float32Array(FIRST * 3);
+  private normals = new Int8Array(FIRST * 4);
+  private uvs = new Uint16Array(FIRST * 2);
   /** Tint in the first three, how far the wind takes it in the fourth. */
-  private grows = new Uint8ClampedArray(4096);
+  private grows = new Uint8ClampedArray(FIRST * 4);
   /** Height over its own root, for sinking into the ground with distance. */
-  private rises = new Uint8ClampedArray(1024);
-  private index = new Uint32Array(4096);
+  private rises = new Uint8ClampedArray(FIRST);
+  private index = new Uint32Array(FIRST * 2);
   private vertices = 0;
   private corners = 0;
 
@@ -335,15 +340,20 @@ class Patchwork {
     const { size, up, tint, ground } = to;
     const [slopeX, slopeZ] = [-up[0] / up[1], -up[2] / up[1]];
     for (let i = 0; i < n; i++) {
-      const [lx, ly, lz] = [p.at[i * 3] as number, (p.at[i * 3 + 1] as number) * size, p.at[i * 3 + 2] as number];
+      const lx = p.at[i * 3] as number;
+      const ly = (p.at[i * 3 + 1] as number) * size;
+      const lz = p.at[i * 3 + 2] as number;
       const dx = (lx * c + lz * s) * size;
       const dz = (lz * c - lx * s) * size;
       const v = base + i;
       this.at[v * 3] = to.x + dx - this.x;
       this.at[v * 3 + 1] = (ground ? ground(to.x + dx, to.z + dz) : to.y + dx * slopeX + dz * slopeZ) + ly - this.y;
       this.at[v * 3 + 2] = to.z + dz - this.z;
-      const [nx, ny, nz] = [p.normals[i * 3] as number, p.normals[i * 3 + 1] as number, p.normals[i * 3 + 2] as number];
-      const [wx, wy, wz] = [nx * c + nz * s + up[0], ny + up[1] - 1, nz * c - nx * s + up[2]];
+      const nx = p.normals[i * 3] as number;
+      const nz = p.normals[i * 3 + 2] as number;
+      const wx = nx * c + nz * s + up[0];
+      const wy = (p.normals[i * 3 + 1] as number) + up[1] - 1;
+      const wz = nz * c - nx * s + up[2];
       const long = 127 / Math.sqrt(wx * wx + wy * wy + wz * wz);
       this.normals[v * 4] = wx * long;
       this.normals[v * 4 + 1] = wy * long;
@@ -700,6 +710,7 @@ export interface Undergrowth {
 /** Whether a place this near the edge of its floor looks out over a drop, or over more of the same ground. */
 function overEdge(floor: Floor, floors: readonly Floor[], x: number, z: number, y: number): boolean {
   const M = 0.7;
+  if (x - M >= floor.minX && x + M <= floor.maxX && z - M >= floor.minZ && z + M <= floor.maxZ) return false;
   for (const [dx, dz] of [[-M, 0], [M, 0], [0, -M], [0, M]] as const) {
     const [px, pz] = [x + dx, z + dz];
     if (px >= floor.minX && px <= floor.maxX && pz >= floor.minZ && pz <= floor.maxZ) continue;
@@ -722,7 +733,7 @@ export function growUndergrowth(level: LevelDef, biome: Biome, share: number): U
   const floors = floorsOf(level);
   floors.forEach((floor, f) => {
     const map = new FloorMap(floor, level, spots);
-    const fertile = FERTILE[floor.material] ?? 0;
+    const most = share * (FERTILE[floor.material] ?? 0);
     const rand = new Rand((level.seed ^ Math.imul(f + 1, 0x9e3779b1)) >>> 0);
     const uneven = floor.collider.kind === 'heightfield';
     const ground = (x: number, z: number): number => floor.height(Math.min(floor.maxX, Math.max(floor.minX, x)), Math.min(floor.maxZ, Math.max(floor.minZ, z)));
@@ -730,14 +741,16 @@ export function growUndergrowth(level: LevelDef, biome: Biome, share: number): U
       const spec = LAYERS[layer];
       const mine = kinds.filter((kind) => kind.layer === layer);
       const chances = mine.map(() => 0);
+      const [opens, riches, nears] = [mine.reduce((n, k) => n + k.open, 0), mine.reduce((n, k) => n + k.rich, 0), mine.reduce((n, k) => n + k.near, 0)];
       for (let gz = floor.minZ + spec.step / 2; gz < floor.maxZ; gz += spec.step) {
         for (let gx = floor.minX + spec.step / 2; gx < floor.maxX; gx += spec.step) {
           const x = gx + rand.range(-0.5, 0.5) * spec.step;
           const z = gz + rand.range(-0.5, 0.5) * spec.step;
           const dice = rand.next();
+          if (dice >= most) continue;
           // Thinner out where hardly anybody goes, and it is a long way round.
-          const out = Math.hypot(x, z) / level.playRadius;
-          const kept = share * fertile * (out < 0.95 ? 1 : out > 1.4 ? 0 : 0.4);
+          const out = Math.sqrt(x * x + z * z) / level.playRadius;
+          const kept = most * (out < 0.95 ? 1 : out > 1.4 ? 0 : 0.4);
           if (dice >= kept) continue;
           if (x < floor.minX + 0.05 || x > floor.maxX - 0.05 || z < floor.minZ + 0.05 || z > floor.maxZ - 0.05) continue;
           const away = map.distance(x, z);
@@ -747,6 +760,8 @@ export function growUndergrowth(level: LevelDef, biome: Biome, share: number): U
           const beside = Math.max(0, 1 - away / 1.4) ** 1.5;
           // Nothing grows out in the open on ice, only blown in against what stands there.
           const rich = floor.material === 'ice' ? 0 : Math.min(1, Math.max(0, map.drift(0, x, z) * 3.2 + 0.35 + beside * 0.4));
+          // No spot is so much to every kind's liking that more could come up here than this.
+          if (dice >= Math.min(1, (opens + (riches - opens) * rich + nears * beside) * 2.16) * kept * bare) continue;
           const a = map.drift(1, x, z);
           const b = map.drift(2, x, z);
           let sum = 0;
@@ -754,8 +769,8 @@ export function growUndergrowth(level: LevelDef, biome: Biome, share: number): U
             const kind = mine[i] as Kind;
             let c = 0;
             if (away >= kind.room) {
-              const [ha, hb] = kind.home;
-              const far = (a - ha) ** 2 + (b - hb) ** 2;
+              const [da, db] = [a - kind.home[0], b - kind.home[1]];
+              const far = da * da + db * db;
               c = (kind.open + (kind.rich - kind.open) * rich + kind.near * beside) * (0.25 + 1.9 / (1 + far * 14));
             }
             chances[i] = c;

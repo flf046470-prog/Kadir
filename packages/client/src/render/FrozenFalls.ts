@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PhysicsWorld, fractalNoise2, makeRaycastResult, valueNoise2 } from '@kc/core';
+import { fractalNoise2, makeRaycastResult, valueNoise2 } from '@kc/core';
 import type { BoxCollider, Collider, CylinderCollider, LevelDef } from '@kc/core';
 import { FALL, HOLLOW_ATTRIBUTE } from './ice.js';
 import { DRIP_CLEAR } from './Bedrock.js';
 import { BED_DEPTH, SLAB } from './rockBoxes.js';
 import { ease, rockHash } from './rockFace.js';
+import { worldOf } from './solids.js';
 
 /**
  * Columns of ice: water that ran down from a roof until it froze to the floor.
@@ -27,7 +28,7 @@ export function isIceColumn(c: Collider): c is CylinderCollider {
  */
 export function icicles(level: LevelDef, boxes: readonly BoxCollider[], detail: 'full' | 'lite'): THREE.BufferGeometry | null {
   const seed = level.seed ^ FALL_SALT ^ 0x51;
-  const world = new PhysicsWorld(level.colliders);
+  const world = worldOf(level);
   const ray = makeRaycastResult();
   const [sides, rings, most] = detail === 'full' ? [7, 6, 13] : [4, 3, 9];
   const position: number[] = [];

@@ -41,14 +41,43 @@ export function valueNoise(x: number, y: number, period: number, seed: number): 
   const fx = fade(x - x0);
   const fy = fade(y - y0);
 
-  const n00 = hash2(x0, y0, period, seed);
-  const n10 = hash2(x0 + 1, y0, period, seed);
-  const n01 = hash2(x0, y0 + 1, period, seed);
-  const n11 = hash2(x0 + 1, y0 + 1, period, seed);
+  let n00: number;
+  let n10: number;
+  let n01: number;
+  let n11: number;
+  if (x0 >= 0 && y0 >= 0 && x0 < period && y0 < period && period <= TABLED) {
+    const lattice = latticeOf(period, seed);
+    const at = y0 * (period + 1) + x0;
+    n00 = lattice[at] as number;
+    n10 = lattice[at + 1] as number;
+    n01 = lattice[at + period + 1] as number;
+    n11 = lattice[at + period + 2] as number;
+  } else {
+    n00 = hash2(x0, y0, period, seed);
+    n10 = hash2(x0 + 1, y0, period, seed);
+    n01 = hash2(x0, y0 + 1, period, seed);
+    n11 = hash2(x0 + 1, y0 + 1, period, seed);
+  }
 
   const top = n00 + (n10 - n00) * fx;
   const bottom = n01 + (n11 - n01) * fx;
   return top + (bottom - top) * fy;
+}
+
+/** Lattices as large as this are worked out once and looked up: a picture asks each point of them hundreds of times. */
+const TABLED = 64;
+const lattices = new Map<number, Float64Array>();
+
+/** A whole lattice, its first row and column again at the end. */
+function latticeOf(period: number, seed: number): Float64Array {
+  const key = seed * 4096 + period;
+  let lattice = lattices.get(key);
+  if (!lattice) {
+    lattice = new Float64Array((period + 1) * (period + 1));
+    for (let j = 0; j <= period; j++) for (let i = 0; i <= period; i++) lattice[j * (period + 1) + i] = hash2(i, j, period, seed);
+    if (period <= TABLED) lattices.set(key, lattice);
+  }
+  return lattice;
 }
 
 export interface FbmOptions {
@@ -86,6 +115,46 @@ export function fbm(u: number, v: number, options: FbmOptions, seed: number): nu
   }
 
   return total > 0 ? sum / total : 0;
+}
+
+/**
+ * `fbm` at every pixel of a tile `size` across, sampled `offset` of a pixel in: the same numbers, for a
+ * fraction of the work, since a whole row shares its lattice.
+ */
+export function fbmField(size: number, options: FbmOptions, seed: number, offset = 0): Float64Array {
+  const out = new Float64Array(size * size);
+  const x0 = new Int32Array(size);
+  const fx = new Float64Array(size);
+  let amplitude = 1;
+  let total = 0;
+  let frequency = options.frequency;
+  for (let octave = 0; octave < options.octaves; octave++) {
+    const period = Math.max(1, Math.round(frequency));
+    const lattice = latticeOf(period, seed + octave * 101);
+    for (let i = 0; i < size; i++) {
+      const x = ((i + offset) / size) * period;
+      x0[i] = Math.floor(x);
+      fx[i] = fade(x - Math.floor(x));
+    }
+    for (let j = 0; j < size; j++) {
+      const row = (x0[j] as number) * (period + 1);
+      const fy = fx[j] as number;
+      for (let i = 0; i < size; i++) {
+        const at = row + (x0[i] as number);
+        const f = fx[i] as number;
+        const n00 = lattice[at] as number;
+        const n01 = lattice[at + period + 1] as number;
+        const top = n00 + ((lattice[at + 1] as number) - n00) * f;
+        const bottom = n01 + ((lattice[at + period + 2] as number) - n01) * f;
+        out[j * size + i] = (out[j * size + i] as number) + (top + (bottom - top) * fy) * amplitude;
+      }
+    }
+    total += amplitude;
+    amplitude *= options.gain;
+    frequency *= options.lacunarity;
+  }
+  if (total > 0) for (let i = 0; i < out.length; i++) out[i] = (out[i] as number) / total;
+  return out;
 }
 
 /**
