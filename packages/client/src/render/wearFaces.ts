@@ -56,42 +56,42 @@ function knot(form: BodyForm, high: number, wide: number, long: number, tint: ()
   ];
 }
 
+/** The tribal mask's paint, drawn once a colour and kept for whoever wears it next. */
+const paintings = new Map<number, [THREE.DataTexture, THREE.DataTexture]>();
+
 /** A carved mask painted in ochres, bound on behind the ears. */
 const tribal: Fitted = (kit, c, form) => {
   const [red, white, black, ochre] = [tone(new THREE.Color(0x6e1c10).lerp(new THREE.Color(c.main), 0.12).getHex()), tone(0xcfc0a2), tone(0x1a130e), tone(0xb9772b)];
-  // Out to the cheeks, up past the brow between the ears, and down on to the bridge of the nose.
-  const TOP = 0.112;
+  // Out to the cheeks, up to where a hat would sit, and down on to the bridge of the nose.
+  const TOP = 0.05;
   const FOOT = -0.03;
-  const half = (y: number): number => 0.094 * (1 - 0.42 * smoothstep(-y, -0.004, 0.034)) * (1 - 0.35 * smoothstep(y, 0.03, 0.075)) * Math.sqrt(Math.max(0.02, 1 - (Math.max(0, y - 0.055) / (TOP - 0.055)) ** 2));
+  const half = (y: number): number => 0.094 * (1 - 0.42 * smoothstep(-y, -0.004, 0.034)) * (1 - 0.3 * smoothstep(y, 0.02, TOP) ** 1.5);
   const at = (x: number, y: number, over = 0): THREE.Vector3 => {
     const edge = Math.abs(x) / half(y);
     // A ridge for the nose, brows over the eyes, and everything standing off the skin by a plank's thickness.
     const nose = 0.007 * bump(x, 0.009) * smoothstep(-y, -0.05, 0.0);
-    const brow = 0.008 * bump(y - 0.036 - Math.abs(x) * 0.08, 0.008) * smoothstep(Math.abs(x), 0.008, 0.02) * (1 - edge ** 6);
-    const p = onFace(form, x, Math.min(y, 0.06), 0.007 + nose + brow + 0.003 * (1 - edge ** 4) + over);
-    // Over the brow it leaves the skull and stands up by itself.
-    if (y > 0.06) p.add(new THREE.Vector3(0, (y - 0.06) * 0.98, (y - 0.06) * 0.1));
+    const brow = 0.008 * bump(y - 0.031 - Math.abs(x) * 0.08, 0.007) * smoothstep(Math.abs(x), 0.008, 0.02) * (1 - edge ** 6);
+    const p = onFace(form, x, y, 0.007 + nose + brow + 0.003 * (1 - edge ** 4) + over);
     return p;
   };
   const mark = (x: number, y: number): Tint => {
     const s = Math.abs(x);
-    const grain = 0.94 + 0.06 * Math.sin(x * 900 + Math.sin(y * 130) * 2);
-    const pick = ((): Tint => {
-      if (y > 0.058) return y > 0.1 || s > half(y) - 0.006 ? black : Math.abs(((y - 0.058 + s * 0.55) % 0.017) - 0.008) < 0.0028 ? white : red;
-      if (Math.abs(s - 0.066 - (y + 0.02) * 0.1) < 0.0045) return white;
-      if (s < 0.0055 && y < 0.05) return white;
-      if (Math.abs(y - 0.055) < 0.003) return ochre;
-      // Dots across the cheek.
-      if (y < 0.0 && Math.hypot(((s + 0.004) % 0.011) - 0.0055, ((y + 0.1) % 0.011) - 0.0055) < 0.0026) return white;
-      return red;
-    })();
-    return pick.map((v) => v * grain) as unknown as Tint;
+    // Teeth of white along the brow.
+    if (y > 0.036) return y > 0.047 ? black : (y - 0.036) / 0.011 < Math.abs(((s / 0.0095) % 1) * 2 - 1) ? white : black;
+    if (Math.abs(s - 0.066 - (y + 0.02) * 0.1) < 0.0045) return white;
+    if (s < 0.0055) return white;
+    if (Math.abs(y - 0.0335) < 0.0022) return ochre;
+    // Dots across the cheek.
+    return y < 0 && Math.hypot(((s + 0.004) % 0.011) - 0.0055, ((y + 0.1) % 0.011) - 0.0055) < 0.0026 ? white : red;
   };
   const ROUND = 26;
-  const face = cloth(ROUND, 24, (u, v) => {
+  const face = cloth(ROUND, 22, (u, v) => {
     const y = lerp(FOOT, TOP, v);
     return at((u * 2 - 1) * half(y), y);
-  }, { tint: (u, v) => mark((u * 2 - 1) * half(lerp(FOOT, TOP, v)), lerp(FOOT, TOP, v)), wear: (u, v) => 0.42 * smoothstep(Math.abs(u * 2 - 1), 0.93, 1) + 0.36 * bump(Math.sin(u * 31) + Math.sin(v * 27 + u * 9), 0.1) });
+  });
+  // The paint is a picture of its own, by share of the mask: too fine for the points of the wood.
+  const uv = face.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, Math.floor(i / 23) / ROUND, (i % 23) / 22);
   const rims = cutOut(face, (p) => Math.min(...form.eyes.map((eye) => offEye(eye, p, 0.0285, 0.0235))));
   cutEars(face, form.ears, 0.0025);
   const lips = rims.map((line) => cord(thread(line.filter((_, i) => i % 3 === 0), 30, true), 0.0032, { closed: true, sides: 5, tint: () => black }));
@@ -104,7 +104,40 @@ const tribal: Fitted = (kit, c, form) => {
   const edge = cord(thread(outline, 60, true), 0.0034, { closed: true, sides: 5, twist: 0.7, tint: (u) => (Math.floor(u * 60) % 2 ? tone(0x9a7b46) : tone(0x6f5530)) });
   const tie = strap(girth(form, () => form.middle.y + 0.026, 0.0025, 34, 1.32, TURN - 1.32), 0.009, 0.0022, { tint: () => tone(0x4b3118) });
   cutEars(edge, form.ears, 0.001);
-  return { parts: [kit.sew([face, ...lips, edge, tie, ...knot(form, form.middle.y + 0.026, 0.011, 0.06, () => tone(0x4b3118))], stuffMaterial('wood', 0xffffff, { side: THREE.DoubleSide, worn: 0x4a3018, roughness: 0.75 }))] };
+  const drawn = paintings.get(c.main);
+  const made = drawn ?? ((): [THREE.DataTexture, THREE.DataTexture] => {
+    const [WIDE, HIGH] = [192, 256];
+    const [colour, rough] = [new Uint8Array(WIDE * HIGH * 4), new Uint8Array(WIDE * HIGH * 4)];
+    const dot = new THREE.Color();
+    for (let i = 0; i < HIGH; i++) {
+      for (let k = 0; k < WIDE; k++) {
+        const [u, v] = [(k + 0.5) / WIDE, (i + 0.5) / HIGH];
+        const y = lerp(FOOT, TOP, v);
+        const x = (u * 2 - 1) * half(y);
+        // Worn through at the edge and along the grain, down to the wood.
+        const grain = Math.sin(x * 1500 + Math.sin(y * 160) * 2.5 + Math.sin(y * 37 + x * 90) * 3);
+        const bare = smoothstep(Math.abs(u * 2 - 1) ** 6 + 0.3 * grain + 0.42 * Math.sin(x * 210 + 1) * Math.sin(y * 170 + x * 40), 0.62, 0.8);
+        dot.setRGB(...mark(x, y)).lerp(new THREE.Color(0x5a3a20), bare).multiplyScalar(0.9 + 0.12 * grain).convertLinearToSRGB();
+        colour.set([dot.r * 255, dot.g * 255, dot.b * 255, 255], (i * WIDE + k) * 4);
+        rough.set([0, 190 + 40 * bare + 14 * grain, 0, 255], (i * WIDE + k) * 4);
+      }
+    }
+    const pictures = [colour, rough].map((data) => {
+      const t = new THREE.DataTexture(data, WIDE, HIGH);
+      t.magFilter = THREE.LinearFilter;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.generateMipmaps = true;
+      t.anisotropy = 4;
+      t.needsUpdate = true;
+      return t;
+    }) as [THREE.DataTexture, THREE.DataTexture];
+    pictures[0].colorSpace = THREE.SRGBColorSpace;
+    return pictures;
+  })();
+  paintings.set(c.main, made);
+  const [map, roughnessMap] = made;
+  const painted = kit.own(new THREE.MeshStandardMaterial({ map, roughnessMap, side: THREE.DoubleSide }));
+  return { parts: [kit.sew([face], painted), kit.sew([...lips, edge, tie, ...knot(form, form.middle.y + 0.026, 0.011, 0.06, () => tone(0x4b3118))], stuffMaterial('wood', 0xffffff, { side: THREE.DoubleSide, worn: 0x4a3018, roughness: 0.75 }))] };
 };
 
 /** A strip of black silk tied round the head, with holes to see through. */

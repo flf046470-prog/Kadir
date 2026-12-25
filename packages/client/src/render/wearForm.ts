@@ -85,6 +85,8 @@ export class BodyForm {
     // The root of an ear is part of the head; what stands up from it is not.
     this.measureSkull(isEar.map((ear, i) => ear && points[i]!.y > this.crown.y - 0.036), this.radii);
     this.measureSkull(isEar, this.bare);
+    // One ear's root starts further forward than the other's; the skull under them is even.
+    for (const [i, r] of this.bare.entries()) this.bare[i] = Math.min(r, this.bare[i - (i % ROUND) + ((ROUND - (i % ROUND)) % ROUND)]!);
     triangles.forEach((corners, t) => {
       const worn = Math.max(...corners.map((c) => heldBy(surface, names, c, ['head', 'jaw', 'arm'])));
       if (worn < 0.55) this.trunk.push(t);

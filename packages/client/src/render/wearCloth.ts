@@ -560,18 +560,22 @@ export function flattenUnder(form: BodyForm, rest: Rest): (p: THREE.Vector3) => 
 export function flattenBy(parts: readonly THREE.BufferGeometry[]): (p: THREE.Vector3) => number {
   const CELL = 0.012;
   const cells = new Map<string, THREE.Vector3[]>();
+  const round = new THREE.Box3();
   const name = (x: number, y: number, z: number): string => `${x},${y},${z}`;
   for (const g of parts) {
     const at = g.getAttribute('position');
     for (let i = 0; i < at.count; i++) {
       const p = new THREE.Vector3().fromBufferAttribute(at, i);
+      round.expandByPoint(p);
       const key = name(Math.floor(p.x / CELL), Math.floor(p.y / CELL), Math.floor(p.z / CELL));
       const cell = cells.get(key);
       if (cell) cell.push(p);
       else cells.set(key, [p]);
     }
   }
+  round.expandByScalar(CELL);
   return (p) => {
+    if (!round.containsPoint(p)) return 1;
     const [x, y, z] = [Math.floor(p.x / CELL), Math.floor(p.y / CELL), Math.floor(p.z / CELL)];
     let near = Infinity;
     for (let i = x - 1; i <= x + 1; i++) for (let j = y - 1; j <= y + 1; j++) for (let k = z - 1; k <= z + 1; k++) for (const q of cells.get(name(i, j, k)) ?? []) near = Math.min(near, q.distanceToSquared(p));
