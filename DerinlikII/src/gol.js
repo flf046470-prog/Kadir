@@ -1,5 +1,6 @@
-/* ================================================================ CHAPTER 3 — GÖL: the lake under the ice and the fifth structure */
+/* ================================================================ CHAPTER 4 — GÖL: the lake under the ice and the fifth structure */
 Object.assign(EVIDENCE, {
+  shorePhoto: { cat: 'Belgeler', title: 'Kıyıdaki fotoğraf', text: '1977. Yedi kişi gölün kıyısında kameraya bakıyor. Arkasında: “Sekizinci çekti. Kamerasının yanında küçük bir ekran var. Ekranda hepimiz buzun içindeyiz.”' },
   lakeFolk: { cat: 'Kayıtlar', title: 'Gölün üstündekiler', text: 'Suyun üstünde duruyorlar ve hepsi yola dönük. Gözle bakınca göl boş. Hiçbirinin yüzü yok, çünkü hiçbirinin yüzü olmadı.' },
   fifthPlan: { cat: 'Belgeler', title: 'Beşinci yapının planı', text: 'Batı duvarı Kapadokya tüfü. Doğu duvarı Kola betonu. Kuzeyi Paris kireç taşı, güneyi Sakarya tuğlası. Dört mührün taşı buradan götürülmedi; dört mühür buraya bakılarak yapıldı. Göl dört sesi bir sırayla söyler. Kapı aynı sırayı bekler.' },
 });
@@ -15,11 +16,11 @@ const LAKE_SONG = ['kola', 'sakarya', 'paris', 'nevsehir'];   // the order the c
 
 function buildGol() {
   // 01 the shore: x -9..9, z 0..12, under a vault of ice; black water beyond it on every side
-  box([-9.4, -.4, -.4], [9.4, 0, 12], M.snow).userData.surface = 'floor';
+  box([-9.4, -.4, -.4], [9.4, 0, 12], snowMat()).userData.surface = 'floor';
   box([-9.4, 0, -.4], [9.4, 8, 0], M.ice); box([-9.6, 0, 0], [-9, 8, 12], M.ice); box([9, 0, 0], [9.6, 8, 12], M.ice);
   box([-30, 8, -.4], [30, 8.4, 60], M.ice, { cast: false }).userData.surface = 'ceiling';
   const waterMat = plainMat('d2-water', { color: 0x03080b, roughness: .06, metalness: .1 }); waterMat.userData.fxReflective = true;
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), waterMat); water.rotation.x = -Math.PI / 2; water.position.set(0, -.22, 40); water.receiveShadow = true; W.group.add(water);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), waterMat); water.rotation.x = -Math.PI / 2; water.position.set(0, -.22, 40); water.receiveShadow = true; W.group.add(water); ripples(waterMat);
   W.colliders.push({ min: [-9, 0, 12], max: [-1.15, 3, 12.3] }, { min: [1.15, 0, 12], max: [9, 3, 12.3] });
   for (const [x, z, s] of [[-6.4, 10.6, 1.1], [6.8, 9.8, 1.5], [-7.8, 5, 1.7], [7.6, 3.4, 1.2]]) box([x - s / 2, 0, z - s / 2], [x + s / 2, s * .9, z + s / 2], M.ice);
   // the crew's last camp
@@ -27,6 +28,8 @@ function buildGol() {
   bulb([-3.6, 1.5, 9.2], 0xffc890, 1.1, 8, { shade: false });
   box([-4.6, .7, 7.2], [-3.9, .74, 8.1], M.wood, { collide: false }); for (const z of [7.24, 8.02]) box([-4.55, 0, z], [-4.5, .7, z + .05], M.metal, { tile: .4 });
   note(paper([-4.2, .745, 7.6], .3), 'fifthPlan', () => objective('Yol gölün üstünden yapıya gidiyor. Dört sütun, dört ses, tek sıra.'));
+
+  box([5.6, 0, 6.4], [6.4, .55, 7.2], M.wood); note(paper([6, .555, 6.8], -.4), 'shorePhoto', () => save());
 
   // 02 the causeway: z 12..26.2
   box([-1.15, -.4, 12], [1.15, 0, 26.4], M.slab).userData.surface = 'floor';
@@ -95,7 +98,7 @@ function buildGol() {
   // the crew's hoist line in the west corner
   const line = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, 3.4, 6), M.dark); line.position.set(-2, 1.7, 46.6); W.group.add(line);
   const harness = new THREE.Mesh(new THREE.TorusGeometry(.24, .03, 8, 24), M.rust); harness.rotation.x = Math.PI / 2; harness.position.set(-2, 1.05, 46.6); W.group.add(harness);
-  const gate = echoGate(0, 1.3, 49.2, 0, () => goChapter(3));
+  const gate = echoGate(0, 1.3, 49.2, 0, () => goChapter(4));
   let met = !!state.choices.companion;
   zone([-3, 0, 42.6], [3, 4, 45], () => {
     if (met) return;
@@ -121,6 +124,8 @@ function buildGol() {
   if (state.choices.companion) applyFriend(state.choices.companion, true);
 
   leaks([[7.2, 2, -Math.PI / 4], [-6.6, 30, -Math.PI / 2], [6.6, 39.6, Math.PI / 2], [-2.4, 49.2, 0]]);
+  mist([[-5, .15, 15], [5, .1, 17], [-6, .2, 21], [6, .12, 23], [-3.5, .1, 25], [3.6, .15, 13.6], [0, .2, 21]], 2.4, 0x8fb0c0, .13);
+  iceQuakes(7.8);
   climate(150, 'Soğuktan bayıldın. Su seni kıyıya bıraktı.');
   if (ac) { ambienceHum({ x: 0, y: 0, z: 20 }, [41, 61.7, 82.4], .03); ambienceWind(110, .04); every(5, () => sfx.drip({ x: Math.random() * 16 - 8, y: 0, z: 4 + Math.random() * 20 })); }
   return { spawn: solved ? [0, 40.2, Math.PI] : [0, 1.6, Math.PI], fog: [0x050c10, .048], ambient: [0x86aabd, .05], objective: 'Buzun altında bir göl. Ortasında bir yapı var.' };

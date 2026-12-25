@@ -24,7 +24,7 @@ function radioLines() {
     station's own chapter, x 37.6..42.4, z -20..-3: ice, those who waited with her (camcorder only), and the gate that lets her out. */
 function otherSide() {
   const X = 40, first = !state.choices.fuel && past() === 'bekci'; if (!first) return null;
-  room(X - 2.4, X + 2.4, -20, -3, 3, M.ice, { floor: M.snow });
+  room(X - 2.4, X + 2.4, -20, -3, 3, M.ice, { floor: snowMat() });
   for (const [s, z] of [[-1, -16.5], [1, -14], [-1, -11.5], [1, -9]]) box([X + s * 2.4 - .5, 0, z - .5], [X + s * 2.4 + .5, 3, z + .5], M.ice);
   for (const [s, z] of [[1, -16.4], [-1, -13.9], [1, -11.4], [-1, -8.9]]) { const f = onlyThroughCamera(lookFigure('unborn')); f.position.set(X + s * 1.75, 0, z); f.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2; W.group.add(f); }
   bulb([X, 2.8, -17.5], 0x6fa8d8, .9, 8, { shade: false });
@@ -54,11 +54,11 @@ function buildIstasyon() {
   decal(textTexture(['KERGUELEN-78', 'SONDAJ İSTASYONU · 78° G'], { font: '60px VT323, monospace', fg: '#d8dde4' }), 1.3, .34, [0, 2.3, 6.97], Math.PI);
 
   // 02 Outside: the rope line through the blizzard, z 7.2..22; snow banks fence it, cold drives you on
-  const ground = box([-6, -.1, 7.2], [6, 0, 22], M.snow); ground.userData.surface = 'floor';
-  box([-6, 0, 7.2], [-4.6, 1.6, 22], M.snow); box([4.6, 0, 7.2], [6, 1.6, 22], M.snow);
+  const ground = box([-6, -.1, 7.2], [6, 0, 22], snowMat()); ground.userData.surface = 'floor';
+  box([-6, 0, 7.2], [-4.6, 1.6, 22], snowMat()); box([4.6, 0, 7.2], [6, 1.6, 22], snowMat());
   for (let z = 8; z <= 21; z += 2.2) box([-.86, 0, z], [-.8, 1.1, z + .06], M.metal, { tile: .4 });
   box([-.845, 1.0, 8], [-.815, 1.03, 21.06], M.rust, { collide: false, cast: false });
-  box([-1.6, 0, 13.1], [.4, 1.9, 14.7], M.rust); box([-1.7, 1.9, 13], [.5, 1.98, 14.8], M.snow, { collide: false });   // a half-buried container
+  box([-1.6, 0, 13.1], [.4, 1.9, 14.7], M.rust); box([-1.7, 1.9, 13], [.5, 1.98, 14.8], snowMat(), { collide: false });   // a half-buried container
   // the figure in the snow: only the raised camcorder sees it, and the snow does not fall on it
   const ghost = makeFigure({ coat: M.dark, h: 1.85, eyes: false }); ghost.position.set(3.4, 0, 17.6); ghost.rotation.y = -Math.PI / 2; W.group.add(ghost);
   onlyThroughCamera(ghost);
@@ -67,13 +67,17 @@ function buildIstasyon() {
   let cold = 0, warned = 0;
   W.updaters.push((dt) => {
     const out = player.z > 7.3 && player.z < 21.9;
-    const fd = out ? .2 : .06; scene.fog.density += (fd - scene.fog.density) * Math.min(1, dt * 1.5);
+    const fd = out ? .16 + .1 * gust() : .06; scene.fog.density += (fd - scene.fog.density) * Math.min(1, dt * 1.5);
     if (state.transit || state.ended) return;
     cold = out ? cold + dt : Math.max(0, cold - dt * 3); body.cold = cold / 40;
     if (cold > 18 && warned < 1) { warned = 1; toast('Parmakların hissizleşiyor. Jeneratör salonuna yetiş.'); }
     if (cold > 30 && warned < 2) { warned = 2; say([['Ekin', 'Nefes… alamıyorum…', 2000]]); }
     if (cold > 40) { cold = 0; warned = 0; respawn('Soğuktan bayıldın. Kulübeye geri sürüklendin.'); }
   });
+  blizzard([-4.6, 7.4], [4.6, 21.8], [[3.4, 17.6]]);
+  every(9, () => { if (player.z > 7.3 && player.z < 21.9) whoosh(); });
+  // someone walked here before the snow could cover it, from the hut to where the figure stands; nothing leads away
+  const tracks = new Prints(16); for (let i = 0; i < 16; i++) { const k = i / 15; tracks.add(.9 + k * k * 2.4, 8.4 + k * 8.9, Math.atan2(-(2 * k * 2.4), -8.9)); }
   zone([-4.6, 0, 7.4], [4.6, 3, 9], () => objective('Halatı izle. Jeneratör salonu kuzeyde. Dışarıda uzun kalma.'));
 
   // 03 Hut B: the generator hall, Hartmann, the last fuel and the drill lift
@@ -126,5 +130,6 @@ function buildIstasyon() {
   leaks([[-2.2, 6.2, 0], [-3.2, 11.2, -Math.PI / 2, true], [-2.2, 17.4, -Math.PI / 2, true], [3.2, 23.4, Math.PI / 2]]);
   if (ac) { ambienceWind(240, .09); ambienceHum({ x: -2.8, y: .8, z: 25.4 }, [47, 94], .02); }
   const start = otherSide();
+  if (!state.evidence.has('soFar')) later(state.started ? 5400 : 1e9, () => { addEvidence('soFar'); openReader(EVIDENCE.soFar.title, EVIDENCE.soFar.text); });
   return { spawn: start ? start.spawn : [0, 1.4, Math.PI], fog: [0x4a5260, .06], ambient: [0x9fb2c8, .05], objective: start ? start.objective : legacy() ? 'Kerguelen-78. KAYIT 00 buradan gönderildi.' : 'Kerguelen-78, 78° Güney. KAYIT 00 buradan gönderildi.' };
 }

@@ -1,5 +1,6 @@
-/* ================================================================ CHAPTER 2 — KUYU: 3 712 m under the ice */
+/* ================================================================ CHAPTER 3 — KUYU: 3 712 m under the ice */
 Object.assign(EVIDENCE, {
+  hollow: { cat: 'Kayıtlar', title: 'Boş kalıp', text: 'Altı kişi buzda, Hartmann yukarıda: yedi. Sekizinci blok insan biçiminde boş. Vizörde içinde sen duruyorsun, gözlerin açık.' },
   wellLog: { cat: 'Belgeler', title: 'Kuyu defteri', text: '1977, ikinci ekip — Buz duvarlar ayna gibi. Kendimizi görüyoruz, ama bir kişi fazlayız. Şef saydı: altı kişi indik, buzda yedi yansıma var. Yedincisi bizden sonra kıpırdıyor. Isıtıcının aküsünü ikinci nişe sakladım.' },
   crew1977: { cat: 'Kayıtlar', title: 'Buzdaki ekip', text: 'Beş sondajcı buzun içinde ayakta. Gözle bakınca hepsi göle dönük. Vizörden bakınca hepsi sana dönük.' },
   yansima: { cat: 'Kayıtlar', title: 'Yansıma', text: 'Senin yüzün, senin montun. Yalnızca buzda ve vizörde görünüyor. Koridorda onun durduğu yerde kimse yok.' },
@@ -31,7 +32,7 @@ class Reflection extends Copy {
 function buildKuyu() {
   const heard = state.choices.fuel === 'generator';   // the radio upstairs still has power
   // 01 the borehole's foot: the lift cage, the drill string, a table with the field telephone; x -2.4..2.4, z 0..6
-  room(-2.4, 2.4, 0, 6, 3, M.ice, { floor: M.snow, n: [{ c: 0, w: 1.6, h: 2.3 }] });
+  room(-2.4, 2.4, 0, 6, 3, M.ice, { floor: snowMat(), n: [{ c: 0, w: 1.6, h: 2.3 }] });
   for (const [x, z] of [[-1.1, .5], [1.1, .5], [-1.1, 2.6], [1.1, 2.6]]) box([x - .04, 0, z - .04], [x + .04, 3, z + .04], M.rust, { tile: .4 });
   box([-1.1, 0, .5], [1.1, .06, 2.6], M.metal, { collide: false });
   const string = new THREE.Mesh(new THREE.CylinderGeometry(.11, .11, 3, 14), M.rust); string.position.set(-1.8, 1.5, 1.2); W.group.add(string); W.colliders.push({ min: [-1.93, 0, 1.07], max: [-1.67, 3, 1.33] });
@@ -56,7 +57,7 @@ function buildKuyu() {
   });
 
   // 02 the ice corridor: z 6.2..26. Two long panes of clear ice in the west wall, two niches in the east wall
-  room(-1.5, 1.5, 6.2, 26, 2.6, M.ice, { floor: M.snow, s: false, e: false, w: false, n: [{ c: 0, w: 1.4, h: 2.2 }] });
+  room(-1.5, 1.5, 6.2, 26, 2.6, M.ice, { floor: snowMat(), s: false, e: false, w: false, n: [{ c: 0, w: 1.4, h: 2.2 }] });
   const PANES = [[8, 14], [17, 23]];
   for (const [a, b] of [[6.2, 8], [14, 17], [23, 26]]) box([-1.7, 0, a], [-1.5, 2.6, b], M.ice).userData.surface = 'wall';
   for (const [a, b] of PANES) {
@@ -64,7 +65,7 @@ function buildKuyu() {
     box([-1.6, 0, a], [-1.5, 2.6, b], glassIce(), { cast: false, occlude: false });
   }
   wall('z', 6.2, 26, 1.5, 2.6, M.ice, [{ c: 11, w: 1.6, h: 2.2 }, { c: 19, w: 1.6, h: 2.2 }]);
-  for (const c of [11, 19]) { room(1.9, 3.4, c - 1, c + 1, 2.3, M.ice, { floor: M.snow, w: false }); W.hides.push({ min: [1.7, c - 1], max: [3.4, c + 1] }); }
+  for (const c of [11, 19]) { room(1.9, 3.4, c - 1, c + 1, 2.3, M.ice, { floor: snowMat(), w: false }); W.hides.push({ min: [1.7, c - 1], max: [3.4, c + 1] }); }
   heater(3.05, 19.6, { rot: -Math.PI / 2 });
   prop('crate', [2.95, 0, 10.6], .3, { collide: true });
   note(paper([2.25, .012, 11.5], .5), 'wellLog', () => objective('Isıtıcı aküsü ikinci nişte. Buzdaki fazladan yansımaya dikkat et.'));
@@ -75,11 +76,12 @@ function buildKuyu() {
   const wake = () => { if (!enemy.frozen) return false; enemy.frozen = false; enemy.reset(); return true; };
   // what the panes show: Ekin a second too late, and the other one. Both stand mirrored in the dark behind the ice.
   // a reflection in dark ice is lit from the ice: pale, a little luminous, so it reads through the pane
-  const mirror = (look, glow) => { const g = lookFigure(look); g.traverse((o) => { if (!o.isMesh) return; const m = o.material.clone(); m.color.lerp(new THREE.Color(0xa9c6d8), .45); m.emissive = new THREE.Color(0x5f8ba6); m.emissiveIntensity = glow; m.fog = true; o.material = m; o.castShadow = false; }); W.group.add(g); return g; };
-  const own = mirror('ekin', .05), other = mirror('ekin', .16), trail = []; const PLANE = -1.5;
+  const lit = (g, glow) => { g.traverse((o) => { if (!o.isMesh) return; const m = o.material.clone(); m.color.lerp(new THREE.Color(0xa9c6d8), .45); m.emissive = new THREE.Color(0x5f8ba6); m.emissiveIntensity = glow; m.fog = true; o.material = m; o.castShadow = false; }); return g; };
+  const mirror = (look, glow) => { const g = lit(lookFigure(look), glow); W.group.add(g); return g; };
+  const own = mirror('ekin', .05), other = mirror('ekin', .16), trail = []; const PLANE = -1.5, LAG = 1.8;
   let hint = 0;
   W.updaters.push((dt) => {
-    trail.push([simTime, player.x, player.z, player.yaw]); while (trail.length > 2 && simTime - trail[1][0] > 1.1) trail.shift();
+    trail.push([simTime, player.x, player.z, player.yaw]); while (trail.length > 2 && simTime - trail[1][0] > LAG) trail.shift();
     const [, x, z, yaw] = trail[0];
     own.position.set(2 * PLANE - x, 0, z); own.rotation.y = -yaw; own.visible = Math.abs(x) < 1.5 && z > 6 && z < 26;
     other.position.set(2 * PLANE - enemy.x, 0, enemy.z); other.rotation.y = -enemy.heading; other.visible = Math.abs(enemy.x) < 1.5 && enemy.z < 26 ;
@@ -88,19 +90,39 @@ function buildKuyu() {
   });
   camTarget((() => { const m = new THREE.Mesh(new THREE.BoxGeometry(.8, 1.9, .8), new THREE.MeshBasicMaterial({ visible: false })); m.position.y = .95; enemy.fig.add(m); return m; })(), 1, () => { addEvidence('yansima'); sfx.static(.5, .1); }, { when: () => state.camRaised });
   zone([-1.5, 0, 7], [1.5, 3, 8.4], () => { if (heard) wake(); sfx.whisper({ x: -3, y: 1.6, z: 10 }, 2, .2); say([['Ekin', 'Buzda iki kişiyiz.', 2000], ['Ekin', 'Biri benden sonra kıpırdıyor.', 2400]]); });
-  // the battery for the big heater
-  let carrying = false; const used = () => !!state.choices.chief;
+  // the battery for the big heater, in a cage with two spring plates: one here, one behind the ice where only your late reflection can stand
+  let carrying = false, freed = false; const used = () => !!state.choices.chief;
+  const PLATE = [-.8, 20.9], ICE_PLATE = [2 * PLANE + .8, 18.1];
+  const springs = [PLATE, ICE_PLATE].map(([x, z]) => {
+    const m = new THREE.MeshStandardMaterial({ color: 0x3b2a1c, roughness: .6, emissive: 0xff8a3a, emissiveIntensity: .25 }), d = new THREE.Mesh(new THREE.CylinderGeometry(.34, .36, .04, 28), m), r = new THREE.Mesh(new THREE.TorusGeometry(.4, .025, 8, 36), M.rust);
+    d.position.set(x, .03, z); r.rotation.x = Math.PI / 2; r.position.set(x, .03, z); W.group.add(d, r); return { x, z, m, d };
+  });
+  const cage = new THREE.Group(); cage.position.set(2.5, 0, 18.375); W.group.add(cage);
+  for (const [x, z] of [[-.22, -.25], [-.22, -.08], [-.22, .08], [-.22, .25], [.22, -.25], [.22, .25], [0, -.25], [0, .25]]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.011, .011, .4, 8), M.metal); b.position.set(x, .2, z); cage.add(b); }
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(.5, .02, .56), M.metal); lid.position.y = .4; cage.add(lid);
+  W.updaters.push((dt) => {
+    if (freed) { if (cage.visible) { cage.position.y -= dt * .5; if (cage.position.y < -.45) cage.visible = false; } return; }
+    const on = [Math.hypot(player.x - springs[0].x, player.z - springs[0].z) < .5, own.visible && Math.hypot(own.position.x - springs[1].x, own.position.z - springs[1].z) < .5];
+    springs.forEach((s, i) => { s.m.emissiveIntensity = on[i] ? 2.4 : .25; s.d.position.y = on[i] ? .012 : .03; if (on[i] && !s.was) sfx.click(); s.was = on[i]; });
+    if (on[0] && on[1]) { freed = true; springs.forEach((s) => { s.m.emissiveIntensity = 1.2; }); sfx.slam({ x: 2.5, y: .2, z: 18.4 }); say([['Ekin', 'Kafesi ikimiz açtık.', 2200]]); objective('Kafes açıldı. Aküyü al.'); }
+  });
+  if (used()) { freed = true; cage.visible = false; }
   const cell = box([2.35, 0, 18.2], [2.65, .26, 18.55], M.rust, { tile: .3, collide: false }); cell.userData.dynamic = true;
-  addInteract(cell, { prompt: 'Isıtıcının aküsünü al', enabled: () => !carrying && !used(), interact() {
+  addInteract(cell, { get prompt() { return freed ? 'Isıtıcının aküsünü al' : 'Kafes kilitli'; }, enabled: () => !carrying && !used(), interact() {
+    if (!freed) { sfx.rattle({ x: 2.5, y: .2, z: 18.4 }); objective('Kafesin iki yayı var: biri tünelde, biri buzun içinde. Yansıman geç kalıyor; önce onun basacağı yerde dur, sonra öbürüne yürü.'); return; }
     carrying = true; cell.visible = false; sfx.rattle({ x: 2.5, y: .2, z: 18.4 }); objective('Aküyü kuzeydeki salona, büyük ısıtıcıya götür.');
     if (wake()) { sfx.creak({ x: -3, y: 1.5, z: 22 }); say([['Ekin', 'Buz çatladı. Bir şey uyandı.', 2200]]); }
   } });
 
   // 03 the hall of the drilling crew: x -5..5, z 26.4..38
-  room(-5, 5, 26.4, 38, 4, M.ice, { floor: M.snow, s: [{ c: 0, w: 1.4, h: 2.2 }], n: [{ c: 3.4, w: 1.2, h: 2.2 }] });
+  room(-5, 5, 26.4, 38, 4, M.ice, { floor: snowMat(), s: [{ c: 0, w: 1.4, h: 2.2 }], n: [{ c: 3.4, w: 1.2, h: 2.2 }] });
   const crew = [];
-  const block = (x, z, look, s = .62) => { const f = person(look, x, z, Math.PI); const b = box([x - s, 0, z - s], [x + s, 2.35, z + s], glassIce(), { cast: false, occlude: false }); b.userData.dynamic = true; crew.push(f); return b; };
+  const block = (x, z, look, s = .62) => { const f = lit(person(look, x, z, Math.PI), .03); const b = box([x - s, 0, z - s], [x + s, 2.35, z + s], glassIce(), { cast: false, occlude: false }); b.userData.dynamic = true; crew.push(f); return b; };
   for (const [x, z] of [[-4.2, 28.6], [-4.2, 31.4], [-4.2, 34.2], [4.2, 29.4], [4.2, 32.6]]) block(x, z, 'crew');
+  // the eighth block is empty to the eye
+  box([3.65, 0, 33.95], [4.75, 2.35, 35.05], glassIce(), { cast: false, occlude: false }).userData.dynamic = true;
+  const inside = onlyThroughCamera(mirror('ekin', .24)); inside.position.set(4.2, 0, 34.5); inside.rotation.y = Math.PI / 2;
+  if (!state.evidence.has('hollow')) camTarget(hitPlane(1, 2.1, [3.55, 1.1, 34.5], -Math.PI / 2), 1.1, () => { addEvidence('hollow'); save(); raiseEcho(); sfx.static(.6, .12); say([['Ekin', 'Buzun içindeki benim.', 2400]]); });
   const chiefIce = block(-1.7, 36.2, 'chief', .7), chief = crew[5];
   // through the camcorder all of them have turned to you
   const turn = Object.assign(() => { if (state.camRaised) for (const f of crew) if (f !== chief || !used()) f.rotation.y = Math.atan2(-(player.x - f.position.x), -(player.z - f.position.z)); },
@@ -144,10 +166,11 @@ function buildKuyu() {
   zone([-5, 0, 26.8], [5, 4, 29], () => { if (!plugged) { state.checkpoint = [0, 27.4, Math.PI]; objective(carrying ? 'Aküyü salonun kuzeyindeki büyük ısıtıcıya bağla.' : 'Büyük ısıtıcı ölü. Aküsü tüneldeki ikinci nişte olmalı.'); } });
 
   // 04 the hatch tunnel, down to the lake
-  room(2.5, 4.3, 38.4, 48, 2.4, M.ice, { floor: M.snow, s: [{ c: 3.4, w: 1.2, h: 2.2 }] });
+  room(2.5, 4.3, 38.4, 48, 2.4, M.ice, { floor: snowMat(), s: [{ c: 3.4, w: 1.2, h: 2.2 }] });
   bulb([3.4, 2.1, 46.8], 0x3a6a8a, .8, 7, { shade: false });
-  zone([2.5, 0, 45.6], [4.3, 3, 48], () => goChapter(2));
+  zone([2.5, 0, 45.6], [4.3, 3, 48], () => goChapter(3));
 
+  iceQuakes(2.55);
   climate(110, 'Soğuktan bayıldın. Bir şey seni geri sürükledi.');
   if (ac) { ambienceWind(140, .05); ambienceHum({ x: 0, y: 2, z: 30 }, [36, 54.3], .03); every(9, () => sfx.creak({ x: -4, y: 2, z: 8 + Math.random() * 26 })); }
   return { spawn: [0, 3.2, Math.PI], fog: [0x0a1822, .075], ambient: [0x7fb4dc, .035], objective: 'Kuyunun dibi, 3.712 metre. Asansörün telefonu hâlâ bağlı.' };

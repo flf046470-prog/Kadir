@@ -52,3 +52,5 @@ Bölüm 1 (İSTASYON) için oynanabilir dikey kesit: istasyonun iki binası, hal
 - Yeni Dünya: “sızıntı” ilk üç bölümde, bölüm başına dört figür (yalnızca kamerada). İkinci Ses “her ekranda” değil; oyunda kameradan başka ekran yok.
 - Son Bekçi: oyun geçidin öbür ucunda, buzun altında kısa bir odada başlar ve halkadan istasyona çıkar. Bölümler ters sırada **oynanmıyor**: kararlar ve ipuçları (yakıt, şefin kaydı, gölün sırası) birbirine bu sırayla bağlı.
 - Telsizdeki seçilebilir yanıtlar tek yerde: Kuyu'daki telefon (adını söyle / sus).
+- ESKİ KAMP bölümü, "sekizinci kişi" gizemi ve bölümlere yayılan bulmacalar sonradan eklendi: oyun daha uzun sürsün ve ilk oyundan ayrılsın diye. Bölüm sayısı beş oldu.
+- "Üçüncü oyun kancası yazılmaz" kararı değişti: bitiş ekranındaki KAYIT 02 üçüncü oyunu haber verir (`../DerinlikIII/DESIGN.md`).

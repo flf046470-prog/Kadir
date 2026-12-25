@@ -100,7 +100,7 @@ FX.on('frame', (dt) => {
   if (!state.started || state.ended) { frostEl.style.opacity = '0'; return; }
   const live = player.enabled && !state.transit && !state.reading && !state.archive, warm = nearHeat(), xr = FX.xr && FX.xr.on;
   if (live) {
-    if (body.rate) body.cold = clamp(body.cold + (warm ? -.22 : body.rate) * dt, 0, 1);
+    if (body.rate) body.cold = clamp(body.cold + (warm ? -.22 : body.rate * (state.evidence.has('eighthCoat') ? .6 : 1)) * dt, 0, 1);
     const use = (torch.visible ? .26 : 0) + (state.camRaised ? .7 : 0);
     if (warm) body.battery = Math.min(100, body.battery + 9 * dt);
     else if (use) body.battery -= use * (1 + body.cold * .8) * dt;
@@ -117,7 +117,7 @@ FX.on('frame', (dt) => {
   batEl.firstChild.firstChild.style.width = `${body.battery}%`; batEl.classList.toggle('on', torch.visible || state.camRaised || body.battery < 30); batEl.classList.toggle('low', body.battery < 20);
   camCells.forEach((c, i) => c.classList.toggle('on', body.battery > i * 25));   // the camcorder's own battery sign
   if (!xr && body.cold > .4 && settings.bob) { const k = (body.cold - .4) * .012; camera.rotation.z += Math.sin(simTime * 31) * k; camera.rotation.x += Math.sin(simTime * 37 + 1) * k * .7; }
-  body.breathT -= dt; if (body.breathT <= 0 && !warm && live) { body.breathT = body.cold > .5 ? 2.1 : 3.6; exhale(); }
+  body.breathT -= dt; if (body.breathT <= 0 && !warm && live) { body.breathT = body.cold > .5 ? 2.1 : 3.6; exhale(); sfx.breath(body.cold); }
   for (const s of breath) {
     const u = s.userData; if (u.t > 1.6) { s.visible = false; continue; }
     u.t += dt; s.visible = u.t > 0; if (!s.visible) continue;
@@ -177,12 +177,14 @@ const voidMat = () => plainMat('d2-void', { color: 0x05080b, roughness: .95 });
 FX.floorRules = [];
 FX.grades = [
   { lift: [.004, .008, .014], gain: [.94, .99, 1.06], sat: .78 },   // station: polar night
+  { lift: [.008, .006, .004], gain: [1.04, .99, .92], sat: .74 },   // the old camp: lamp light on wood
   { lift: [.0, .01, .018], gain: [.9, 1.0, 1.08], sat: .9 },        // borehole: blue ice
   { lift: [.0, .007, .01], gain: [.96, 1.01, 1.02], sat: .76 },     // lake: black water
   { lift: [.01, .008, .008], gain: [1.03, .99, .96], sat: .62 },    // source: drained
 ];
 FX.dress = [
   ({ icicles }) => icicles([[-.5, 7.16, .5, 7.16, 2.1], [-.6, 21.95, .6, 21.95, 2.2]], 7811),
+  ({ icicles }) => icicles([[-.9, 5.3, .9, 5.3, 2.38], [-1.1, 14, 1.1, 14, 2.38], [-1.8, 28.4, 1.8, 28.4, 2.95]], 7810),
   ({ icicles, flat, assets }) => {
     icicles([[-.8, 6.1, .8, 6.1, 2.3], [-.7, 26.2, .7, 26.2, 2.2], [1.6, 10.2, 1.6, 11.8, 2.2], [1.6, 18.2, 1.6, 19.8, 2.2], [2.8, 38.2, 4, 38.2, 2.2]], 7812);
     flat(assets.ice, .3, 9, 1.2, .8, .4); flat(assets.ice, -.3, 16, 1.3, .9, 1.7); flat(assets.ice, .2, 22.5, 1, .8, 2.4); flat(assets.ice, -1.5, 34, 2, 1.4, .9);
@@ -202,4 +204,4 @@ function leaks(list) {
 /** Runs fn on every respawn in the current chapter only. */
 function onRespawn(fn) { const gen = worldGen; FX.on('respawn', () => { if (gen === worldGen) fn(); }); }
 // for the automated play-through (test_play.mjs)
-window.__derinlik2 = { body, legacy, world, tr: t, get PILLARS() { return PILLARS; }, get endingFor2() { return endingFor2; }, get ENDINGS2() { return ENDINGS2; } };
+window.__derinlik2 = { sound: { get ac() { return ac; }, get master() { return master; }, get verb() { return verb; }, out: (...a) => out(...a), sfx, space: () => spaceNow() }, body, legacy, world, tr: t, get PILLARS() { return PILLARS; }, get endingFor2() { return endingFor2; }, get ENDINGS2() { return ENDINGS2; } };

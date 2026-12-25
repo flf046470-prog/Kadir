@@ -1,8 +1,10 @@
-/* ================================================================ CHAPTER 4 — KAYNAK, and the six endings
+/* ================================================================ CHAPTER 5 — KAYNAK, and the six endings
    Down here the camcorder works the other way: whatever it films is erased. */
 Object.assign(EVIDENCE, {
   unborn: { cat: 'Kayıtlar', title: 'Hiç doğmamış olanlar', text: 'Her biri olabilecek bir hayattı. İkinci Ses onların sesi. Kaydettikçe siliniyorlar; bu yüzden kaydedilmek istemiyorlar, anlatılmak istiyorlar.' },
 });
+CHOICES.eighth = ['ekin', 'hartmann', 'unborn'];
+CHOICE_TEXT.eighth = { ekin: 'Cevabın: sekizinci kişi sendin.', hartmann: 'Cevabın: sekizinci kişi Hartmann\'dı.', unborn: 'Cevabın: sekizinci kişi hiç doğmadı.' };
 CHOICES.film = ['erased']; CHOICES.source = ['seal', 'carry', 'enter'];
 CHOICE_TEXT.film = { erased: 'Kaynak: yanındakini filme aldın. Artık yok.' };
 CHOICE_TEXT.source = { seal: 'Son karar: ağ yeniden mühürlendi.', carry: 'Son karar: kaynağın sesi yüzeye çıktı.', enter: 'Son karar: kaynağa girdin.' };
@@ -16,6 +18,11 @@ const ENDINGS2 = {
 };
 // the one ending the first game's ending rewrites
 const MUHUR_BEKCI = 'Ağı yeniden kapattın ve bekçi olarak içeride kaldın. İlk değildin: halkanın öbür yanında, Paris\'ten beri aynı kapıyı tutan öteki Ekin vardı. Başını salladı. Beş kapıyı iki kişi tutuyorsunuz ve ikiniz de adınızı unutmuyorsunuz.';
+// the mystery of the eighth, told after the ending when an answer was given at the source
+const EIGHTH_TRUE = 'Sekizinci kişi sendin. Kaynak bir sesi zamanın iki yönüne birden verir: KAYIT 00\'ı 1977\'ye sen bıraktın, yıllar sonra seni buraya çağırsın diye.';
+const EIGHTH_FALSE = 'Sekizinci kişinin adını yanlış söyledin. KAYIT 00\'ı kimin bıraktığını bir daha kimse sormadı.';
+// after every ending: where the story goes on (DerinlikIII/DESIGN.md)
+const NEXT_TAPE = 'KAYIT 02 · 03.17. Aynı gece beş yerden yeni bir sinyal geldi: Baykal, Taklamakan, Jirisan, Kii, Ladakh. Beşinde de aynı soru var: “Bizi kim uyandırdı?”';
 const friendWithYou = (c) => c.companion === 'kept' && c.film !== 'erased';
 /** Which ending the decisions lead to: the last one, and one decision made far earlier. */
 function endingFor2(c) {
@@ -42,8 +49,11 @@ function ending2(kind) {
     const [eyebrow, title, text] = ENDINGS2[kind], c = state.choices, p = past();
     $('endEyebrow').textContent = t(eyebrow); $('endTitle').textContent = t(title);
     $('endText').textContent = kind === 'muhur' && p === 'bekci' ? t(MUHUR_BEKCI) : tf(text, friendName());
+    if (c.eighth) $('endText').textContent += ` ${t(c.eighth === 'ekin' ? EIGHTH_TRUE : EIGHTH_FALSE)}`;
     $('endStats').textContent = [tf('Süre {0} dk', Math.floor(state.time / 60)), `${friendName()}: ${t(c.companion === 'sent' ? 'yukarıda' : friendWithYou(c) ? 'yanında' : 'silindi')}`,
       `${t('Şef')}: ${t(c.chief === 'tape' ? 'kayıtta' : 'çözüldü')}`, `${t('Adın')}: ${t(c.name === 'silent' ? 'söylenmedi' : 'biliniyor')}`, ...(p ? [`${t('Önceki son')}: ${t(ENDINGS[p][1])}`] : [])].join(' · ');
+    try { localStorage.setItem('derinlik2.legacy.v1', JSON.stringify({ ending: kind, past: past(), choices: { ...state.choices }, time: Math.round(state.time) })); } catch (_) { /* no storage: the third game asks */ }
+    $('endNext').textContent = t(NEXT_TAPE);
     showTape(); $('end').hidden = false;
   });
 }
@@ -55,7 +65,7 @@ function buildKaynak() {
     victim.userData.dynamic = true;
     return camTarget(target, secs, () => {
       ERASABLE_AWAY(victim); if (target !== victim) ERASABLE_AWAY(target); sfx.static(.9, .14); sfx.whisper(null, 1.2, .2);
-      const old = [...state.evidence].find((k) => k !== 'unborn');
+      const old = [...state.evidence].find((k) => k !== 'unborn' && !CLUES.includes(k));
       if (old) { state.evidence.delete(old); toast(`<b>Kanıt silindi</b>${EVIDENCE[old].title}`); }
       after && after();
     });
@@ -134,8 +144,22 @@ function buildKaynak() {
     decal(textTexture(t(label), { w: 512, h: 128, fg: '#e8e2d4', bg: '#12100e', font: '64px VT323, monospace' }), .8, .2, [x, .82, 38.19], Math.PI);
   };
   table(-4, 'MÜHÜRLE', [M.old, M.tuff, M.concrete, M.lime]); table(4, 'BANDA AL', [M.metal, M.metal, M.metal, M.metal]); prop('recorder', [4, 1, 38.55], 0);
+  let told = false;
+  // who was the eighth? three names in stone: film the two that are wrong, and the one left standing is the answer
+  if (CLUES.filter((k) => state.evidence.has(k)).length >= 2 && !state.choices.eighth) {
+    const left = new Set(CHOICES.eighth);
+    [['hartmann', 'HARTMANN', 34], ['ekin', 'E. YALIN', 35.2], ['unborn', 'DOĞMAMIŞ BİRİ', 36.4]].forEach(([id, name, z]) => {
+      const stone = box([-7.95, 0, z - .42], [-7.65, 1.9, z + .42], M.slab); stone.userData.dynamic = true;
+      const label = decal(textTexture(name, { w: 512, h: 128, fg: '#0c0a08', bg: '#8d8371', font: '72px VT323, monospace' }), .76, .19, [-7.64, 1.45, z], Math.PI / 2);
+      camTarget(hitPlane(.8, 1.8, [-7.55, .95, z], Math.PI / 2), 1.3, () => {
+        ERASABLE_AWAY(stone); label.visible = false; sfx.static(.8, .12); left.delete(id); if (left.size > 1) return;
+        const [answer] = left; choose('eighth', answer); raiseEcho(); if (told) objective('Üç yol var: ağı mühürle, sesi yukarı taşı ya da kaynağa gir.');
+      }, { when: () => left.size > 1 });
+    });
+    zone([-8, 0, 33], [-3.8, 4, 37.6], () => say([['İkinci Ses', 'Sekizinci kimdi? Burada adlar da silinir.', 3200]]).then(() => { if (left.size > 1) objective('Üç ad var. Yanlış iki adı filme al; kalan ad cevabın olur.'); }));
+  }
   bulb([-4, 3.4, 37.4], 0xffd8a8, 1, 6, { shade: false }); bulb([4, 3.4, 37.4], 0xffd8a8, 1, 6, { shade: false });
-  let told = false; const finish = (v) => { if (choose('source', v)) ending2(endingFor2(state.choices)); };
+  const finish = (v) => { if (choose('source', v)) ending2(endingFor2(state.choices)); };
   addInteract(hitPlane(1.2, 1.2, [-4, .7, 38.12], Math.PI), confirmChoice('source', 'Ağı yeniden mühürle · biri içeride kalacak', () => finish('seal'), { tag: 'src:seal', enabled: () => told }));
   addInteract(hitPlane(1.2, 1.2, [4, .7, 38.12], Math.PI), confirmChoice('source', 'Kaynağın sesini banda al ve yukarı taşı', () => finish('carry'), { tag: 'src:carry', enabled: () => told }));
   addInteract(hitPlane(2.6, 3.4, [0, 1.7, 42.0], Math.PI), confirmChoice('source', 'Kaynağın içine gir', () => finish('enter'), { tag: 'src:enter', enabled: () => told }));
