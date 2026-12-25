@@ -18,7 +18,7 @@ ap.add_argument("--out", default=str(here / "dist" / "index.html"))
 args = ap.parse_args()
 
 src = (web / "game.html").read_text(encoding="utf-8")
-PARTS = ["systems.js", "realism.js", "chapters.js", "kamp.js", "kuyu.js", "gol.js", "kaynak.js"]   # in this order: each may use the ones before it
+PARTS = ["systems.js", "realism.js", "kit.js", "chapters.js", "kamp.js", "kuyu.js", "gol.js", "kaynak.js"]   # in this order: each may use the ones before it
 chapters = "\n".join((here / "src" / f).read_text(encoding="utf-8") for f in PARTS)
 
 

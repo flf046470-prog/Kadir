@@ -12,8 +12,8 @@ class Prints {
     this.mesh.setMatrixAt(this.i % this.n, _pm.compose(_pp, _pq, _ps)); this.i++; this.mesh.count = Math.min(this.i, this.n); this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
-/** Is there snow underfoot here? By chapter: outside at the station, all of the borehole, the lake's shore. */
-const onSnow = (x, z) => state.chapter === 0 ? x < 20 ? z > 7.3 && z < 21.9 : true : state.chapter === 2 || (state.chapter === 3 && z < 12);
+/** Is there snow underfoot here? (DERİNLİK III sets its own.) By chapter: outside at the station, all of the borehole, the lake's shore. */
+let onSnow = (x, z) => state.chapter === 0 ? x < 20 ? z > 7.3 && z < 21.9 : true : state.chapter === 2 || (state.chapter === 3 && z < 12);
 let prints = null;
 FX.on('chapter', () => { prints = new Prints(90); });
 function crunch(soft) {   // packed snow: a few short, bright grains under the thud of the step
@@ -133,7 +133,7 @@ FX.on('draw', (dt) => {
 
 /* ---------------------------------------------------------------- sound: the size of the room, walls in the way, a heart */
 const SPACES = { open: [.35, .1, 900], hut: [.5, .3, 3200], camp: [.45, .26, 2200], tunnel: [1.5, .42, 5200], hall: [2.4, .45, 4200], cavern: [6.5, .5, 2600], stone: [3.4, .5, 3000] };   // seconds, wet, brightness
-const spaceNow = () => { const { x, z } = player; switch (state.chapter) {
+let spaceNow = () => { const { x, z } = player; switch (state.chapter) {
   case 0: return x > 20 ? 'tunnel' : z > 7.3 && z < 21.9 ? 'open' : z < 7.3 ? 'hut' : 'hall';
   case 1: return z < 5.2 || z > 26.2 ? 'tunnel' : 'camp'; case 2: return z > 26.3 && z < 38.2 ? 'hall' : 'tunnel'; case 3: return z > 42.2 ? 'stone' : 'cavern'; default: return z > 32.3 ? 'cavern' : 'stone'; } };
 const rooms = {};

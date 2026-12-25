@@ -1,0 +1,6 @@
+/* DERİNLİK III — its own face: the board of a night train. Lamp gold on oxblood, five lamps for the five signals. */
+:root, :root[data-theme="dark"], :root[data-theme="light"] { --void: #0a0506; --bone: #f0e3c4; --ash: #a08e74; --sodium: #ffb03a; --rec: #ffb03a; --panel: rgba(24, 9, 10, .94); }
+@media (max-height: 520px) { #start .row { position: sticky; bottom: 0; padding-block: .7rem; background: linear-gradient(transparent, #0a0506 35%); z-index: 1; } #start .screen-inner { gap: .7rem; padding-block: 1rem 0; } #start .lang { padding-bottom: 1rem; } }
+#start .sub { display: inline-block; padding-left: 7.6rem; letter-spacing: .5em; color: var(--sodium); background: radial-gradient(circle at .5rem 50%, #ffb03a 0 .3rem, transparent .34rem), radial-gradient(circle at 1.9rem 50%, #6b3a1c 0 .3rem, transparent .34rem), radial-gradient(circle at 3.3rem 50%, #6b3a1c 0 .3rem, transparent .34rem), radial-gradient(circle at 4.7rem 50%, #6b3a1c 0 .3rem, transparent .34rem), radial-gradient(circle at 6.1rem 50%, #6b3a1c 0 .3rem, transparent .34rem); }
+#start h1 { font-family: var(--osd); letter-spacing: .08em; text-shadow: 0 0 .5em rgba(255, 176, 58, .35); }
+#card .t, #cardText .t { font-family: var(--osd); color: var(--sodium); }
