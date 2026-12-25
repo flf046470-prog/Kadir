@@ -21,6 +21,8 @@ export const ICE_DEPTH = { fractures: 0.05, bubbles: 0.34 } as const;
 export const ICE_READS = 5;
 /** Set on tower models: how far a point is cut back from the tower's face, 0 to 1. Nothing else has it, and reads 0. */
 export const HOLLOW_ATTRIBUTE = 'hollow';
+/** Added to `hollow` on water frozen as it ran (`FrozenFalls.ts`): it has streaks, and none of a glacier's bands. */
+export const FALL = 2;
 
 type Fetch = (url: string, kind: ScanKind, options: { anisotropy: number }) => Promise<THREE.Texture | null>;
 
@@ -126,7 +128,25 @@ const ICE_COLOUR = /* glsl */ `
     float open = near.r * 1.5 + wide.r * 0.8;
 
     float side = 1.0 - smoothstep( 0.45, 0.7, abs( n.y ) );
-    if ( side > 0.0 ) {
+    float runs = 0.0;
+    if ( vHollow > ${(FALL - 0.5).toFixed(1)} ) {
+      // Run down and frozen in threads: clear and deep blue in the grooves, white where it froze fast
+      // and full of air, and the light comes through whatever is thin.
+      float cut = clamp( vHollow - ${FALL.toFixed(1)}, 0.0, 1.0 );
+      at.x += ( triNoise( at * vec2( 1.7, 0.8 ) ) - 0.5 ) * 0.3 + ( triNoise( at * vec2( 6.0, 3.1 ) ) - 0.5 ) * 0.05;
+      float thread = triNoise( vec2( ( at.x + ( broad - 0.5 ) * 0.5 ) * 7.0, vTriWorld.y * 0.42 ) );
+      float fine = triNoise( vec2( at.x * 23.0, vTriWorld.y * 1.1 + 5.0 ) ) * 0.6 + triNoise( vec2( at.x * 61.0, vTriWorld.y * 3.0 ) ) * 0.4;
+      float air = clamp( thread * 0.6 + fine * 0.25 + deep.b * 0.45 + ( broad - 0.5 ) * 0.7 - cut * 0.55, 0.0, 1.0 );
+      body = mix( vec3( 0.025, 0.105, 0.16 ), vec3( 0.17, 0.33, 0.41 ), smoothstep( 0.05, 0.4, air ) );
+      body = mix( body, vec3( 0.58, 0.68, 0.73 ), smoothstep( 0.36, 0.74, air ) );
+      body = mix( body, vec3( 0.32, 0.50, 0.58 ), 0.45 * pow( 1.0 - facing, 2.5 ) );
+      iceRough = mix( 0.12, 0.5, smoothstep( 0.35, 0.7, air ) );
+      broken *= 0.35;
+      open *= 0.3;
+      iceAo = 1.0 - 0.4 * cut;
+      // Threads stand out, and every one of them is ringed where the water waited.
+      runs = 0.03 * thread + 0.02 * fine + 0.02 * triNoise( vec2( at.x * 5.0, vTriWorld.y * 14.0 ) );
+    } else if ( side > 0.0 ) {
       // A cut through the glacier: a summer and a winter to a band, bent by the way it flowed, with a
       // line of grit between some of them.
       float level = vTriWorld.y + ( triNoise( at / 7.0 ) - 0.5 ) * 1.6 + ( patchy - 0.5 ) * 0.25 + vTriWorld.x * 0.06;
@@ -144,7 +164,7 @@ const ICE_COLOUR = /* glsl */ `
     } else iceRough = 0.13;
     body = mix( body, vec3( 0.70, 0.79, 0.84 ), clamp( ( broken + open ) * ( 1.0 - 0.45 * side ), 0.0, 1.0 ) * 0.9 );
     iceRough += open * 0.5 + ( broad - 0.4 ) * 0.12;
-    iceAo = 1.0 - 0.45 * side * vHollow;
+    if ( vHollow < 1.5 ) iceAo = 1.0 - 0.45 * side * vHollow;
 
     // It froze, thawed and froze: nowhere is it flat enough to be a mirror.
     vec2 e = vec2( 0.09, 0.0 );
@@ -153,6 +173,8 @@ const ICE_COLOUR = /* glsl */ `
     vec2 tilt = vec2( triNoise( q + e ) + triNoise( ( at + e * 0.62 ) / 2.2 ) * 2.0, triNoise( q + e.yx ) + triNoise( ( at + e.yx * 0.62 ) / 2.2 ) * 2.0 ) - swell;
     tilt *= 0.24 / ( 1.0 + away * 0.05 );
     iceNormal = normalize( n + mix( vec3( tilt.x * n.z, tilt.y, -tilt.x * n.x ), vec3( tilt.x, 0.0, tilt.y ), up ) );
+
+    if ( runs > 0.0 ) iceNormal = normalize( mix( iceBump( n, runs ), n, smoothstep( 6.0, 16.0, away ) ) );
 
     #ifdef ICE_SNOW
       if ( n.y > 0.5 ) {

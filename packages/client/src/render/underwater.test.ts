@@ -38,7 +38,7 @@ describe("a pool's surface", () => {
     const renderer = new LevelRenderer(level, profileFor('pc', 'high', DEFAULT_SETTINGS));
     const water: THREE.InstancedMesh[] = [];
     renderer.group.traverse((o) => {
-      if (o instanceof THREE.InstancedMesh && (o.material as THREE.MeshStandardMaterial).transparent && Math.abs((o.material as THREE.MeshStandardMaterial).opacity - 0.72) < 1e-6) water.push(o);
+      if (o instanceof THREE.InstancedMesh && (o.material as THREE.MeshStandardMaterial).transparent && (o.material as THREE.MeshStandardMaterial).customProgramCacheKey() === 'water') water.push(o);
     });
     expect(water).toHaveLength(1);
     const solid = level.colliders.filter((c) => c.surface.flags & SurfaceFlags.Water);

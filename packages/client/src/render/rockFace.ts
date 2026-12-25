@@ -36,13 +36,17 @@ export interface RockLook {
   /** Roughness of the darkest and of the palest rock: a forest cliff is wet in its hollows. */
   rough: readonly [number, number];
   relief: number;
+  /** Rock laid down in level beds: they run on across a joint, and only what is along the wall is shifted. */
+  layered?: boolean;
+  /** How much paler the walls round the map are over everybody's reach, where the sun has bleached them. */
+  bleached?: readonly [number, number, number];
 }
 
 const LOOKS: Record<string, RockLook> = {
   'outback-station': {
     scan: 'outback', tile: 8.5, near: 2.1, mean: 0x8f553a,
     cover: [0.36, 0.14, 0.06], coverRough: 1, cling: 0.6, hides: 0.6,
-    silt: [0.33, 0.12, 0.05], rough: [0.9, 1], relief: 1.25,
+    silt: [0.33, 0.12, 0.05], rough: [0.9, 1], relief: 1.25, layered: true, bleached: [1.42, 1.3, 1.16],
   },
   'glacier-world': {
     scan: 'glacier', tile: 7.5, near: 1.9, mean: 0x54575c,
@@ -53,7 +57,7 @@ const LOOKS: Record<string, RockLook> = {
 const FOREST: RockLook = {
   scan: 'jungle', tile: 8, near: 2, mean: 0x58564b,
   cover: [0.05, 0.075, 0.016], coverRough: 1, cling: 0.35, hides: 0.35,
-  silt: [0.085, 0.058, 0.034], rough: [0.42, 0.9], relief: 1.25,
+  silt: [0.085, 0.058, 0.034], rough: [0.5, 0.92], relief: 1.25,
 };
 
 export const rockLook = (levelId: string): RockLook => LOOKS[levelId] ?? FOREST;
@@ -90,6 +94,8 @@ function decode(text: string): Uint8Array {
  */
 export class RockBreaks {
   private readonly heights: Uint8Array;
+  /** Average length of a stretch here: far off, beds that stop every seven metres are a paling. */
+  private readonly long: number;
   constructor(
     private readonly seed: number,
     readonly look: RockLook,
@@ -97,39 +103,47 @@ export class RockBreaks {
     private readonly uneven = false,
   ) {
     this.heights = decode(ROCK_HEIGHTS[look.scan]);
+    this.long = STRETCH * (uneven && look.layered ? 2.3 : 1);
   }
 
   /** Where joint `k` stands. */
   joint(axis: number, k: number): number {
-    return (k + 0.7 * (rockHash(this.seed ^ JOINT_SALT, axis, k) - 0.5)) * STRETCH;
+    return (k + 0.7 * (rockHash(this.seed ^ JOINT_SALT, axis, k) - 0.5)) * this.long;
   }
 
   /** 1 for a column that stands on a joint. */
   isJoint(axis: number, a: number): 0 | 1 {
-    return Math.abs(a - this.joint(axis, Math.round(a / STRETCH))) < 1e-3 ? 1 : 0;
+    return Math.abs(a - this.joint(axis, Math.round(a / this.long))) < 1e-3 ? 1 : 0;
   }
 
   /** The stretch a point is in: from its own joint up to the next. */
   stretch(axis: number, a: number): number {
-    const k = Math.round(a / STRETCH);
+    const k = Math.round(a / this.long);
     return a >= this.joint(axis, k) ? k : k - 1;
   }
 
-  /** Which part of the photograph a stretch takes, metres. */
-  shift(axis: number, stretch: number, turn: number): [number, number] {
-    const { tile } = this.look;
-    return [rockHash(this.seed, axis * 31 + turn, stretch) * tile, rockHash(this.seed ^ 77, axis * 31 + turn, stretch) * tile];
+  /**
+   * Which part of the photograph a stretch takes, metres. Every second bed takes another: a wall three
+   * pictures high shows the same block three times over itself, and the step between beds hides the change.
+   */
+  shift(axis: number, stretch: number, turn: number, bed: number): [number, number] {
+    const { tile, layered } = this.look;
+    if (layered) return [rockHash(this.seed, axis * 31 + turn, stretch) * tile, 0];
+    const part = stretch * 64 + (bed >> 1);
+    return [rockHash(this.seed, axis * 31 + turn, part) * tile, rockHash(this.seed ^ 77, axis * 31 + turn, part) * tile];
   }
 
   /** How large the photograph is laid on a stretch: at one size, its cracks are courses of masonry. */
   scale(axis: number, stretch: number): number {
+    if (this.look.layered) return this.uneven ? 1.3 : 1;
     return this.uneven ? 0.95 + 0.75 * rockHash(this.seed ^ 191, axis, stretch) : 1;
   }
 
   /** How open a joint is, 0 to 1. Most are only a line; every one a black slot, they are a colonnade. */
   opening(axis: number, a: number): number {
-    const h = rockHash(this.seed ^ 223, axis, Math.round(a / STRETCH));
-    return this.isJoint(axis, a) * (!this.uneven ? 1 : h < 0.45 ? 0.35 * h : 0.55 + 0.45 * h);
+    const h = rockHash(this.seed ^ 223, axis, Math.round(a / this.long));
+    if (!this.uneven && !this.look.layered) return this.isJoint(axis, a);
+    return this.isJoint(axis, a) * (h < (this.look.layered ? 0.75 : 0.45) ? 0.35 * h : 0.55 + 0.45 * h);
   }
 
   /** The columns a wall from `from` to `to` is built on, both ends included: joints and what is between. */
@@ -167,12 +181,12 @@ export class RockBreaks {
     const start = a - this.joint(axis, k);
     const end = this.joint(axis, k + 1) - a;
     const whole = ease(Math.min(start, end) / JOINT_REACH);
-    const [du, dv] = this.shift(axis, k, turn);
+    const [du, dv] = this.shift(axis, k, turn, bed);
     const tile = this.look.tile * this.scale(axis, k);
     const face = 0.6 + (this.height((turn * a + du) / tile, (y + dv) / tile) - 0.6) * whole;
     // A bed is worn back by its own amount, and in some stretches by another: a block is missing.
     const all = rockHash(this.seed, bed, 5);
-    const back = all + (rockHash(this.seed + axis, bed, k + 1000) - all) * whole * 0.8;
+    const back = all + (rockHash(this.seed + axis, bed, k + 1000) - all) * whole * (this.look.layered ? 1 : 0.8);
     const gully = 0.5 + 0.75 * valueNoise2(this.seed ^ JOINT_SALT, a / 8 + axis * 40, y / 24);
     const crack = (1 - whole) * rockHash(this.seed ^ 5, axis, start < end ? k : k + 1);
     return clamp(0.34 * back * back + 0.52 * (1 - face) + 0.3 * gully + 0.45 * crack - 0.17);
@@ -295,7 +309,9 @@ export function rockFaceMaterial(levelId: string, profile: PerformanceProfile): 
            diffuseColor.rgb *= 1.0 - 0.34 * wet;
            roughnessFactor *= 1.0 - 0.5 * wet;
          }`,
-      );
+      )
+      // The bottom of a crack is seen by hardly any sky: without this every one of them has a white lip.
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\n  radiance *= smoothstep( 0.12, 0.85, rockLight * min( vColor.g, 1.0 ) );\n#endif');
   };
   material.customProgramCacheKey = () => 'rock-face';
 

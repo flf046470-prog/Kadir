@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { buildLevel } from '@kc/core';
 import { SUN_DEPTH_STEPS, SUN_MAP_HEIGHT, SUN_MAP_WIDTH, lightFingerprint, readLight, stopsLight, writeLight } from './lightFile.js';
 import type { LightFile } from './lightFile.js';
-import { LIGHT_UNIFORMS, SUN_SLACK, bounceTint, installLight, sunFor, sunMatrix, sunSharpness } from './lightVolume.js';
+import { LIGHT_UNIFORMS, SUN_SLACK, bounceTint, installLight, overheadAt, sunFor, sunMatrix, sunSharpness } from './lightVolume.js';
 
 const LEVELS = ['jungle-world', 'glacier-world', 'outback-station'] as const;
 const bytesOf = (level: string): Uint8Array<ArrayBuffer> =>
@@ -122,4 +122,14 @@ describe('the sun', () => {
     expect(sunset.r / sunset.b).toBeGreaterThan(1.3);
     expect(night.r + night.g + night.b).toBeLessThan((day.r + day.g + day.b) / 2);
   });
+});
+
+it('knows how much sky there is over an eye: an open field, and the back of a cave', async () => {
+  const jungle = await readLight(bytesOf('jungle-world'));
+  expect(overheadAt(jungle, -95, -2, 0)).toBeLessThan(0.1);
+  const glacier = await readLight(bytesOf('glacier-world'));
+  expect(overheadAt(glacier, 0, 1.2, 0)).toBeGreaterThan(0.6);
+  // On the rink in front of the crevasse, which its zone reaches out over, and down inside it.
+  expect(overheadAt(glacier, -31, 0.8, 2)).toBeGreaterThan(0.45);
+  expect(overheadAt(glacier, -58, -7, 5)).toBeLessThan(0.25);
 });

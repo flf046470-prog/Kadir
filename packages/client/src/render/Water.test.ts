@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { createWaterMaterial, waterNormalData } from './Water.js';
+import { createWaterMaterial, waterLook, waterNormalData } from './Water.js';
 
 describe('water', () => {
   it('has a ripple map that tiles, points up, and is not flat', () => {
@@ -25,7 +25,7 @@ describe('water', () => {
 
   it("is written into three.js's own shader, every piece of it", () => {
     // Each `replace` that misses its line does nothing and says nothing.
-    const material = createWaterMaterial({ shallow: 0x7d9a78, deep: 0x17332c, opacity: 0.72 });
+    const material = createWaterMaterial({ look: waterLook('outback-station') });
     const shader = {
       uniforms: {} as Record<string, unknown>,
       vertexShader: THREE.ShaderLib.physical.vertexShader,
@@ -33,7 +33,7 @@ describe('water', () => {
     };
     material.onBeforeCompile(shader as never, null as never);
     expect(shader.vertexShader).toContain('vWaterHalf =');
-    for (const piece of ['waterRipple( vec2 p )', 'vec3 ripple =', 'float glance', 'bodyRipples( vWaterWorld.xz )', 'rings.z', 'ripple.xy += rings.xy', '0.75, waterFoam']) expect(shader.fragmentShader).toContain(piece);
+    for (const piece of ['waterRipple( vec2 p )', 'vec3 ripple =', 'float glance', 'bodyRipples( vWaterWorld.xz )', 'rings.z', 'ripple.xy += rings.xy', '0.75, waterFoam', 'mix( landLit, radiance']) expect(shader.fragmentShader).toContain(piece);
     expect(shader.uniforms.uWaterTime).toBe(material.userData.waterTime);
     expect(shader.uniforms.uRippleCount).toBeDefined();
     material.dispose();

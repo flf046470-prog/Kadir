@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { PhysicsWorld, SURFACES, colliderBottom, heightfieldMaxX, heightfieldMaxZ, vec3 } from '@kc/core';
 import type { BoxCollider, Collider, CylinderCollider, HeightfieldCollider, LevelDef, PropInstance, SphereCollider, SurfaceMaterial } from '@kc/core';
 import { terrainGeometry } from './Terrain.js';
+import { bankGeometry, banksOf } from './Banks.js';
+import type { Bank } from './Banks.js';
 import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from './groundOcclusion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRockColumn } from './Bedrock.js';
@@ -16,10 +18,11 @@ import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor
 import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
 import type { PlantKind } from './Plants.js';
 import { isTimber, isTimberPost, timberGeometry, timberMaterial } from './Timber.js';
+import { frozenFalls, isIceColumn } from './FrozenFalls.js';
 import { HOLLOW_ATTRIBUTE } from './ice.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
 import { layGround } from './ground.js';
-import { createWaterMaterial } from './Water.js';
+import { createWaterMaterial, waterLook } from './Water.js';
 import { RippleField } from './WaterSurface.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
@@ -35,7 +38,7 @@ import { plantUndergrowth } from './Undergrowth.js';
  */
 const PROP_TONES: Readonly<Record<string, number>> = { vine: 0xa89a6c, fern: 0xb3a676, bush: 0xb3a676 };
 
-/** How see-through water is where nothing says otherwise; `Water.ts` takes it from there by depth. */
+/** How see-through water is on the tier that draws it without a texture. */
 const WATER_OPACITY = 0.72;
 
 /**
@@ -406,7 +409,7 @@ export class LevelRenderer {
     const quality = surfaceQualityFor(this.profile);
     const mat =
       isWater && quality.textures
-        ? createWaterMaterial({ shallow: 0x7d9a78, deep: 0x17332c, opacity: WATER_OPACITY, ripples: this.ripples })
+        ? createWaterMaterial({ look: waterLook(this.level.id), ripples: this.ripples })
         : createSurfaceMaterial(material, quality, {
             color,
             ...(isWater ? { transparent: true, opacity: WATER_OPACITY } : {}),
@@ -436,6 +439,7 @@ export class LevelRenderer {
     let trees = false;
     const pads: CylinderCollider[] = [];
     const columns: CylinderCollider[] = [];
+    const falls: CylinderCollider[] = [];
     const mounds: CylinderCollider[] = [];
     const fence: BoxCollider[] = [];
     const seracs: BoxCollider[] = [];
@@ -505,6 +509,10 @@ export class LevelRenderer {
         if (!bedrock.has(column.surface.material)) bedrock.set(column.surface.material, []);
         return;
       }
+      if (isIceColumn(collider)) {
+        falls.push(collider);
+        return;
+      }
       const key = `${collider.kind}:${collider.surface.material}`;
       const list = buckets.get(key) ?? [];
       list.push({ collider, index });
@@ -563,7 +571,8 @@ export class LevelRenderer {
     if (mounds.length > 0) this.buildMounds(mounds);
     const faces = [...cliffs.values()].map((walls) => ({ walls, rock: this.buildCliffs(walls) }));
     if (trees) this.buildTrees(faces);
-    for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material));
+    for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material), falls);
+    if (falls.length > 0) this.buildFalls(falls, [...bedrock.values()].flat());
     if (fence.length > 0) {
       const cage = buildCageFence(fence, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
       this.group.add(cage.fence);
@@ -578,17 +587,33 @@ export class LevelRenderer {
   }
 
   /** The rock inside the map, as one mesh of weathered beds per surface. See `Bedrock.ts`. */
-  private buildBedrock(boxes: BoxCollider[], columns: CylinderCollider[]): void {
+  private buildBedrock(boxes: BoxCollider[], columns: CylinderCollider[], falls: readonly CylinderCollider[]): void {
     const detail = treeDetailFor(this.profile.foliageBudget);
     const rock = boxes.length > 0 ? bedrockGeometry(this.level, boxes, detail) : null;
-    const drips = dripstoneGeometry(this.level, boxes, detail);
+    // Where the water froze on its way down, what hangs from the roof is ice: `buildFalls`.
+    const drips = falls.length > 0 ? null : dripstoneGeometry(this.level, boxes, detail);
     const standing = columnGeometry(this.level, columns, detail);
-    const geometry = mergeGeometries([rock, drips, standing].filter((g) => g !== null));
+    const banks = bankGeometry(this.level, this.banks.splice(0), detail);
+    const geometry = mergeGeometries([rock, drips, standing, banks].filter((g) => g !== null));
     this.disposables.push(geometry);
     const mesh = new THREE.Mesh(geometry, this.rockFace());
     mesh.castShadow = this.profile.shadows;
     mesh.receiveShadow = true;
     mesh.userData.kind = 'bedrock';
+    this.group.add(mesh);
+  }
+
+  /** Columns of ice and the icicles over them. See `FrozenFalls.ts`. */
+  private buildFalls(columns: CylinderCollider[], boxes: BoxCollider[]): void {
+    const detail = treeDetailFor(this.profile.foliageBudget);
+    const drips = dripstoneGeometry(this.level, boxes, detail);
+    const geometry = frozenFalls(this.level, columns, drips, detail);
+    if (!geometry) return;
+    this.disposables.push(geometry);
+    const mesh = new THREE.Mesh(geometry, this.material('ice'));
+    mesh.castShadow = this.profile.shadows;
+    mesh.receiveShadow = true;
+    mesh.userData.kind = 'falls';
     this.group.add(mesh);
   }
 
@@ -799,11 +824,15 @@ export class LevelRenderer {
    */
   /** The level's colliders as a physics world, built only if there is terrain to bake occlusion for. */
   private occlusionWorld: PhysicsWorld | null = null;
+  /** Where terrain ends over a drop, until the rock under it is built. */
+  private banks: { hf: HeightfieldCollider; banks: Bank[] }[] = [];
 
   private buildTerrain(collider: HeightfieldCollider): void {
-    const geometry = terrainGeometry(collider);
     // Baked from the same colliders players stand among, once, at load (`groundOcclusion.ts`).
     this.occlusionWorld ??= new PhysicsWorld(this.level.colliders);
+    const banks = banksOf(collider, this.occlusionWorld);
+    if (banks.length > 0) this.banks.push({ hf: collider, banks });
+    const geometry = terrainGeometry(collider, banks, this.level.seed, treeDetailFor(this.profile.foliageBudget));
     applyGroundOcclusion(geometry, bakeGroundOcclusion(collider, this.occlusionWorld));
     const color = MATERIAL_COLORS[collider.surface.material] ?? 0x888888;
     const material = withGroundOcclusion(

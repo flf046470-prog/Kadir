@@ -244,6 +244,29 @@ const fetchLight: Fetcher = async (url) => {
   return readLight(new Uint8Array(await response.arrayBuffer()));
 };
 
+/** How much of an open sky's light falls on level ground at a place, 0..1: the shader's `overhead`, for the eye. */
+export function overheadAt(file: LightFile, x: number, y: number, z: number): number {
+  const { origin, step, count } = file.header;
+  const { sky } = file;
+  const at = [x, y, z].map((v, k) => (v - (origin[k] as number)) / (step[k] as number)) as [number, number, number];
+  const low = at.map(Math.floor) as [number, number, number];
+  const mean = [0, 0];
+  for (let corner = 0; corner < 8; corner++) {
+    let [weight, index, stride] = [1, 0, 1];
+    for (let k = 0; k < 3; k++) {
+      const up = (corner >> k) & 1;
+      const part = (at[k] as number) - (low[k] as number);
+      weight *= up ? part : 1 - part;
+      index += stride * Math.min((count[k] as number) - 1, Math.max(0, (low[k] as number) + up));
+      stride *= count[k] as number;
+    }
+    mean[0] = (mean[0] as number) + weight * ((sky[index * 4] as number) / 255);
+    mean[1] = (mean[1] as number) + weight * ((sky[index * 4 + 2] as number) / 255);
+  }
+  const share = 0.5 * (mean[0] as number) ** (2 * SHADE_LIFT);
+  return Math.min(1, Math.max(0, share * (1 + 2 * ((mean[1] as number) * 2 - 1))));
+}
+
 export class LightVolume {
   private file: LightFile | null = null;
   private level = '';
@@ -291,6 +314,11 @@ export class LightVolume {
     this.file = file;
     this.setMoment(moment());
     return true;
+  }
+
+  /** `overheadAt` for this map; 1 where its light is not known. */
+  overhead(x: number, y: number, z: number): number {
+    return this.file ? overheadAt(this.file, x, y, z) : 1;
   }
 
   setMoment(moment: SkyMoment): void {

@@ -13,7 +13,7 @@ describe('water animation wiring', () => {
       const mat = obj.material as THREE.MeshStandardMaterial;
       // Water is the only material `LevelRenderer.material()` marks transparent — see
       // surfaces.test.ts's "marks water transparent and nothing else".
-      if (mat.transparent && Math.abs(mat.opacity - 0.72) < 1e-6) found.push(mat);
+      if (mat.transparent && mat.customProgramCacheKey() === 'water') found.push(mat);
     });
     return found;
   }

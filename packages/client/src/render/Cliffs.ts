@@ -33,6 +33,8 @@ export const SKYLINE_FALL = 0.7;
 export const CREST = 2.5;
 /** How high a crag may stand over that, in the few places there is one. */
 export const CRAG = 6;
+/** The outback's walls stand in front of mesas ten times as high: broken by a metre or two they are a fence. */
+const RISE: Record<string, number> = { 'outback-station': 2.2 };
 /** Height of the ledges a slope of the crest breaks into, metres. */
 const LEDGE = 3.6;
 const CREST_SALT = 0x63726573;
@@ -57,9 +59,9 @@ function footprint(c: BoxCollider): Footprint {
 
 /**
  * The crest's height at (x, z): the tallest wall's top less `SKYLINE_FALL` per metre away from it,
- * plus a ragged edge that only ever adds. At a point on a wall's own top this is at least that top.
+ * plus a ragged edge that only ever adds, `rise` times as high as elsewhere. At a point on a wall's own top this is at least that top.
  */
-export function cliffCrest(walls: readonly BoxCollider[], seed: number): (x: number, z: number) => number {
+export function cliffCrest(walls: readonly BoxCollider[], seed: number, rise = 1): (x: number, z: number) => number {
   const prints = walls.map(footprint);
   return (x, z) => {
     let best = -Infinity;
@@ -76,11 +78,11 @@ export function cliffCrest(walls: readonly BoxCollider[], seed: number): (x: num
     const ragged = 0.5 + 0.5 * fractalNoise2(seed ^ CREST_SALT, x, z, 9, 3, 0.62);
     // Here and there a crag, with a lot of low wall between them: evenly broken is a fence too.
     const crag = ease((fractalNoise2(seed ^ CREST_SALT ^ 3, x, z, 21, 2, 0.45) - 0.08) / 0.42);
-    return best + ledge + CREST * Math.min(1, Math.max(0, ragged)) + CRAG * crag * (0.55 + 0.45 * ragged);
+    return best + ledge + rise * (CREST * Math.min(1, Math.max(0, ragged)) + CRAG * crag * (0.55 + 0.45 * ragged));
   };
 }
 
 /** One mesh of every wall. */
 export function cliffGeometry(level: LevelDef, walls: readonly BoxCollider[], detail: RockDetail): THREE.BufferGeometry {
-  return rockBoxes(level, walls, { detail, crest: cliffCrest(walls, level.seed) }).build();
+  return rockBoxes(level, walls, { detail, crest: cliffCrest(walls, level.seed, RISE[level.id]) }).build();
 }
