@@ -1,0 +1,13 @@
+[
+  {"file": "packages/client/public/cosmetics/felt_detail.ktx2", "from": "Fabric034", "author": "ambientCG", "licence": "CC0", "url": "https://ambientcg.com/view?id=Fabric034"},
+  {"file": "packages/client/public/cosmetics/felt_normal.ktx2", "from": "Fabric034", "author": "ambientCG", "licence": "CC0", "url": "https://ambientcg.com/view?id=Fabric034"},
+  {"file": "packages/client/public/cosmetics/leather_detail.ktx2", "from": "Fabric Leather 02", "author": "Rob Tuytel (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/fabric_leather_02"},
+  {"file": "packages/client/public/cosmetics/leather_normal.ktx2", "from": "Fabric Leather 02", "author": "Rob Tuytel (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/fabric_leather_02"},
+  {"file": "packages/client/public/cosmetics/canvas_detail.ktx2", "from": "Rough Linen", "author": "colormass, Rico Cilliers (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/rough_linen"},
+  {"file": "packages/client/public/cosmetics/canvas_normal.ktx2", "from": "Rough Linen", "author": "colormass, Rico Cilliers (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/rough_linen"},
+  {"file": "packages/client/public/cosmetics/metal_detail.ktx2", "from": "Metal046A", "author": "ambientCG", "licence": "CC0", "url": "https://ambientcg.com/view?id=Metal046A"},
+  {"file": "packages/client/public/cosmetics/metal_detail.ktx2", "from": "Rusty Metal 04 (where rust takes hold)", "author": "Amal Kumar (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/rusty_metal_04"},
+  {"file": "packages/client/public/cosmetics/metal_normal.ktx2", "from": "Metal046A", "author": "ambientCG", "licence": "CC0", "url": "https://ambientcg.com/view?id=Metal046A"},
+  {"file": "packages/client/public/cosmetics/wood_detail.ktx2", "from": "Wood Table Worn", "author": "Dimitrios Savva, Rico Cilliers (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/wood_table_worn"},
+  {"file": "packages/client/public/cosmetics/wood_normal.ktx2", "from": "Wood Table Worn", "author": "Dimitrios Savva, Rico Cilliers (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/wood_table_worn"}
+]

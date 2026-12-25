@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SHELLS, wearCoat } from './coat.js';
 import { DEFAULT_FUR, furOf, hideAt, type Face, type Fur } from './hides.js';
 import { refine, type Surface } from './refine.js';
+import { BodyForm } from './wearForm.js';
 
 /**
  * Finish the sculpted kangaroo: paint that blends, a coat, and eyes.
@@ -40,6 +41,8 @@ interface Sculpt {
   coats: Map<string, Dressed>;
   /** The place each vertex stands for: one, or several where the pelt's picture is cut. */
   places: Uint32Array;
+  /** Its measurements, taken the first time one of them is dressed. */
+  form?: BodyForm;
 }
 
 /** The hair, shade and face marks of the sculpt, on its own texture coordinates (`tools/blender/pelt.py`). */
@@ -59,6 +62,10 @@ export interface Dressing {
   wear(fur: string): void;
   /** Put this many joeys in its pouch, in the coat it has on. */
   pouch(joeys: number): void;
+  /** The body as a tailor has it, shared by every avatar of this sculpt. */
+  form: BodyForm;
+  /** Lay the hair flat where something is worn over it: how much is left standing, by place. */
+  flatten(left: ((p: THREE.Vector3) => number) | null): void;
 }
 
 /**
@@ -112,6 +119,14 @@ export function dressModel(scene: THREE.Object3D, fur: string = DEFAULT_FUR, det
   const young: THREE.Group[] = [];
   let wearing = furOf(fur);
   let dressed: Dressed;
+  let left: ((p: THREE.Vector3) => number) | null = null;
+  const press = (): void => {
+    if (!coat) return;
+    const [grown, { points }] = [dressed.geometry.getAttribute('aHide'), sculpt.surface];
+    const hide = left ? (grown.clone() as THREE.BufferAttribute) : grown;
+    if (left) sculpt.places.forEach((place, i) => hide.setX(i, hide.getX(i) * left!(points[place]!)));
+    coat.geometry.setAttribute('aHide', hide);
+  };
   const joeysWear = (): void => {
     for (const joey of young) {
       joey.children.forEach((child, i) => {
@@ -133,6 +148,7 @@ export function dressModel(scene: THREE.Object3D, fur: string = DEFAULT_FUR, det
       hair.instanceCount = instanceCount;
       coat.geometry = hair;
       coat.material = dressed.hair;
+      press();
     }
     eyes.forEach((ball, i) => {
       ball.geometry = dressed.lids[i]!;
@@ -144,6 +160,16 @@ export function dressModel(scene: THREE.Object3D, fur: string = DEFAULT_FUR, det
   return {
     eyes,
     wear,
+    form: (sculpt.form ??= new BodyForm(
+      sculpt.surface,
+      sculpt.names,
+      sculpt.eyes.map(({ at, out, radius }) => ({ at: at.clone().addScaledVector(out, radius * SINK), radius })),
+    )),
+    flatten(some) {
+      if (some === left) return;
+      left = some;
+      press();
+    },
     pouch(joeys) {
       for (const joey of young.splice(0)) joey.removeFromParent();
       const toHips = into(hips);
