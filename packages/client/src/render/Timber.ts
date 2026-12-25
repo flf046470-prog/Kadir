@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rand } from '@kc/core';
 import type { BoxCollider, Collider, CylinderCollider } from '@kc/core';
 import { Floats } from './grow.js';
+import { ironRoofs, roofFrame } from './Iron.js';
 import { fbmField, heightToNormal } from './noise.js';
 import { loadScan } from './scan.js';
 
@@ -172,8 +173,8 @@ function courses(lo: number, hi: number): [number, number][] {
   return Array.from({ length: n }, (_, i) => [lo + i * w + (i === 0 ? 0 : GAP / 2), lo + (i + 1) * w - (i === n - 1 ? 0 : GAP / 2)]);
 }
 
-/** Every timber box as one mesh of boards, and every post with them, in world coordinates. */
-export function timberGeometry(boxes: readonly BoxCollider[], seed: number, posts: readonly CylinderCollider[] = []): THREE.BufferGeometry {
+/** Every timber box as one mesh of boards, every post with them, and what is under the roofs among a map's `iron`, in world coordinates. */
+export function timberGeometry(boxes: readonly BoxCollider[], seed: number, posts: readonly CylinderCollider[] = [], iron: readonly BoxCollider[] = []): THREE.BufferGeometry {
   const all = new Boards();
   const { positions, normals, uvs, colors } = all;
   boxes.forEach((box, index) => {
@@ -236,6 +237,11 @@ export function timberGeometry(boxes: readonly BoxCollider[], seed: number, post
     const turn = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
     const j = new Joinery(all, new Rand((seed ^ Math.imul(index + 1, 0x85ebca6b)) >>> 0), (x, y, z) => turn(x + c.center.x, y + c.center.y, z + c.center.z), turn);
     j.post(c.radius, c.halfHeight);
+  });
+  ironRoofs(iron).forEach((roof, index) => {
+    const turn = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+    const j = new Joinery(all, new Rand((seed ^ Math.imul(index + 1, 0xc2b2ae35)) >>> 0), (x, y, z) => turn(x + roof.center.x, y + roof.center.y, z + roof.center.z), turn);
+    for (const beam of roofFrame(roof)) j.run(beam.lo, beam.hi, beam.along);
   });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', positions.attribute(3));

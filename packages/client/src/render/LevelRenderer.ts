@@ -17,6 +17,7 @@ import { buildCageDressing, buildCageFence, isCagePost } from './Cage.js';
 import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
 import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
 import type { PlantKind } from './Plants.js';
+import { ironGeometry, ironMaterial, isIron, isIronTank } from './Iron.js';
 import { isTimber, isTimberPost, timberGeometry, timberMaterial } from './Timber.js';
 import { frozenFalls, icicles, isIceColumn } from './FrozenFalls.js';
 import { TALL } from './rockBoxes.js';
@@ -29,7 +30,7 @@ import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
 import { packStill } from './pack.js';
 import { loadScan } from './scan.js';
-import { thingMaterial, thingMeshes } from './Things.js';
+import { candleFlames, thingMaterial, thingMeshes } from './Things.js';
 import type { FarShape, Pack } from './pack.js';
 import { worldOf } from './solids.js';
 import { plantUndergrowth } from './Undergrowth.js';
@@ -447,6 +448,8 @@ export class LevelRenderer {
     const seracs: BoxCollider[] = [];
     const timber: BoxCollider[] = [];
     const posts: CylinderCollider[] = [];
+    const iron: BoxCollider[] = [];
+    const tanks: CylinderCollider[] = [];
     const cliffs = new Map<SurfaceMaterial, BoxCollider[]>();
     const bedrock = new Map<SurfaceMaterial, BoxCollider[]>();
     this.level.colliders.forEach((collider, index) => {
@@ -502,6 +505,14 @@ export class LevelRenderer {
       if ((column.kind === 'box' || column.kind === 'cylinder') && column.drawAs === 'thing') return;
       // A cage's posts are drawn with their padding and rails (`buildCageDressing`).
       if (column.kind === 'cylinder' && isCagePost(this.level, column)) return;
+      if (isIron(column)) {
+        iron.push(column);
+        return;
+      }
+      if (isIronTank(column)) {
+        tanks.push(column);
+        return;
+      }
       if (isTimberPost(column)) {
         posts.push(column);
         return;
@@ -569,7 +580,8 @@ export class LevelRenderer {
     if (logs.length > 0) this.buildLogs(logs);
     if (seracs.length > 0) this.buildSeracs(seracs);
     if (pads.length > 0) this.buildPads(pads);
-    if (timber.length > 0 || posts.length > 0) this.buildTimber(timber, posts);
+    if (timber.length > 0 || posts.length > 0) this.buildTimber(timber, posts, iron);
+    if (iron.length > 0 || tanks.length > 0) this.buildIron(iron, tanks);
     if (mounds.length > 0) this.buildMounds(mounds);
     const faces = [...cliffs.values()].map((walls) => ({ walls, rock: this.buildCliffs(walls) }));
     if (trees) this.buildTrees(faces);
@@ -892,6 +904,8 @@ export class LevelRenderer {
   }
 
   /** What people left about, plain until its scans are here. See `Things.ts`. */
+  private candles = { value: 0 };
+
   private buildThings(): void {
     const material = new THREE.MeshStandardMaterial({ color: 0x5b4330, roughness: 0.9 });
     this.disposables.push(material);
@@ -922,6 +936,12 @@ export class LevelRenderer {
       old.dispose();
     }
     this.showThings(thingMeshes(this.level, material, shapes));
+    // Not before the lanterns they stand in, which are closed boxes until then.
+    const candles = candleFlames(this.level);
+    if (!candles) return;
+    this.candles = candles.time;
+    this.disposables.push(candles.mesh.geometry, candles.mesh.material);
+    this.group.add(candles.mesh);
   }
 
   /** Decorative props: instanced, budgeted by quality tier, sorted so nearby ones survive culling. */
@@ -978,8 +998,8 @@ export class LevelRenderer {
   }
 
   /** Everything sawn and nailed, as one mesh of boards. See `Timber.ts`. */
-  private buildTimber(boxes: readonly BoxCollider[], posts: readonly CylinderCollider[]): void {
-    const geometry = timberGeometry(boxes, this.level.seed, posts);
+  private buildTimber(boxes: readonly BoxCollider[], posts: readonly CylinderCollider[], iron: readonly BoxCollider[]): void {
+    const geometry = timberGeometry(boxes, this.level.seed, posts, iron);
     const quality = surfaceQualityFor(this.profile);
     // The lowest tier has no textures: the mean of the grain's own colour instead.
     const wood = quality.textures ? timberMaterial(this.level.id, quality.normalMap) : null;
@@ -989,6 +1009,18 @@ export class LevelRenderer {
     mesh.castShadow = this.profile.shadows;
     mesh.receiveShadow = true;
     mesh.userData.kind = 'timber';
+    this.group.add(mesh);
+  }
+
+  /** Roofs, tanks and yard walls of corrugated iron. See `Iron.ts`. */
+  private buildIron(boxes: readonly BoxCollider[], tanks: readonly CylinderCollider[]): void {
+    const geometry = ironGeometry(boxes, tanks, treeDetailFor(this.profile.foliageBudget));
+    const material = ironMaterial();
+    this.disposables.push(geometry, material);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = this.profile.shadows;
+    mesh.receiveShadow = true;
+    mesh.userData.kind = 'iron';
     this.group.add(mesh);
   }
 
@@ -1093,6 +1125,8 @@ export class LevelRenderer {
       if (!ring.visible) continue;
       ring.rotation.z = time * 0.7 + i;
     }
+
+    this.candles.value = time;
 
     // Water moves by its own clock (`Water.ts`): it is the only surface on a map that does.
     for (const mat of this.waterMaterials) {
