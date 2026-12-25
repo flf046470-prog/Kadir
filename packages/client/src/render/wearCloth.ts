@@ -260,11 +260,11 @@ export interface Lie {
   n: THREE.Vector3;
 }
 
-/** A strap or a band lying along a line: flat, with a thickness and rounded edges. */
-export function strap(line: readonly Lie[], width: number | ((t: number) => number), thick: number, { closed = false, ...cut }: Cut & { closed?: boolean } = {}): THREE.BufferGeometry {
+/** A strap or a band lying along a line: flat, with a thickness and rounded edges, or edges cut square if it is `plain`. */
+export function strap(line: readonly Lie[], width: number | ((t: number) => number), thick: number, { closed = false, plain = false, ...cut }: Cut & { closed?: boolean; plain?: boolean } = {}): THREE.BufferGeometry {
   const n = line.length;
   const steps = closed ? n : n - 1;
-  const section = [[-0.5, 0], [-0.5, 0.65], [-0.4, 1], [0.4, 1], [0.5, 0.65], [0.5, 0]] as const;
+  const section: readonly (readonly [number, number])[] = plain ? [[-0.5, 0], [-0.46, 1], [0.46, 1], [0.5, 0]] : [[-0.5, 0], [-0.5, 0.65], [-0.4, 1], [0.4, 1], [0.5, 0.65], [0.5, 0]];
   return cloth(
     steps,
     section.length - 1,

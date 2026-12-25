@@ -1763,6 +1763,15 @@ export class Avatar {
     trunkOf(this.form);
     scene.updateWorldMatrix(true, true);
     const inverse = scene.matrixWorld.clone().invert();
+    // A glove points down the forearm of the paw it is on, and is as big as that paw.
+    const { paws } = trunkOf(this.form);
+    this.modelHands.forEach((socket) => {
+      const node = socket?.parent;
+      if (!socket || !node) return;
+      const into = node.matrixWorld.clone().invert().multiply(scene.matrixWorld);
+      const paw = paws[new THREE.Vector3().setFromMatrixPosition(node.matrixWorld).applyMatrix4(inverse).x > 0 ? 0 : 1]!;
+      into.multiply(new THREE.Matrix4().compose(paw.at, paw.turn, new THREE.Vector3().setScalar(paw.size))).decompose(socket.position, socket.quaternion, socket.scale);
+    });
     for (const [slot, socket] of Object.entries(this.sockets)) this.form.sockets.set(slot, inverse.clone().multiply(socket.matrixWorld));
     if (this.cosmetics.length > 0) this.setCosmetics(this.outfit);
   }

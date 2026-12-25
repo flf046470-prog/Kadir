@@ -153,8 +153,12 @@ export interface Trunk {
   body: Column;
   tail: Column;
   back: Back;
-  /** The paws: where each is, and a turn that has +Z down the fingers and +Y out of the back of the hand. */
-  paws: { at: THREE.Vector3; turn: THREE.Quaternion; wrist: number }[];
+  /**
+   * The paws: the middle of each palm, a turn that has +Z down the fingers and +Y out of the back of the
+   * hand, and its size beside the hand gloves are cut to (`HandRig`). `wrist` is how far the skin of the
+   * forearm is from that line where a cuff ends, round from the back of the hand, in a glove's own metres.
+   */
+  paws: { at: THREE.Vector3; turn: THREE.Quaternion; size: number; wrist: (angle: number) => number }[];
 }
 
 const measured = new WeakMap<BodyForm, Trunk>();
@@ -202,7 +206,7 @@ function backOf(form: BodyForm): Back {
   const { points, triangles } = form.surface;
   // The plane leans as the back does between the loins and the shoulders.
   const behind = (y: number): number => points.reduce((z, p) => (Math.abs(p.y - y) < 0.03 && Math.abs(p.x) < 0.04 ? Math.min(z, p.z) : z), 0.3);
-  const [low, high] = [new THREE.Vector3(0, 0.97, behind(0.97)), new THREE.Vector3(0, 1.21, behind(1.21))];
+  const [low, high] = [new THREE.Vector3(0, 1.02, behind(1.02)), new THREE.Vector3(0, 1.27, behind(1.27))];
   const up = high.clone().sub(low).normalize();
   const across = new THREE.Vector3(-1, 0, 0);
   const matrix = new THREE.Matrix4().makeBasis(across, up, across.clone().cross(up)).setPosition(low.clone().lerp(high, 0.5));
@@ -250,19 +254,53 @@ function backOf(form: BodyForm): Back {
   };
 }
 
+/** Where a cuff ends, back from the palm, and how thick a tracked player's own arm is there. */
+export const CUFF = -0.145;
+export const WRIST = 0.047;
+
 function pawOf(form: BodyForm, side: number): Trunk['paws'][number] {
   const { points } = form.surface;
   const arm = points.filter((p, i) => p.x * side > 0 && weightOn(form, i, side > 0 ? 'armR' : 'armL') > 0.8);
   const low = arm.reduce((y, p) => Math.min(y, p.y), Infinity);
   const slice = (from: number, to: number): THREE.Box3 => new THREE.Box3().setFromPoints(arm.filter((p) => p.y >= low + from && p.y <= low + to));
-  const [fist, wrist] = [slice(0, 0.05), slice(0.085, 0.115)];
-  if (fist.isEmpty() || wrist.isEmpty()) return { at: new THREE.Vector3(0.07 * side, 0.87, 0.37), turn: new THREE.Quaternion(), wrist: 0.03 };
+  const [fist, wrist] = [slice(0, 0.05), slice(0.095, 0.13)];
+  if (fist.isEmpty() || wrist.isEmpty()) return { at: new THREE.Vector3(0.07 * side, 0.87, 0.37), turn: new THREE.Quaternion(), size: 0.6, wrist: () => WRIST };
   const [end, start] = [fist.getCenter(new THREE.Vector3()), wrist.getCenter(new THREE.Vector3())];
   const ahead = end.clone().sub(start).normalize();
   // The back of a hand that hangs in front of the belly looks forward and a little out.
   const out = new THREE.Vector3(side * 0.35, 0, 1);
   const across = out.cross(ahead).normalize();
   const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, ahead.clone().cross(across), ahead));
-  const size = wrist.getSize(new THREE.Vector3());
-  return { at: end, turn, wrist: Math.max(size.x, size.z) / 2 };
+  // Held a little apart, or two padded gloves would be in one another: turned out about the wrist.
+  const splay = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), side * 0.06);
+  turn.premultiply(splay);
+  end.sub(start).applyQuaternion(splay).add(start);
+  ahead.applyQuaternion(splay);
+  const size = slice(0.06, 0.1).getSize(new THREE.Vector3());
+  // The wrist inside a tracked hand's cuff is 47 mm through at its half.
+  end.addScaledVector(ahead, -0.006);
+  const k = THREE.MathUtils.clamp(Math.max(size.x, size.z) / 2 / 0.052, 0.5, 0.75);
+  const into = new THREE.Matrix4().compose(end, turn, new THREE.Vector3().setScalar(k)).invert();
+  const N = 16;
+  const radii = new Float32Array(N);
+  for (const corners of form.surface.triangles) {
+    if (!corners.every((i) => points[i]!.x * side > 0 && weightOn(form, i, side > 0 ? 'armR' : 'armL') > 0.8)) continue;
+    const [a, b, c] = corners.map((i) => points[i]!.clone().applyMatrix4(into)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    for (let u = 0; u <= 8; u++) for (let v = 0; v <= 8 - u; v++) {
+      const p = a.clone().multiplyScalar(1 - (u + v) / 8).addScaledVector(b, u / 8).addScaledVector(c, v / 8);
+      if (Math.abs(p.z - CUFF) > 0.012) continue;
+      const i = Math.round((Math.atan2(p.x, p.y) / (Math.PI * 2) + 1) * N) % N;
+      radii[i] = Math.max(radii[i]!, Math.hypot(p.x, p.y));
+    }
+  }
+  for (let i = 0; i < N; i++) radii[i] ||= Math.max(radii[(i + 1) % N]!, radii[(i + N - 1) % N]!) || WRIST;
+  return {
+    at: end,
+    turn,
+    size: k,
+    wrist: (angle) => {
+      const at = ((angle / (Math.PI * 2)) * N + N * 2) % N;
+      return THREE.MathUtils.lerp(radii[Math.floor(at)]!, radii[Math.ceil(at) % N]!, at % 1);
+    },
+  };
 }
