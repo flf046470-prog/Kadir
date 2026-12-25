@@ -50,7 +50,8 @@ swap("{/*I18N*/}", json.dumps(texts, ensure_ascii=False).replace("</", "<\\/"))
 swap("const SAVE_KEY = 'derinlik.save.v2';", "const SAVE_KEY = 'derinlik2.save.v1';")
 swap("try { localStorage.removeItem('derinlik.save.v1'); } catch (_) {} // the old story's saves do not fit the new one", "")
 swap("localStorage.setItem('derinlik.legacy.v1'", "void ('derinlik.legacy.v1'")
-# title screen
+# title screen: on a low screen (a phone held sideways) the buttons stay at the bottom edge while the text scrolls
+swap("</style>", "@media (max-height: 520px) { #start .row { position: sticky; bottom: 0; padding-block: .7rem; background: linear-gradient(transparent, #070707 35%); z-index: 1; } #start .screen-inner { gap: .7rem; padding-block: 1rem 0; } #start .lang { padding-bottom: 1rem; } }\n</style>")
 swap("card('03.17\\'den önce oraya var.<br>Bundan sonra kimse sana inanmayacak.', 4200);", "card('78° GÜNEY · 03.17<br>Son sinyal buradan geldi.', 4200);")
 swap("<title>Derinlik · The Depths</title>", "<title>DERİNLİK II · 78° Güney</title>")
 swap('<div class="eyebrow">Birinci şahıs psikolojik korku · 4 bölüm · 7 son</div>', '<div class="eyebrow">Birinci şahıs psikolojik korku · 4 bölüm · 6 son</div>')

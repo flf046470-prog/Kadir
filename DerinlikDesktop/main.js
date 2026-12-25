@@ -2,6 +2,7 @@
 // in one fullscreen window. No network: every request that is not the local page, a data: URL or a blob: is refused.
 const { app, BrowserWindow, Menu, ipcMain, session } = require('electron');
 const path = require('path');
+const { title = 'DERİNLİK' } = require('./package.json');   // DERİNLİK II packs this same shell with its own title (DerinlikII/desktop)
 
 // the game starts its audio on the first click, but a desktop game should never be muted by a browser policy
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -14,7 +15,7 @@ const windowed = process.argv.includes('--windowed');
 function createWindow() {
   win = new BrowserWindow({
     width: 1600, height: 900, minWidth: 960, minHeight: 540,
-    fullscreen: !windowed, backgroundColor: '#000000', show: false, title: 'DERİNLİK',
+    fullscreen: !windowed, backgroundColor: '#000000', show: false, title,
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

@@ -57,3 +57,15 @@ node DerinlikII/test_lang.mjs             # 20 dilin metinleri sayfaya geliyor v
 node DerinlikII/test_systems.mjs          # soğuk, pil, düşmanlar, bozuk kayıt
 ```
 Testler Playwright'ı yerel ya da genel (`npm -g`) kurulumdan bulur.
+
+## Masaüstü (Windows / Linux)
+İlk oyunun Electron kabuğunu (`../DerinlikDesktop`, orada `npm install` gerekir) bu oyunun çevrimdışı sayfasıyla paketler; adı, kimliği ve kayıt yeri ayrıdır.
+
+```sh
+node DerinlikII/desktop/pack.mjs --win --linux      # desktop/release/win-unpacked, linux-unpacked
+xvfb-run -a node DerinlikII/desktop/test_app.mjs    # paketlenmiş Linux uygulamasını açar, oyunu başlatır
+python3 DerinlikII/desktop/split.py <klasör>        # Windows paketini 30 MB altı zip'lere böler
+```
+
+- Kayıt yeri ayrı olduğu için masaüstü sürümü ilk oyunun sonunu göremez; onun yerine üç soruyu sorar.
+- Windows sürümü gerçek bir Windows'ta denenmedi; imzasızdır, SmartScreen uyarısı çıkabilir.

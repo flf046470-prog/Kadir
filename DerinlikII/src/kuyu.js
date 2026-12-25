@@ -68,6 +68,7 @@ function buildKuyu() {
   heater(3.05, 19.6, { rot: -Math.PI / 2 });
   prop('crate', [2.95, 0, 10.6], .3, { collide: true });
   note(paper([2.25, .012, 11.5], .5), 'wellLog', () => objective('Isıtıcı aküsü ikinci nişte. Buzdaki fazladan yansımaya dikkat et.'));
+  leaks([[-.9, 5.5, 0], [1.15, 15.4, 0], [2.6, 10.2, Math.PI / 2], [-3.2, 27.6, -Math.PI / 2]]);
   const PATH = [[0, 24], [.2, 12.5], [0, 24], [0, 27.8], [-2.6, 30], [0, 27.8]];
   enemy = new Reflection(PATH);
   enemy.frozen = true; enemy.mode = 'frozen';   // it stirs when you enter its corridor; after the silent lift, only when the battery is taken

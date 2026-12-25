@@ -190,6 +190,15 @@ FX.dress = [
   ({ icicles }) => icicles([[-.9, 26.3, .9, 26.3, 2.6]], 7813),
   () => {},
 ];
+/** Yeni Dünya left the fourth seal broken on every screen: with that ending, the never-born leak into the viewfinder long
+    before the lake. Each [x, z, rotY, dark] is one of them (dark: against the snow), seen by the raised camcorder only; the first time one is filmed, Ekin says so. */
+function leaks(list) {
+  if (past() !== 'yeni') return;
+  for (const [x, z, r, dark] of list) {
+    const f = onlyThroughCamera(dark ? makeFigure({ coat: M.dark, h: 1.75, eyes: false }) : lookFigure('unborn')); f.position.set(x, 0, z); f.rotation.y = r; f.userData.leak = true; W.group.add(f);
+    camTarget(hitPlane(.7, 1.8, [x, .9, z], r + Math.PI), .8, () => { sfx.static(.7, .14); sfx.whisper({ x, y: 1.5, z }, 1.8, .2); if (state.flags.leak) return; state.flags.leak = true; raiseEcho(); say([['Ekin', 'Hepsi bana bakıyor.', 2200]]); });
+  }
+}
 /** Runs fn on every respawn in the current chapter only. */
 function onRespawn(fn) { const gen = worldGen; FX.on('respawn', () => { if (gen === worldGen) fn(); }); }
 // for the automated play-through (test_play.mjs)

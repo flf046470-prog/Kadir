@@ -120,6 +120,7 @@ function buildGol() {
   if (solved) finish(true);
   if (state.choices.companion) applyFriend(state.choices.companion, true);
 
+  leaks([[7.2, 2, -Math.PI / 4], [-6.6, 30, -Math.PI / 2], [6.6, 39.6, Math.PI / 2], [-2.4, 49.2, 0]]);
   climate(150, 'Soğuktan bayıldın. Su seni kıyıya bıraktı.');
   if (ac) { ambienceHum({ x: 0, y: 0, z: 20 }, [41, 61.7, 82.4], .03); ambienceWind(110, .04); every(5, () => sfx.drip({ x: Math.random() * 16 - 8, y: 0, z: 4 + Math.random() * 20 })); }
   return { spawn: solved ? [0, 40.2, Math.PI] : [0, 1.6, Math.PI], fog: [0x050c10, .048], ambient: [0x86aabd, .05], objective: 'Buzun altında bir göl. Ortasında bir yapı var.' };

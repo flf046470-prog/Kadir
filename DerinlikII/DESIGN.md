@@ -49,6 +49,6 @@ Sonlar: 6 son, hepsi kesin; önceki oyunun sonuyla birlikte 7 × 6 kombinasyon d
 Bölüm 1 (İSTASYON) için oynanabilir dikey kesit: istasyonun iki binası, halat, fırtına, jeneratör kararı ve aktarım okuması. Onaydan sonra.
 
 ## Yapılanın plandan farkı
-- Yeni Dünya: kamera vizöründe fazladan “sızıntı” yok; fark telsizde ve Göl'deki avcıda.
-- Son Bekçi: oyun geçidin öbür ucundan başlamıyor; fark telsizde, Göl'deki avcıda (öteki Ekin) ve BEŞİNCİ MÜHÜR sonunun metninde.
+- Yeni Dünya: “sızıntı” ilk üç bölümde, bölüm başına dört figür (yalnızca kamerada). İkinci Ses “her ekranda” değil; oyunda kameradan başka ekran yok.
+- Son Bekçi: oyun geçidin öbür ucunda, buzun altında kısa bir odada başlar ve halkadan istasyona çıkar. Bölümler ters sırada **oynanmıyor**: kararlar ve ipuçları (yakıt, şefin kaydı, gölün sırası) birbirine bu sırayla bağlı.
 - Telsizdeki seçilebilir yanıtlar tek yerde: Kuyu'daki telefon (adını söyle / sus).

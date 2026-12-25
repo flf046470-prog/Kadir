@@ -235,5 +235,8 @@
  "Sus": "Se taire",
  "78° GÜNEY · 03.17": "78° SUD · 03.17",
  "Son sinyal buradan geldi.": "Le dernier signal est venu d'ici.",
- "KAYDETME": "N'ENREGISTRE PAS"
+ "KAYDETME": "N'ENREGISTRE PAS",
+ "Kapının öbür yanı. Paris'ten beri buradasın.": "L'autre côté de la porte. Tu es ici depuis Paris.",
+ "Kapıyı içeriden ben kapattım. Şimdi biri dışarıdan açıyor.": "J'ai fermé la porte de l'intérieur. Maintenant, quelqu'un l'ouvre de l'extérieur.",
+ "Geçit açıldı. Halkadan geç.": "Le passage est ouvert. Traverse l'anneau."
 }

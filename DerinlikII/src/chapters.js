@@ -20,6 +20,25 @@ function radioLines() {
   }
 }
 
+/** Son Bekçi: Ekin closed the gate from within, so that story begins on its other side, under the ice. A pocket of the
+    station's own chapter, x 37.6..42.4, z -20..-3: ice, those who waited with her (camcorder only), and the gate that lets her out. */
+function otherSide() {
+  const X = 40, first = !state.choices.fuel && past() === 'bekci'; if (!first) return null;
+  room(X - 2.4, X + 2.4, -20, -3, 3, M.ice, { floor: M.snow });
+  for (const [s, z] of [[-1, -16.5], [1, -14], [-1, -11.5], [1, -9]]) box([X + s * 2.4 - .5, 0, z - .5], [X + s * 2.4 + .5, 3, z + .5], M.ice);
+  for (const [s, z] of [[1, -16.4], [-1, -13.9], [1, -11.4], [-1, -8.9]]) { const f = onlyThroughCamera(lookFigure('unborn')); f.position.set(X + s * 1.75, 0, z); f.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2; W.group.add(f); }
+  bulb([X, 2.8, -17.5], 0x6fa8d8, .9, 8, { shade: false });
+  const gate = echoGate(X, 1.3, -4, 0, () => {
+    gate.active = false; state.transit = true; player.enabled = false; $('fade').style.opacity = '1'; sfx.whisper(null, 2, .3);
+    later(1800, () => {
+      [player.x, player.z, player.yaw] = state.checkpoint = [0, 1.4, Math.PI]; player.pitch = -.04;
+      objective('Kerguelen-78. KAYIT 00 buradan gönderildi.'); $('fade').style.opacity = '0'; player.enabled = true; state.transit = false;
+    });
+  });
+  zone([X - 2.4, 0, -14.5], [X + 2.4, 3, -9], () => { gate.activate(); say([['Ekin', 'Kapıyı içeriden ben kapattım. Şimdi biri dışarıdan açıyor.', 3600]]).then(() => { if (player.x > 30) objective('Geçit açıldı. Halkadan geç.'); }); });
+  return { spawn: [X, -18.6, Math.PI], objective: 'Kapının öbür yanı. Paris\'ten beri buradasın.' };
+}
+
 /* ================================================================ CHAPTER 1 — KERGUELEN-78: İSTASYON */
 function buildIstasyon() {
   // 01 Hut A (arrival / airlock): x -3..3, z 0..7; the airlock door in the north wall
@@ -104,6 +123,8 @@ function buildIstasyon() {
   } });
   zone([-4, 0, 22.2], [4, 3, 24], () => { if (!state.choices.fuel) objective('Jeneratör sustu. Salonda yakıt olmalı.'); });
   if (state.choices.fuel) { drum.visible = false; applyFuel(state.choices.fuel, true); }
+  leaks([[-2.2, 6.2, 0], [-3.2, 11.2, -Math.PI / 2, true], [-2.2, 17.4, -Math.PI / 2, true], [3.2, 23.4, Math.PI / 2]]);
   if (ac) { ambienceWind(240, .09); ambienceHum({ x: -2.8, y: .8, z: 25.4 }, [47, 94], .02); }
-  return { spawn: [0, 1.4, Math.PI], fog: [0x4a5260, .06], ambient: [0x9fb2c8, .05], objective: legacy() ? 'Kerguelen-78. KAYIT 00 buradan gönderildi.' : 'Kerguelen-78, 78° Güney. KAYIT 00 buradan gönderildi.' };
+  const start = otherSide();
+  return { spawn: start ? start.spawn : [0, 1.4, Math.PI], fog: [0x4a5260, .06], ambient: [0x9fb2c8, .05], objective: start ? start.objective : legacy() ? 'Kerguelen-78. KAYIT 00 buradan gönderildi.' : 'Kerguelen-78, 78° Güney. KAYIT 00 buradan gönderildi.' };
 }

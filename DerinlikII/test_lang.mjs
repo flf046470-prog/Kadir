@@ -21,7 +21,7 @@ for (const [size, width, height] of [['desk', 1280, 720], ['phone', 844, 390]]) 
     await page.evaluate((v) => { const s = document.querySelector('#start .langSel'); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, l);
     const wrong = await page.evaluate(([v, d]) => (document.documentElement.lang === v ? Object.keys(d).filter((k) => window.__derinlik2.tr(k) !== d[k]) : ['the page is still ' + document.documentElement.lang]), [l, own[l]]);
     check(`${id} texts`, !wrong.length, wrong.slice(0, 3).join(' | '));
-    let w = await wide('#start *'); check(`${id} title`, !w.length, w.slice(0, 3).join(' | ')); check(`${id} title on one line`, await page.evaluate(() => { const h = document.querySelector('#start h1'); return h.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(h).fontSize); })); await shot(`${id}_1title`);
+    let w = await wide('#start *'); check(`${id} title`, !w.length, w.slice(0, 3).join(' | ')); check(`${id} title on one line`, await page.evaluate(() => { const h = document.querySelector('#start h1'); return h.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(h).fontSize); })); check(`${id} start button in view`, await page.evaluate(() => { const r = document.getElementById('startBtn').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })); await shot(`${id}_1title`);
     // the longest text of each kind, put in the game's own boxes
     const longest = (f) => Object.entries(own[l]).filter(([k]) => f(k)).sort((a, b) => b[1].length - a[1].length)[0][1];
     const doc = longest((k) => k.length > 150), line = longest((k) => k.length > 40 && k.length < 110), choice = longest((k) => k.includes(' · ') && k.length < 80);

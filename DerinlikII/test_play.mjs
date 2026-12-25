@@ -7,13 +7,14 @@ import fs from 'fs'; import http from 'http'; import path from 'path'; import { 
 let chromium; try { ({ chromium } = await import('playwright')); } catch (_) { ({ chromium } = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright')); }
 const here = path.dirname(fileURLToPath(import.meta.url));
 // ending: [fuel, name, chief, companion, film the companion?, source, the first game's ending ('' = none, 'q' = answer the three questions), language]
-const RUNS = {
+const RUNS = {   // muhur starts beyond the gate; cozulme_yeni meets the leaks
   nobetci: ['generator', 'given', 'tape', 'kept', false, 'seal', 'tanik', 'tr'],
   muhur: ['lift', 'silent', 'thaw', 'sent', false, 'seal', 'bekci', 'tr'],
   muhur_film: ['generator', 'silent', 'tape', 'kept', true, 'seal', 'geri', 'tr'],
   kayit01: ['generator', 'given', 'tape', 'sent', false, 'carry', 'kanit', 'en'],
   cozulme: ['lift', 'given', 'thaw', 'kept', false, 'carry', '', 'tr'],
   adsiz: ['generator', 'silent', 'tape', 'sent', false, 'enter', 'q', 'tr'],
+  cozulme_yeni: ['generator', 'given', 'thaw', 'kept', false, 'carry', 'yeni', 'en'],
   dogum: ['lift', 'given', 'thaw', 'sent', false, 'enter', 'eve', 'en'],
 };
 const [,, only = '', shots = ''] = process.argv;
@@ -82,9 +83,14 @@ async function play(id) {
       check('backstory from the questions', (await ev(() => (window.__derinlik2.legacy() || {}).ending ?? null)) === (legacy === 'q' ? 'tanik' : null));
     }
     await page.waitForFunction(() => window.__derinlik.state.started, null, { timeout: 60000 }); await run(6); check('control', await ready());
+    if (legacy === 'bekci') {   // the keeper starts on the other side of the gate
+      check('starts beyond the gate', await ev(() => window.__derinlik.player.x > 30)); await look(40, 1.3, -4); await shot('09_other_side'); await shoot(41.75, 1.2, -16.4, .5); await shot('09_other_side_cam'); await camDown();
+      await walk([[40, -12]], 'under the ice'); await run(5); await walk([[40, -5.4]], 'the gate'); await shot('09_gate'); await walk([[40, -4]], 'through the ring'); await run(4); check('comes out in the hut', await ev(() => Math.abs(window.__derinlik.player.x) < 1)); check('control again', await ready());
+    } else check('starts in the hut', await ev(() => window.__derinlik.player.x < 1));
+    const leakCount = () => ev(() => window.__derinlik.W.hiddenOnly.filter((o) => o.userData.leak).length); check('leaks only after Yeni Dünya', (await leakCount() > 0) === (legacy === 'yeni'));
     // 1 İSTASYON
     await look(0, 1.4, 6); await shot('10_hut'); await walk([[.9, 3.1]], 'hut table'); await use(2, .78, 3.1, 'station log'); await walk([[0, 5.6]], 'airlock'); await use(0, 1.1, 7.1, 'airlock door'); await run(1.5);
-    await walk([[0, 9], [1.2, 12], [1.2, 15]], 'round the container'); await shoot(3.4, 1.2, 17.6, 2); await shot('11_storm_cam'); await camDown(); check('whiteout', await has('whiteout'));
+    await walk([[0, 9], [1.2, 12], [1.2, 15]], 'round the container'); await shoot(3.4, 1.2, 17.6, 2); await shot('11_storm_cam'); if (legacy === 'yeni') { await shoot(-2.2, 1.1, 17.4, 1.5); await shot('11_leak_cam'); check('a leak is noticed', await ev(() => window.__derinlik.state.flags.leak === true)); } await camDown(); check('whiteout', await has('whiteout'));
     await walk([[.4, 17], [.3, 20.6]], 'the rope'); await use(.1, 1.1, 21.9, 'hall door'); await run(1.5);
     await walk([[0, 23.4], [.8, 26.2], [2.4, 26.2]], 'the hall'); await look(3.5, 1.3, 26.2); await shot('12_hartmann'); await use(3.5, 1.3, 26.2, 'Hartmann'); await walk([[0, 28.6], [-2.3, 28.8], [-2.4, 30.6]], 'the drum'); await use(-3.2, .5, 30.8, 'drum');
     if (fuel === 'generator') { await walk([[-1.0, 28.6], [-1, 25.4]], 'the generator'); await use(-1.88, .8, 25.4, 'fuel', true); } else { await walk([[-1.3, 28.9], [.7, 28.9], [.7, 30.7]], 'the motor'); await use(1.48, .6, 30.7, 'fuel', true); }
