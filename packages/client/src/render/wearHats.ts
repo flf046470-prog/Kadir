@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 
-import { bindEars, cloth, cord, cutEars, dye, flattenUnder, restOn, ringOf, stitches, strap, stuffMaterial, thread, tone, turned, type Cut, type Lie, type Rest, type Tint, type Turn } from './wearCloth.js';
+import { bindEars, cloth, cord, cutEars, dye, flattenUnder, onto, restOn, ringOf, stitches, strap, stuffMaterial, thread, tone, turned, type Cut, type Lie, type Rest, type Tint, type Turn } from './wearCloth.js';
 import type { BodyForm } from './wearForm.js';
 import { dyed, type Fitted } from './wearKit.js';
 
@@ -54,6 +54,12 @@ function shell(form: BodyForm, rest: Rest, off: (v: number, a: number) => number
     { ...cut, closed: true },
   );
 }
+
+/** The top of a shell between the ears, `off` clear of the skin as it is there. */
+const summit = (form: BodyForm, off: number, top = 0): THREE.Vector3 => {
+  const p = form.onHead(new THREE.Vector3(0, form.crown.y + top, form.middle.z + 0.005), off);
+  return p.setY(Math.min(p.y, form.crown.y + top + off + 0.004));
+};
 
 /** A buckle's frame and tongue, standing on what it is on. */
 function buckle({ p, n }: Lie, ahead: THREE.Vector3, wide: number, tint: Tint): THREE.BufferGeometry[] {
@@ -327,10 +333,12 @@ const dome: Fitted = (kit, c, form) => {
     if (side < 0) steel.push(new THREE.CylinderGeometry(0.0016, 0.0022, 0.12, 5).translate(out.x - 0.01, out.y + 0.06, out.z), new THREE.SphereGeometry(0.0045, 8, 6).translate(out.x - 0.01, out.y + 0.122, out.z));
   }
   // A padded collar between the ring and the neck.
-  const collar = cloth(36, 5, (u, v) => {
-    const p = at(u * TURN, 0);
-    const skin = form.onBody(p.clone().addScaledVector(neck, 0.012), 0.004).point;
-    return p.lerp(skin, v).addScaledVector(neck, Math.sin(v * Math.PI) * 0.02);
+  const collar = cloth(40, 5, (u, v) => {
+    const ring = at(u * TURN, 0);
+    const inner = middle.clone().addScaledVector(neck, Math.cos(open) * R + 0.034);
+    const skin = ring.clone();
+    for (let t = 0; t < 0.9 && form.offHead(skin) > 0.003; t += 0.02) skin.lerpVectors(ring, inner, t);
+    return ring.lerp(skin, v).addScaledVector(neck, Math.sin(v * Math.PI) * 0.014);
   }, { closed: true, flip: true, tint: (_, v) => 1 - 0.35 * v + 0.15 * Math.cos(v * 31) });
   bowl.renderOrder = 2;
   return {
@@ -529,9 +537,10 @@ const cork: Fitted = (kit, c, form) => {
     cord([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.0006, -0.018, 0), new THREE.Vector3(0, -0.036, 0)], 0.0008, { sides: 3, tint: () => tone(0xcfc4ae) }),
     dye(new THREE.CylinderGeometry(0.0062, 0.0075, 0.02, 10, 1).translate(0, -0.046, 0), tone(c.accent, 0.8)),
   ], stuffMaterial('wood', 0xffffff, { roughness: 0.9, grain: 1.6 }));
-  const COUNT = 13;
+  const COUNT = 11;
   const places = Array.from({ length: COUNT }, (_, i) => {
-    const a = 0.62 + (i / (COUNT - 1)) * (TURN - 1.24);
+    // None where it would hang before an eye.
+    const a = 1.25 + (i / (COUNT - 1)) * (TURN - 2.5);
     const p = rest.at(a, WIDE - 0.002);
     sag(p, a);
     return p.setY(p.y - 0.001);
@@ -552,12 +561,12 @@ const cork: Fitted = (kit, c, form) => {
 /** A school beanie of six panels with a propeller on a wire, high enough to spin over the ears. */
 const propeller: Fitted = (kit, c, form) => {
   const rest = restOn(form, { front: 0.05, back: 0.024 });
-  const [red, yellow] = [tone(dyed(c.main, 0.8, 0.8)), tone(dyed(c.accent, 0.85, 0.85))];
+  const [red, yellow] = [tone(dyed(c.main, 0.85, 0.55)), tone(dyed(c.accent, 0.9, 0.75))];
   const off = (v: number, a: number): number => 0.005 + 0.007 * Math.sin(v * Math.PI * 0.85) - 0.0016 * bump(Math.abs(((a / TURN) * 6) % 1) - 0.5, 0.06) * Math.cos(v * 1.4);
   const cap = panelled(shell(form, rest, off, { round: 48, down: 9 }), rest, (a) => (Math.floor((a / TURN) * 6 + 6) % 2 ? red : yellow));
   const cuff = strap(ringOf(rest, { out: 0.001, up: 0.007 }, { count: 52 }), 0.015, 0.0045, { closed: true, tint: () => red });
   const holes = earholes([cap, cuff], form, red);
-  const root = form.onHead(form.crown.clone(), 0.011);
+  const root = summit(form, off(1, 0));
   const height = Math.max(0.1, ...form.ears.map((ear) => ear.tip.y - root.y)) + 0.03;
   const steel = [
     cord([root.clone().setY(root.y - 0.004), root.clone().setY(root.y + height * 0.5), root.clone().setY(root.y + height)], 0.0018, { sides: 6 }),
@@ -615,15 +624,12 @@ const clubcap: Fitted = (kit, c, form) => {
   const lip = cord(Array.from({ length: 30 }, (_, i) => peak(i / 29, 1)), 0.0019, { sides: 5 });
   const rows = [0.45, 0.68, 0.9].map((t) => stitches(Array.from({ length: 26 }, (_, i) => ({ p: peak(0.04 + (i / 25) * 0.92, t, 0.0016), n: new THREE.Vector3(0, 1, 0) })), { tint: 2.4, length: 0.004, gap: 0.004, wide: 0.0012 }));
   const holes = earholes([cap], form, 0.7);
-  const button = form.onHead(form.crown.clone(), off(1, 0) + 0.003);
+  const button = summit(form, off(1, 0), 0.004);
   // The badge, sewn on the front panel and lying on its curve.
-  const heart = form.round(0, rest.height(0) + 0.028, off(0.35, 0), form.middle.z);
-  const face = new THREE.Matrix4().lookAt(form.headNormal(heart), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).setPosition(heart);
+  const heart = new THREE.Vector3(0, lerp(rest.height(0), form.crown.y + 0.012, 0.52), form.middle.z);
   const laid = (x: number, y: number, up: number): THREE.Vector3 => {
-    const p = new THREE.Vector3(x, y, 0.0).applyMatrix4(face);
-    const foot = rest.at(Math.atan2(p.x, p.z - rest.z));
-    const v = clamp((p.y - foot.y) / (form.crown.y + 0.004 - foot.y), 0, 1);
-    return form.onHead(p, off((Math.asin(v) * 2) / Math.PI, Math.atan2(p.x, p.z - rest.z)) + up);
+    const p = onto(cap, heart, new THREE.Vector3(x / 0.09, y / 0.09, 1).normalize()) ?? heart.clone();
+    return p.addScaledVector(p.clone().sub(heart).normalize(), up);
   };
   const star = Array.from({ length: 11 }, (_, i) => {
     const [a, r] = [(i / 10) * TURN, i % 2 ? 0.0062 : 0.0142];
@@ -644,10 +650,10 @@ const clubcap: Fitted = (kit, c, form) => {
 
 /** A miner's helmet: ribbed fibre shell, scuffed at the edge, with a lamp on a leather strap. */
 const hardhat: Fitted = (kit, c, form) => {
-  const rest = restOn(form, { front: 0.052, back: 0.034, off: 0.007 });
-  const off = (v: number, a: number): number => 0.008 + 0.017 * Math.sin(v * Math.PI * 0.62) + 0 * a;
+  const rest = restOn(form, { front: 0.05, back: 0.034, off: 0.007 });
+  const off = (v: number): number => 0.009 + 0.03 * Math.sin(v * Math.PI * 0.6);
   const scuff = (_: number, v: number, p: THREE.Vector3): number => 0.94 + 0.1 * Math.sin(p.x * 67 + p.y * 31) * Math.sin(p.z * 59) - 0.12 * (1 - v) ** 4;
-  const bowl = shell(form, rest, off, { round: 44, down: 11, top: 0.006, tint: scuff });
+  const bowl = shell(form, rest, off, { round: 44, down: 11, top: 0.018, tint: scuff });
   const position = bowl.getAttribute('position') as THREE.BufferAttribute;
   const p = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
@@ -665,12 +671,12 @@ const hardhat: Fitted = (kit, c, form) => {
   const eave = turned(rest, [{ out: 0.002, up: -0.001 }, { out: WIDE, up: -0.002 }, { out: WIDE + 0.0018, up: 0.0005 }, { out: WIDE, up: 0.003 }, { out: 0.003, up: 0.004 }, { out: 0.001, up: 0.009 }], { round: 44, shape: droop, tint: () => 0.92, wear: (u, v) => (Math.abs(v - 0.4) < 0.15 ? 0.36 + 0.14 * Math.sin(u * 50) : 0) });
   const band = strap(Array.from({ length: 46 }, (_, i) => {
     const a = (i / 46) * TURN;
-    const q = form.round(a, rest.height(a) + 0.02, off(0.25, a) + 0.0025);
+    const q = form.round(a, rest.height(a) + 0.02, off(0.3) + 0.003);
     return { p: q, n: form.headNormal(q) };
   }), 0.012, 0.0022, { closed: true, tint: () => tone(0x241a12) });
   const holes = earholes([bowl, eave, band], form, tone(0x2a2622));
   // The lamp, square on the front, a finger clear of the brim.
-  const seat = form.round(0, rest.height(0) + 0.026, off(0.3, 0) + 0.002);
+  const seat = form.round(0, rest.height(0) + 0.026, off(0.36) + 0.002);
   const aim = new THREE.Matrix4().makeRotationX(-0.12).setPosition(seat);
   const lamp = [
     dye(new THREE.CylinderGeometry(0.0195, 0.0165, 0.018, 22).rotateX(Math.PI / 2).translate(0, 0, 0.008).applyMatrix4(aim), tone(0x1a1a1c)),
@@ -771,7 +777,7 @@ const beanie: Fitted = (kit, c, form) => {
     p.z = rest.z + (p.z - rest.z) * k;
   }, tint: (u) => pale.map((x) => x * (0.88 + 0.12 * rib(u * TURN))) as unknown as Tint });
   const holes = earholes([cap, cuff], form, wool);
-  const at = form.onHead(form.crown.clone().add(new THREE.Vector3(0, 0, 0.012)), 0.036);
+  const at = summit(form, 0.018, 0.006).add(new THREE.Vector3(0, 0.02, 0.012));
   const bobble = kit.sew([
     dye(new THREE.IcosahedronGeometry(0.019, 2), pale),
     ...Array.from({ length: 90 }, (_, i) => {

@@ -275,7 +275,7 @@ export function strap(line: readonly Lie[], width: number | ((t: number) => numb
       const w = typeof width === 'number' ? width : width(u);
       return p.clone().addScaledVector(side, -across * w).addScaledVector(out, up * thick);
     },
-    { ...cut, closed, flip: true },
+    { ...cut, closed },
   );
 }
 
@@ -399,6 +399,19 @@ export function cutEars(g: THREE.BufferGeometry, ears: readonly Ear[], room = 0.
 /** Cut the ears out of a cloth and bind the holes with a cord of its own. */
 export function bindEars(parts: readonly THREE.BufferGeometry[], form: BodyForm, radius = 0.0026, cut: Cut = {}): THREE.BufferGeometry[] {
   return parts.flatMap((g) => cutEars(g, form.ears).map(({ line, closed }) => cord(line, radius, { closed, sides: 5, ...cut })));
+}
+
+/** Where a line from `from` along `dir` last meets a cloth: for what is sewn on to it. */
+export function onto(g: THREE.BufferGeometry, from: THREE.Vector3, dir: THREE.Vector3): THREE.Vector3 | null {
+  const [at, index, ray] = [g.getAttribute('position'), g.getIndex()!, new THREE.Ray(from, dir)];
+  const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+  const hit = new THREE.Vector3();
+  let far: THREE.Vector3 | null = null;
+  for (let i = 0; i < index.count; i += 3) {
+    corners.forEach((c, k) => c.fromBufferAttribute(at, index.getX(i + k)));
+    if (ray.intersectTriangle(...corners, false, hit) && (!far || hit.distanceToSquared(from) > far.distanceToSquared(from))) far = hit.clone();
+  }
+  return far;
 }
 
 /** Paint a whole part, over whatever it had. */
@@ -538,5 +551,28 @@ export function flattenUnder(form: BodyForm, rest: Rest): (p: THREE.Vector3) => 
     if (p.y < form.middle.y - 0.02 || form.ears.some((ear) => ear.outside(p) < 0.001 && p.y > form.crown.y + 0.015)) return 1;
     const below = rest.height(Math.atan2(p.x, p.z - rest.z)) - p.y;
     return THREE.MathUtils.smoothstep(below, -0.002, 0.012);
+  };
+}
+
+/** Hair flat wherever one of these lies on the skin. Said of a place on the body, 0 where it is pressed. */
+export function flattenBy(parts: readonly THREE.BufferGeometry[]): (p: THREE.Vector3) => number {
+  const CELL = 0.012;
+  const cells = new Map<string, THREE.Vector3[]>();
+  const name = (x: number, y: number, z: number): string => `${x},${y},${z}`;
+  for (const g of parts) {
+    const at = g.getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      const p = new THREE.Vector3().fromBufferAttribute(at, i);
+      const key = name(Math.floor(p.x / CELL), Math.floor(p.y / CELL), Math.floor(p.z / CELL));
+      const cell = cells.get(key);
+      if (cell) cell.push(p);
+      else cells.set(key, [p]);
+    }
+  }
+  return (p) => {
+    const [x, y, z] = [Math.floor(p.x / CELL), Math.floor(p.y / CELL), Math.floor(p.z / CELL)];
+    let near = Infinity;
+    for (let i = x - 1; i <= x + 1; i++) for (let j = y - 1; j <= y + 1; j++) for (let k = z - 1; k <= z + 1; k++) for (const q of cells.get(name(i, j, k)) ?? []) near = Math.min(near, q.distanceToSquared(p));
+    return THREE.MathUtils.smoothstep(Math.sqrt(near), 0.0065, 0.011);
   };
 }
