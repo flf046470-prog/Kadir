@@ -60,12 +60,18 @@ export const BAKED_LIGHT = {
   /** The baked light off the walls counts an open sky as 1; this is what one comes to here. */
   bounce: 1.6,
   /** What there is to see by at the back of a cave, where nothing from outside arrives. */
-  least: 0.3,
+  least: 0.5,
   /** And how much more than that a player has: they stand out a little from the rock behind them. */
   body: 0.15,
   /** An eye used to a cave lets in this much more. */
   opening: 2.6,
 } as const;
+
+/** How far an eye has opened for a place's darkness, 0..1: at once in a canyon, not at all in a wood, where the sun still gets in. */
+export function eyeOpening(darkness: number): number {
+  const a = Math.min(1, Math.max(0, (darkness - 0.05) / 0.95));
+  return 1 - (1 - a) * (1 - a);
+}
 
 interface Offset {
   x: number;
@@ -205,6 +211,7 @@ export class Renderer {
   /** Scratch for the sRGB components of the sky, so `setDarkness` allocates nothing per frame. */
   private skyRgb = { r: 1, g: 1, b: 1 };
   private darkness = 0;
+  private readonly eye = new THREE.Vector3();
   private moment: SkyMoment = 'day';
   private viewReach = 0;
   /**
@@ -506,7 +513,9 @@ export class Renderer {
    */
   private bakedDarkness(values: DarknessValues): void {
     const look = SKY_LOOKS[this.moment];
-    const t = values.amount * values.amount * (3 - 2 * values.amount);
+    // A zone is a ball, and part of the cave's lies out on the open ground: an eye out there has not opened.
+    const eye = this.camera.getWorldPosition(this.eye);
+    const t = eyeOpening(values.amount) * (1 - Math.min(1, this.places.overhead(eye.x, eye.y, eye.z) / 0.75));
     if (this.hemi) this.hemi.intensity = BAKED_LIGHT.hemi * look.hemi;
     this.sun.intensity = BAKED_LIGHT.sun * look.sun;
     this.scene.environmentIntensity = BAKED_LIGHT.sky;

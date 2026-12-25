@@ -473,12 +473,14 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
       const across = s % 2;
       const middle = across ? alongZ + (at.z + next.z) / 2 : alongX + (at.x + next.x) / 2;
       const stretch = breaks.stretch(axes[across] as number, middle);
-      if (run !== `${s}:${stretch}`) {
-        run = `${s}:${stretch}`;
+      const bed = (rows[r1] as { bed: number }).bed;
+      const part = `${s}:${stretch}:${look.layered ? 0 : bed >> 1}`;
+      if (run !== part) {
+        run = part;
         ids = new Map();
       }
       const turn = TURN[s] as number;
-      const [du, dv] = breaks.shift(axes[across] as number, stretch, turn);
+      const [du, dv] = breaks.shift(axes[across] as number, stretch, turn, bed);
       const size = tile * breaks.scale(axes[across] as number, stretch);
       const id = (r: number, k: number): number => {
         const key = r * (ringSize + 1) + k;

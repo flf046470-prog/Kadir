@@ -57,7 +57,7 @@ const LOOKS: Record<string, RockLook> = {
 const FOREST: RockLook = {
   scan: 'jungle', tile: 8, near: 2, mean: 0x58564b,
   cover: [0.05, 0.075, 0.016], coverRough: 1, cling: 0.35, hides: 0.35,
-  silt: [0.085, 0.058, 0.034], rough: [0.42, 0.9], relief: 1.25,
+  silt: [0.085, 0.058, 0.034], rough: [0.5, 0.92], relief: 1.25,
 };
 
 export const rockLook = (levelId: string): RockLook => LOOKS[levelId] ?? FOREST;
@@ -122,11 +122,15 @@ export class RockBreaks {
     return a >= this.joint(axis, k) ? k : k - 1;
   }
 
-  /** Which part of the photograph a stretch takes, metres. */
-  shift(axis: number, stretch: number, turn: number): [number, number] {
+  /**
+   * Which part of the photograph a stretch takes, metres. Every second bed takes another: a wall three
+   * pictures high shows the same block three times over itself, and the step between beds hides the change.
+   */
+  shift(axis: number, stretch: number, turn: number, bed: number): [number, number] {
     const { tile, layered } = this.look;
     if (layered) return [rockHash(this.seed, axis * 31 + turn, stretch) * tile, 0];
-    return [rockHash(this.seed, axis * 31 + turn, stretch) * tile, rockHash(this.seed ^ 77, axis * 31 + turn, stretch) * tile];
+    const part = stretch * 64 + (bed >> 1);
+    return [rockHash(this.seed, axis * 31 + turn, part) * tile, rockHash(this.seed ^ 77, axis * 31 + turn, part) * tile];
   }
 
   /** How large the photograph is laid on a stretch: at one size, its cracks are courses of masonry. */
@@ -177,7 +181,7 @@ export class RockBreaks {
     const start = a - this.joint(axis, k);
     const end = this.joint(axis, k + 1) - a;
     const whole = ease(Math.min(start, end) / JOINT_REACH);
-    const [du, dv] = this.shift(axis, k, turn);
+    const [du, dv] = this.shift(axis, k, turn, bed);
     const tile = this.look.tile * this.scale(axis, k);
     const face = 0.6 + (this.height((turn * a + du) / tile, (y + dv) / tile) - 0.6) * whole;
     // A bed is worn back by its own amount, and in some stretches by another: a block is missing.
@@ -305,7 +309,9 @@ export function rockFaceMaterial(levelId: string, profile: PerformanceProfile): 
            diffuseColor.rgb *= 1.0 - 0.34 * wet;
            roughnessFactor *= 1.0 - 0.5 * wet;
          }`,
-      );
+      )
+      // The bottom of a crack is seen by hardly any sky: without this every one of them has a white lip.
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\n  radiance *= smoothstep( 0.12, 0.85, rockLight * min( vColor.g, 1.0 ) );\n#endif');
   };
   material.customProgramCacheKey = () => 'rock-face';
 

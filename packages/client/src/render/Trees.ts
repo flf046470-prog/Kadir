@@ -666,8 +666,38 @@ function buildBush(leaves: LeafMesh, bush: PropInstance, species: TreeSpecies, s
   }
 }
 
+/** Average brightness of the bark's photograph, linear. */
+const BARK_MEAN = 0.084;
+
+/**
+ * Bark from as near as a palm is laid on it. Its photograph is metres across and a blur at arm's length,
+ * so the same one is read again four times as small, and only by pixels that are near: a ridge of bark
+ * is ridged itself. It gives the grain and the cracks.
+ */
+function barkByHand(material: THREE.MeshStandardMaterial): void {
+  const previous = material.onBeforeCompile.bind(material);
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    previous(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <color_fragment>',
+        `float byHand = 1.0 - smoothstep( 1.4, 4.5, distance( vTriWorld, cameraPosition ) );
+         float ridge = 1.0;
+         if ( byHand > 0.0 ) {
+           ridge = dot( triSample( map, triWeights(), uTriplanarScale * 3.7 ).rgb, vec3( 0.3333 ) ) / ${BARK_MEAN};
+           float crack = smoothstep( 0.35, 0.95, ridge );
+           diffuseColor.rgb *= mix( 1.0, ( 0.35 + 0.65 * crack ) * ( 0.62 + 0.42 * min( ridge, 1.9 ) ), byHand );
+         }
+         #include <color_fragment>`,
+      );
+  };
+  material.customProgramCacheKey = () => `${key}:hand`;
+}
+
 /** Wood: the level's own bark, tinted by the vertex colours, and paled into patches on a gum. */
 export function barkMaterial(material: THREE.MeshStandardMaterial, species: TreeSpecies): THREE.MeshStandardMaterial {
+  if (material.map) barkByHand(material);
   if (species !== 'eucalypt') return material;
   const previous = material.onBeforeCompile.bind(material);
   const previousKey = material.customProgramCacheKey.bind(material);
@@ -708,6 +738,8 @@ export function barkMaterial(material: THREE.MeshStandardMaterial, species: Tree
            vec3 smoothBark = mix( vec3( 0.50, 0.38, 0.25 ), vec3( 0.36, 0.31, 0.24 ), smoothstep( 0.46, 0.5, plates ) );
            smoothBark = mix( smoothBark, vec3( 0.30, 0.17, 0.09 ), smoothstep( 0.62, 0.66, plates ) );
            smoothBark *= 0.7 + min( grain * 2.4, 0.5 );
+           // Skin, not bark: next to none of the grain a hand finds lower down.
+           smoothBark *= mix( 1.0, 0.94 + 0.06 * min( ridge, 1.6 ), byHand );
            #ifdef USE_COLOR
              smoothBark *= vColor;
            #endif

@@ -18,6 +18,7 @@ import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor
 import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
 import type { PlantKind } from './Plants.js';
 import { isTimber, isTimberPost, timberGeometry, timberMaterial } from './Timber.js';
+import { frozenFalls, isIceColumn } from './FrozenFalls.js';
 import { HOLLOW_ATTRIBUTE } from './ice.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
 import { layGround } from './ground.js';
@@ -438,6 +439,7 @@ export class LevelRenderer {
     let trees = false;
     const pads: CylinderCollider[] = [];
     const columns: CylinderCollider[] = [];
+    const falls: CylinderCollider[] = [];
     const mounds: CylinderCollider[] = [];
     const fence: BoxCollider[] = [];
     const seracs: BoxCollider[] = [];
@@ -507,6 +509,10 @@ export class LevelRenderer {
         if (!bedrock.has(column.surface.material)) bedrock.set(column.surface.material, []);
         return;
       }
+      if (isIceColumn(collider)) {
+        falls.push(collider);
+        return;
+      }
       const key = `${collider.kind}:${collider.surface.material}`;
       const list = buckets.get(key) ?? [];
       list.push({ collider, index });
@@ -565,7 +571,8 @@ export class LevelRenderer {
     if (mounds.length > 0) this.buildMounds(mounds);
     const faces = [...cliffs.values()].map((walls) => ({ walls, rock: this.buildCliffs(walls) }));
     if (trees) this.buildTrees(faces);
-    for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material));
+    for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material), falls);
+    if (falls.length > 0) this.buildFalls(falls, [...bedrock.values()].flat());
     if (fence.length > 0) {
       const cage = buildCageFence(fence, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
       this.group.add(cage.fence);
@@ -580,10 +587,11 @@ export class LevelRenderer {
   }
 
   /** The rock inside the map, as one mesh of weathered beds per surface. See `Bedrock.ts`. */
-  private buildBedrock(boxes: BoxCollider[], columns: CylinderCollider[]): void {
+  private buildBedrock(boxes: BoxCollider[], columns: CylinderCollider[], falls: readonly CylinderCollider[]): void {
     const detail = treeDetailFor(this.profile.foliageBudget);
     const rock = boxes.length > 0 ? bedrockGeometry(this.level, boxes, detail) : null;
-    const drips = dripstoneGeometry(this.level, boxes, detail);
+    // Where the water froze on its way down, what hangs from the roof is ice: `buildFalls`.
+    const drips = falls.length > 0 ? null : dripstoneGeometry(this.level, boxes, detail);
     const standing = columnGeometry(this.level, columns, detail);
     const banks = bankGeometry(this.level, this.banks.splice(0), detail);
     const geometry = mergeGeometries([rock, drips, standing, banks].filter((g) => g !== null));
@@ -592,6 +600,20 @@ export class LevelRenderer {
     mesh.castShadow = this.profile.shadows;
     mesh.receiveShadow = true;
     mesh.userData.kind = 'bedrock';
+    this.group.add(mesh);
+  }
+
+  /** Columns of ice and the icicles over them. See `FrozenFalls.ts`. */
+  private buildFalls(columns: CylinderCollider[], boxes: BoxCollider[]): void {
+    const detail = treeDetailFor(this.profile.foliageBudget);
+    const drips = dripstoneGeometry(this.level, boxes, detail);
+    const geometry = frozenFalls(this.level, columns, drips, detail);
+    if (!geometry) return;
+    this.disposables.push(geometry);
+    const mesh = new THREE.Mesh(geometry, this.material('ice'));
+    mesh.castShadow = this.profile.shadows;
+    mesh.receiveShadow = true;
+    mesh.userData.kind = 'falls';
     this.group.add(mesh);
   }
 
