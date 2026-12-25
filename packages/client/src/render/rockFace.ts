@@ -36,13 +36,15 @@ export interface RockLook {
   /** Roughness of the darkest and of the palest rock: a forest cliff is wet in its hollows. */
   rough: readonly [number, number];
   relief: number;
+  /** Rock laid down in level beds: they run on across a joint, and only what is along the wall is shifted. */
+  layered?: boolean;
 }
 
 const LOOKS: Record<string, RockLook> = {
   'outback-station': {
     scan: 'outback', tile: 8.5, near: 2.1, mean: 0x8f553a,
     cover: [0.36, 0.14, 0.06], coverRough: 1, cling: 0.6, hides: 0.6,
-    silt: [0.33, 0.12, 0.05], rough: [0.9, 1], relief: 1.25,
+    silt: [0.33, 0.12, 0.05], rough: [0.9, 1], relief: 1.25, layered: true,
   },
   'glacier-world': {
     scan: 'glacier', tile: 7.5, near: 1.9, mean: 0x54575c,
@@ -117,19 +119,21 @@ export class RockBreaks {
 
   /** Which part of the photograph a stretch takes, metres. */
   shift(axis: number, stretch: number, turn: number): [number, number] {
-    const { tile } = this.look;
+    const { tile, layered } = this.look;
+    if (layered) return [rockHash(this.seed, axis * 31 + turn, stretch) * tile, 0];
     return [rockHash(this.seed, axis * 31 + turn, stretch) * tile, rockHash(this.seed ^ 77, axis * 31 + turn, stretch) * tile];
   }
 
   /** How large the photograph is laid on a stretch: at one size, its cracks are courses of masonry. */
   scale(axis: number, stretch: number): number {
+    if (this.look.layered) return this.uneven ? 1.3 : 1;
     return this.uneven ? 0.95 + 0.75 * rockHash(this.seed ^ 191, axis, stretch) : 1;
   }
 
   /** How open a joint is, 0 to 1. Most are only a line; every one a black slot, they are a colonnade. */
   opening(axis: number, a: number): number {
     const h = rockHash(this.seed ^ 223, axis, Math.round(a / STRETCH));
-    return this.isJoint(axis, a) * (!this.uneven ? 1 : h < 0.45 ? 0.35 * h : 0.55 + 0.45 * h);
+    return this.isJoint(axis, a) * (!this.uneven && !this.look.layered ? 1 : h < 0.45 ? 0.35 * h : 0.55 + 0.45 * h);
   }
 
   /** The columns a wall from `from` to `to` is built on, both ends included: joints and what is between. */

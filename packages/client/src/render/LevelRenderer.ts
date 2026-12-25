@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { PhysicsWorld, SURFACES, colliderBottom, heightfieldMaxX, heightfieldMaxZ, vec3 } from '@kc/core';
 import type { BoxCollider, Collider, CylinderCollider, HeightfieldCollider, LevelDef, PropInstance, SphereCollider, SurfaceMaterial } from '@kc/core';
 import { terrainGeometry } from './Terrain.js';
+import { bankGeometry, banksOf } from './Banks.js';
+import type { Bank } from './Banks.js';
 import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from './groundOcclusion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRockColumn } from './Bedrock.js';
@@ -583,7 +585,8 @@ export class LevelRenderer {
     const rock = boxes.length > 0 ? bedrockGeometry(this.level, boxes, detail) : null;
     const drips = dripstoneGeometry(this.level, boxes, detail);
     const standing = columnGeometry(this.level, columns, detail);
-    const geometry = mergeGeometries([rock, drips, standing].filter((g) => g !== null));
+    const banks = bankGeometry(this.level, this.banks.splice(0), detail);
+    const geometry = mergeGeometries([rock, drips, standing, banks].filter((g) => g !== null));
     this.disposables.push(geometry);
     const mesh = new THREE.Mesh(geometry, this.rockFace());
     mesh.castShadow = this.profile.shadows;
@@ -799,11 +802,15 @@ export class LevelRenderer {
    */
   /** The level's colliders as a physics world, built only if there is terrain to bake occlusion for. */
   private occlusionWorld: PhysicsWorld | null = null;
+  /** Where terrain ends over a drop, until the rock under it is built. */
+  private banks: { hf: HeightfieldCollider; banks: Bank[] }[] = [];
 
   private buildTerrain(collider: HeightfieldCollider): void {
-    const geometry = terrainGeometry(collider);
     // Baked from the same colliders players stand among, once, at load (`groundOcclusion.ts`).
     this.occlusionWorld ??= new PhysicsWorld(this.level.colliders);
+    const banks = banksOf(collider, this.occlusionWorld);
+    if (banks.length > 0) this.banks.push({ hf: collider, banks });
+    const geometry = terrainGeometry(collider, banks, this.level.seed, treeDetailFor(this.profile.foliageBudget));
     applyGroundOcclusion(geometry, bakeGroundOcclusion(collider, this.occlusionWorld));
     const color = MATERIAL_COLORS[collider.surface.material] ?? 0x888888;
     const material = withGroundOcclusion(
