@@ -140,10 +140,13 @@ function pointer(page) {
     /** Face the panel and tilt down its rows, a frame at a time, until the ray is on the one asked for. */
     aimAt: (id) =>
       page.evaluate(async (id) => {
-        for (let pitch = 0.35; pitch > -0.75; pitch -= 0.025) {
-          Object.assign(window.__kcXrSim, { yaw: 0, pitch });
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          if (window.__kcVr?.()?.hovered === id) return true;
+        // Straight ahead; and to the right, where the shop's panel goes when its room has arrived.
+        for (const yaw of window.__kcVr?.()?.shopRoom ? [-0.8, 0] : [0, -0.8]) {
+          for (let pitch = 0.35; pitch > -0.75; pitch -= 0.025) {
+            Object.assign(window.__kcXrSim, { yaw, pitch });
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            if (window.__kcVr?.()?.hovered === id) return true;
+          }
         }
         return false;
       }, id),

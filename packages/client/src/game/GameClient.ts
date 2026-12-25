@@ -929,7 +929,7 @@ export class GameClient {
     for (let i = 0; i < botCount; i++) {
       const id = `bot${i}`;
       this.sim.addPlayer({ id, name: botName(i) });
-      this.bots.push(new Bot(id, { skill: botSkill(i), seed: seed - 334 + i * 17 }));
+      this.bots.push(new Bot(id, { skill: botSkill(i), seed: seed - 334 + i * 17, arms: true }));
       this.addRemote({
         id,
         name: botName(i),

@@ -4,6 +4,7 @@ import { Rand } from '../math/rand.js';
 import { v3distance } from '../math/vec3.js';
 import { isGrabbable } from '../physics/types.js';
 import { onVine } from '../player/vine.js';
+import { BotArms } from './arms.js';
 import { Buttons, createIntent } from '../input/intent.js';
 import type { InputIntent } from '../input/intent.js';
 import type { PlayerState } from '../player/state.js';
@@ -15,6 +16,8 @@ export interface BotOptions {
   /** 0..1 — reaction speed, aim accuracy and willingness to take risky routes. */
   skill: number;
   seed: number;
+  /** Runs on its arms, as people in headsets do, where there is ground to run on (`BotArms`). */
+  arms?: boolean;
 }
 
 /**
@@ -83,6 +86,7 @@ const ARRIVE_RADIUS = 4;
 
 export class Bot {
   private rand: Rand;
+  private readonly arms: BotArms | null;
   private intent: InputIntent = createIntent();
   private wanderYaw = 0;
   private repathTimer = 0;
@@ -139,6 +143,7 @@ export class Bot {
     private readonly options: BotOptions,
   ) {
     this.rand = new Rand(options.seed);
+    this.arms = options.arms ? new BotArms(options.skill) : null;
     this.wanderYaw = this.rand.range(-Math.PI, Math.PI);
   }
 
@@ -364,7 +369,7 @@ export class Bot {
     if (objective?.tuck && !self.grounded && self.velocity.y < -3) intent.buttons |= Buttons.Crouch;
 
     intent.tick = 0;
-    return intent;
+    return this.arms?.drive(intent, self, dt) ?? intent;
   }
 
   /**

@@ -183,8 +183,8 @@ describe('tree leaves', () => {
     const gum = compile(barkMaterial(new THREE.MeshStandardMaterial(), 'eucalypt'));
     expect(gum.vertexShader).not.toContain('uWind');
     expect(gum.fragmentShader).toContain('smoothBark');
-    // The lowest tier has no photograph to read by hand, and nothing may name what is worked out from it.
-    expect(gum.fragmentShader).not.toMatch(/ridge|byHand/);
+    // The low tier's bark has no photograph, so none of the words that read one: it did not compile, and gums were not drawn.
+    expect(gum.fragmentShader).not.toMatch(/\b(ridge|byHand)\b/);
   });
 
   it('cover as much of a card far away as close up', () => {
@@ -259,5 +259,5 @@ describe('the trees as a whole', () => {
     expect(asked.filter((u) => /\/(tree|bush)-/.test(u))).toEqual([]);
     // With no samples to cover, a part-covered edge is drawn as a pale outline round every leaf.
     expect(leafMaterial('broadleaf', 'lite', false).alphaToCoverage).toBe(false);
-  });
+  }, 60_000); // Two whole maps, and what a map costs is not what is asked here.
 });

@@ -120,7 +120,7 @@ describe('fallen logs', () => {
     expect(Math.abs(median(errors.side))).toBeLessThan(0.05);
     for (const e of errors.top) expect(Math.abs(e)).toBeLessThan(0.1);
     for (const e of errors.side) expect(Math.abs(e)).toBeLessThan(0.15);
-  });
+  }, 60_000); // Two whole maps, and what a map costs is not what is asked here.
 
   it('fits by the body, not by a stub sticking out of it', () => {
     // A 4 m log of radius 0.5 lying on the ground, with a knot standing 0.3 m proud of its top.

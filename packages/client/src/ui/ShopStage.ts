@@ -11,9 +11,9 @@ const RADIANS_PER_PIXEL = 0.009;
 export function lookAtShop(camera: THREE.PerspectiveCamera, width: number, height: number): void {
   const wide = width / height;
   camera.aspect = wide;
-  camera.fov = wide < 1 ? 50 : 40;
+  camera.fov = wide < 1 ? 48 : 36;
   camera.position.set(0.3, 1.4, wide < 1 ? 3.1 : 3.0);
-  camera.lookAt(0, 1.02, 0);
+  camera.lookAt(0, 1.08, 0);
   camera.updateProjectionMatrix();
 }
 

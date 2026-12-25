@@ -745,7 +745,7 @@ export function barkMaterial(material: THREE.MeshStandardMaterial, species: Tree
            vec3 smoothBark = mix( vec3( 0.50, 0.38, 0.25 ), vec3( 0.36, 0.31, 0.24 ), smoothstep( 0.46, 0.5, plates ) );
            smoothBark = mix( smoothBark, vec3( 0.30, 0.17, 0.09 ), smoothstep( 0.62, 0.66, plates ) );
            smoothBark *= 0.7 + min( grain * 2.4, 0.5 );
-           // Skin, not bark: next to none of the grain a hand finds lower down.
+           // Skin, not bark: next to none of the grain a hand finds lower down. The low tier has no photograph to find it in.
            ${byHand ? 'smoothBark *= mix( 1.0, 0.94 + 0.06 * min( ridge, 1.6 ), byHand );' : ''}
            #ifdef USE_COLOR
              smoothBark *= vColor;
