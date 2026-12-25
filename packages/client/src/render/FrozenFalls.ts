@@ -57,8 +57,11 @@ export function icicles(level: LevelDef, boxes: readonly BoxCollider[], detail: 
           const wish = 0.12 + 1.9 * h(7, k) ** 3 * (0.5 + wet) * (1.3 - Math.abs(along));
           const long = Math.min(wish, ray.distance - DRIP_CLEAR);
           if (long < 0.08) continue;
-          const thick = (0.014 + 0.034 * Math.sqrt(long)) * (0.75 + 0.5 * h(8, k));
           const [leanX, leanZ] = [(h(9, k) - 0.5) * 0.09, (h(10, k) - 0.5) * 0.09];
+          // What is under its drop, which is not quite under its root.
+          world.raycast(ray, { x: x + leanX * long, y: bottom - long, z: z + leanZ * long }, { x: 0, y: -1, z: 0 }, 60);
+          if (!ray.hit || ray.distance < DRIP_CLEAR - 0.1) continue;
+          const thick = (0.014 + 0.034 * Math.sqrt(long)) * (0.75 + 0.5 * h(8, k));
           const first = position.length / 3;
           for (let r = 0; r <= rings; r++) {
             const t = r / rings;

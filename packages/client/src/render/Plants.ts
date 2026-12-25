@@ -337,8 +337,8 @@ function crystals(variant: number, lite: boolean): THREE.BufferGeometry {
 function stalagmites(variant: number, lite: boolean): THREE.BufferGeometry {
   const rand = new Rand(9400 + variant);
   const sculpt = new Sculpt();
-  const segments = lite ? 7 : 12;
-  const rings = lite ? 8 : 14;
+  const segments = lite ? 7 : 11;
+  const rings = lite ? 8 : 11;
   // Slim and tall, a squat one with a flat splashed top, and a pair grown side by side.
   const [height, radius, blunt] = [[1.85, 0.27, 0.16], [1.55, 0.44, 0.42], [1.8, 0.33, 0.24]][variant % 3] as [number, number, number];
   const turn = rand.range(0, 6);
@@ -351,7 +351,7 @@ function stalagmites(variant: number, lite: boolean): THREE.BufferGeometry {
   for (const spire of spires) {
     const swell = Array.from({ length: rings + 1 }, () => rand.range(0.84, 1.14));
     const lobes = Array.from({ length: segments }, () => rand.range(0.88, 1.1));
-    const lean = [rand.range(-0.07, 0.07), rand.range(-0.07, 0.07)] as const;
+    const lean = [rand.range(-0.045, 0.045), rand.range(-0.045, 0.045)] as const;
     const stations: Station[] = [];
     for (let k = 0; k <= rings; k++) {
       const t = k / rings;
@@ -389,9 +389,8 @@ export const isMound = (c: Collider): c is CylinderCollider & { drawAs: 'mound' 
 
 /**
  * A termite mound filling a cylinder of radius 1 and half-height 1: earth carried up a mouthful at a time,
- * so buttresses of different widths, knuckled where each season was added, over a skirt of what the rain
- * has washed down. Carved only inwards but for the skirt, which is a hand high; the crown is the
- * cylinder's top, because it is stood on and hidden behind.
+ * so buttresses of different widths, knuckled where each season was added, on a foot the rain has washed
+ * smooth. Carved only inwards, and the crown is the cylinder's top, because it is stood on and hidden behind.
  */
 export function moundGeometry(variant: number, lite: boolean): THREE.BufferGeometry {
   const rand = new Rand(9600 + variant);
@@ -399,7 +398,7 @@ export function moundGeometry(variant: number, lite: boolean): THREE.BufferGeome
   const segments = lite ? 16 : 32;
   const buttresses = 5 + variant;
   const phase = rand.range(0, 6);
-  const profile: [number, number][] = [[1.42, -1.02], [1.2, -0.965], [1, -0.86], [0.99, -0.55], [0.97, -0.2], [0.96, 0.15], [0.93, 0.45], [0.87, 0.7], [0.72, 0.88], [0.42, 0.97], [0, 1]];
+  const profile: [number, number][] = [[1, -1], [1, -0.96], [0.97, -0.86], [0.96, -0.55], [0.95, -0.2], [0.94, 0.15], [0.91, 0.45], [0.86, 0.7], [0.72, 0.88], [0.42, 0.97], [0, 1]];
   const rough = Array.from({ length: segments * profile.length }, () => rand.range(0, 1));
   const deep = Array.from({ length: buttresses }, () => rand.range(0.55, 1));
   sculpt.revolve(
@@ -410,8 +409,8 @@ export function moundGeometry(variant: number, lite: boolean): THREE.BufferGeome
       const turns = ((i / segments) * buttresses + phase + ring * 0.05 + buttresses) % buttresses;
       const groove = Math.pow(0.5 - 0.5 * Math.cos(turns * Math.PI * 2), 2.2) * (deep[Math.floor(turns)] as number);
       const knuckle = 0.5 + 0.5 * Math.sin(ring * 2.3 + Math.floor(turns) * 1.7);
-      const skirt = ring < 2;
-      return 1 - groove * (skirt ? 0.06 : 0.14) - (1 - groove) * knuckle * 0.05 - (rough[ring * segments + i] as number) * (skirt ? 0.14 : 0.045);
+      const foot = ring < 2;
+      return 1 - groove * (foot ? 0.03 : 0.14) - (1 - groove) * knuckle * 0.05 - (rough[ring * segments + i] as number) * (foot ? 0.05 : 0.045);
     },
   );
   return sculpt.build();

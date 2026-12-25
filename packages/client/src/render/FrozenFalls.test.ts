@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildLevel } from '@kc/core';
-import { frozenFalls, isIceColumn } from './FrozenFalls.js';
+import { PhysicsWorld, buildLevel, makeRaycastResult } from '@kc/core';
+import { DRIP_CLEAR, isBedrock } from './Bedrock.js';
+import { frozenFalls, icicles, isIceColumn } from './FrozenFalls.js';
 import { FALL, HOLLOW_ATTRIBUTE } from './ice.js';
 import { BED_DEPTH } from './rockBoxes.js';
 
@@ -42,5 +43,30 @@ describe('columns of ice', () => {
     const values = Array.from({ length: hollow.count }, (_, i) => hollow.getX(i));
     expect(values.filter((v) => v === 0).length).toBeGreaterThan(0);
     for (const v of values) expect(v === 0 || (v >= FALL && v <= FALL + 1)).toBe(true);
+  });
+});
+
+describe('icicles', () => {
+  it('hang thin and in numbers, none within reach of anybody under them', () => {
+    const roofs = level.colliders.filter(isBedrock);
+    const world = new PhysicsWorld(level.colliders);
+    const ray = makeRaycastResult();
+    for (const detail of ['full', 'lite'] as const) {
+      const geometry = icicles(level, roofs, detail) as THREE.BufferGeometry;
+      const [sides, rings] = detail === 'full' ? [7, 6] : [4, 3];
+      const at = geometry.getAttribute('position');
+      const each = sides * (rings + 1);
+      const count = at.count / each;
+      expect(count).toBeGreaterThan(80);
+      expect((geometry.getIndex() as THREE.BufferAttribute).count / 3).toBeLessThan(detail === 'full' ? 60000 : 12000);
+      for (let k = 0; k < count; k++) {
+        const tip = new THREE.Vector3().fromBufferAttribute(at, k * each + each - 1);
+        world.raycast(ray, tip, { x: 0, y: -1, z: 0 }, 60);
+        expect(ray.distance).toBeGreaterThan(DRIP_CLEAR - 0.3);
+        const root = new THREE.Vector3().fromBufferAttribute(at, k * each);
+        const across = new THREE.Vector3().fromBufferAttribute(at, k * each + (sides >> 1));
+        expect(root.distanceTo(across)).toBeLessThan(0.25);
+      }
+    }
   });
 });
