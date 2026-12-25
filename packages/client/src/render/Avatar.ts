@@ -5,10 +5,11 @@ import { AssetLibrary } from './AssetLibrary.js';
 import type { LoadedModel } from './AssetLibrary.js';
 import { measureFootprint } from './ContactShadows.js';
 import type { Footprint } from './ContactShadows.js';
-import { buildCosmetic, disposeCosmetic } from './cosmetics.js';
+import { buildCosmetic, disposeCosmetic, socketForSlot } from './cosmetics.js';
 import type { CosmeticBuild, CosmeticFrame } from './cosmetics.js';
 import { DEFAULT_FUR, furOf, ownCoat } from './hides.js';
 import { dressAsBunyip } from './bunyipDress.js';
+import { plainForm, type BodyForm } from './wearForm.js';
 import { dressModel, type DressDetail, type Dressing } from './dressModel.js';
 import { HandRig, handQuaternion, reachQuaternion } from './HandRig.js';
 import type { ArmPose } from './HandRig.js';
@@ -765,6 +766,9 @@ export class Avatar {
   /** Equipped cosmetics, each owning its own geometry and materials — see `cosmetics.ts`. */
   private cosmetics: CosmeticBuild[] = [];
   private cosmeticClock = 0;
+  /** What was asked for, to be cut again to the sculpt when it lands. */
+  private outfit: Record<string, string> = {};
+  private form: BodyForm = plainForm();
   /**
    * Where a glove goes on the loaded model, one per hand, or null before a model (or on an art
    * pack without hand sockets). The avatar's own hand groups are hidden once a model loads —
@@ -954,6 +958,7 @@ export class Avatar {
     this.fur = loaded.scene.getObjectByName('fur') as THREE.Mesh | undefined;
     this.body.add(loaded.scene);
     this.moveSocketsOntoModel(loaded.scene);
+    this.beMeasured(loaded.scene);
     // The model alone, never `body`: the procedural meshes it replaces are only hidden, and a
     // cosmetic trail on a socket would stretch the patch to wherever the feet last were.
     this.footprint = measureFootprint(loaded.scene, this.body) ?? this.footprint;
@@ -1724,6 +1729,7 @@ export class Avatar {
    */
   setCosmetics(cosmetics: Record<string, string>): void {
     this.clearCosmetics();
+    this.outfit = cosmetics;
     this.ownCoat = DEFAULT_FUR;
     this.joeys = 0;
     for (const [slot, id] of Object.entries(cosmetics)) {
@@ -1733,7 +1739,7 @@ export class Avatar {
       if (slot === 'pouch') this.joeys = def.visual.shape === 'twins' ? 2 : 1;
       const parent = this.sockets[socketForSlot(slot)];
       if (!parent) continue;
-      const build = buildCosmetic(def, this.hands.length);
+      const build = buildCosmetic(def, this.hands.length, this.form);
       if (!build) continue;
       parent.add(build.node);
       this.cosmetics.push(build);
@@ -1741,6 +1747,18 @@ export class Avatar {
     this.placeHandCosmetics();
     this.putOnCoat();
     this.dressing?.pouch(this.joeys);
+    const pressing = this.cosmetics.flatMap((build) => build.hair ?? []);
+    this.dressing?.flatten(pressing.length > 0 ? (p) => Math.min(...pressing.map((left) => left(p))) : null);
+  }
+
+  /** Cut what is worn to the sculpt: it was put on over a stand-in the sculpt has just replaced. */
+  private beMeasured(scene: THREE.Object3D): void {
+    if (!this.dressing) return;
+    this.form = this.dressing.form;
+    scene.updateWorldMatrix(true, true);
+    const inverse = scene.matrixWorld.clone().invert();
+    for (const [slot, socket] of Object.entries(this.sockets)) this.form.sockets.set(slot, inverse.clone().multiply(socket.matrixWorld));
+    if (this.cosmetics.length > 0) this.setCosmetics(this.outfit);
   }
 
   /** A side's coat over the player's own, or null for their own. Called every frame, as the role is. */
@@ -2241,20 +2259,4 @@ function disposeMaterial(material: THREE.Material): void {
     (material as unknown as Record<string, THREE.Texture | null | undefined>)[key]?.dispose();
   }
   material.dispose();
-}
-
-function socketForSlot(slot: string): string {
-  switch (slot) {
-    case 'hat':
-      return 'head';
-    case 'mask':
-    case 'glasses':
-      return 'face';
-    case 'backpack':
-      return 'back';
-    case 'tail':
-      return 'tail';
-    default:
-      return 'back';
-  }
 }

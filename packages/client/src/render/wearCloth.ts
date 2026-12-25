@@ -11,7 +11,7 @@ import { loadScan } from './scan.js';
  * light, rough and high the stuff is, and its relief. The colour is the item's. They are fetched the first
  * time somebody wears something of that stuff, and until then it is the same colour without its grain.
  */
-export type Stuff = 'felt' | 'leather' | 'canvas' | 'metal' | 'wood';
+export type Stuff = 'felt' | 'leather' | 'canvas' | 'metal' | 'wood' | 'knit';
 
 /** Metres a picture covers, its mean roughness, how strongly its relief is drawn, and the nap on it. */
 const STUFF: Record<Stuff, { tile: number; rough: number; relief: number; fuzz: number }> = {
@@ -20,6 +20,8 @@ const STUFF: Record<Stuff, { tile: number; rough: number; relief: number; fuzz: 
   canvas: { tile: 0.11, rough: 0.86, relief: 1, fuzz: 0.14 },
   metal: { tile: 0.24, rough: 0.5, relief: 1, fuzz: 0 },
   wood: { tile: 0.28, rough: 0.62, relief: 1, fuzz: 0 },
+  // Drawn, not photographed: two stitches across and two rows, whatever the wool.
+  knit: { tile: 0.011, rough: 0.95, relief: 1, fuzz: 0.5 },
 };
 
 const flat = (r: number, g: number, b: number): THREE.DataTexture => {
@@ -27,6 +29,41 @@ const flat = (r: number, g: number, b: number): THREE.DataTexture => {
   t.needsUpdate = true;
   return t;
 };
+
+/** Stocking stitch: columns of wool lying in V's. */
+function knitted(): { detail: THREE.DataTexture; normal: THREE.DataTexture } {
+  const N = 64;
+  const height = (x: number, y: number): number => {
+    const across = (((x / N) * 2) % 1) - 0.5;
+    // Two legs a stitch, leaning together, each a row's length over the one below.
+    const lean = Math.abs(across) + ((((y / N) * 2) % 1) - 0.5) * 0.16;
+    const leg = 1 - Math.min(1, Math.abs(lean - 0.25) / 0.24) ** 2;
+    const over = 0.72 + 0.28 * Math.sin((((y / N) * 2 + Math.abs(across) * 1.6) % 1) * Math.PI);
+    return Math.sqrt(Math.max(0, leg)) * over;
+  };
+  const [detail, normal] = [new Uint8Array(N * N * 4), new Uint8Array(N * N * 4)];
+  const n = new THREE.Vector3();
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const h = height(x, y);
+      detail.set([70 + 75 * h, 245, 255 * h, 255], (y * N + x) * 4);
+      n.set(height((x + N - 1) % N, y) - height((x + 1) % N, y), height(x, (y + N - 1) % N) - height(x, (y + 1) % N), 0.55).normalize();
+      normal.set([n.x * 127 + 128, n.y * 127 + 128, n.z * 127 + 128, 255], (y * N + x) * 4);
+    }
+  }
+  const [d, m] = [detail, normal].map((data) => {
+    const t = new THREE.DataTexture(data, N, N);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.setScalar(1 / STUFF.knit.tile);
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    return t;
+  });
+  return { detail: d!, normal: m! };
+}
 
 interface Sheets {
   detail: THREE.Texture;
@@ -39,8 +76,9 @@ function sheetsOf(stuff: Stuff): Sheets {
   let hit = sheets.get(stuff);
   if (hit) return hit;
   const { rough, tile } = STUFF[stuff];
-  const made: Sheets = { detail: flat(128, rough * 255, 60), normal: flat(128, 128, 255), worn: new Set() };
+  const made: Sheets = { ...(stuff === 'knit' ? knitted() : { detail: flat(128, rough * 255, 60), normal: flat(128, 128, 255) }), worn: new Set() };
   sheets.set(stuff, (hit = made));
+  if (stuff === 'knit') return made;
   for (const [kind, as] of [['detail', 'data'], ['normal', 'normal']] as const) {
     void loadScan(`/cosmetics/${stuff}_${kind}.ktx2`, as).then((picture) => {
       if (!picture) return;
@@ -191,7 +229,7 @@ export function thread(places: readonly THREE.Vector3[], count: number, closed =
 export function cord(line: readonly THREE.Vector3[], radius: number, { closed = false, sides = 5, twist = 0, ...cut }: Cut & { closed?: boolean; sides?: number; twist?: number } = {}): THREE.BufferGeometry {
   const [n, sideways, up] = [line.length, new THREE.Vector3(), new THREE.Vector3()];
   // A frame carried along the line, so that it does not flip where the line turns over.
-  const ahead = line.map((p, i) => new THREE.Vector3().subVectors(line[closed ? (i + 1) % n : Math.min(n - 1, i + 1)]!, line[closed ? (i + n - 1) % n : Math.max(0, i - 1)]!).normalize());
+  const ahead = line.map((_, i) => new THREE.Vector3().subVectors(line[closed ? (i + 1) % n : Math.min(n - 1, i + 1)]!, line[closed ? (i + n - 1) % n : Math.max(0, i - 1)]!).normalize());
   const frames: [THREE.Vector3, THREE.Vector3][] = [];
   sideways.set(0, 1, 0).cross(ahead[0]!);
   if (sideways.lengthSq() < 1e-3) sideways.set(1, 0, 0);

@@ -1,8 +1,13 @@
 import type { CosmeticDef } from '@kc/core';
 import * as THREE from 'three';
-import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cuffGeometry, gloveGeometry, laceGeometry, leatherTextures } from './gloves.js';
+import { plainForm, type BodyForm } from './wearForm.js';
+import { HATS } from './wearHats.js';
+import { FACES } from './wearFaces.js';
+import { Kit, shade, type Colors, type Fitted } from './wearKit.js';
+
+export { shade };
 
 /**
  * Meshes for equipped cosmetics, one recipe per `visual.shape`.
@@ -42,53 +47,13 @@ export interface CosmeticBuild {
   /** One per hand, for items worn on the hands rather than on a socket. */
   handNodes: THREE.Object3D[];
   animate?: (frame: CosmeticFrame) => void;
+  /** How much of the coat's hair is left standing at a place on the body: none under a hat. */
+  hair?: (p: THREE.Vector3) => number;
   geometries: THREE.BufferGeometry[];
   materials: THREE.Material[];
 }
 
 type Recipe = (kit: Kit, colors: Colors, hands: number) => Pick<CosmeticBuild, 'node' | 'handNodes' | 'animate'>;
-
-interface Colors {
-  main: number;
-  accent: number;
-}
-
-class Kit {
-  readonly geometries: THREE.BufferGeometry[] = [];
-  readonly materials: THREE.Material[] = [];
-
-  geo<T extends THREE.BufferGeometry>(geometry: T): T {
-    this.geometries.push(geometry);
-    return geometry;
-  }
-
-  mat(color: number, options: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
-    const material = new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.7, metalness: 0, ...options });
-    this.materials.push(material);
-    return material;
-  }
-
-  basic(options: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {
-    const material = new THREE.MeshBasicMaterial(options);
-    this.materials.push(material);
-    return material;
-  }
-
-  mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(x, y, z);
-    return mesh;
-  }
-}
-
-/** Darker or lighter than `color` by `amount` (−1..1), for an accent the catalog does not give. */
-export function shade(color: number, amount: number): number {
-  const c = new THREE.Color(color);
-  const hsl = { h: 0, s: 0, l: 0 };
-  c.getHSL(hsl);
-  c.setHSL(hsl.h, hsl.s, THREE.MathUtils.clamp(hsl.l + amount, 0, 1));
-  return c.getHex();
-}
 
 function star(outer: number, inner: number, points = 5): THREE.Shape {
   const shape = new THREE.Shape();
@@ -237,181 +202,6 @@ const RAINBOW = [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x3b82f6, 0x8b5cf6];
 // ---------------------------------------------------------------------------------------------
 
 const RECIPES: Record<string, Recipe> = {
-  // --- hats: the head socket sits on the crown, oriented with the body (+Y up, +Z forward) ---
-  leaf: (kit, c) => {
-    const node = new THREE.Group();
-    const leaf = kit.mesh(kit.geo(new THREE.SphereGeometry(0.5, 8, 4)), kit.mat(c.main), 0, 0.05, 0);
-    leaf.scale.set(0.34, 0.07, 0.22);
-    leaf.rotation.z = 0.25;
-    const stem = kit.mesh(kit.geo(new THREE.CylinderGeometry(0.012, 0.018, 0.12, 5)), kit.mat(c.accent), 0.02, 0.12, -0.02);
-    stem.rotation.z = -0.5;
-    node.add(leaf, stem);
-    return { node, handNodes: [] };
-  },
-  brim: (kit, c) => {
-    const node = new THREE.Group();
-    const felt = kit.mat(c.main);
-    node.add(
-      kit.mesh(kit.geo(new THREE.CylinderGeometry(0.27, 0.27, 0.025, 14)), felt, 0, 0.01, 0),
-      kit.mesh(kit.geo(new THREE.CylinderGeometry(0.13, 0.15, 0.15, 12)), felt, 0, 0.09, 0),
-      kit.mesh(kit.geo(new THREE.CylinderGeometry(0.152, 0.152, 0.035, 12)), kit.mat(c.accent), 0, 0.04, 0),
-    );
-    return { node, handNodes: [] };
-  },
-  crown: (kit, c) => {
-    const node = new THREE.Group();
-    // Two metals: the band burnished with wear, the points polished.
-    // What gold sends back is paler than its picture: the colour deepens again in what it mirrors.
-    const metal = new THREE.Color(0xffdc94).lerp(new THREE.Color(c.main), 0.38);
-    const gold = kit.mat(metal.getHex(), { roughness: 0.27, metalness: 1, side: THREE.DoubleSide, flatShading: false });
-    const worn = kit.mat(metal.multiplyScalar(0.7).getHex(), { roughness: 0.42, metalness: 1, flatShading: false });
-    const RADIUS = 0.162;
-    const POINTS = 8;
-    // How tall the wall stands: a tall point, a dip, a short point, each side of it a hollow curve.
-    const height = (a: number): number => {
-      const t = (a / (Math.PI * 2)) * POINTS;
-      const near = Math.abs(t - Math.round(t)) * 2;
-      return 0.062 + (Math.round(t) % 2 === 0 ? 0.105 : 0.062) * (1 - near) ** 1.9;
-    };
-    // Sheet gold with a thickness, leaning out as it rises, and beaten: no two places quite level.
-    const ROUND = POINTS * 10;
-    const position: number[] = [];
-    const index: number[] = [];
-    const beaten = (i: number, k: number): number => 0.0011 * Math.sin(i * 2.4 + k * 1.7) * Math.cos(i * 0.9 - k * 2.3);
-    const wall = [[0, 0], [0, 0.35], [0, 0.7], [0, 1], [0.0045, 1], [0.007, 0.6], [0.007, 0]] as const;
-    for (let i = 0; i <= ROUND; i++) {
-      const a = (i / ROUND) * Math.PI * 2;
-      wall.forEach(([inward, up], k) => {
-        const y = 0.004 + height(a) * up;
-        const r = RADIUS + y * 0.16 + y * y * 0.5 - inward + (i % ROUND === 0 ? 0 : beaten(i, k));
-        position.push(Math.sin(a) * r, y, Math.cos(a) * r);
-      });
-    }
-    for (let i = 0; i < ROUND; i++) {
-      for (let k = 0; k < wall.length - 1; k++) {
-        const [p, q] = [i * wall.length + k, (i + 1) * wall.length + k];
-        index.push(p, q, q + 1, p, q + 1, p + 1);
-      }
-    }
-    const sheet = kit.geo(new THREE.BufferGeometry());
-    sheet.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    sheet.setIndex(index);
-    sheet.computeVertexNormals();
-    node.add(kit.mesh(sheet, gold));
-
-    // Everything of one metal or one stone is one mesh: a crown is five draw calls, not forty.
-    const rims: THREE.BufferGeometry[] = [];
-    for (const [y, tube] of [[0.006, 0.0062], [0.054, 0.0046]] as const) {
-      rims.push(new THREE.TorusGeometry(RADIUS + y * 0.16 + 0.002, tube, 5, 40).rotateX(Math.PI / 2).translate(0, y, 0));
-    }
-    const beads: THREE.BufferGeometry[] = [];
-    const stones: THREE.BufferGeometry[] = [];
-    // A cushion-cut stone: a flat table, a crown of facets round it, its point hidden in the setting.
-    const stone = (r: number): THREE.BufferGeometry =>
-      new THREE.LatheGeometry([[0.0001, -0.35], [1, 0], [0.98, 0.12], [0.6, 0.52], [0.0001, 0.52]].map(([x, y]) => new THREE.Vector2(x! * r, y! * r)), 8).toNonIndexed();
-    const out = new THREE.Matrix4();
-    const place = (g: THREE.BufferGeometry, a: number, y: number, r: number): THREE.BufferGeometry =>
-      g.rotateX(Math.PI / 2).applyMatrix4(out.makeRotationY(a).setPosition(Math.sin(a) * r, y, Math.cos(a) * r));
-    for (let i = 0; i < POINTS; i++) {
-      const a = (i / POINTS) * Math.PI * 2;
-      const tall = i % 2 === 0;
-      const size = tall ? 0.0155 : 0.0105;
-      const at = RADIUS + 0.0095;
-      // Emeralds under the tall points, rubies under the short ones.
-      const cut = place(stone(size).scale(1, 1, tall ? 1.25 : 1), a, 0.031, at);
-      const hue = new THREE.Color(tall ? 0x04552e : 0x7d0718);
-      cut.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: cut.getAttribute('position').count }, () => hue.toArray()).flat(), 3));
-      stones.push(cut);
-      // The bezel that holds it, and four claws over its edge.
-      rims.push(place(new THREE.TorusGeometry(size * 1.06, 0.0026, 4, 12).rotateX(Math.PI / 2).scale(1, 1, tall ? 1.25 : 1), a, 0.031, at));
-      const top = 0.004 + height(a);
-      beads.push(new THREE.SphereGeometry(tall ? 0.0105 : 0.0078, 9, 6).translate(Math.sin(a) * (RADIUS + top * 0.16 + top * top * 0.5 - 0.002), top + 0.004, Math.cos(a) * (RADIUS + top * 0.16 + top * top * 0.5 - 0.002)));
-      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-        const b = a + (dx * size * 0.78) / at;
-        rims.push(new THREE.SphereGeometry(0.0026, 4, 3).translate(Math.sin(b) * (at + 0.0035), 0.031 + dy * size * 0.86, Math.cos(b) * (at + 0.0035)));
-      }
-      for (let k = 1; k < 6; k++) {
-        const b = a + ((k / 6) * Math.PI * 2) / POINTS;
-        if (Math.abs(k - 3) < 2) beads.push(new THREE.SphereGeometry(0.0034, 5, 3).translate(Math.sin(b) * (RADIUS + 0.0075), 0.031, Math.cos(b) * (RADIUS + 0.0075)));
-      }
-    }
-    const merged = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => {
-      const whole = kit.geo(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p))));
-      for (const p of parts) p.dispose();
-      return whole;
-    };
-    const gems = merged(stones);
-    // Facets are flat, or a stone is a bead.
-    gems.computeVertexNormals();
-    node.add(
-      kit.mesh(merged(rims), worn),
-      kit.mesh(merged(beads), gold),
-      kit.mesh(gems, kit.mat(0xffffff, { roughness: 0.05, vertexColors: true, envMapIntensity: 1.3 })),
-    );
-    // The velvet cap inside it, dark and matt, so it is worn and not a ring to look down through.
-    const velvet = kit.mesh(kit.geo(new THREE.SphereGeometry(RADIUS - 0.008, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2)), kit.mat(0x4a0d16, { roughness: 1, flatShading: false }), 0, 0.004, 0);
-    velvet.scale.y = 0.42;
-    node.add(velvet);
-    return { node, handNodes: [] };
-  },
-
-  // --- face: the face socket is on the front of the head, +Z pointing out of the face ---
-  tribal: (kit, c) => {
-    const node = new THREE.Group();
-    const plate = kit.mesh(kit.geo(new THREE.CylinderGeometry(0.15, 0.12, 0.04, 6)), kit.mat(c.main), 0, 0, 0.03);
-    plate.rotation.x = Math.PI / 2;
-    plate.scale.set(1, 1, 1.25);
-    node.add(plate);
-    const socket = kit.geo(new THREE.CircleGeometry(0.035, 6));
-    const dark = kit.mat(0x111111);
-    for (const side of [-1, 1]) node.add(kit.mesh(socket, dark, side * 0.06, 0.03, 0.052));
-    const stripe = kit.geo(new THREE.BoxGeometry(0.02, 0.1, 0.01));
-    const paint = kit.mat(c.accent);
-    for (const x of [-0.07, 0, 0.07]) node.add(kit.mesh(stripe, paint, x, -0.06, 0.052));
-    return { node, handNodes: [] };
-  },
-  band: (kit, c) => {
-    const node = new THREE.Group();
-    const cloth = kit.mat(c.main, { side: THREE.DoubleSide });
-    // A band round the head at eye level, open at the eyes, knotted at the back.
-    const band = kit.mesh(kit.geo(new THREE.CylinderGeometry(0.2, 0.2, 0.07, 16, 1, true)), cloth, 0, 0.02, -0.16);
-    node.add(band);
-    const tail = kit.geo(new THREE.BoxGeometry(0.04, 0.14, 0.01));
-    for (const side of [-1, 1]) {
-      const end = kit.mesh(tail, cloth, side * 0.04, -0.04, -0.37);
-      end.rotation.z = side * 0.35;
-      node.add(end);
-    }
-    const hole = kit.geo(new THREE.CircleGeometry(0.03, 8));
-    const white = kit.mat(0xf5f5f5);
-    for (const side of [-1, 1]) node.add(kit.mesh(hole, white, side * 0.08, 0.03, 0.04));
-    return { node, handNodes: [] };
-  },
-  round: (kit, c) => {
-    const node = new THREE.Group();
-    const frame = kit.mat(c.accent === c.main ? 0x2a2a2a : c.accent, { roughness: 0.4, metalness: 0.3 });
-    const rim = kit.geo(new THREE.TorusGeometry(0.065, 0.012, 5, 14));
-    const lens = kit.geo(new THREE.CircleGeometry(0.063, 14));
-    const tint = kit.mat(c.main, { roughness: 0.15, transparent: true, opacity: 0.85 });
-    for (const side of [-1, 1]) {
-      node.add(kit.mesh(rim, frame, side * 0.09, 0.04, 0.03));
-      node.add(kit.mesh(lens, tint, side * 0.09, 0.04, 0.028));
-    }
-    const bridge = kit.mesh(kit.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 4)), frame, 0, 0.05, 0.03);
-    bridge.rotation.z = Math.PI / 2;
-    node.add(bridge);
-    return { node, handNodes: [] };
-  },
-  star: (kit, c) => {
-    const node = new THREE.Group();
-    const shape = kit.geo(new THREE.ExtrudeGeometry(star(0.085, 0.04), { depth: 0.015, bevelEnabled: false }));
-    const pink = kit.mat(c.main, { roughness: 0.3, emissive: c.main, emissiveIntensity: 0.15 });
-    for (const side of [-1, 1]) node.add(kit.mesh(shape, pink, side * 0.095, 0.04, 0.02));
-    const bridge = kit.mesh(kit.geo(new THREE.BoxGeometry(0.04, 0.012, 0.012)), kit.mat(c.accent), 0, 0.055, 0.03);
-    node.add(bridge);
-    return { node, handNodes: [] };
-  },
-
   // --- packs: the back socket is on the back surface, +Z pointing into the body ---
   vine: (kit, c) => {
     const node = new THREE.Group();
@@ -681,39 +471,6 @@ const RECIPES: Record<string, Recipe> = {
 
   // --- Out of a crate (`content/crates.ts`) ---
 
-  // A swagman's felt hat with corks on strings round the brim, which swing as the wearer hops.
-  cork: (kit, c) => {
-    const node = new THREE.Group();
-    const felt = kit.mat(c.main, { roughness: 0.95 });
-    const profile = [[0, 0.17], [0.075, 0.172], [0.115, 0.15], [0.135, 0.1], [0.15, 0.03], [0.2, 0.012], [0.255, 0.02], [0.285, 0.042], [0.288, 0.034], [0.255, 0.006], [0.15, -0.002]];
-    const crown = kit.mesh(kit.geo(new THREE.LatheGeometry(profile.toReversed().map(([x, y]) => new THREE.Vector2(x, y)), 28)), felt);
-    crown.scale.set(1, 1, 1.08);
-    const band = kit.mesh(kit.geo(new THREE.CylinderGeometry(0.139, 0.152, 0.03, 24, 1, true)), kit.mat(shade(c.main, -0.22), { side: THREE.DoubleSide }), 0, 0.045, 0);
-    band.scale.set(1.01, 1, 1.09);
-    node.add(crown, band);
-    const string = kit.geo(new THREE.CylinderGeometry(0.0018, 0.0018, 0.085, 4));
-    const cork = kit.geo(new THREE.CylinderGeometry(0.011, 0.0135, 0.034, 8));
-    const twine = kit.mat(0xcfc4ae);
-    const bark = kit.mat(c.accent, { roughness: 0.9 });
-    const hung: THREE.Group[] = [];
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + 0.35;
-      const line = new THREE.Group();
-      line.position.set(Math.sin(a) * 0.278, 0.036, Math.cos(a) * 0.3);
-      line.add(kit.mesh(string, twine, 0, -0.042, 0), kit.mesh(cork, bark, 0, -0.1, 0));
-      hung.push(line);
-      node.add(line);
-    }
-    return {
-      node,
-      handNodes: [],
-      animate: ({ time, speed }) => {
-        const swing = 0.05 + Math.min(0.5, speed * 0.05);
-        for (let i = 0; i < hung.length; i++) hung[i]?.rotation.set(Math.sin(time * 6.2 + i * 1.9) * swing - Math.min(0.35, speed * 0.03), 0, Math.cos(time * 5.1 + i * 2.3) * swing * 0.7);
-      },
-    };
-  },
-
   // Embers where the wearer ran: they leave the ground bright, rise, and go out.
   ember: (kit, c) => {
     const node = new THREE.Group();
@@ -835,76 +592,6 @@ const RECIPES: Record<string, Recipe> = {
 
   // --- The opal shop (`content/shop.ts`): costumes made to be worn together ---
 
-  // A drover's hat in oiled leather: creased crown, brim rolled up at the sides, plaited band.
-  stockman: (kit, c) => {
-    const node = new THREE.Group();
-    const { map, normalMap } = leatherTextures();
-    const hide = kit.mat(shade(c.main, 0.1), { flatShading: false, roughness: 0.55, map, normalMap, side: THREE.DoubleSide });
-    const profile = [[0.0001, 0.17], [0.05, 0.176], [0.095, 0.17], [0.122, 0.14], [0.138, 0.07], [0.148, 0.018], [0.175, 0.006], [0.235, 0.004], [0.3, 0.012], [0.303, 0.006], [0.235, -0.004], [0.15, -0.006]];
-    const g = kit.geo(new THREE.LatheGeometry(profile.toReversed().map(([x, y]) => new THREE.Vector2(x, y)), 40));
-    bend(g, (v) => {
-      const r = Math.hypot(v.x, v.z);
-      // Pinched at the front, a crease along the top, and a brim that rolls up at the sides and dips before.
-      if (v.y > 0.1) v.x *= 1 - 0.3 * THREE.MathUtils.smoothstep(v.z, 0, 0.12);
-      if (v.y > 0.15) v.y -= 0.034 * Math.exp(-((v.x / 0.03) ** 2));
-      if (r > 0.16) v.y += (r - 0.16) * (0.62 * (v.x / r) ** 4 - 0.16 * Math.abs(v.z / r));
-      v.z *= 1.12;
-    });
-    node.add(kit.mesh(g, hide));
-    const plait: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 44; i++) {
-      const a = (i / 44) * Math.PI * 2;
-      plait.push(new THREE.SphereGeometry(0.0105, 6, 4).scale(1.25, 0.75, 0.55).rotateZ(i % 2 ? 0.6 : -0.6).rotateY(a).translate(Math.sin(a) * 0.147, 0.03 + (i % 2 ? 0.005 : -0.005), Math.cos(a) * 0.165));
-    }
-    node.add(kit.mesh(join(kit, plait), kit.mat(c.accent, { flatShading: false, roughness: 0.6 })));
-    return { node, handNodes: [] };
-  },
-
-  // A bandana over the muzzle, printed with dots, knotted behind.
-  bandana: (kit, c) => {
-    const node = new THREE.Group();
-    const cloth = kit.mat(0xffffff, { flatShading: false, roughness: 0.95, side: THREE.DoubleSide, vertexColors: true });
-    // A strip round the back of the head, falling to a point under the chin in front.
-    const [U, V] = [72, 18];
-    const position: number[] = [];
-    const colour: number[] = [];
-    const index: number[] = [];
-    const [ground, print] = [new THREE.Color(c.main), new THREE.Color(c.accent)];
-    for (let i = 0; i <= U; i++) {
-      const a = (i / U - 0.5) * Math.PI * 2;
-      const front = Math.max(0, Math.cos(a)) ** 1.6;
-      for (let k = 0; k <= V; k++) {
-        const t = k / V;
-        const fold = 0.006 * Math.sin(a * 11 + t * 3) * t;
-        const r = 0.172 + fold + front * 0.06 * Math.sin(t * Math.PI * 0.75);
-        position.push(Math.sin(a) * r, -0.035 - t * (0.045 + 0.2 * front), Math.cos(a) * r * (1 + front * 0.55) - 0.15);
-        const dot = Math.hypot((((i / 3) % 1) + 1) % 1 - 0.5, (((k / 3 + (Math.floor(i / 3) % 2) * 0.5) % 1) + 1) % 1 - 0.5) < 0.3;
-        colour.push(...(dot || k === V ? print : ground).toArray());
-        if (i < U && k < V) {
-          const at = i * (V + 1) + k;
-          index.push(at, at + 1, at + V + 2, at, at + V + 2, at + V + 1);
-        }
-      }
-    }
-    const g = kit.geo(new THREE.BufferGeometry());
-    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
-    g.setIndex(index);
-    g.computeVertexNormals();
-    node.add(kit.mesh(g, cloth));
-    const plain = kit.mat(c.main, { flatShading: false, roughness: 0.95, side: THREE.DoubleSide });
-    const knot = kit.mesh(kit.geo(new THREE.SphereGeometry(0.03, 10, 7)), plain, 0, -0.055, -0.33);
-    knot.scale.set(1.2, 0.8, 0.8);
-    node.add(knot);
-    const tail = kit.geo(new THREE.ShapeGeometry(leafShape(0.15, 0.05)));
-    for (const side of [-1, 1]) {
-      const end = kit.mesh(tail, plain, side * 0.012, -0.06, -0.345);
-      end.rotation.set(0.25, 0, Math.PI + side * 0.4);
-      node.add(end);
-    }
-    return { node, handNodes: [] };
-  },
-
   // A swagman's bedroll across the back, strapped, with a billy can swinging under it.
   swag: (kit, c) => {
     const node = new THREE.Group();
@@ -942,59 +629,6 @@ const RECIPES: Record<string, Recipe> = {
     billy.add(wire);
     node.add(billy);
     return { node, handNodes: [], animate: ({ time, speed }) => billy.rotation.set(-Math.min(0.5, speed * 0.05), 0, Math.sin(time * 6) * Math.min(0.35, 0.03 + speed * 0.04)) };
-  },
-
-  // The quartered cap of a surf patrol, tied under the chin.
-  patrol: (kit, c) => {
-    const node = new THREE.Group();
-    const cloth = kit.mat(0xffffff, { flatShading: false, roughness: 0.9, vertexColors: true });
-    const cap = kit.geo(new THREE.SphereGeometry(0.168, 32, 14, 0, Math.PI * 2, 0, Math.PI * 0.52).toNonIndexed());
-    const position = cap.getAttribute('position');
-    const colours: number[] = [];
-    const [red, yellow] = [new THREE.Color(c.main), new THREE.Color(c.accent)];
-    for (let i = 0; i < position.count; i += 3) {
-      const a = Math.atan2((position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3, (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3);
-      const of = Math.floor((a + Math.PI) / (Math.PI / 2)) % 2 ? red : yellow;
-      for (let k = 0; k < 3; k++) colours.push(of.r, of.g, of.b);
-    }
-    cap.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
-    node.add(kit.mesh(cap, cloth, 0, -0.012, -0.005));
-    const seams: THREE.BufferGeometry[] = [new THREE.TorusGeometry(0.168, 0.006, 5, 36).rotateX(Math.PI / 2)];
-    for (const a of [0, Math.PI / 2]) seams.push(new THREE.TorusGeometry(0.1685, 0.0032, 4, 24, Math.PI).rotateY(a));
-    // The ties, down both cheeks to a bow.
-    for (const side of [-1, 1]) {
-      const way = new THREE.CatmullRomCurve3([new THREE.Vector3(side * 0.167, 0, 0.01), new THREE.Vector3(side * 0.165, -0.12, 0.035), new THREE.Vector3(side * 0.09, -0.24, 0.06), new THREE.Vector3(0, -0.275, 0.065)]);
-      seams.push(new THREE.TubeGeometry(way, 14, 0.0055, 5));
-      seams.push(new THREE.TorusGeometry(0.022, 0.005, 5, 12).scale(1, 0.6, 1).translate(side * 0.026, -0.278, 0.068));
-    }
-    node.add(kit.mesh(join(kit, seams), kit.mat(0xf4efe4, { flatShading: false, roughness: 0.9 }), 0, -0.012, -0.005));
-    return { node, handNodes: [] };
-  },
-
-  aviator: (kit, c) => {
-    const node = new THREE.Group();
-    const gold = kit.mat(c.accent, { flatShading: false, roughness: 0.25, metalness: 1 });
-    const glass = kit.mat(c.main, { flatShading: false, roughness: 0.06, metalness: 0.75, transparent: true, opacity: 0.92, side: THREE.DoubleSide });
-    // A teardrop, wider at the outside corner.
-    const outline = Array.from({ length: 30 }, (_, i) => {
-      const a = (i / 30) * Math.PI * 2;
-      return new THREE.Vector3(Math.cos(a) * 0.066 + Math.max(0, -Math.sin(a)) * 0.012, Math.sin(a) * (Math.sin(a) > 0 ? 0.043 : 0.066), 0);
-    });
-    const parts: THREE.BufferGeometry[] = [];
-    for (const side of [-1, 1]) {
-      const at = (v: THREE.Vector3): THREE.Vector3 => new THREE.Vector3(side * (0.085 + v.x), 0.035 + v.y, 0.052 - ((0.085 + v.x) / 0.16) ** 2 * 0.03);
-      const loop = outline.map(at);
-      parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(loop, true), 40, 0.0036, 5, true));
-      const lens = new THREE.ShapeGeometry(new THREE.Shape(loop.map((v) => new THREE.Vector2(v.x, v.y))));
-      bend(lens, (v) => {
-        v.z = 0.05 - (Math.abs(v.x) / 0.16) ** 2 * 0.03;
-      });
-      node.add(kit.mesh(kit.geo(lens), glass));
-      parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(side * 0.155, 0.06, 0.03), new THREE.Vector3(side * 0.18, 0.06, -0.05), new THREE.Vector3(side * 0.178, 0.045, -0.17), new THREE.Vector3(side * 0.172, 0, -0.21)]), 14, 0.0038, 5));
-    }
-    for (const y of [0.044, 0.066]) parts.push(new THREE.CylinderGeometry(0.003, 0.003, 0.06, 5).rotateZ(Math.PI / 2).translate(0, y, 0.054));
-    node.add(kit.mesh(join(kit, parts), gold));
-    return { node, handNodes: [] };
   },
 
   // A short board under a strap, nose up, with three fins and a stripe down its deck.
@@ -1043,53 +677,6 @@ const RECIPES: Record<string, Recipe> = {
     const strap = kit.mesh(kit.geo(new THREE.TorusGeometry(0.115, 0.007, 5, 26).scale(1, 0.32, 3)), kit.mat(0x22262b, { flatShading: false, roughness: 0.9 }), 0, 0.03, -0.09);
     strap.rotation.set(Math.PI / 2, 0, 0.32);
     node.add(strap);
-    return { node, handNodes: [] };
-  },
-
-  // Three corners turned up, gold braid along the edge, and a cockade.
-  tricorn: (kit, c) => {
-    const node = new THREE.Group();
-    const felt = kit.mat(c.main, { flatShading: false, roughness: 0.95, side: THREE.DoubleSide });
-    const lift = (a: number): number => (0.5 + 0.5 * Math.cos(a * 3 + Math.PI)) ** 0.8;
-    const edge = (a: number, t: number): THREE.Vector3 => {
-      const up = lift(a);
-      const reach = 0.145 + t * (0.17 - up * 0.125);
-      return new THREE.Vector3(Math.sin(a) * reach, 0.004 + t * (0.02 + up * 0.12) * (0.6 + 0.4 * t), Math.cos(a) * reach);
-    };
-    const [U, V] = [72, 8];
-    const position: number[] = [];
-    const index: number[] = [];
-    for (let i = 0; i <= U; i++) {
-      for (let k = 0; k <= V; k++) {
-        position.push(...edge((i / U) * Math.PI * 2, k / V).toArray());
-        if (i < U && k < V) {
-          const at = i * (V + 1) + k;
-          index.push(at, at + 1, at + V + 2, at, at + V + 2, at + V + 1);
-        }
-      }
-    }
-    const brim = kit.geo(new THREE.BufferGeometry());
-    brim.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    brim.setIndex(index);
-    brim.computeVertexNormals();
-    const crown = kit.geo(new THREE.LatheGeometry([[0.146, 0], [0.14, 0.06], [0.122, 0.1], [0.08, 0.122], [0.0001, 0.128]].map(([x, y]) => new THREE.Vector2(x, y)), 30));
-    node.add(kit.mesh(brim, felt), kit.mesh(crown, felt));
-    const braid = kit.mat(c.accent, { flatShading: false, roughness: 0.4, metalness: 0.7 });
-    const trim: THREE.BufferGeometry[] = [new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 72 }, (_, i) => edge((i / 72) * Math.PI * 2, 1)), true), 144, 0.0052, 5, true)];
-    const rosette = edge(Math.PI / 3, 0.75);
-    for (const [r, z] of [[0.024, 0.006], [0.014, 0.012]] as const) trim.push(new THREE.TorusGeometry(r, 0.005, 5, 14).rotateY(Math.PI / 3).translate(rosette.x + Math.sin(Math.PI / 3) * z, rosette.y, rosette.z + Math.cos(Math.PI / 3) * z));
-    node.add(kit.mesh(join(kit, trim), braid));
-    return { node, handNodes: [] };
-  },
-
-  eyepatch: (kit, c) => {
-    const node = new THREE.Group();
-    const { map, normalMap } = leatherTextures();
-    const patch = kit.geo(new THREE.SphereGeometry(0.056, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1.12, 0.45));
-    node.add(kit.mesh(patch, kit.mat(shade(c.main, 0.05), { flatShading: false, roughness: 0.5, map, normalMap }), 0.082, 0.028, 0.028));
-    const strap = kit.mat(c.accent, { flatShading: false, roughness: 0.7 });
-    const way = new THREE.CatmullRomCurve3([[0.082, 0.075, 0.045], [0.0, 0.105, 0.045], [-0.11, 0.12, -0.02], [-0.168, 0.1, -0.14], [-0.11, 0.05, -0.28], [0, 0.015, -0.32], [0.12, 0, -0.27], [0.182, 0.005, -0.14], [0.155, 0.02, -0.01], [0.12, 0.03, 0.035]].map(([x, y, z]) => new THREE.Vector3(x, y, z)));
-    node.add(kit.mesh(kit.geo(new THREE.TubeGeometry(way, 60, 0.0062, 5)), strap));
     return { node, handNodes: [] };
   },
 
@@ -1145,26 +732,6 @@ const RECIPES: Record<string, Recipe> = {
     };
   },
 
-  // A clear bowl on a metal collar, with a gold visor pushed up, open at the front of the muzzle.
-  dome: (kit, c) => {
-    const node = new THREE.Group();
-    const shell = kit.mat(c.main, { flatShading: false, roughness: 0.32, side: THREE.DoubleSide });
-    const [R, y] = [0.275, -0.115];
-    // The back and crown are hard shell; the face is glass.
-    node.add(kit.mesh(kit.geo(new THREE.SphereGeometry(R, 36, 20, Math.PI * 1.02, Math.PI * 0.96, 0, Math.PI * 0.76)), shell, 0, y, 0.03));
-    const glass = kit.mat(0xbfe3f5, { flatShading: false, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.2, depthWrite: false });
-    node.add(kit.mesh(kit.geo(new THREE.SphereGeometry(R * 1.0, 32, 18, 0, Math.PI, Math.PI * 0.12, Math.PI * 0.4)), glass, 0, y, 0.03));
-    const visor = kit.mat(c.accent, { flatShading: false, roughness: 0.08, metalness: 1, side: THREE.DoubleSide });
-    node.add(kit.mesh(kit.geo(new THREE.SphereGeometry(R * 1.035, 32, 8, Math.PI * 0.08, Math.PI * 0.84, Math.PI * 0.1, Math.PI * 0.17)), visor, 0, y, 0.03));
-    const steel = kit.mat(0xb8bec4, { flatShading: false, roughness: 0.3, metalness: 0.9 });
-    const parts: THREE.BufferGeometry[] = [
-      new THREE.TorusGeometry(R * 1.005, 0.011, 7, 44).translate(0, 0, 0),
-    ];
-    for (const side of [-1, 1]) parts.push(new THREE.CylinderGeometry(0.045, 0.05, 0.03, 20).rotateZ(Math.PI / 2).translate(side * (R + 0.01), 0, 0), new THREE.CylinderGeometry(0.004, 0.004, 0.16, 6).translate(side * (R + 0.018), 0.09, -0.02));
-    node.add(kit.mesh(join(kit, parts), steel, 0, y, 0.03));
-    return { node, handNodes: [] };
-  },
-
   lifesupport: (kit, c) => {
     const node = new THREE.Group();
     const white = kit.mat(c.main, { flatShading: false, roughness: 0.45 });
@@ -1203,33 +770,6 @@ const RECIPES: Record<string, Recipe> = {
       node: new THREE.Group(),
       handNodes: Array.from({ length: hands }, (_, i) => new THREE.Group().add(kit.mesh(kit.geo(gloveGeometry(i === 0, 0.8)), quilt), kit.mesh(cuff, grip), kit.mesh(ribs, lock))),
     };
-  },
-
-  clubcap: (kit, c) => {
-    const node = new THREE.Group();
-    const cloth = kit.mat(c.main, { flatShading: false, roughness: 0.85, side: THREE.DoubleSide });
-    const crown = kit.geo(new THREE.SphereGeometry(0.17, 36, 14, 0, Math.PI * 2, 0, Math.PI / 2));
-    bend(crown, (v) => {
-      // Six panels, puffed between their seams.
-      const a = Math.atan2(v.x, v.z);
-      const puff = 1 + 0.018 * Math.abs(Math.sin(a * 3)) * Math.min(1, Math.hypot(v.x, v.z) / 0.1);
-      v.x *= puff;
-      v.z *= puff * 1.06;
-      v.y *= 0.88;
-    });
-    node.add(kit.mesh(crown, cloth, 0, -0.012, 0));
-    const peak = kit.geo(new THREE.CylinderGeometry(0.15, 0.15, 0.008, 30, 1, false, -Math.PI / 2, Math.PI).toNonIndexed());
-    bend(peak, (v) => {
-      v.z = v.z * 0.95 + 0.105;
-      v.y -= ((v.x / 0.15) ** 2) * 0.03 + Math.max(0, v.z - 0.15) * 0.12;
-    });
-    node.add(kit.mesh(peak, cloth, 0, 0.004, 0.03));
-    const gold = kit.mat(c.accent, { flatShading: false, roughness: 0.35, metalness: 0.75 });
-    const badge = new THREE.ExtrudeGeometry(star(0.034, 0.015), { depth: 0.004, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 1 });
-    badge.rotateX(-0.38).translate(0, 0.068, 0.164);
-    const ring = new THREE.TorusGeometry(0.046, 0.0032, 5, 30).rotateX(-0.38).translate(0, 0.068, 0.164);
-    node.add(kit.mesh(join(kit, [badge, ring, new THREE.SphereGeometry(0.011, 10, 6).translate(0, 0.138, 0), new THREE.TorusGeometry(0.171, 0.0042, 5, 40).rotateX(Math.PI / 2).scale(1, 1, 1.06).translate(0, -0.01, 0)]), gold));
-    return { node, handNodes: [] };
   },
 
   // Fireflies: each wanders its own way and lights when it likes.
@@ -1480,22 +1020,6 @@ const RECIPES: Record<string, Recipe> = {
     };
   },
 
-  // One curved bar across both eyes, lit from inside.
-  visor: (kit, c) => {
-    const node = new THREE.Group();
-    const bar = kit.geo(new THREE.CylinderGeometry(0.19, 0.185, 0.07, 40, 1, true, -1.05, 2.1));
-    const glass = kit.mat(0x0c1016, { flatShading: false, roughness: 0.05, metalness: 0.6, side: THREE.DoubleSide, emissive: c.main, emissiveIntensity: 0.18 });
-    node.add(kit.mesh(bar, glass, 0, 0.035, -0.115));
-    const tube = (y: number, r: number): THREE.BufferGeometry => new THREE.TorusGeometry(r, 0.0052, 6, 40, 2.1).rotateZ(Math.PI / 2 - 1.05).rotateX(Math.PI / 2).translate(0, y, -0.115);
-    const top = kit.mat(c.main, { flatShading: false, emissive: c.main, emissiveIntensity: 1.6 });
-    const low = kit.mat(c.accent, { flatShading: false, emissive: c.accent, emissiveIntensity: 1.6 });
-    node.add(kit.mesh(kit.geo(tube(0.071, 0.191)), top), kit.mesh(kit.geo(tube(-0.001, 0.186)), low));
-    const strap = kit.mesh(kit.geo(new THREE.CylinderGeometry(0.182, 0.182, 0.028, 30, 1, true, 1.05, Math.PI * 2 - 2.1)), kit.mat(0x15181d, { flatShading: false, side: THREE.DoubleSide }), 0, 0.035, -0.115);
-    strap.scale.z = 1.12;
-    node.add(strap);
-    return { node, handNodes: [], animate: ({ time }) => void (low.emissiveIntensity = 1.3 + Math.sin(time * 2.4) * 0.5) };
-  },
-
   scuba: (kit, c) => {
     const node = new THREE.Group();
     const profile = [[0.0001, -0.24], [0.05, -0.235], [0.074, -0.205], [0.076, 0.13], [0.06, 0.175], [0.024, 0.2], [0.022, 0.215]].map(([x, y]) => new THREE.Vector2(x, y));
@@ -1544,72 +1068,7 @@ const RECIPES: Record<string, Recipe> = {
 
   // --- Season 1: earned cosmetics, each its own object (cosmetics.test.ts holds that) ---
 
-  // A beanie with a two-blade propeller that idles on the ground and spins up in the air.
   // ---- Passes: Knight, Opal Miner, In Bloom, Rock Star, Fright Night, Snow Day ----
-  helm: (kit, c) => {
-    const node = new THREE.Group();
-    const steel = kit.mat(c.main, { flatShading: false, roughness: 0.3, metalness: 0.95, side: THREE.DoubleSide });
-    // A skull drawn up to a ridge, down over the cheeks and the back of the neck, and open for the face.
-    const [U, V] = [48, 12];
-    const position: number[] = [];
-    const index: number[] = [];
-    for (let i = 0; i <= U; i++) {
-      const a = (i / U) * Math.PI * 2;
-      const face = Math.max(0, Math.cos(a)) ** 1.5;
-      for (let k = 0; k <= V; k++) {
-        const t = k / V;
-        const down = 0.158 - t * (0.18 + 0.11 * (1 - face));
-        const r = 0.17 * Math.sqrt(Math.max(0, 1 - Math.max(0, down / 0.158) ** 2)) * (1 - 0.05 * Math.max(0, t - 0.65));
-        position.push(Math.sin(a) * r, down + 0.028 * Math.exp(-((Math.sin(a) * r * 26) ** 2)) * (1 - t * 0.6), Math.cos(a) * r);
-        if (i < U && k < V) {
-          const at = i * (V + 1) + k;
-          index.push(at, at + 1, at + V + 2, at, at + V + 2, at + V + 1);
-        }
-      }
-    }
-    const skull = kit.geo(new THREE.BufferGeometry());
-    skull.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    skull.setIndex(index);
-    skull.computeVertexNormals();
-    node.add(kit.mesh(skull, steel));
-    // The visor, thrown up: a pointed snout with a slit and breaths, on two brass pivots.
-    const visor = new THREE.Group();
-    visor.position.set(0, -0.012, -0.004);
-    visor.rotation.x = -0.62;
-    const plate = kit.geo(new THREE.CylinderGeometry(0.182, 0.178, 0.12, 36, 6, true, -1.35, 2.7));
-    const snout = (v: THREE.Vector3): void => {
-      v.z += Math.max(0, v.z / 0.18) ** 5 * 0.05 * (1 - Math.abs(v.y) / 0.11);
-    };
-    bend(plate, snout);
-    visor.add(kit.mesh(plate, steel));
-    const dark = kit.mat(0x08090b, { roughness: 1 });
-    const cuts: THREE.BufferGeometry[] = [];
-    for (const side of [-1, 1]) {
-      cuts.push(new THREE.CylinderGeometry(0.1825, 0.1825, 0.009, 16, 1, true, side > 0 ? 0.08 : -0.6, 0.52).translate(0, 0.022, 0));
-      for (const [x, y] of [[0.05, -0.012], [0.07, -0.012], [0.05, -0.03], [0.07, -0.03]] as const) cuts.push(new THREE.SphereGeometry(0.0048, 6, 4).translate(side * x, y, Math.sqrt(0.181 ** 2 - x * x)));
-    }
-    for (const cut of cuts) bend(cut, snout);
-    visor.add(kit.mesh(join(kit, cuts), dark));
-    node.add(visor);
-    const brass: THREE.BufferGeometry[] = [];
-    for (const side of [-1, 1]) brass.push(new THREE.CylinderGeometry(0.02, 0.024, 0.014, 14).rotateZ(Math.PI / 2).translate(side * 0.182, -0.012, 0));
-    for (let i = 0; i < 14; i++) {
-      const a = 1.1 + (i / 13) * (Math.PI * 2 - 2.2);
-      brass.push(new THREE.SphereGeometry(0.005, 6, 4).translate(Math.sin(a) * 0.17, -0.1, Math.cos(a) * 0.17));
-    }
-    node.add(kit.mesh(join(kit, brass), kit.mat(0xc79b4b, { flatShading: false, roughness: 0.35, metalness: 0.9 })));
-    // The plume, over the crown and down behind.
-    const feathers: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 22; i++) {
-      const t = i / 21;
-      const barb = new THREE.SphereGeometry(0.03, 8, 6).scale(0.4 + 0.25 * Math.sin(t * 3.1), 1.15, 0.8);
-      const a = -0.15 - t * 2.1;
-      feathers.push(barb.rotateX(a - 0.5).translate(0.008 * Math.sin(i * 2.4), 0.02 + Math.cos(a) * 0.2, Math.sin(a) * (0.2 + t * 0.03)));
-    }
-    const plume = kit.mesh(join(kit, feathers), kit.mat(c.accent, { flatShading: false, roughness: 0.95 }));
-    node.add(plume);
-    return { node, handNodes: [], animate: ({ time, speed }) => (plume.rotation.x = Math.sin(time * 7) * Math.min(0.05, 0.006 + speed * 0.006)) };
-  },
   shield: (kit, c) => {
     const node = new THREE.Group();
     // A heater, bowed round the back: half red, half dark, a gold rim and a gold star.
@@ -1661,31 +1120,7 @@ const RECIPES: Record<string, Recipe> = {
     node.add(board);
     return { node, handNodes: [] };
   },
-  hardhat: (kit, c) => {
-    const node = new THREE.Group();
-    const plastic = kit.mat(c.main, { flatShading: false, roughness: 0.38, side: THREE.DoubleSide });
-    const shell = new THREE.LatheGeometry([[0.0001, 0.128], [0.06, 0.122], [0.11, 0.1], [0.148, 0.055], [0.162, 0.004], [0.166, -0.006]].map(([x, y]) => new THREE.Vector2(x, y)), 36);
-    bend(shell, (v) => (v.y += 0.011 * Math.exp(-((v.x / 0.016) ** 2)) * (v.y > 0.02 ? 1 : 0) + 0.006 * Math.exp(-(((Math.abs(v.x) - 0.055) / 0.01) ** 2)) * (v.y > 0.05 ? 1 : 0)));
-    const brim = new THREE.RingGeometry(0.16, 0.2, 40, 2).rotateX(-Math.PI / 2);
-    bend(brim, (v) => {
-      const out = (Math.hypot(v.x, v.z) - 0.16) / 0.04;
-      v.z += out * 0.035 * Math.max(0, v.z / 0.2);
-      v.y = -0.006 - out * 0.012;
-    });
-    const edge = new THREE.TorusGeometry(0.2, 0.004, 5, 44).rotateX(Math.PI / 2);
-    bend(edge, (v) => {
-      v.z += 0.035 * Math.max(0, v.z / 0.2);
-      v.y -= 0.018;
-    });
-    node.add(kit.mesh(join(kit, [shell, brim, edge]), plastic));
-    // Dust and a strap, a lamp in a rubber ring, and its light on the brim.
-    const black = kit.mat(0x16181b, { flatShading: false, roughness: 0.8 });
-    node.add(kit.mesh(join(kit, [new THREE.TorusGeometry(0.1605, 0.0065, 5, 40).scale(1, 1, 2.2).rotateX(Math.PI / 2 - 0.06).translate(0, 0.024, 0), new THREE.CylinderGeometry(0.041, 0.034, 0.04, 22).rotateX(Math.PI / 2 - 0.12).translate(0, 0.052, 0.163)]), black));
-    node.add(kit.mesh(kit.geo(new THREE.TorusGeometry(0.036, 0.006, 6, 22).rotateX(-0.12).translate(0, 0.055, 0.184)), kit.mat(0xb8bdc2, { flatShading: false, roughness: 0.25, metalness: 0.95 })));
-    const lens = kit.mat(c.accent, { flatShading: false, roughness: 0.15, emissive: new THREE.Color(c.accent), emissiveIntensity: 2.2 });
-    node.add(kit.mesh(kit.geo(new THREE.SphereGeometry(0.034, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1).rotateX(Math.PI / 2 - 0.12).translate(0, 0.055, 0.183)), lens));
-    return { node, handNodes: [] };
-  },
+
   pickaxe: (kit, c) => {
     const node = new THREE.Group();
     const tool = new THREE.Group();
@@ -1728,47 +1163,6 @@ const RECIPES: Record<string, Recipe> = {
     opal.scale.set(1.1, 0.8, 0.45);
     node.add(opal);
     return { node, handNodes: [], animate: ({ time }) => (fire.emissiveIntensity = 0.16 + 0.1 * Math.sin(time * 1.8)) };
-  },
-  garland: (kit, c) => {
-    const node = new THREE.Group();
-    const green = kit.mat(c.main, { flatShading: false, roughness: 0.8, side: THREE.DoubleSide });
-    const stems: THREE.BufferGeometry[] = [0, 2.1, 4.2].map((phase) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 30 }, (_, i) => {
-      const a = (i / 30) * Math.PI * 2;
-      const r = 0.158 + 0.007 * Math.cos(a * 9 + phase);
-      return new THREE.Vector3(Math.sin(a) * r, 0.018 + 0.007 * Math.sin(a * 9 + phase), Math.cos(a) * r);
-    }), true), 90, 0.0032, 5, true));
-    const out = new THREE.Matrix4();
-    for (let i = 0; i < 34; i++) {
-      const a = i * 2.399;
-      const leaf = new THREE.PlaneGeometry(0.022, 0.05, 2, 4).translate(0, 0.025, 0);
-      bend(leaf, (v) => {
-        v.x *= Math.sin(Math.min(1, v.y / 0.05 + 0.08) * Math.PI) ** 0.7;
-        v.z += 0.012 * (v.y / 0.05) ** 2 + Math.abs(v.x) * 0.35;
-      });
-      stems.push(leaf.rotateZ(Math.sin(i * 1.7) * 1.2).rotateX(0.35 + 0.35 * Math.sin(i * 2.9)).applyMatrix4(out.makeRotationY(a).setPosition(Math.sin(a) * 0.165, 0.016, Math.cos(a) * 0.165)));
-    }
-    node.add(kit.mesh(join(kit, stems), green));
-    // Flowers of three sizes, every petal cupped, the biggest over the brow.
-    const petals: THREE.BufferGeometry[] = [];
-    const hearts: THREE.BufferGeometry[] = [];
-    const kinds = [new THREE.Color(c.accent), new THREE.Color(0xfff6ea), new THREE.Color(0xf2c14e), new THREE.Color(0xb487d9)];
-    for (let i = 0; i < 15; i++) {
-      const a = (i / 15) * Math.PI * 2;
-      const size = 0.024 + 0.014 * Math.max(0, Math.cos(a)) + 0.005 * ((i * 0.618) % 1);
-      const hue = kinds[(i * 7) % 4]!;
-      const place = out.makeRotationY(a).multiply(new THREE.Matrix4().makeRotationX(-0.35)).setPosition(Math.sin(a) * 0.172, 0.022 + 0.008 * Math.sin(i * 2.3), Math.cos(a) * 0.172).clone();
-      for (const [count, scale, tilt] of [[6, 1, 0.25], [5, 0.66, 0.75]] as const) {
-        for (let k = 0; k < count; k++) {
-          const petal = new THREE.SphereGeometry(1, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(size * 0.42 * scale, size * 0.16, size * 0.62 * scale).rotateX(Math.PI / 2).translate(0, size * 0.6 * scale, 0).rotateX(tilt).rotateZ(((k + scale) / count) * Math.PI * 2);
-          const shades = hue.clone().multiplyScalar(0.8 + 0.2 * scale);
-          petal.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: petal.getAttribute('position').count }, () => shades.toArray()).flat(), 3));
-          petals.push(petal.applyMatrix4(place));
-        }
-      }
-      hearts.push(new THREE.SphereGeometry(size * 0.24, 8, 6).translate(0, 0, size * 0.22).applyMatrix4(place));
-    }
-    node.add(kit.mesh(join(kit, petals), kit.mat(0xffffff, { flatShading: false, roughness: 0.75, vertexColors: true, side: THREE.DoubleSide })), kit.mesh(join(kit, hearts), kit.mat(0xe0a21c, { flatShading: false, roughness: 0.9 })));
-    return { node, handNodes: [] };
   },
   butterflies: (kit, c) => flock(kit, [c.main, c.accent, 0xf2f2f2, 0xb45be0], 9, wing(kit, [[0, 0.004], [0.02, 0.05], [0.062, 0.062], [0.07, 0.03], [0.045, 0.002], [0.056, -0.022], [0.038, -0.05], [0.012, -0.03], [0, -0.008]], 0.62), { flap: 11, reach: 0.55, high: 0.35, size: 1, drift: 0.5 }),
   bats: (kit, c) => flock(kit, [c.main, c.accent], 8, wing(kit, [[0, 0.012], [0.03, 0.03], [0.05, 0.045], [0.09, 0.034], [0.128, 0.002], [0.1, -0.004], [0.088, -0.026], [0.066, -0.01], [0.05, -0.034], [0.03, -0.014], [0, -0.022]], 1), { flap: 15, reach: 0.62, high: 0.62, size: 1.15, drift: 1.1 }),
@@ -1857,134 +1251,6 @@ const RECIPES: Record<string, Recipe> = {
       },
     };
   },
-  pumpkin: (kit, c) => {
-    const node = new THREE.Group();
-    const [R, UP] = [0.17, 0.085];
-    const rib = (a: number): number => 1 - 0.09 * Math.abs(Math.cos(a * 5)) ** 5;
-    const flesh = new THREE.SphereGeometry(R, 60, 22, 0, Math.PI * 2, 0, Math.PI * 0.72);
-    bend(flesh, (v) => {
-      const a = Math.atan2(v.x, v.z);
-      const top = Math.max(0, v.y / R);
-      v.multiplyScalar(rib(a));
-      v.y = v.y * 0.82 - 0.05 * top ** 6 + UP;
-    });
-    node.add(kit.mesh(kit.geo(flesh), kit.mat(c.main, { flatShading: false, roughness: 0.5, side: THREE.DoubleSide })));
-    // The face: cut through to the candle.
-    const lit = kit.mat(0x2a1000, { flatShading: false, emissive: new THREE.Color(c.accent), emissiveIntensity: 2 });
-    const cuts = [
-      [[-0.09, 0.03], [-0.03, 0.03], [-0.052, 0.075]],
-      [[0.03, 0.03], [0.09, 0.03], [0.052, 0.075]],
-      [[-0.014, 0.008], [0.014, 0.008], [0, 0.03]],
-      [[-0.1, 0.002], [-0.066, -0.02], [-0.05, -0.008], [-0.036, -0.03], [0.036, -0.03], [0.05, -0.008], [0.066, -0.02], [0.1, 0.002], [0.058, -0.052], [0.022, -0.06], [0.014, -0.046], [-0.014, -0.046], [-0.022, -0.06], [-0.058, -0.052]],
-    ].map((points) => {
-      // Small triangles, so that it lies on the round of the pumpkin and is not a chord through it.
-      const g = new TessellateModifier(0.012, 5).modify(new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y! * 1.15)))));
-      bend(g, (v) => {
-        const a = Math.asin(Math.max(-1, Math.min(1, v.x / R)));
-        const up = v.y / (0.82 * rib(a));
-        const r = Math.sqrt(Math.max(0, R * R - up * up)) * rib(a) + 0.004;
-        v.set(Math.sin(a) * r, v.y + UP, Math.cos(a) * r);
-      });
-      return g;
-    });
-    node.add(kit.mesh(join(kit, cuts), lit));
-    const stalk = new THREE.CylinderGeometry(0.013, 0.028, 0.075, 7, 5);
-    bend(stalk, (v) => {
-      v.x += 0.35 * (v.y + 0.037) ** 2 * 10;
-      v.y += UP + 0.12;
-    });
-    node.add(kit.mesh(kit.geo(stalk), kit.mat(0x56652c, { roughness: 0.95 })));
-    return { node, handNodes: [], animate: ({ time }) => (lit.emissiveIntensity = 1.7 + 0.35 * Math.sin(time * 9) + 0.25 * Math.sin(time * 23.7)) };
-  },
-  beanie: (kit, c) => {
-    const node = new THREE.Group();
-    // Knitted: ribs up and down, and rows across them, with two bands of the other wool.
-    const [U, V] = [120, 26];
-    const position: number[] = [];
-    const colour: number[] = [];
-    const index: number[] = [];
-    const [wool, pale] = [new THREE.Color(c.main), new THREE.Color(c.accent)];
-    for (let i = 0; i <= U; i++) {
-      const a = (i / U) * Math.PI * 2;
-      for (let k = 0; k <= V; k++) {
-        const t = k / V;
-        const cuff = t < 0.24;
-        const up = cuff ? t * 0.21 - 0.02 : (t - 0.24) / 0.76;
-        const y = cuff ? up : 0.022 + 0.165 * Math.sin(up * Math.PI * 0.5);
-        const r = cuff ? 0.172 : 0.164 * Math.cos(up * Math.PI * 0.5) ** 0.62;
-        const knit = 1 + (cuff ? 0.022 : 0.016) * Math.cos(a * 30) + 0.008 * Math.cos(t * V * Math.PI);
-        position.push(Math.sin(a) * r * knit, y, Math.cos(a) * r * knit);
-        const band = !cuff && [10, 11, 16, 17].includes(k);
-        colour.push(...(cuff || band ? pale : wool).clone().multiplyScalar(0.84 + 0.16 * Math.cos(a * 30)).toArray());
-        if (i < U && k < V) {
-          const at = i * (V + 1) + k;
-          index.push(at, at + V + 1, at + 1, at + 1, at + V + 1, at + V + 2);
-        }
-      }
-    }
-    const cap = kit.geo(new THREE.BufferGeometry());
-    cap.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    cap.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
-    cap.setIndex(index);
-    cap.computeVertexNormals();
-    node.add(kit.mesh(cap, kit.mat(0xffffff, { flatShading: false, roughness: 1, vertexColors: true, side: THREE.DoubleSide })));
-    const strands: THREE.BufferGeometry[] = [new THREE.IcosahedronGeometry(0.036, 1)];
-    for (let i = 0; i < 130; i++) {
-      const y = 1 - ((i + 0.5) / 130) * 2;
-      const a = i * 2.39996;
-      const out = new THREE.Vector3(Math.sin(a) * Math.sqrt(1 - y * y), y, Math.cos(a) * Math.sqrt(1 - y * y));
-      strands.push(new THREE.ConeGeometry(0.0075, 0.03, 4).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), out)).translate(out.x * 0.045, out.y * 0.045, out.z * 0.045));
-    }
-    const bobble = kit.mesh(join(kit, strands), kit.mat(c.accent, { roughness: 1 }), 0, 0.21, 0);
-    node.add(bobble);
-    return { node, handNodes: [], animate: ({ time, speed }) => bobble.rotation.set(Math.sin(time * 8) * Math.min(0.3, speed * 0.04), 0, Math.cos(time * 6.3) * Math.min(0.2, speed * 0.03)) };
-  },
-  propeller: (kit, c) => {
-    const node = new THREE.Group();
-    const knit = kit.mat(c.main);
-    node.add(kit.mesh(kit.geo(new THREE.SphereGeometry(0.165, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2)), knit, 0, -0.01, 0));
-    node.add(kit.mesh(kit.geo(new THREE.TorusGeometry(0.163, 0.022, 5, 18)), kit.mat(shade(c.main, -0.2)), 0, -0.005, 0));
-    node.children[1]?.rotation.set(Math.PI / 2, 0, 0);
-    const brass = kit.mat(c.accent, { roughness: 0.35, metalness: 0.5 });
-    node.add(kit.mesh(kit.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.08, 6)), brass, 0, 0.19, 0));
-    const rotor = new THREE.Group();
-    rotor.position.set(0, 0.235, 0);
-    const blade = kit.geo(new THREE.BoxGeometry(0.2, 0.006, 0.045));
-    for (const side of [-1, 1]) {
-      const b = kit.mesh(blade, brass, side * 0.1, 0, 0);
-      b.rotation.x = side * 0.25;
-      rotor.add(b);
-    }
-    rotor.add(kit.mesh(kit.geo(new THREE.SphereGeometry(0.02, 6, 4)), brass));
-    node.add(rotor);
-    return {
-      node,
-      handNodes: [],
-      animate: ({ dt, speed, grounded }) => {
-        rotor.rotation.y += dt * (grounded ? 2 + speed * 1.5 : 22);
-      },
-    };
-  },
-
-  // Round swim goggles with a strap round the back of the head.
-  goggles: (kit, c) => {
-    const node = new THREE.Group();
-    const rubber = kit.mat(c.accent, { roughness: 0.8 });
-    const glass = kit.mat(c.main, { roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.8 });
-    const cup = kit.geo(new THREE.CylinderGeometry(0.058, 0.064, 0.045, 14, 1, true));
-    const lens = kit.geo(new THREE.CircleGeometry(0.056, 14));
-    const shell = kit.mat(c.accent, { roughness: 0.8, side: THREE.DoubleSide });
-    for (const side of [-1, 1]) {
-      const housing = kit.mesh(cup, shell, side * 0.075, 0.045, 0.035);
-      housing.rotation.x = Math.PI / 2;
-      node.add(housing, kit.mesh(lens, glass, side * 0.075, 0.045, 0.058));
-    }
-    const strap = kit.mesh(kit.geo(new THREE.TorusGeometry(0.2, 0.012, 4, 22, Math.PI)), rubber, 0, 0.045, -0.12);
-    strap.rotation.x = Math.PI / 2;
-    strap.rotation.z = Math.PI;
-    node.add(strap);
-    return { node, handNodes: [] };
-  },
 
   // A wooden boomerang slung across the back, painted with two bands.
   boomerang: (kit, c) => {
@@ -2009,31 +1275,6 @@ const RECIPES: Record<string, Recipe> = {
     return { node, handNodes: [] };
   },
 
-  // A dive mask over the eyes, with the snorkel tube rising beside the head.
-  snorkel: (kit, c) => {
-    const node = new THREE.Group();
-    const skirt = kit.mat(c.main, { roughness: 0.6 });
-    const frame = kit.mesh(kit.geo(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 18)), skirt, 0, 0.04, 0.03);
-    frame.rotation.x = Math.PI / 2;
-    frame.scale.set(1, 1, 0.62);
-    node.add(frame);
-    const visor = kit.mesh(
-      kit.geo(new THREE.CircleGeometry(0.115, 18)),
-      kit.mat(0x9bd9f5, { roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.7 }),
-      0,
-      0.04,
-      0.057,
-    );
-    visor.scale.set(1, 0.62, 1);
-    node.add(visor);
-    const tube = kit.mat(c.accent, { roughness: 0.4 });
-    node.add(kit.mesh(kit.geo(new THREE.CylinderGeometry(0.018, 0.018, 0.34, 8)), tube, 0.16, 0.14, -0.02));
-    const bend = kit.mesh(kit.geo(new THREE.TorusGeometry(0.05, 0.018, 6, 10, Math.PI / 2)), tube, 0.11, -0.03, -0.02);
-    bend.rotation.z = Math.PI;
-    node.add(bend, kit.mesh(kit.geo(new THREE.BoxGeometry(0.05, 0.03, 0.04)), tube, 0.05, -0.08, 0.02));
-    return { node, handNodes: [] };
-  },
-
   // A ribbon tied in a bow round the tail, loops either side so it reads from any angle.
   bow: (kit, c) => {
     const node = new THREE.Group();
@@ -2053,37 +1294,6 @@ const RECIPES: Record<string, Recipe> = {
     return { node, handNodes: [] };
   },
 
-  // A crown of hibiscus flowers: petals round a gold heart, set in a ring on the head.
-  flowers: (kit, c) => {
-    const node = new THREE.Group();
-    const petal = kit.geo(new THREE.SphereGeometry(0.5, 7, 4));
-    const petals = [kit.mat(c.main, { roughness: 0.5 }), kit.mat(shade(c.main, 0.15), { roughness: 0.5 })];
-    const heart = kit.geo(new THREE.SphereGeometry(0.018, 6, 4));
-    const pollen = kit.mat(c.accent, { emissive: c.accent, emissiveIntensity: 0.25 });
-    const leaf = kit.geo(new THREE.ShapeGeometry(leafShape(0.08, 0.03)));
-    const green = kit.mat(0x16a34a, { side: THREE.DoubleSide });
-    const count = 6;
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2;
-      const flower = new THREE.Group();
-      flower.position.set(Math.sin(a) * 0.15, 0.03, Math.cos(a) * 0.15);
-      flower.rotation.set(-0.5, a, 0);
-      for (let k = 0; k < 5; k++) {
-        const p = kit.mesh(petal, petals[k % 2] as THREE.Material);
-        const pa = (k / 5) * Math.PI * 2;
-        // Sized for play distance, not for the probe camera: at 5 cm a petal was a speck from six metres.
-        p.position.set(Math.sin(pa) * 0.038, Math.cos(pa) * 0.038, 0);
-        p.scale.set(0.064, 0.064, 0.014);
-        flower.add(p);
-      }
-      flower.add(kit.mesh(heart, pollen, 0, 0, 0.01));
-      const l = kit.mesh(leaf, green, 0, -0.03, -0.005);
-      l.rotation.z = Math.PI + (i % 2 ? 0.5 : -0.5);
-      flower.add(l);
-      node.add(flower);
-    }
-    return { node, handNodes: [] };
-  },
 };
 
 /** The recipe a slot falls back to for a shape this client has never heard of (a CDN item). */
@@ -2098,25 +1308,42 @@ const SLOT_FALLBACK: Record<string, string> = {
   trail: 'dust',
 };
 
+/** Things cut to the head they are worn on (`wearHats.ts`, `wearFaces.ts`). */
+const FITTED: Record<string, Fitted> = { ...HATS, ...FACES };
+const has = (shapes: object, shape: string): boolean => Object.prototype.hasOwnProperty.call(shapes, shape);
+
 /** Whether `shape` has a recipe of its own, rather than borrowing its slot's fallback. */
 export function hasRecipe(shape: string): boolean {
-  return Object.prototype.hasOwnProperty.call(RECIPES, shape);
+  return has(RECIPES, shape) || has(FITTED, shape);
+}
+
+/** Which of the body's sockets each slot hangs on. */
+export function socketForSlot(slot: string): string {
+  if (slot === 'hat') return 'head';
+  if (slot === 'mask' || slot === 'glasses') return 'face';
+  return slot === 'tail' ? 'tail' : 'back';
 }
 
 /**
- * Build one cosmetic for an avatar with `hands` hands. `null` for slots with nothing to draw
- * (emotes) and for a slot this client does not know.
+ * Build one cosmetic for an avatar with `hands` hands and the body `form`. `null` for slots with
+ * nothing to draw (emotes) and for a slot this client does not know.
  */
-export function buildCosmetic(def: CosmeticDef, hands = 2): CosmeticBuild | null {
-  const recipe = hasRecipe(def.visual.shape)
-    ? RECIPES[def.visual.shape]
-    : SLOT_FALLBACK[def.slot] !== undefined
-      ? RECIPES[SLOT_FALLBACK[def.slot] as string]
-      : undefined;
-  if (!recipe) return null;
+export function buildCosmetic(def: CosmeticDef, hands = 2, form: BodyForm = plainForm()): CosmeticBuild | null {
+  const shape = hasRecipe(def.visual.shape) ? def.visual.shape : SLOT_FALLBACK[def.slot];
+  if (shape === undefined) return null;
   const kit = new Kit();
   const colors: Colors = { main: def.visual.color, accent: def.visual.accent ?? shade(def.visual.color, -0.25) };
-  const built = recipe(kit, colors, hands);
+  const owned = { geometries: kit.geometries, materials: kit.materials };
+  if (has(FITTED, shape)) {
+    const { parts, ...rest } = FITTED[shape]!(kit, colors, form);
+    // Made in the body's own metres, and hung on a socket somewhere on it.
+    const body = new THREE.Group();
+    const socket = form.sockets.get(socketForSlot(def.slot));
+    if (socket) body.applyMatrix4(socket.clone().invert());
+    body.add(...parts);
+    return { node: new THREE.Group().add(body), handNodes: [], ...rest, ...owned };
+  }
+  const built = RECIPES[shape]!(kit, colors, hands);
   const scale = def.visual.scale;
   if (scale !== undefined && Number.isFinite(scale) && scale > 0) {
     // The catalog's own size multiplier, clamped: a cosmetic is cosmetic, and a hat the size of
@@ -2125,7 +1352,7 @@ export function buildCosmetic(def: CosmeticDef, hands = 2): CosmeticBuild | null
     built.node.scale.multiplyScalar(s);
     for (const h of built.handNodes) h.scale.multiplyScalar(s);
   }
-  return { ...built, geometries: kit.geometries, materials: kit.materials };
+  return { ...built, ...owned };
 }
 
 /** Detach a build from wherever it hangs and free everything it made. */
