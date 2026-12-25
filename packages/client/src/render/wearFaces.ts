@@ -353,7 +353,7 @@ const pane = (kit: Kit, lenses: THREE.BufferGeometry[], material: THREE.Material
 
 /** Round frames of black acetate with brass at the hinges. */
 const round: Fitted = (kit, c, form) => {
-  const made = specs(form, oval(28, 0.0295), { rim: 0.0026, arm: 0.0019, drop: 0.001 });
+  const made = specs(form, oval(28, 0.0295), { rim: 0.0028, arm: 0.0028, drop: 0.001 });
   const hinges = made.arms.map((g) => {
     const p = new THREE.Vector3().fromBufferAttribute(g.getAttribute('position'), 0);
     return dye(new THREE.SphereGeometry(0.0026, 8, 5).translate(p.x, p.y, p.z), tone(0xc9a058));
@@ -374,7 +374,7 @@ const star: Fitted = (kit, c, form) => {
     const x = Math.cos(a) * r;
     return [x < 0 ? x * 0.82 : x, Math.sin(a) * r];
   });
-  const made = specs(form, outline, { rim: 0.0036, arm: 0.0023, bow: 0.004, broad: 0.2, turn: 0.6, gap: 0 });
+  const made = specs(form, outline, { rim: 0.0036, arm: 0.0034, bow: 0.004, broad: 0.2, turn: 0.6, gap: 0 });
   const plastic = kit.own(new THREE.MeshPhysicalMaterial({ color: dyed(c.main, 0.95, 0.8), roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 }));
   return { parts: [kit.sew([...made.rims, made.bridge, ...made.arms], plastic), pane(kit, made.lenses, glassOf(kit, dyed(c.main, 0.9, 0.42), 0.42))] };
 };
@@ -387,7 +387,7 @@ const aviator: Fitted = (kit, c, form) => {
     // A teardrop, straight along the brow and wider at the outside corner.
     return [x * (0.0345 - 0.003 * y) - y * 0.0035, y > 0 ? y * 0.0215 * (1 - 0.1 * y) : y * (0.034 + 0.005 * x)];
   });
-  const made = specs(form, outline, { rim: 0.0014, arm: 0.0012, drop: 0.002, turn: 0.58, gap: 0.0015 });
+  const made = specs(form, outline, { rim: 0.0019, arm: 0.0021, drop: 0.002, turn: 0.58, gap: 0.0015 });
   const at = (g: THREE.BufferGeometry, k: number): THREE.Vector3 => {
     const p = g.getAttribute('position');
     const sum = new THREE.Vector3();
@@ -406,7 +406,7 @@ const aviator: Fitted = (kit, c, form) => {
       paint.setXYZ(i, t, t, t);
     }
   }
-  return { parts: [kit.sew([...made.rims, made.bridge, ...made.arms, cord(thread(bar, 12), 0.0012, { sides: 5 })], stuffMaterial('metal', dyed(c.accent, 0.85, 1.1), { roughness: 0.25, grain: 0.2 })), pane(kit, made.lenses, glassOf(kit, dyed(c.main, 1.6, 0.9), 0.78, { vertexColors: true, roughness: 0.05 }))] };
+  return { parts: [kit.sew([...made.rims, made.bridge, ...made.arms, cord(thread(bar, 12), 0.0017, { sides: 5 })], stuffMaterial('metal', dyed(c.accent, 0.85, 1.1), { roughness: 0.25, grain: 0.2 })), pane(kit, made.lenses, glassOf(kit, dyed(c.main, 1.6, 0.9), 0.78, { vertexColors: true, roughness: 0.05 }))] };
 };
 
 /** Flying goggles: brass cups on leather pads, blue glass, a strap with a buckle round the head. */

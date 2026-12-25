@@ -493,7 +493,7 @@ const lifesupport: Fitted = (kit, c, form) => {
   const white = tone(c.main);
   const face = (x: number, y: number): number => out + DEEP + 0.012 * (1 - (x / W) ** 4) * (1 - (y / H) ** 4);
   // A quilted cover over a hard case: rounded edges, and drawn in along its seams.
-  const shell = cloth(28, 11, (u, v) => {
+  const shell = cloth(26, 11, (u, v) => {
     const a = -u * TURN;
     const [cx, sy] = [Math.cos(a), Math.sin(a)];
     const r = (Math.abs(cx) ** 6 + Math.abs(sy) ** 6) ** (-1 / 6);
