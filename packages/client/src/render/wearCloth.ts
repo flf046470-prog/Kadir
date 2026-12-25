@@ -226,7 +226,9 @@ export function thread(places: readonly THREE.Vector3[], count: number, closed =
 }
 
 /** Cord, wire or piping along a line. */
-export function cord(line: readonly THREE.Vector3[], radius: number, { closed = false, sides = 5, twist = 0, ...cut }: Cut & { closed?: boolean; sides?: number; twist?: number } = {}): THREE.BufferGeometry {
+export function cord(line: readonly THREE.Vector3[], radius: number, { closed = false, sides: asked = 5, twist = 0, ...cut }: Cut & { closed?: boolean; sides?: number; twist?: number } = {}): THREE.BufferGeometry {
+  // Three sides, lit as a round, are all that shows of a line two millimetres through.
+  const sides = radius < 0.003 ? 3 : Math.min(asked, radius < 0.006 ? 4 : 10);
   const [n, sideways, up] = [line.length, new THREE.Vector3(), new THREE.Vector3()];
   // A frame carried along the line, so that it does not flip where the line turns over.
   const ahead = line.map((_, i) => new THREE.Vector3().subVectors(line[closed ? (i + 1) % n : Math.min(n - 1, i + 1)]!, line[closed ? (i + n - 1) % n : Math.max(0, i - 1)]!).normalize());
@@ -392,7 +394,7 @@ export function cutEars(g: THREE.BufferGeometry, ears: readonly Ear[], room = 0.
     const closed = line[0]!.distanceTo(line.at(-1)!) < 0.02;
     // Every third place only, or the cloth's own grid shows in the binding.
     const some = line.filter((_, i) => i % 3 === 0 || (!closed && i === line.length - 1));
-    return { line: thread(some, closed ? 36 : 30, closed), closed };
+    return { line: thread(some, closed ? 26 : 22, closed), closed };
   });
 }
 

@@ -55,6 +55,8 @@ export class BodyForm {
   readonly sockets = new Map<string, THREE.Matrix4>();
 
   private readonly radii = new Float32Array(ROUND * (DOWN + 1));
+  /** The same without the roots of the ears: the plain round of a skull. */
+  private readonly bare = new Float32Array(ROUND * (DOWN + 1));
   private readonly cells = new Map<string, number[]>();
   private readonly trunk: number[] = [];
 
@@ -80,7 +82,9 @@ export class BodyForm {
       const ear = points.filter((p, i) => isEar[i] && p.x * side > 0 && p.y > this.crown.y - 0.03);
       if (ear.length > 8) this.ears.push(earOf(ear, side));
     }
-    this.measureSkull(isEar);
+    // The root of an ear is part of the head; what stands up from it is not.
+    this.measureSkull(isEar.map((ear, i) => ear && points[i]!.y > this.crown.y - 0.036), this.radii);
+    this.measureSkull(isEar, this.bare);
     triangles.forEach((corners, t) => {
       const worn = Math.max(...corners.map((c) => heldBy(surface, names, c, ['head', 'jaw', 'arm'])));
       if (worn < 0.55) this.trunk.push(t);
@@ -89,7 +93,7 @@ export class BodyForm {
   }
 
   /** How far out from the skull's middle the skin is, one place a direction. */
-  private measureSkull(isEar: boolean[]): void {
+  private measureSkull(isEar: boolean[], radii: Float32Array): void {
     const { points, triangles } = this.surface;
     const [a, b, c, dir] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     const ray = new THREE.Ray(this.middle);
@@ -116,35 +120,35 @@ export class BodyForm {
           ray.direction.copy(dir);
           if (!ray.intersectTriangle(points[i]!, points[j]!, points[k]!, false, hit)) continue;
           const at = v * ROUND + (((u % ROUND) + ROUND) % ROUND);
-          this.radii[at] = Math.min(FAR, Math.max(this.radii[at]!, hit.distanceTo(this.middle)));
+          radii[at] = Math.min(FAR, Math.max(radii[at]!, hit.distanceTo(this.middle)));
         }
       }
     }
     // Under the ears, carried over from the skin round them.
-    const open = [...this.radii.keys()].filter((i) => this.radii[i] === 0);
-    const mean = this.radii.reduce((s, r) => s + r, 0) / Math.max(1, this.radii.length - open.length);
-    for (const i of open) this.radii[i] = mean;
+    const open = [...radii.keys()].filter((i) => radii[i] === 0);
+    const mean = radii.reduce((s, r) => s + r, 0) / Math.max(1, radii.length - open.length);
+    for (const i of open) radii[i] = mean;
     for (let round = 0; round < 160; round++) {
-      for (const i of open) this.radii[i] = this.mean(i);
+      for (const i of open) radii[i] = this.mean(i, radii);
     }
     // A hair's breadth of smoothing: what lies on the skin bridges its smallest hollows.
-    const rough = this.radii.slice();
-    for (let i = 0; i < rough.length; i++) this.radii[i] = Math.max(rough[i]!, (rough[i]! + this.mean(i)) / 2);
+    const rough = radii.slice();
+    for (let i = 0; i < rough.length; i++) radii[i] = Math.max(rough[i]!, (rough[i]! + this.mean(i, radii)) / 2);
   }
 
-  private mean(i: number): number {
+  private mean(i: number, radii: Float32Array): number {
     const [v, u] = [Math.floor(i / ROUND), i % ROUND];
-    const at = (dv: number, du: number): number => this.radii[THREE.MathUtils.clamp(v + dv, 0, DOWN) * ROUND + ((u + du + ROUND) % ROUND)]!;
+    const at = (dv: number, du: number): number => radii[THREE.MathUtils.clamp(v + dv, 0, DOWN) * ROUND + ((u + du + ROUND) % ROUND)]!;
     return (at(1, 0) + at(-1, 0) + at(0, 1) + at(0, -1)) / 4;
   }
 
   /** From the skull's middle to the skin of the head, ears left off, along `dir`. */
-  reach(dir: THREE.Vector3): number {
+  reach(dir: THREE.Vector3, radii = this.radii): number {
     const u = ((Math.atan2(dir.x, dir.z) / (Math.PI * 2)) * ROUND + ROUND * 2) % ROUND;
     const v = (Math.acos(THREE.MathUtils.clamp(dir.y / dir.length(), -1, 1)) / Math.PI) * DOWN;
     const [u0, v0] = [Math.floor(u), Math.min(DOWN - 1, Math.floor(v))];
     const [fu, fv] = [u - u0, v - v0];
-    const at = (dv: number, du: number): number => this.radii[(v0 + dv) * ROUND + ((u0 + du) % ROUND)]!;
+    const at = (dv: number, du: number): number => radii[(v0 + dv) * ROUND + ((u0 + du) % ROUND)]!;
     return (at(0, 0) * (1 - fu) + at(0, 1) * fu) * (1 - fv) + (at(1, 0) * (1 - fu) + at(1, 1) * fu) * fv;
   }
 
@@ -158,6 +162,29 @@ export class BodyForm {
   onHead(p: THREE.Vector3, off = 0): THREE.Vector3 {
     const d = new THREE.Vector3().subVectors(p, this.middle);
     return d.setLength(this.reach(d) + off).add(this.middle);
+  }
+
+  /** Where a straight line first meets the skin, ears and all; its far end if it does not. */
+  meets(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3 {
+    const { points, triangles } = this.surface;
+    const ray = new THREE.Ray(from, to.clone().sub(from).normalize());
+    let best = from.distanceTo(to);
+    const [hit, met] = [new THREE.Vector3(), to.clone()];
+    for (const [a, b, c] of triangles) {
+      if (!ray.intersectTriangle(points[a]!, points[b]!, points[c]!, false, hit)) continue;
+      const d = hit.distanceTo(from);
+      if (d >= best) continue;
+      best = d;
+      met.copy(hit);
+    }
+    return met;
+  }
+
+  /** The same on the round of the skull, for a cap to lie on: it swells over the roots of the ears only behind them. */
+  onSkull(p: THREE.Vector3, off = 0): THREE.Vector3 {
+    const d = new THREE.Vector3().subVectors(p, this.middle);
+    const behind = THREE.MathUtils.smoothstep(this.crown.z - p.z, 0.005, 0.04);
+    return d.setLength(THREE.MathUtils.lerp(this.reach(d, this.bare), this.reach(d), behind) + off).add(this.middle);
   }
 
   /** Straight out from the upright line through the skull's middle, at a height, to `off` over the skin. */

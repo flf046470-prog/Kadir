@@ -33,31 +33,31 @@ function feltOutline(brim: number, crown: readonly Turn[]): Turn[] {
 /** Where a place on a hat's brim lies between its crown, 0, and its edge, 1. */
 const brimShare = (p: THREE.Vector3, a: number, rest: Rest, brim: number): number => clamp((Math.hypot(p.x, p.z - rest.z) - rest.radius(a)) / brim, 0, 1);
 
-/** A shell over the skull from a hat's band to its top, `off(v)` metres clear of the skin. */
-function shell(form: BodyForm, rest: Rest, off: (v: number, a: number) => number, { round = 40, down = 10, top = 0, low, ...cut }: Cut & { round?: number; down?: number; top?: number; low?: (a: number) => number } = {}): THREE.BufferGeometry {
+interface Shell {
+  /** Metres clear of the skin, from the band, 0, to the top, 1. */
+  off: (v: number, a: number) => number;
+  top?: number;
+  low?: (a: number) => number;
+}
+
+/** A place on a shell over the skull, `a` round it and `v` of the way from its band to its top. */
+function shellAt(form: BodyForm, rest: Rest, { off, top = 0, low }: Shell, a: number, v: number): THREE.Vector3 {
   const peak = form.crown.y + top;
-  return cloth(
-    round,
-    down,
-    (u, v) => {
-      const a = u * TURN;
-      const [k, h] = [Math.cos(v * Math.PI * 0.5), Math.sin(v * Math.PI * 0.5)];
-      const foot = rest.at(a);
-      if (low) foot.y = low(a);
-      const p = new THREE.Vector3(foot.x * k, lerp(foot.y, peak, h), lerp(form.middle.z + 0.005, foot.z, k));
-      form.onHead(p, off(v, a));
-      // Drawn tight between the ears, and not up them.
-      const high = peak + off(v, a) + 0.004;
-      if (p.y > high) p.y = high;
-      return p;
-    },
-    { ...cut, closed: true },
-  );
+  const [k, h] = [Math.cos(v * Math.PI * 0.5), Math.sin(v * Math.PI * 0.5)];
+  const foot = rest.at(a);
+  if (low) foot.y = low(a);
+  const p = form.onSkull(new THREE.Vector3(foot.x * k, lerp(foot.y, peak, h), lerp(form.middle.z + 0.005, foot.z, k)), off(v, a));
+  // Drawn tight between the ears, and not up them.
+  return p.setY(Math.min(p.y, peak + off(v, a) + 0.004));
+}
+
+function shell(form: BodyForm, rest: Rest, off: Shell['off'], { round = 40, down = 10, top, low, ...cut }: Cut & Omit<Shell, 'off'> & { round?: number; down?: number } = {}): THREE.BufferGeometry {
+  return cloth(round, down, (u, v) => shellAt(form, rest, { off, top, low }, u * TURN, v), { ...cut, closed: true });
 }
 
 /** The top of a shell between the ears, `off` clear of the skin as it is there. */
 const summit = (form: BodyForm, off: number, top = 0): THREE.Vector3 => {
-  const p = form.onHead(new THREE.Vector3(0, form.crown.y + top, form.middle.z + 0.005), off);
+  const p = form.onSkull(new THREE.Vector3(0, form.crown.y + top, form.middle.z + 0.005), off);
   return p.setY(Math.min(p.y, form.crown.y + top + off + 0.004));
 };
 
@@ -89,8 +89,8 @@ const leaf: Fitted = (kit, c, form) => {
       const green = greens[(i * 2 + count) % 3]!;
       const fresh = 0.85 + 0.3 * ((i * 0.618) % 1);
       const g = cloth(
+        6,
         8,
-        9,
         (u, v) => {
           // From the stalk at the top, over the band and out to a drooping tip.
           const across = u * 2 - 1;
@@ -120,15 +120,18 @@ const leaf: Fitted = (kit, c, form) => {
     }
   }
   const creeper = [0, 1, 2].map((k) =>
-    cord(Array.from({ length: 60 }, (_, i) => {
-      const [a, w] = [(i / 60) * TURN, (i / 60) * TURN * 11 + (k * TURN) / 3];
+    cord(Array.from({ length: 54 }, (_, i) => {
+      const [a, w] = [(i / 54) * TURN, (i / 54) * TURN * 9 + (k * TURN) / 3];
       const r = rest.radius(a) + 0.0125 + 0.0028 * Math.cos(w);
       return new THREE.Vector3(Math.sin(a) * r, rest.height(a) + 0.015 + 0.0028 * Math.sin(w), rest.z + Math.cos(a) * r);
     }), 0.0024, { closed: true, sides: 4, tint: () => tone(k === 1 ? 0x6b5a34 : 0x4b3c22, 0.8) }));
   for (const vine of creeper) cutEars(vine, form.ears, 0.001);
+  // Plaited grass on the skin inside, which is what stays on in a wind.
+  const grass = strap(ringOf(rest, { up: 0.006 }, { count: 36 }), 0.012, 0.0045, { closed: true, tint: (u) => tone(Math.floor(u * 36) % 2 ? 0x8a7a45 : 0x6a5c34, 0.9) });
+  cutEars(grass, form.ears, 0.001);
   const stalk = cord([top.clone().setY(top.y - 0.004), top.clone().add(new THREE.Vector3(0.004, 0.018, -0.003)), top.clone().add(new THREE.Vector3(0.013, 0.034, -0.008))], 0.0032, { sides: 6, tint: () => tone(0x6b5a34, 0.8) });
   const green = stuffMaterial('leather', 0xffffff, { side: THREE.DoubleSide, roughness: 0.46, grain: 0.5 });
-  return { parts: [kit.sew([...parts, ...creeper, stalk], green)], hair: flattenUnder(form, rest) };
+  return { parts: [kit.sew([...parts, ...creeper, grass, stalk], green)], hair: flattenUnder(form, rest) };
 };
 
 /** A felt hat with a pinched crown: the hat of anybody who digs things up. */
@@ -146,16 +149,16 @@ const brim: Fitted = (kit, c, form) => {
   };
   const crown: Turn[] = [{ k: 0.99, up: 0.03 }, { k: 0.95, up: 0.06 }, { k: 0.9, up: 0.085 }, { k: 0.8, up: 0.1 }, { k: 0.62, up: 0.107 }, { k: 0.34, up: 0.108 }, { k: 0, up: 0.108 }];
   const rough = (_u: number, _v: number, p: THREE.Vector3): number => 0.92 + 0.07 * Math.sin(p.x * 61 + p.z * 47) * Math.sin(p.y * 71 + p.z * 23);
-  const felt = turned(rest, feltOutline(WIDE, crown), { round: 44, shape: crease, tint: rough });
-  const edge = ringOf(rest, { out: WIDE - 0.004, up: 0.0032 }, { count: 90, tilt: Math.PI / 2, shape: crease });
-  const ribbon = ringOf(rest, { out: 0.003, up: 0.019 }, { count: 44, tilt: 0.1 });
+  const felt = turned(rest, feltOutline(WIDE, crown), { round: 34, shape: crease, tint: rough });
+  const edge = ringOf(rest, { out: WIDE - 0.004, up: 0.0032 }, { count: 60, tilt: Math.PI / 2, shape: crease });
+  const ribbon = ringOf(rest, { out: 0.003, up: 0.019 }, { count: 32, tilt: 0.1 });
   const band = strap(ribbon, 0.021, 0.003, { closed: true, tint: (_, v) => (v > 0.1 && v < 0.9 ? 1 : 0.75) });
   const at = nearest(ribbon, 1.05);
   const holes = earholes([felt, band], form);
   const clasp = buckle(ribbon[at]!, heading(ribbon, at), 0.024, [1, 1, 1]);
   return {
     parts: [
-      kit.sew([felt, stitches(edge, { closed: true, tint: 1.5 }), ...holes], stuffMaterial('felt', new THREE.Color(0x4a3820).lerp(new THREE.Color(c.main), 0.12).getHex())),
+      kit.sew([felt, stitches(edge, { closed: true, tint: 1.5, length: 0.007, gap: 0.005 }), ...holes], stuffMaterial('felt', new THREE.Color(0x4a3820).lerp(new THREE.Color(c.main), 0.12).getHex())),
       kit.sew([band], stuffMaterial('leather', 0x2b1a10)),
       kit.sew(clasp, stuffMaterial('metal', 0xc9a058, { roughness: 0.35 })),
     ],
@@ -181,15 +184,15 @@ const stockman: Fitted = (kit, c, form) => {
   };
   const crown: Turn[] = [{ k: 0.99, up: 0.03 }, { k: 0.96, up: 0.062 }, { k: 0.93, up: 0.09 }, { k: 0.84, up: 0.108 }, { k: 0.66, up: 0.115 }, { k: 0.36, up: 0.116 }, { k: 0, up: 0.116 }];
   const hide = turned(rest, feltOutline(WIDE, crown), {
-    round: 44,
+    round: 34,
     shape: roll,
     tint: (_, v, p) => 0.9 + 0.12 * Math.sin(p.x * 43 + 1) * Math.sin(p.z * 37 + p.y * 51) - (v > 0.8 ? 0.1 * bump(p.x, 0.012) : 0),
     wear: (_, v) => (Math.abs(v - 0.25) < 0.05 ? 0.5 : 0),
   });
   const edge = ringOf(rest, { out: WIDE - 0.005, up: 0.0032 }, { count: 100, tilt: Math.PI / 2, shape: roll });
   const plait = [0, 1, 2].map((k) =>
-    cord(Array.from({ length: 96 }, (_, i) => {
-      const [a, w] = [(i / 96) * TURN, (i / 96) * TURN * 16 + (k * TURN) / 3];
+    cord(Array.from({ length: 64 }, (_, i) => {
+      const [a, w] = [(i / 64) * TURN, (i / 64) * TURN * 11 + (k * TURN) / 3];
       const r = rest.radius(a) + 0.0055 + 0.0018 * Math.cos(w * 2);
       return new THREE.Vector3(Math.sin(a) * r, rest.height(a) + 0.017 + 0.0052 * Math.sin(w), rest.z + Math.cos(a) * r);
     }), 0.0026, { closed: true, sides: 3, tint: () => tone(k === 1 ? 0x6b4a2a : 0x3a2413) }));
@@ -204,7 +207,7 @@ const stockman: Fitted = (kit, c, form) => {
     return dye(new THREE.ConeGeometry(0.0042, 0.022, 7).rotateX(Math.PI - 0.12).rotateY(a).translate(foot.x, foot.y - 0.002, foot.z), tone(0xe6dcc0));
   });
   return {
-    parts: [kit.sew([hide, stitches(edge, { closed: true, length: 0.006, tint: tone(c.accent, 0.7) }), ...plait, ...holes, ...teeth], stuffMaterial('leather', 0xffffff, { worn: 0x8a6038 }))],
+    parts: [kit.sew([hide, stitches(edge, { closed: true, length: 0.009, gap: 0.006, tint: tone(c.accent, 0.7) }), ...plait, ...holes, ...teeth], stuffMaterial('leather', 0xffffff, { worn: 0x8a6038 }))],
     hair: flattenUnder(form, rest),
   };
 };
@@ -227,8 +230,8 @@ const tricorn: Fitted = (kit, c, form) => {
     p.set(Math.sin(a) * l, rest.height(a) + high * 1.25 + thick * Math.cos(bow) - (1 - up) * t * t * 0.008, rest.z + Math.cos(a) * l);
   };
   const crown: Turn[] = [{ k: 0.99, up: 0.025 }, { k: 0.96, up: 0.048 }, { k: 0.86, up: 0.066 }, { k: 0.55, up: 0.077 }, { k: 0, up: 0.08 }];
-  const felt = turned(rest, feltOutline(WIDE, crown), { round: 60, shape: cock });
-  const line = (out: number, up: number, count = 90): Lie[] => ringOf(rest, { out, up }, { count, shape: cock });
+  const felt = turned(rest, feltOutline(WIDE, crown), { round: 48, shape: cock });
+  const line = (out: number, up: number, count = 60): Lie[] => ringOf(rest, { out, up }, { count, shape: cock });
   const holes = earholes([felt], form);
   const lace = cord(line(WIDE, 0.0005).map(({ p }) => p), 0.0032, { closed: true, sides: 5 });
   const inner = cord(line(WIDE * 0.88, -0.003).map(({ p }) => p), 0.0013, { closed: true, sides: 4 });
@@ -261,17 +264,16 @@ const patrol: Fitted = (kit, c, form) => {
   const rest = restOn(form, { front: 0.044, back: 0.012 });
   const [red, yellow] = [tone(dyed(c.main, 0.9, 0.85)), tone(dyed(c.accent, 0.85, 0.9))];
   const off = (v: number, a: number): number => 0.0045 + 0.004 * Math.sin(v * Math.PI * 0.9) + 0.0012 * Math.sin(a * 17) * (1 - v) ** 3;
-  const cap = panelled(shell(form, rest, off, { round: 48, down: 11 }), rest, (a) => (Math.sin(a) > 0 === Math.cos(a) > 0 ? yellow : red));
+  const cap = panelled(shell(form, rest, off, { round: 36, down: 8 }), rest, (a) => (Math.sin(a) > 0 === Math.cos(a) > 0 ? yellow : red));
   const white = tone(0xe9e5da);
-  const hem = strap(ringOf(rest, { out: 0.0005, up: 0.004 }, { count: 60 }), 0.011, 0.0018, { closed: true, tint: () => white });
+  const hem = strap(ringOf(rest, { out: 0.0005, up: 0.004 }, { count: 36 }), 0.011, 0.0018, { closed: true, tint: () => white });
   const ribs = [0, Math.PI / 2].map((a) => {
-    const line: Lie[] = Array.from({ length: 21 }, (_, i) => {
-      const t = (i / 20) * 2 - 1;
+    const line: Lie[] = Array.from({ length: 15 }, (_, i) => {
+      const t = (i / 14) * 2 - 1;
       const foot = rest.at(t < 0 ? a : a + Math.PI);
       const k = Math.sin(Math.abs(t) * Math.PI * 0.5);
       const p = new THREE.Vector3(foot.x * k, lerp(form.crown.y, foot.y, 1 - Math.cos(Math.abs(t) * Math.PI * 0.5)), lerp(form.middle.z + 0.005, foot.z, k));
-      form.onHead(p, 0);
-      return { p: form.onHead(p, off(1 - Math.abs(t), 0)), n: form.headNormal(p) };
+      return { p: form.onSkull(p, off(1 - Math.abs(t), 0) + 0.0008), n: form.headNormal(p) };
     });
     return strap(line, 0.005, 0.0014, { tint: () => white });
   });
@@ -317,13 +319,13 @@ const dome: Fitted = (kit, c, form) => {
   // The seam between glass and shell is a plane through the top, leaning with the head.
   const SEAM = 1.72;
   const white = tone(dyed(c.main, 0.5, 0.93));
-  const hard = cloth(26, 14, (u, v) => at(SEAM + u * (TURN - SEAM * 2), v), { tint: () => white });
-  const inside = cloth(16, 10, (u, v) => at(SEAM + u * (TURN - SEAM * 2), v, R - 0.004), { flip: true, tint: () => tone(0x8d9196) });
+  const hard = cloth(18, 10, (u, v) => at(SEAM + u * (TURN - SEAM * 2), v), { tint: () => white });
+  const inside = cloth(12, 7, (u, v) => at(SEAM + u * (TURN - SEAM * 2), v, R - 0.004), { flip: true, tint: () => tone(0x8d9196) });
   const glass = kit.own(new THREE.MeshPhysicalMaterial({ color: 0xdff0f5, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.16, depthWrite: false, clearcoat: 1, envMapIntensity: 1.5 }));
-  const bowl = new THREE.Mesh(kit.geo(cloth(30, 16, (u, v) => at(-SEAM + u * SEAM * 2, v))), glass);
-  const visor = cloth(28, 7, (u, v) => at(-1.45 + u * 2.9, 0.72 + v * 0.22, R + 0.007), {});
+  const bowl = new THREE.Mesh(kit.geo(cloth(20, 12, (u, v) => at(-SEAM + u * SEAM * 2, v))), glass);
+  const visor = cloth(18, 5, (u, v) => at(-1.45 + u * 2.9, 0.72 + v * 0.22, R + 0.007), {});
   const gold = kit.own(new THREE.MeshStandardMaterial({ color: 0xff9d3d, roughness: 0.2, metalness: 1, side: THREE.DoubleSide }));
-  const rim = (t: number, r: number, thick: number, from = 0, to = TURN, count = 48): THREE.BufferGeometry => cord(Array.from({ length: count }, (_, i) => at(from + ((to - from) * i) / (count - (to - from < 6.2 ? 1 : 0)), t, r)), thick, { closed: to - from > 6.2, sides: 6 });
+  const rim = (t: number, r: number, thick: number, from = 0, to = TURN, count = 40): THREE.BufferGeometry => cord(Array.from({ length: count }, (_, i) => at(from + ((to - from) * i) / (count - (to - from < 6.2 ? 1 : 0)), t, r)), thick, { closed: to - from > 6.2, sides: 6 });
   const seam = [SEAM, -SEAM].map((a) => cord(Array.from({ length: 18 }, (_, i) => at(a, i / 17, R + 0.002)), 0.0045, { sides: 6 }));
   const steel: THREE.BufferGeometry[] = [rim(0, R, 0.0085), rim(0.72, R + 0.008, 0.003, -1.45, 1.45, 24), ...seam];
   for (const side of [1, -1]) {
@@ -336,9 +338,7 @@ const dome: Fitted = (kit, c, form) => {
   const collar = cloth(40, 5, (u, v) => {
     const ring = at(u * TURN, 0);
     const inner = middle.clone().addScaledVector(neck, Math.cos(open) * R + 0.034);
-    const skin = ring.clone();
-    for (let t = 0; t < 0.9 && form.offHead(skin) > 0.003; t += 0.02) skin.lerpVectors(ring, inner, t);
-    return ring.lerp(skin, v).addScaledVector(neck, Math.sin(v * Math.PI) * 0.014);
+    return ring.lerp(form.meets(ring, inner), v * 0.985).addScaledVector(neck, Math.sin(v * Math.PI) * 0.014);
   }, { closed: true, flip: true, tint: (_, v) => 1 - 0.35 * v + 0.15 * Math.cos(v * 31) });
   bowl.renderOrder = 2;
   return {
@@ -354,15 +354,15 @@ const dome: Fitted = (kit, c, form) => {
 
 /** A knight's helmet, forged and used: ridge, riveted skirt, visor thrown up, and a plume. */
 const helm: Fitted = (kit, c, form) => {
-  const rest = restOn(form, { front: 0.036, back: -0.04, off: 0.011 });
+  const rest = restOn(form, { front: 0.036, back: -0.04, off: 0.008 });
   const eyes = form.eyes[0]?.at ?? form.middle;
   // Open over the face as far as the corner of the eye, then down past the cheeks and the nape.
-  const low = (a: number): number => lerp(eyes.y + 0.036, form.middle.y - 0.075 - 0.012 * Math.cos(a), smoothstep(Math.abs(a > Math.PI ? a - TURN : a), 0.75, 1.35));
+  const low = (a: number): number => lerp(eyes.y + 0.036, form.middle.y - 0.056 - 0.026 * Math.sin(a) ** 2, smoothstep(Math.abs(a > Math.PI ? a - TURN : a), 0.75, 1.35));
   const ridge = (p: THREE.Vector3): number => 0.009 * bump(p.x, 0.012) * smoothstep(p.y, form.middle.y + 0.02, form.crown.y);
-  const off = (v: number, a: number): number => 0.0125 + 0.012 * v + 0.006 * (1 - v) ** 6 * smoothstep(Math.abs(Math.sin(a / 2)), 0.55, 0.9);
+  const off = (v: number, a: number): number => 0.0082 + 0.015 * v + 0.006 * (1 - v) ** 6 * smoothstep(Math.abs(Math.sin(a / 2)), 0.55, 0.9);
   const bowl = shell(form, rest, off, {
-    round: 48,
-    down: 12,
+    round: 40,
+    down: 9,
     low,
     top: 0.004,
     wear: (_, v, p) => 0.55 * (1 - v) ** 5 + 0.5 * bump(p.y - form.middle.y - 0.03, 0.005) * (Math.abs(p.x) > 0.05 ? 1 : 0),
@@ -376,12 +376,8 @@ const helm: Fitted = (kit, c, form) => {
     position.setXYZ(i, p.x, p.y, p.z);
   }
   bowl.computeVertexNormals();
-  const hem = cord(Array.from({ length: 64 }, (_, i) => {
-    const a = (i / 64) * TURN;
-    const foot = rest.at(a);
-    foot.y = low(a);
-    return form.onHead(foot, off(0, a));
-  }), 0.0032, { closed: true, sides: 5, wear: () => 0.2 });
+  const plate = { off, low, top: 0.004 };
+  const hem = cord(Array.from({ length: 44 }, (_, i) => shellAt(form, rest, plate, (i / 44) * TURN, 0)), 0.0032, { closed: true, sides: 5, wear: () => 0.2 });
   // The visor turns on two pivots at the temples, and is up.
   const pivot = new THREE.Vector3(0, form.middle.y + 0.018, form.middle.z - 0.004);
   const half = Math.abs(form.round(Math.PI / 2, pivot.y, 0, pivot.z).x) + 0.02;
@@ -392,43 +388,42 @@ const helm: Fitted = (kit, c, form) => {
   };
   const raised = new THREE.Matrix4().makeRotationX(-1.02).setPosition(pivot);
   const slit = (a: number, h: number): boolean => Math.abs(a) > 0.12 && Math.abs(a) < 0.72 && Math.abs(h - 0.72) < 0.1;
-  const visor = cloth(32, 10, (u, v) => snout((u - 0.5) * Math.PI, v).applyMatrix4(raised), {
+  const visor = cloth(26, 10, (u, v) => snout((u - 0.5) * Math.PI, v).applyMatrix4(raised), {
     tint: (u, v) => (slit((u - 0.5) * Math.PI, v) ? 0.03 : 0.9 + 0.08 * Math.sin(u * 40) * Math.sin(v * 19)),
     wear: (u, v) => 0.5 * (Math.abs(v - 0.5) > 0.46 ? 1 : 0) * Math.abs(Math.sin(u * 23)),
   });
   const holes: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) for (const [a, h] of [[0.3, 0.3], [0.42, 0.3], [0.54, 0.3], [0.36, 0.16], [0.48, 0.16]] as const) {
     const at = snout(side * a, h).multiplyScalar(1.004).applyMatrix4(raised);
-    holes.push(dye(new THREE.SphereGeometry(0.0028, 6, 4).translate(at.x, at.y, at.z), 0.02));
+    holes.push(dye(new THREE.OctahedronGeometry(0.003).translate(at.x, at.y, at.z), 0.02));
   }
   const lips = [0, 1].map((h) => cord(Array.from({ length: 25 }, (_, i) => snout((i / 24 - 0.5) * Math.PI, h).applyMatrix4(raised)), 0.0024, { sides: 4 }));
-  const cut = earholes([bowl, visor, ...lips, hem], form, 0.8);
+  const cut = earholes([bowl], form, 0.8);
+  for (const g of [visor, ...lips, hem]) cutEars(g, form.ears);
   const brass = [-1, 1].flatMap((side) => [
     new THREE.CylinderGeometry(0.0115, 0.0135, 0.006, 18).rotateZ(Math.PI / 2).translate(side * (half + 0.004), pivot.y, pivot.z),
     new THREE.SphereGeometry(0.0055, 10, 6).translate(side * (half + 0.007), pivot.y, pivot.z),
   ]);
   for (let i = 0; i < 13; i++) {
     const a = 1.35 + (i / 12) * (TURN - 2.7);
-    const foot = rest.at(a);
-    foot.y = low(a) + 0.013;
-    const at = form.onHead(foot, off(0.1, a) + 0.0005);
-    brass.push(new THREE.SphereGeometry(0.003, 6, 4).translate(at.x, at.y, at.z));
+    const at = shellAt(form, rest, plate, a, 0.09);
+    brass.push(new THREE.SphereGeometry(0.003, 5, 3).translate(at.x, at.y, at.z));
   }
   // The plume, from a socket on the ridge, over and down behind: barbs off a bent quill.
   const root = form.onHead(form.crown.clone().add(new THREE.Vector3(0, 0, -0.012)), 0.03);
-  const quill = thread([root, root.clone().add(new THREE.Vector3(0, 0.055, -0.03)), root.clone().add(new THREE.Vector3(0, 0.055, -0.1)), root.clone().add(new THREE.Vector3(0, -0.02, -0.165)), root.clone().add(new THREE.Vector3(0, -0.115, -0.185))], 26);
+  const quill = thread([root, root.clone().add(new THREE.Vector3(0, 0.055, -0.03)), root.clone().add(new THREE.Vector3(0, 0.055, -0.1)), root.clone().add(new THREE.Vector3(0, -0.02, -0.165)), root.clone().add(new THREE.Vector3(0, -0.115, -0.185))], 20);
   const barbs: THREE.BufferGeometry[] = [];
   quill.forEach((q, i) => {
     if (i === 0) return;
     const ahead = q.clone().sub(quill[i - 1]!).normalize();
     const back = new THREE.Vector3(1, 0, 0).cross(ahead).normalize();
-    const t = i / 26;
+    const t = i / 20;
     for (let k = 0; k < 5; k++) {
       const spin = (k / 5) * TURN + i * 1.1;
       const out = new THREE.Vector3(1, 0, 0).multiplyScalar(Math.cos(spin)).addScaledVector(back, Math.sin(spin));
       const long = 0.034 * (0.5 + Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5) * 0.7) * (1 - 0.45 * t ** 4);
       const side = ahead.clone().cross(out).multiplyScalar(0.0085);
-      barbs.push(cloth(1, 3, (u, v) => q.clone().addScaledVector(out, long * v).addScaledVector(ahead, long * 0.75 * v * v).addScaledVector(side, (u * 2 - 1) * Math.sin(0.25 + v * 2.6)).add(new THREE.Vector3(0, -0.012 * v * v, 0)), { tint: (_, v) => 0.5 + 0.75 * v + 0.1 * Math.sin(i * 3 + k) }));
+      barbs.push(cloth(1, 2, (u, v) => q.clone().addScaledVector(out, long * v).addScaledVector(ahead, long * 0.75 * v * v).addScaledVector(side, (u * 2 - 1) * Math.sin(0.25 + v * 2.6)).add(new THREE.Vector3(0, -0.012 * v * v, 0)), { tint: (_, v) => 0.5 + 0.75 * v + 0.1 * Math.sin(i * 3 + k) }));
     }
   });
   const plume = kit.sew(barbs, stuffMaterial('felt', dyed(c.accent, 0.95, 0.95), { side: THREE.DoubleSide }));
@@ -475,7 +470,7 @@ const crown: Fitted = (kit, c, form) => {
     const [inward, up] = wall[k]!;
     return on(a, height(a) * up, 0.0035 - inward + 0.0006 * Math.sin(u * 190 + k * 1.7) * Math.cos(u * 71 - k * 2.3));
   }, { closed: true, flip: false, tint: (_, v) => (v < 0.5 ? 1 : 0.7) });
-  const ring = (y: number, thick: number): THREE.BufferGeometry => cord(Array.from({ length: 56 }, (_, i) => on((i / 56) * TURN, y, 0.0035)), thick, { closed: true, sides: 5, tint: () => 0.8 });
+  const ring = (y: number, thick: number): THREE.BufferGeometry => cord(Array.from({ length: 48 }, (_, i) => on((i / 48) * TURN, y, 0.0035)), thick, { closed: true, sides: 5, tint: () => 0.8 });
   const gold: THREE.BufferGeometry[] = [sheet, ring(0.002, 0.0026), ring(0.03, 0.002)];
   const stones: THREE.BufferGeometry[] = [];
   const cut = (r: number): THREE.BufferGeometry => new THREE.LatheGeometry([[0.0001, -0.35], [1, 0], [0.98, 0.12], [0.6, 0.5], [0.0001, 0.5]].map(([x, y]) => new THREE.Vector2(x! * r, y! * r)), 8).toNonIndexed();
@@ -488,15 +483,15 @@ const crown: Fitted = (kit, c, form) => {
     const gem = cut(size).rotateX(Math.PI / 2).scale(1, tall ? 1.25 : 1, 1).applyMatrix4(place);
     gem.computeVertexNormals();
     stones.push(dye(gem, tall ? tone(0x04552e) : tone(0x7d0718)));
-    gold.push(dye(new THREE.TorusGeometry(size * 1.05, 0.0015, 4, 14).scale(1, tall ? 1.25 : 1, 1).applyMatrix4(place), 0.85));
+    gold.push(dye(new THREE.TorusGeometry(size * 1.05, 0.0015, 3, 12).scale(1, tall ? 1.25 : 1, 1).applyMatrix4(place), 0.85));
     const tip = on(a, height(a) + 0.003, 0.002);
-    gold.push(new THREE.SphereGeometry(tall ? 0.0058 : 0.0042, 10, 7).translate(tip.x, tip.y, tip.z));
+    gold.push(new THREE.SphereGeometry(tall ? 0.0058 : 0.0042, 8, 5).translate(tip.x, tip.y, tip.z));
     for (const k of [0.3, 0.7]) {
       const bead = on(a + (k * TURN) / POINTS, 0.016, 0.0045);
-      gold.push(new THREE.SphereGeometry(0.0022, 6, 4).translate(bead.x, bead.y, bead.z));
+      gold.push(new THREE.OctahedronGeometry(0.0025, 0).translate(bead.x, bead.y, bead.z));
     }
   }
-  const velvet = shell(form, rest, (v, a) => 0.001 + 0.012 * Math.sin(v * Math.PI * 0.8) + 0.0025 * Math.abs(Math.sin(a * 4)) * Math.sin(v * Math.PI), { round: 32, down: 6 });
+  const velvet = shell(form, rest, (v, a) => 0.001 + 0.012 * Math.sin(v * Math.PI * 0.8) + 0.0025 * Math.abs(Math.sin(a * 4)) * Math.sin(v * Math.PI), { round: 24, down: 4 });
   cutEars(velvet, form.ears, 0.001);
   const metal = new THREE.Color(0xffcf78).lerp(new THREE.Color(c.main), 0.35).getHex();
   return {
@@ -521,9 +516,9 @@ const cork: Fitted = (kit, c, form) => {
   };
   const crownOf: Turn[] = [{ k: 0.99, up: 0.03 }, { k: 0.95, up: 0.055 }, { k: 0.85, up: 0.077 }, { k: 0.65, up: 0.09 }, { k: 0.35, up: 0.094 }, { k: 0, up: 0.094 }];
   // Dust on what faces up, and years of thumbs along the edge.
-  const felt = turned(rest, feltOutline(WIDE, crownOf), { round: 44, shape: sag, tint: (_, v, p) => 0.95 + 0.14 * Math.sin(p.x * 53 + 2) * Math.sin(p.z * 41 + p.y * 37) - 0.25 * bump(v - 0.29, 0.03), wear: (u, v) => 0.44 * bump(v - 0.29, 0.03) * (0.6 + 0.4 * Math.sin(u * 40)) });
-  const cordage = [0, 1].map((k) => cord(Array.from({ length: 72 }, (_, i) => {
-    const [a, w] = [(i / 72) * TURN, (i / 72) * TURN * 18 + k * Math.PI];
+  const felt = turned(rest, feltOutline(WIDE, crownOf), { round: 34, shape: sag, tint: (_, v, p) => 0.95 + 0.14 * Math.sin(p.x * 53 + 2) * Math.sin(p.z * 41 + p.y * 37) - 0.25 * bump(v - 0.29, 0.03), wear: (u, v) => 0.44 * bump(v - 0.29, 0.03) * (0.6 + 0.4 * Math.sin(u * 40)) });
+  const cordage = [0, 1].map((k) => cord(Array.from({ length: 60 }, (_, i) => {
+    const [a, w] = [(i / 60) * TURN, (i / 60) * TURN * 14 + k * Math.PI];
     const r = rest.radius(a) + 0.007 + 0.0016 * Math.cos(w);
     return new THREE.Vector3(Math.sin(a) * r, rest.height(a) + 0.012 + 0.0016 * Math.sin(w), rest.z + Math.cos(a) * r);
   }), 0.0022, { closed: true, sides: 4, tint: () => tone(0xb09a72) }));
@@ -535,7 +530,7 @@ const cork: Fitted = (kit, c, form) => {
   for (const h of holes) dye(h, tone(0x3d2c1d));
   const hung = kit.sew([
     cord([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.0006, -0.018, 0), new THREE.Vector3(0, -0.036, 0)], 0.0008, { sides: 3, tint: () => tone(0xcfc4ae) }),
-    dye(new THREE.CylinderGeometry(0.0062, 0.0075, 0.02, 10, 1).translate(0, -0.046, 0), tone(c.accent, 0.8)),
+    dye(new THREE.CylinderGeometry(0.0062, 0.0075, 0.02, 7, 1).translate(0, -0.046, 0), tone(c.accent, 0.8)),
   ], stuffMaterial('wood', 0xffffff, { roughness: 0.9, grain: 1.6 }));
   const COUNT = 11;
   const places = Array.from({ length: COUNT }, (_, i) => {
@@ -563,8 +558,8 @@ const propeller: Fitted = (kit, c, form) => {
   const rest = restOn(form, { front: 0.05, back: 0.024 });
   const [red, yellow] = [tone(dyed(c.main, 0.85, 0.55)), tone(dyed(c.accent, 0.9, 0.75))];
   const off = (v: number, a: number): number => 0.005 + 0.007 * Math.sin(v * Math.PI * 0.85) - 0.0016 * bump(Math.abs(((a / TURN) * 6) % 1) - 0.5, 0.06) * Math.cos(v * 1.4);
-  const cap = panelled(shell(form, rest, off, { round: 48, down: 9 }), rest, (a) => (Math.floor((a / TURN) * 6 + 6) % 2 ? red : yellow));
-  const cuff = strap(ringOf(rest, { out: 0.001, up: 0.007 }, { count: 52 }), 0.015, 0.0045, { closed: true, tint: () => red });
+  const cap = panelled(shell(form, rest, off, { round: 36, down: 8 }), rest, (a) => (Math.floor((a / TURN) * 6 + 6) % 2 ? red : yellow));
+  const cuff = strap(ringOf(rest, { out: 0.001, up: 0.007 }, { count: 36 }), 0.015, 0.0045, { closed: true, tint: () => red });
   const holes = earholes([cap, cuff], form, red);
   const root = summit(form, off(1, 0));
   const height = Math.max(0.1, ...form.ears.map((ear) => ear.tip.y - root.y)) + 0.03;
@@ -609,14 +604,18 @@ const clubcap: Fitted = (kit, c, form) => {
   const rest = restOn(form, { front: 0.046, back: 0.026 });
   const near = (a: number): number => Math.abs((((a / TURN) * 6 + 6.5) % 1) - 0.5);
   const off = (v: number, a: number): number => 0.0045 + 0.017 * Math.sin(v * Math.PI * 0.78) - 0.0016 * bump(near(a), 0.05) * (1 - v * v);
-  const cap = shell(form, rest, off, { round: 48, down: 10, top: 0.004, tint: (u, v) => 1 - 0.3 * bump(near(u * TURN), 0.04) * (1 - v) });
-  const HALF = 1.12;
+  const cap = shell(form, rest, off, { round: 36, down: 8, top: 0.004, tint: (u, v) => 1 - 0.3 * bump(near(u * TURN), 0.04) * (1 - v) });
+  const HALF = 0.98;
   const peak = (u: number, t: number, lift = 0): THREE.Vector3 => {
     const a = (u * 2 - 1) * HALF;
     const foot = rest.at(a, 0.001);
     const long = 0.074 * Math.cos((u * 2 - 1) * 1.45) ** 0.55;
-    const p = new THREE.Vector3(foot.x * (1 - 0.1 * t), foot.y + 0.002, foot.z + long * t);
-    p.y -= (p.x / 0.09) ** 2 * 0.024 * t + t * t * 0.012 - lift;
+    const p = new THREE.Vector3(foot.x, foot.y + 0.002, foot.z + long * t);
+    p.y -= (p.x / 0.09) ** 2 * 0.024 * t + t * t * 0.012;
+    // At its ends it comes in along the temples, and lies on them.
+    p.x *= 1 + 0.08 * t;
+    if (form.offHead(p) < 0.006) form.onHead(p, 0.006);
+    p.y += lift;
     return p;
   };
   const top = cloth(18, 5, (u, v) => peak(u, v, 0.0014), { flip: true });
@@ -653,7 +652,7 @@ const hardhat: Fitted = (kit, c, form) => {
   const rest = restOn(form, { front: 0.05, back: 0.034, off: 0.007 });
   const off = (v: number): number => 0.009 + 0.03 * Math.sin(v * Math.PI * 0.6);
   const scuff = (_: number, v: number, p: THREE.Vector3): number => 0.94 + 0.1 * Math.sin(p.x * 67 + p.y * 31) * Math.sin(p.z * 59) - 0.12 * (1 - v) ** 4;
-  const bowl = shell(form, rest, off, { round: 44, down: 11, top: 0.018, tint: scuff });
+  const bowl = shell(form, rest, off, { round: 36, down: 9, top: 0.018, tint: scuff });
   const position = bowl.getAttribute('position') as THREE.BufferAttribute;
   const p = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
@@ -668,9 +667,9 @@ const hardhat: Fitted = (kit, c, form) => {
     q.z += t * 0.016 * Math.max(0, Math.cos(a)) ** 2;
     q.y -= t * 0.007;
   };
-  const eave = turned(rest, [{ out: 0.002, up: -0.001 }, { out: WIDE, up: -0.002 }, { out: WIDE + 0.0018, up: 0.0005 }, { out: WIDE, up: 0.003 }, { out: 0.003, up: 0.004 }, { out: 0.001, up: 0.009 }], { round: 44, shape: droop, tint: () => 0.92, wear: (u, v) => (Math.abs(v - 0.4) < 0.15 ? 0.36 + 0.14 * Math.sin(u * 50) : 0) });
-  const band = strap(Array.from({ length: 46 }, (_, i) => {
-    const a = (i / 46) * TURN;
+  const eave = turned(rest, [{ out: 0.002, up: -0.001 }, { out: WIDE, up: -0.002 }, { out: WIDE + 0.0018, up: 0.0005 }, { out: WIDE, up: 0.003 }, { out: 0.003, up: 0.004 }, { out: 0.001, up: 0.009 }], { round: 36, shape: droop, tint: () => 0.92, wear: (u, v) => (Math.abs(v - 0.4) < 0.15 ? 0.36 + 0.14 * Math.sin(u * 50) : 0) });
+  const band = strap(Array.from({ length: 32 }, (_, i) => {
+    const a = (i / 32) * TURN;
     const q = form.round(a, rest.height(a) + 0.02, off(0.3) + 0.003);
     return { p: q, n: form.headNormal(q) };
   }), 0.012, 0.0022, { closed: true, tint: () => tone(0x241a12) });
@@ -707,7 +706,7 @@ const pumpkin: Fitted = (kit, c, form) => {
     p.z -= ((p.z - rest.z) / r) * Math.min(r, deep);
   };
   const flesh = turned(rest, outline, {
-    round: 66,
+    round: 55,
     shape: ribbed,
     tint: (u, v, p) => 1 - 0.38 * Math.abs(Math.cos(u * TURN * 5.5)) ** 5 - 0.12 * smoothstep(v, 0.8, 1) + 0.06 * Math.sin(p.x * 120 + p.y * 60) * Math.sin(p.z * 90),
     wear: (u, v) => (v > 0.9 ? 0.3 : 0) + 0.25 * bump(Math.sin(u * 77) + Math.sin(v * 31 + u * 13), 0.12),
@@ -767,10 +766,10 @@ const beanie: Fitted = (kit, c, form) => {
   const [wool, pale] = [tone(dyed(c.main, 0.85, 0.8)), tone(dyed(c.accent, 0.6, 0.86))];
   const rib = (a: number): number => Math.cos(a * 24);
   const cap = shell(form, rest, (v, a) => 0.007 + 0.013 * Math.sin(v * Math.PI * 0.8) + 0.0008 * rib(a) * (1 - v), {
-    round: 48, down: 14, top: 0.006,
+    round: 36, down: 14, top: 0.006,
     tint: (_, v) => ([6, 7, 10, 11].includes(Math.round(v * 14)) ? pale : wool),
   });
-  const cuff = turned(rest, [{ out: 0.001, up: -0.002 }, { out: 0.006, up: -0.0035 }, { out: 0.0095, up: 0.002 }, { out: 0.0105, up: 0.012 }, { out: 0.0085, up: 0.021 }, { out: 0.003, up: 0.023 }], { round: 72, shape: (p, a, step) => {
+  const cuff = turned(rest, [{ out: 0.001, up: -0.002 }, { out: 0.006, up: -0.0035 }, { out: 0.0095, up: 0.002 }, { out: 0.0105, up: 0.012 }, { out: 0.0085, up: 0.021 }, { out: 0.003, up: 0.023 }], { round: 48, shape: (p, a, step) => {
     const r = Math.hypot(p.x, p.z - rest.z);
     const k = 1 + (0.0013 * rib(a) * (step > 0 && step < 5 ? 1 : 0)) / r;
     p.x *= k;
@@ -779,9 +778,9 @@ const beanie: Fitted = (kit, c, form) => {
   const holes = earholes([cap, cuff], form, wool);
   const at = summit(form, 0.018, 0.006).add(new THREE.Vector3(0, 0.02, 0.012));
   const bobble = kit.sew([
-    dye(new THREE.IcosahedronGeometry(0.019, 2), pale),
-    ...Array.from({ length: 90 }, (_, i) => {
-      const y = 1 - ((i + 0.5) / 90) * 2;
+    dye(new THREE.IcosahedronGeometry(0.019, 1), pale),
+    ...Array.from({ length: 70 }, (_, i) => {
+      const y = 1 - ((i + 0.5) / 70) * 2;
       const a = i * 2.39996;
       const out = new THREE.Vector3(Math.sin(a) * Math.sqrt(1 - y * y), y, Math.cos(a) * Math.sqrt(1 - y * y));
       return dye(new THREE.ConeGeometry(0.0042, 0.0125, 3, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), out)).translate(out.x * 0.0225, out.y * 0.0225, out.z * 0.0225), pale.map((x) => x * (0.82 + 0.3 * ((i * 0.618) % 1))) as unknown as Tint);
@@ -829,7 +828,7 @@ function wreath(form: BodyForm, rest: Rest, strands: number, thick: number, tint
       cord(thread(Array.from({ length: 48 }, (__, i) => {
         const [a, w] = [(i / 48) * TURN, (i / 48) * TURN * 8 + (k * TURN) / strands];
         return line(a, 0.0045 + 0.0032 * Math.cos(w), 0.006 + 0.0035 * Math.sin(w));
-      }), 72, true), thick, { closed: true, sides: 4, tint: () => tints[k % tints.length]! })),
+      }), 56, true), thick, { closed: true, sides: 4, tint: () => tints[k % tints.length]! })),
   };
 }
 
@@ -844,7 +843,7 @@ const flowers: Fitted = (kit, c, form) => {
     const a = (i / COUNT) * TURN;
     const size = i === 0 ? 0.034 : 0.027 + 0.004 * ((i * 0.618) % 1);
     const place = on(a, 0.013, 0.012);
-    for (const g of bloom({ petals: 5, size, hue: hues[i % 3]!, throat: tone(0x5c0a1c), cup: 0.42, ruffle: 0.05, fine: 4, spin: i })) parts.push(g.applyMatrix4(place));
+    for (const g of bloom({ petals: 5, size, hue: hues[i % 3]!, throat: tone(0x5c0a1c), cup: 0.42, ruffle: 0.05, fine: 3, spin: i })) parts.push(g.applyMatrix4(place));
     // The hibiscus's long pistil, dusted with pollen.
     parts.push(cord([new THREE.Vector3(), new THREE.Vector3(0, 0.002, size * 0.6), new THREE.Vector3(0, 0.006, size * 1.05)], 0.0011, { sides: 4, tint: () => tone(0xe8b0a0) }).applyMatrix4(place));
     for (let k = 0; k < 7; k++) parts.push(dye(new THREE.OctahedronGeometry(0.0017).translate(Math.sin(k * 2.4) * 0.0028, 0.004 + Math.cos(k * 2.4) * 0.0028, size * (0.7 + k * 0.05)).applyMatrix4(place), tone(c.accent, 0.95)));
@@ -860,7 +859,7 @@ const garland: Fitted = (kit, c, form) => {
   const { on, stems } = wreath(form, rest, 3, 0.0016, [green, tone(0x556b33)]);
   const parts: THREE.BufferGeometry[] = [...stems];
   const hues = [tone(dyed(c.accent, 0.8, 0.9)), tone(0xece6d8), tone(dyed(0xf2c14e, 0.9, 0.95)), tone(dyed(0xa884cf, 0.75, 0.9))];
-  const COUNT = 17;
+  const COUNT = 15;
   for (let i = 0; i < COUNT; i++) {
     const a = (i / COUNT) * TURN;
     const size = 0.0125 + 0.007 * Math.max(0, Math.cos(a)) + 0.003 * ((i * 0.618) % 1);
