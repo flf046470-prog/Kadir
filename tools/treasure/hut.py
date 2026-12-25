@@ -280,6 +280,21 @@ WHITE = {'lamp': 0.42, 'glow': 0.3}
 NARROW = False   # `tools/shop/store.py` asks for it: its goods are small on their sheet.
 
 
+def unshaded(rgb, covered, deep=5):
+    """Without the dark line round a piece, where it goes into the one beside it: those texels are inside the other."""
+    import numpy as np
+    light = rgb.mean(2); have = covered.copy()
+    for _ in range(deep):
+        best = np.where(have, light, 0)
+        for r in range(4):
+            for axis in (0, 1): best = np.maximum(best, np.maximum(np.roll(best, 1, axis), np.roll(best, -1, axis)))
+        rim = have & ~(np.roll(have, 1, 0) & np.roll(have, -1, 0) & np.roll(have, 1, 1) & np.roll(have, -1, 1))
+        off = rim & (light < best * 0.45)
+        if not off.any(): break
+        have &= ~off
+    return have
+
+
 def filled(rgb, covered):
     """The gaps between pieces take the colour beside them, so a small copy of the sheet does not darken at every seam."""
     import numpy as np
@@ -311,7 +326,9 @@ def grade():
         for axis in (0, 1):
             for step in (-1, 1): rim &= np.roll(covered, step, axis)
         covered = np.where(NARROW, rim, covered)
-        c = bpy.data.images.load(WORK + '/clean.exr'); px = np.empty(size * size * 4, np.float32); c.pixels.foreach_get(px); rgb = filled(px.reshape(size, size, 4)[:, :, :3], covered)
+        c = bpy.data.images.load(WORK + '/clean.exr'); px = np.empty(size * size * 4, np.float32); c.pixels.foreach_get(px); lit_ = px.reshape(size, size, 4)[:, :, :3]
+        if NARROW: covered = unshaded(lit_, covered)
+        rgb = filled(lit_, covered)
         print(part, state, 'mean', rgb.mean((0, 1)).round(4), 'p50/99/99.9', np.percentile(rgb, (50, 99, 99.9)).round(3))
         v = np.clip(rgb / WHITE[state], 0, 1); v = np.where(v <= 0.0031308, v * 12.92, 1.055 * np.maximum(v, 1e-9) ** (1 / 2.4) - 0.055)
         v = v + np.random.default_rng(1).uniform(-0.5, 0.5, v.shape) / 255   # A little grain, so the dark does not come out in steps.

@@ -3,7 +3,7 @@ import { vec3 } from '../math/vec3.js';
 import type { Vec3 } from '../math/vec3.js';
 import { SurfaceFlags, makeRaycastResult } from '../physics/types.js';
 import type { PlayerState } from '../player/state.js';
-import { LOUD_LANDING, LOUD_SPEED, LOUD_VOICE } from './bunyip.js';
+import { LOUD_LANDING, LOUD_VOICE, pounding } from './bunyip.js';
 import { RoundMode, activePlayers } from './base.js';
 import { registerMode } from './registry.js';
 import type { GameModeDef, ModeContext, ModeStateView, Objective } from './types.js';
@@ -38,6 +38,9 @@ export const PROWL_SPEED = 2.6;
 const SEEK_SPEED = 5;
 /** After somebody it can see. A run is 7.2 and a sprint 9.7 — but a sprint is a noise. */
 export const CHASE_SPEED = 6.6;
+/** It is that much slower than whoever it is after, down to this: arms run at 4-5, legs at 7, and it is as near a thing for both. */
+const CHASE_SHARE = 0.92;
+export const CHASE_LEAST = 4;
 const REACH = 1.25;
 /** Seconds the caught sit at camp. */
 export const CAUGHT_SECONDS = 6;
@@ -74,6 +77,8 @@ export class NightHaulMode extends RoundMode {
   private keen: 'prowl' | 'seek' | 'chase' = 'prowl';
   private prey: string | null = null;
   private lostFor = 0;
+  /** How fast its prey has been going of late. */
+  private flight = 0;
   private side = 1;
   private stuck = 0;
   private readonly falling = new Map<string, number>();
@@ -177,7 +182,7 @@ export class NightHaulMode extends RoundMode {
     };
     for (const p of up) {
       if (p.voiceLevel > LOUD_VOICE) hear(p.position, HEARING.voice * Math.min(1, 0.5 + p.voiceLevel));
-      if (p.grounded && Math.hypot(p.velocity.x, p.velocity.z) > LOUD_SPEED) hear(p.position, HEARING.sprint);
+      if (pounding(p)) hear(p.position, HEARING.sprint);
       if (p.grounded && (this.falling.get(p.id) ?? 0) < -LOUD_LANDING) hear(p.position, HEARING.landing);
       this.falling.set(p.id, p.grounded ? 0 : p.velocity.y);
     }
@@ -217,6 +222,8 @@ export class NightHaulMode extends RoundMode {
       if (this.lostFor > MEMORY || !prey) this.calm();
     }
 
+    const running = this.prey ? ctx.players.get(this.prey) : undefined;
+    this.flight = running ? Math.max(Math.hypot(running.velocity.x, running.velocity.z), this.flight - ctx.dt * 1.5) : 0;
     if (!this.goingTo) this.goingTo = this.somewhere(ctx, 12);
     const to = this.goingTo;
     if (!to) return;
@@ -229,7 +236,7 @@ export class NightHaulMode extends RoundMode {
       this.stuck = 0;
       return;
     }
-    const pace = this.keen === 'chase' ? CHASE_SPEED : this.keen === 'seek' ? SEEK_SPEED : PROWL_SPEED;
+    const pace = this.keen === 'chase' ? Math.min(CHASE_SPEED, Math.max(CHASE_LEAST, this.flight * CHASE_SHARE)) : this.keen === 'seek' ? SEEK_SPEED : PROWL_SPEED;
     this.walk(ctx, it, Math.atan2(dx, dz), pace);
   }
 

@@ -158,14 +158,16 @@ def build():
     sun = light('sun', 'SUN', (0, 0, 5), 7, (1, 0.86, 0.66), angle=0.012); sun.rotation_euler = (Vector((0.15, -1.55, 0)) - Vector((-W, (y0 + y1) / 2, 1.6))).to_track_quat('-Z', 'Y').to_euler()
     sky = light('sky', 'AREA', (-W - 0.1, (y0 + y1) / 2, (z0 + z1) / 2), 55, (0.72, 0.85, 1), shape='RECTANGLE', size=y1 - y0, size_y=z1 - z0); sky.rotation_euler = (0, -math.pi / 2, 0)
     # What is outside: out of focus, so a wash of leaves under a bright sky.
-    view = bpy.data.materials.new('view'); view.use_nodes = True; n, l = view.node_tree.nodes, view.node_tree.links; n.clear(); out = n.new('ShaderNodeOutputMaterial'); glow = n.new('ShaderNodeEmission'); l.new(glow.outputs[0], out.inputs[0]); glow.inputs[1].default_value = 1.5
+    view = bpy.data.materials.new('view'); view.use_nodes = True; n, l = view.node_tree.nodes, view.node_tree.links; n.clear(); out = n.new('ShaderNodeOutputMaterial'); glow = n.new('ShaderNodeEmission'); glow.inputs[1].default_value = 0.8
+    # The sun and the sky's light come through it.
+    path = n.new('ShaderNodeLightPath'); clear = n.new('ShaderNodeBsdfTransparent'); pick = n.new('ShaderNodeMixShader'); l.new(path.outputs['Is Shadow Ray'], pick.inputs[0]); l.new(glow.outputs[0], pick.inputs[1]); l.new(clear.outputs[0], pick.inputs[2]); l.new(pick.outputs[0], out.inputs[0])
     t = n.new('ShaderNodeTexCoord'); noise = n.new('ShaderNodeTexNoise'); noise.inputs['Scale'].default_value = 2.6; noise.inputs['Detail'].default_value = 1.5; l.new(t.outputs['Object'], noise.inputs['Vector']); xyz = n.new('ShaderNodeSeparateXYZ'); l.new(t.outputs['Object'], xyz.inputs[0])
     mix = n.new('ShaderNodeMath'); mix.operation = 'MULTIPLY_ADD'; l.new(noise.outputs[0], mix.inputs[0]); mix.inputs[1].default_value = 1.7; l.new(xyz.outputs[2], mix.inputs[2]); ramp = n.new('ShaderNodeValToRGB'); l.new(mix.outputs[0], ramp.inputs[0]); e = ramp.color_ramp; e.elements[0].position = 0.0; e.elements[0].color = (0.10, 0.17, 0.05, 1); e.elements[1].position = 1.0; e.elements[1].color = (0.78, 0.9, 1, 1)
     m1 = e.elements.new(0.55); m1.color = (0.30, 0.42, 0.13, 1); m2 = e.elements.new(0.78); m2.color = (0.62, 0.74, 0.55, 1); l.new(ramp.outputs[0], glow.inputs[0])
     scale = n.new('ShaderNodeMath'); scale.operation = 'MULTIPLY_ADD'; scale.inputs[1].default_value = 0.4; scale.inputs[2].default_value = -0.55; l.new(mix.outputs[0], scale.inputs[0]); l.new(scale.outputs[0], ramp.inputs[0])
     pane = hut.panel('view', (-W - 0.05, y0 - 0.02, z0 - 0.02), (0, y1 - y0 + 0.04, 0), (0, 0, z1 - z0 + 0.04), view, 1.0)
     if pane.data.polygons[0].normal.x < 0: pane.data.flip_normals()
-    pane.visible_shadow = pane.visible_diffuse = pane.visible_glossy = False; room.append(pane)
+    room.append(pane)
     w = bpy.data.worlds.new('day'); s = bpy.context.scene; s.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.75, 0.86, 1, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 1.6
     s.render.engine = 'CYCLES'; s.cycles.device = 'CPU'; s.cycles.max_bounces = 7; s.cycles.use_denoising = True; s.cycles.sample_clamp_indirect = 4; s.view_settings.view_transform = 'AgX'
     return dict(room=room, floor=ground, goods=goods)
@@ -193,18 +195,26 @@ def look(out, view='flat'):
     s.cycles.samples = 40; s.render.resolution_x, s.render.resolution_y = 960, 600; s.view_settings.exposure = 0.3; s.render.filepath = out; bpy.ops.render.render(write_still=True)
 
 
+def welded(o):
+    """One skin. A scan comes cut along the seams of its picture, and each patch thinned alone leaves a crack beside the next."""
+    import bmesh
+    if o.data.users > 1: o.data = o.data.copy()
+    b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.remove_doubles(b, verts=b.verts[:], dist=0.0004 / max(o.matrix_world.median_scale, 1e-6)); b.to_mesh(o.data); b.free()
+
+
 def seen(objects):
     """Without the faces nobody in the room can see: half of the sheet was the backs and insides of things, all of it black."""
     import bmesh
     eyes = [Vector((x, y, z)) for z in (0.45, 1.1, 1.75) for y in (-0.9, -2.0, -3.0) for x in (-1.5, -0.5, 0.5, 1.5)]; bpy.context.view_layer.update(); dep = bpy.context.evaluated_depsgraph_get(); s = bpy.context.scene; before = after = 0; gone = []
     for o in objects:
+        welded(o)
         w = o.matrix_world; n3 = w.to_3x3().inverted().transposed(); keep = set()
         for p in o.data.polygons:
-            c, n = w @ p.center, (n3 @ p.normal).normalized()
-            for eye in eyes:
-                d = eye - c; far = d.length
-                if n.dot(d) <= 0.02 * far: continue
-                if not s.ray_cast(dep, c + n * 0.004, d / far, distance=far)[0]: keep.add(p.index); break
+            n = (n3 @ p.normal).normalized(); middle = w @ p.center; big = p.area * w.median_scale ** 2 > 4e-5
+            # The middle of a board may be behind what stands on it while its ends are in plain sight.
+            spots = [middle] + ([middle.lerp(w @ o.data.vertices[v].co, 0.85) for v in p.vertices] if big else [])
+            for c in spots:
+                if any(n.dot(eye - c) > 0 and not s.ray_cast(dep, c + n * 0.003, (eye - c).normalized(), distance=(eye - c).length)[0] for eye in eyes): keep.add(p.index); break
         gone.append((o, keep))
     for o, keep in gone:
         b = bmesh.new(); b.from_mesh(o.data); b.faces.ensure_lookup_table(); before += len(b.faces)
@@ -227,7 +237,7 @@ def model():
         # Copies share their mesh's size, so one ratio does for all of them.
         first = {o.name.split('.')[0]: len(o.data.polygons) for o in parts}; ratio = min(1, budget / sum(first.values()))
         for o in parts:
-            hut.only([o]); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = ratio; bpy.ops.object.modifier_apply(modifier='d')
+            welded(o); hut.only([o]); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = ratio; bpy.ops.object.modifier_apply(modifier='d')
     d['goods'] = seen(d['goods'])
     ground = d['floor']; layer = ground.data.uv_layers.new(name='bake')
     for l in ground.data.loops: v = ground.data.vertices[l.vertex_index].co; layer.data[l.index].uv = ((v.x + W) / (2 * W), (v.y - FRONT) / (BACK - FRONT))

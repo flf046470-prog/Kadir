@@ -62,6 +62,13 @@ const JAW_SWING = new THREE.Quaternion();
 const LEG_BONES = ['thigh.L', 'thigh.R', 'backupper.L', 'backupper.R'] as const;
 
 /** The top bone of each forelimb, left then right: an animal's arms, or a quadruped's front legs. */
+const TAIL_BONES = ['tail.1', 'tail.2', 'tail.3', 'tail.4'] as const;
+/** Along the ground behind a body that is down on it: how far each length of tail points up, in radians. */
+const TAIL_LAID = [0.16, 0.02, -0.04, 0.02];
+/** Eyes lower than this are a head ducked, not a body sunk into the ground. */
+const LOWEST_EYES = 0.6;
+/** How far a body on its arms leans over them. */
+const LEANT = 0.62;
 const ARM_BONES = [['arm.L', 'frontupper.L'], ['arm.R', 'frontupper.R']] as const;
 
 /** What the local client knows about a hand beyond where it is. See `Avatar.handHold`. */
@@ -991,6 +998,10 @@ export class Avatar {
       }
     }
 
+    this.tailBones = TAIL_BONES.flatMap((name) => boneNamed(loaded.scene, name) ?? []);
+    this.neck = boneNamed(loaded.scene, 'head') ?? null;
+    if (this.neck) this.body.worldToLocal(this.neck.getWorldPosition(this.neckAt));
+    this.eyesAt.copy(eyesOf(this.dressing?.eyes ?? [], this.body));
     this.modelJaw = loaded.scene.getObjectByName('jaw') ?? null;
     this.legBones = LEG_BONES.flatMap((name) => boneNamed(loaded.scene, name) ?? []);
     // The generator works facing the other way, so the arm its rig calls left is the body's right:
@@ -1188,6 +1199,61 @@ export class Avatar {
    * After every mixer update, not once: each shipped clip keys the scale of every bone, so a bone
    * collapsed when the model loaded was back at full size on the next frame.
    */
+  /**
+   * Bring the body down to the arms.
+   *
+   * Somebody on their arms has their eyes 0.77 m over the ground (`stanceEyeHeight`), and the kangaroo's are
+   * at nearly twice that: it was drawn standing over where they were, on arms like stilts, and a hand that
+   * touched its chest touched nobody. Its eyes go where theirs are, and its tail, which stood on the ground,
+   * is laid along it.
+   */
+  private standOnArms(snapshot: PlayerSnapshot, dt: number): void {
+    const armed = snapshot.hands !== null;
+    const k = Math.min(1, dt * 10);
+    const down = armed ? Math.max(LOWEST_EYES, snapshot.headY) - this.eyesAt.y : 0;
+    this.sunk += (Math.min(0, down) - this.sunk) * (dt > 0 ? k : 1);
+    this.leant += ((armed ? LEANT : 0) - this.leant) * (dt > 0 ? k : 1);
+    // Leant over its hands about its eyes, which stay where the player's are, and looking up again.
+    // The body turns about its feet, and the head back again on its neck.
+    const [c, n] = [Math.cos(this.leant), Math.sin(this.leant)];
+    const { y: ny, z: nz } = this.neckAt;
+    const lift = this.eyesAt.y - (ny * c - nz * n + this.eyesAt.y - ny);
+    const back = -(nz * c + ny * n + this.eyesAt.z - nz) * (this.leant / LEANT);
+    this.body.rotation.x = this.leant;
+    this.body.position.set(Math.sin(snapshot.yaw) * back, this.sunk + lift, Math.cos(snapshot.yaw) * back);
+    if (this.nameSprite) this.nameSprite.position.y = NAME_HEIGHT + this.sunk;
+    const laid = this.eyesAt.y > 0 ? Math.min(1, -this.sunk / (this.eyesAt.y - 0.77)) : 0;
+    if (laid < 0.02 || this.tailBones.length < 2) return;
+    this.body.updateWorldMatrix(true, true);
+    if (this.neck) {
+      const { turn, parent } = TAIL;
+      this.neck.getWorldQuaternion(turn);
+      turn.premultiply(TAIL.by.setFromAxisAngle(TAIL.along.set(Math.cos(snapshot.yaw), 0, -Math.sin(snapshot.yaw)), -this.leant));
+      (this.neck.parent as THREE.Object3D).getWorldQuaternion(parent);
+      this.neck.quaternion.copy(parent.invert().multiply(turn));
+    }
+    this.sway += dt * (1.6 + Math.hypot(snapshot.vx, snapshot.vz) * 0.9);
+    for (const [i, bone] of this.tailBones.entries()) {
+      const { along, want, turn, parent } = TAIL;
+      bone.getWorldQuaternion(turn);
+      along.set(0, 1, 0).applyQuaternion(turn);
+      const yaw = snapshot.yaw + Math.PI + Math.sin(this.sway - i * 0.7) * 0.05 * (i + 1);
+      const up = TAIL_LAID[i] as number;
+      want.set(Math.sin(yaw) * Math.cos(up), Math.sin(up), Math.cos(yaw) * Math.cos(up)).lerp(along, 1 - laid).normalize();
+      turn.premultiply(TAIL.by.setFromUnitVectors(along, want));
+      (bone.parent as THREE.Object3D).getWorldQuaternion(parent);
+      bone.quaternion.copy(parent.invert().multiply(turn));
+      bone.updateWorldMatrix(false, true);
+    }
+  }
+  private readonly eyesAt = new THREE.Vector3(0, 1.4, 0.3);
+  private readonly neckAt = new THREE.Vector3(0, 1.2, 0.2);
+  private tailBones: THREE.Object3D[] = [];
+  private sunk = 0;
+  private leant = 0;
+  private neck: THREE.Object3D | null = null;
+  private sway = 0;
+
   private hideLimbs(): void {
     const leg = this.legless ? LEGLESS_BONE_SCALE : 1;
     for (const bone of this.legBones) bone.scale.setScalar(leg);
@@ -1529,6 +1595,8 @@ export class Avatar {
 
     this.bodyScale.scale.setScalar(animalScaleFor(this.animal.visual.scale));
     this.bodyScale.add(this.body);
+    // Turned to face its way first, so a lean is forwards whichever way that is.
+    this.body.rotation.order = 'YXZ';
     this.group.add(this.bodyScale);
 
     const ringGeo = this.geo(new THREE.RingGeometry(0.42, 0.56, 18));
@@ -1835,7 +1903,7 @@ export class Avatar {
     this.materials.push(material);
     const sprite = new THREE.Sprite(material);
     sprite.scale.set(1.1, 0.28, 1);
-    sprite.position.y = 1.65;
+    sprite.position.y = NAME_HEIGHT;
     sprite.renderOrder = 10;
     this.group.add(sprite);
     this.nameSprite = sprite;
@@ -2073,12 +2141,13 @@ export class Avatar {
     speed: number,
   ): void {
     const clip = clipFor({ grounded, speed, hitTimer: this.hitTimer, emoteId: snapshot.emoteId });
-    if (clip === 'idle' || clip === 'walk' || clip === 'run') this.blendLocomotion(speed, dt);
+    if (clip === 'idle' || clip === 'walk' || clip === 'run') this.blendLocomotion(snapshot.hands ? 0 : speed, dt);
     else this.playClip(clip);
     // A real jump lands on its own; the bound picks up from a fresh stance after it.
     if (!grounded) this.boundPhase = 0;
     (this.mixer as THREE.AnimationMixer).update(dt);
     this.hideLimbs();
+    this.standOnArms(snapshot, dt);
 
     // Crouch is a state the clips do not cover, and it changes the player's actual capsule
     // height, so it stays a scale — the one piece of procedural posing the model path keeps.
@@ -2255,6 +2324,20 @@ export class Avatar {
  * map is baked for one avatar — so the material owning it is the right place to free it, and not
  * doing so leaked a texture per nameplate for the life of the tab.
  */
+const NAME_HEIGHT = 1.65;
+const TAIL = { along: new THREE.Vector3(), want: new THREE.Vector3(), turn: new THREE.Quaternion(), parent: new THREE.Quaternion(), by: new THREE.Quaternion() };
+
+/** Between the eyes, from the body's feet, as the sculpt stands. */
+function eyesOf(eyes: readonly THREE.Object3D[], body: THREE.Object3D): THREE.Vector3 {
+  const at = new THREE.Vector3(0, 1.4, 0.3);
+  if (eyes.length === 0) return at;
+  body.updateWorldMatrix(true, true);
+  at.set(0, 0, 0);
+  for (const eye of eyes) at.add(eye.getWorldPosition(new THREE.Vector3()));
+  body.worldToLocal(at.divideScalar(eyes.length));
+  return at.setX(0);
+}
+
 function disposeMaterial(material: THREE.Material): void {
   for (const key of ['map', 'alphaMap', 'emissiveMap', 'normalMap'] as const) {
     (material as unknown as Record<string, THREE.Texture | null | undefined>)[key]?.dispose();

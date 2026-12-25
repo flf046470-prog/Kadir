@@ -697,7 +697,8 @@ function barkByHand(material: THREE.MeshStandardMaterial): void {
 
 /** Wood: the level's own bark, tinted by the vertex colours, and paled into patches on a gum. */
 export function barkMaterial(material: THREE.MeshStandardMaterial, species: TreeSpecies): THREE.MeshStandardMaterial {
-  if (material.map) barkByHand(material);
+  const byHand = material.map !== null;
+  if (byHand) barkByHand(material);
   if (species !== 'eucalypt') return material;
   const previous = material.onBeforeCompile.bind(material);
   const previousKey = material.customProgramCacheKey.bind(material);
@@ -738,8 +739,8 @@ export function barkMaterial(material: THREE.MeshStandardMaterial, species: Tree
            vec3 smoothBark = mix( vec3( 0.50, 0.38, 0.25 ), vec3( 0.36, 0.31, 0.24 ), smoothstep( 0.46, 0.5, plates ) );
            smoothBark = mix( smoothBark, vec3( 0.30, 0.17, 0.09 ), smoothstep( 0.62, 0.66, plates ) );
            smoothBark *= 0.7 + min( grain * 2.4, 0.5 );
-           // Skin, not bark: next to none of the grain a hand finds lower down.
-           smoothBark *= mix( 1.0, 0.94 + 0.06 * min( ridge, 1.6 ), byHand );
+           // Skin, not bark: next to none of the grain a hand finds lower down. The low tier has no photograph to find it in.
+           ${byHand ? 'smoothBark *= mix( 1.0, 0.94 + 0.06 * min( ridge, 1.6 ), byHand );' : ''}
            #ifdef USE_COLOR
              smoothBark *= vColor;
            #endif

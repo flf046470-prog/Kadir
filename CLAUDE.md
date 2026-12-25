@@ -4599,3 +4599,15 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - `comfort.armLength` (0.85-1.15) stretches the hands out from between the shoulders in `VRInput.reach`, for the picture
   and the simulation alike. In a headset: menu, Arm length, push a stick. The band is narrow because reach is stride.
 - `check:smoke` waits for three frames before its first click: on a slow CI runner the first picture outlasted a click's 30 s.
+
+## Bots run on their arms too, and a body on its arms is drawn down on them
+
+- `ai/arms.ts` (`BotArms`, `new Bot(id, { arms: true })`) turns a bot's wish into two swinging hands: 91-94 % of a chase on its arms at
+  3.6-5.1 m/s, where legs did 6.5-7.2. It goes back to its legs for 0.9 s to climb, swim, hop a wall or carry gold.
+  Anything that measures a chase by speed must allow for both: the bunyip hears `pounding`, the yowie runs at 0.92 of its prey's own speed.
+- `Avatar.standOnArms` puts the sculpt's eyes where the player's are (0.77 m, half its height) and lays its tail on the ground; it used to
+  stand over them on stilts, and a hand that touched its chest touched nobody. `Avatar.arms.test.ts` measures the eyes themselves.
+- Hats are cut to the skull as it is measured (`wearForm.ts`, `wearFit.test.ts`), so one put on before the sculpt arrives is made again after it.
+- **A word used in one tier's shader and declared in another's does not compile, and the thing is not drawn**: gums were missing on the low
+  tier. Only `check:smoke` at the phone's size saw it.
+- A scan is cut along the seams of its picture: weld it before thinning it (`welded` in `tools/shop/store.py`), or it comes apart in cracks.

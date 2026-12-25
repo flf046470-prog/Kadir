@@ -386,7 +386,7 @@ export class Room {
   private seatBot(index: number, entry: RosterEntry): RoomBot {
     this.sim.addPlayer({ id: entry.id, name: entry.name });
     const seed = hashString(`${this.code}:${this.round}:${index}`);
-    return { index, entry, brain: new Bot(entry.id, { skill: botSkill(index), seed }) };
+    return { index, entry, brain: new Bot(entry.id, { skill: botSkill(index), seed, arms: true }) };
   }
 
   private dropBot(id: string): void {

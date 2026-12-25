@@ -18,14 +18,13 @@ renderer.toneMapping = THREE.AgXToneMapping;
 prepareScans(renderer);
 const set = await loadShop();
 const library = new AssetLibrary();
-const model = await library.load(getAnimal('kangaroo').model);
 const stage = stageScene(renderer, set);
 stage.scene.environmentIntensity = 0.9;
 window.shoot = async ({ wear = {}, turn = 0, t = 1.2, eye, fov }) => {
-  const room = new ShopRoom({ set, model: Promise.resolve(model), detail, reduced: true });
+  const room = new ShopRoom({ set, model: library.load(getAnimal('kangaroo').model), detail, reduced: true });
   room.wear(wear);
   stage.scene.add(room.group);
-  await new Promise((f) => setTimeout(f, 60));
+  await new Promise((f) => setTimeout(f, 400));
   room.turn(turn);
   for (let s = 0; s < t; s += 1 / 30) room.update(1 / 30);
   lookAtShop(stage.camera, innerWidth, innerHeight);

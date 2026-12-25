@@ -1,4 +1,5 @@
 import type { Vec3 } from '../math/vec3.js';
+import { onArms } from '../player/state.js';
 import type { PlayerState } from '../player/state.js';
 import { DEFAULT_TAG_RULES, applyTagCooldowns, findTags } from '../player/tag.js';
 import { RoundMode, activePlayers, chaserCount } from './base.js';
@@ -28,6 +29,12 @@ export const MARK_SECONDS = 2.5;
 const NOISE_GAP = 4;
 /** Faster than this over the ground is running, m/s. A hop at a walk is under it. */
 export const LOUD_SPEED = 7.6;
+/** The same on the arms, where a steady run is 4-5 m/s and flat out is 6 and over. */
+export const LOUD_ON_ARMS = 6;
+/** Whether a body is making a noise by how fast it goes over the ground. */
+export function pounding(p: PlayerState): boolean {
+  return p.grounded && Math.hypot(p.velocity.x, p.velocity.z) > (onArms(p) ? LOUD_ON_ARMS : LOUD_SPEED);
+}
 /** Landing harder than this is heard, m/s. */
 export const LOUD_LANDING = 9;
 /** A voice over this is heard; under it is a whisper (`InputIntent.voice`, 0..1). */
@@ -123,7 +130,7 @@ export class BunyipMode extends RoundMode {
   private isLoud(p: PlayerState): boolean {
     if (p.voiceLevel > LOUD_VOICE) return true;
     if (p.grounded && (this.falling.get(p.id) ?? 0) < -LOUD_LANDING) return true;
-    return p.grounded && Math.hypot(p.velocity.x, p.velocity.z) > LOUD_SPEED;
+    return pounding(p);
   }
 
   private mark(ctx: ModeContext, p: PlayerState): void {
