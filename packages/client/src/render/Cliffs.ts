@@ -33,8 +33,9 @@ export const SKYLINE_FALL = 0.7;
 export const CREST = 2.5;
 /** How high a crag may stand over that, in the few places there is one. */
 export const CRAG = 6;
-/** The outback's walls stand in front of mesas ten times as high: broken by a metre or two they are a fence. */
-const RISE: Record<string, number> = { 'outback-station': 2.2 };
+/** How far a map's skyline is broken: against mesas ten times as high, or over treetops, a metre or two is a fence. */
+const RISE: Record<string, number> = { 'outback-station': 2.2, 'jungle-world': 1.7 };
+export const crestRise = (levelId: string): number => RISE[levelId] ?? 1;
 /** Height of the ledges a slope of the crest breaks into, metres. */
 const LEDGE = 3.6;
 const CREST_SALT = 0x63726573;
@@ -84,5 +85,5 @@ export function cliffCrest(walls: readonly BoxCollider[], seed: number, rise = 1
 
 /** One mesh of every wall. */
 export function cliffGeometry(level: LevelDef, walls: readonly BoxCollider[], detail: RockDetail): THREE.BufferGeometry {
-  return rockBoxes(level, walls, { detail, crest: cliffCrest(walls, level.seed, RISE[level.id]) }).build();
+  return rockBoxes(level, walls, { detail, crest: cliffCrest(walls, level.seed, crestRise(level.id)) }).build();
 }

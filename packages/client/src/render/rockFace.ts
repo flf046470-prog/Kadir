@@ -39,6 +39,8 @@ export interface RockLook {
   /** Rock laid down in level beds: they run on across a joint, and only what is along the wall is shifted. */
   layered?: boolean;
   /** How much paler the walls round the map are over everybody's reach, where the sun has bleached them. */
+  /** How much brighter than its photograph it is drawn. */
+  lift?: number;
   bleached?: readonly [number, number, number];
 }
 
@@ -57,7 +59,7 @@ const LOOKS: Record<string, RockLook> = {
 const FOREST: RockLook = {
   scan: 'jungle', tile: 8, near: 2, mean: 0x58564b,
   cover: [0.05, 0.075, 0.016], coverRough: 1, cling: 0.35, hides: 0.35,
-  silt: [0.085, 0.058, 0.034], rough: [0.5, 0.92], relief: 1.25,
+  silt: [0.115, 0.08, 0.048], rough: [0.5, 0.92], relief: 1.25, lift: 1.3,
 };
 
 export const rockLook = (levelId: string): RockLook => LOOKS[levelId] ?? FOREST;
@@ -238,6 +240,7 @@ export function rockFaceMaterial(levelId: string, profile: PerformanceProfile): 
   const nearNormal = pixel(128, 128, 255, false);
 
   const material = new THREE.MeshStandardMaterial({ map, normalMap, vertexColors: true, roughness: 1, metalness: 0 });
+  material.color.setScalar(look.lift ?? 1);
   material.normalScale.setScalar(look.relief);
   const uniforms = {
     uStone: { value: near as THREE.Texture },

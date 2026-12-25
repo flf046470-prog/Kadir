@@ -10,7 +10,7 @@ import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from '
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRockColumn } from './Bedrock.js';
 import { boulderMaterial, boulderMeshes, boulderPlace, boulderShapes, isBoulder } from './Boulders.js';
-import { cliffCrest, cliffGeometry } from './Cliffs.js';
+import { cliffCrest, cliffGeometry, crestRise } from './Cliffs.js';
 import { buildCreepers } from './Creepers.js';
 import { rockFaceMaterial } from './rockFace.js';
 import { buildCageDressing, buildCageFence, isCagePost } from './Cage.js';
@@ -18,7 +18,8 @@ import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor
 import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
 import type { PlantKind } from './Plants.js';
 import { isTimber, isTimberPost, timberGeometry, timberMaterial } from './Timber.js';
-import { frozenFalls, isIceColumn } from './FrozenFalls.js';
+import { frozenFalls, icicles, isIceColumn } from './FrozenFalls.js';
+import { TALL } from './rockBoxes.js';
 import { HOLLOW_ATTRIBUTE } from './ice.js';
 import { createSurfaceMaterial, surfaceQualityFor } from './surfaces.js';
 import { layGround } from './ground.js';
@@ -606,8 +607,7 @@ export class LevelRenderer {
   /** Columns of ice and the icicles over them. See `FrozenFalls.ts`. */
   private buildFalls(columns: CylinderCollider[], boxes: BoxCollider[]): void {
     const detail = treeDetailFor(this.profile.foliageBudget);
-    const drips = dripstoneGeometry(this.level, boxes, detail);
-    const geometry = frozenFalls(this.level, columns, drips, detail);
+    const geometry = frozenFalls(this.level, columns, icicles(this.level, boxes, detail), detail);
     if (!geometry) return;
     this.disposables.push(geometry);
     const mesh = new THREE.Mesh(geometry, this.material('ice'));
@@ -650,7 +650,15 @@ export class LevelRenderer {
     });
     this.addTreeMesh('wood', wood, barkMaterial(bark, species));
     if (!leaves) return;
-    const hanging = species === 'broadleaf' ? cliffs.map(({ walls, rock }) => buildCreepers(this.level, rock, cliffCrest(walls, this.level.seed), detail === 'lite' ? 0.62 : 1, detail === 'lite' ? 1.35 : 1)) : [];
+    const hanging = species === 'broadleaf' ? cliffs.map(({ walls, rock }) => buildCreepers(this.level, rock, cliffCrest(walls, this.level.seed, crestRise(this.level.id)), detail === 'lite' ? 0.62 : 1, detail === 'lite' ? 1.35 : 1)) : [];
+    // The canyon's walls stand as high as the map's own, and are looked at from the forest as much.
+    const inner = this.level.colliders.filter((c): c is BoxCollider => isBedrock(c) && c.half.y > TALL);
+    if (species === 'broadleaf' && inner.length > 0) {
+      const rock = bedrockGeometry(this.level, inner, detail);
+      const topAt = Math.max(...inner.map((c) => c.center.y + c.half.y));
+      hanging.push(buildCreepers(this.level, rock, () => topAt, detail === 'lite' ? 0.55 : 1, detail === 'lite' ? 1.5 : 1.1, false));
+      rock.dispose();
+    }
     const parts = [leaves, ...hanging.filter((g) => g !== null)];
     const all = parts.length > 1 ? mergeGeometries(parts) : leaves;
     if (all !== leaves) for (const part of parts) part.dispose();

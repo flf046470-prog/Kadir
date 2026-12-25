@@ -27,7 +27,7 @@ const WANDER = 0.55;
 /** How far a joint leans off the upright. */
 const LEAN = 0.8;
 /** The most a wall round the map stands out of its box, and how far over a head that begins. */
-export const BULGE = 1.5;
+export const BULGE = 2.4;
 export const REACH = 3;
 /** How far under the floor in front of it `LevelBuilder.enclose` starts a wall, metres. */
 const SUNK = 8;
@@ -42,6 +42,9 @@ const STAIN_SALT = 0x7374616e;
 const MOSS_SALT = 0x6d6f7373;
 const SILT_SALT = 0x73696c74;
 const RIM_SALT = 0x72696d73;
+/** From this half-height up a box is a cliff, whichever side of the map it stands on. */
+export const TALL = 12;
+const PATCH_SALT = 0x70617463;
 const JOINT = 0x6a6e74;
 
 /** How bitten off the edge of a top is at a place, 0..1: whole for a stretch, then gone. */
@@ -455,6 +458,14 @@ export function rockBoxes(level: LevelDef, boxes: readonly BoxCollider[], { deta
     const put = (n: Node, u: number, v: number, joint = 0): number => {
       const l = Math.hypot(n.nx, n.ny, n.nz) || 1;
       const cover = rockTint(tint, seed, palette, n);
+      if (crest || half.y > TALL) {
+        // Seen whole from far off, a wall is patches: old rock black with lichen, pale scars where some of
+        // it fell away, and dark runs under every place water comes over the top.
+        const along = (n.x + n.z) * 0.8;
+        const patch = fractalNoise2(seed ^ PATCH_SALT, along, n.y * 0.8, 17, 3, 0.55);
+        const run = ease((valueNoise2(seed ^ PATCH_SALT, along / 2.3, n.y / 31) - 0.25) / 0.4) * ease((n.y - 1) / 8);
+        tint.multiplyScalar((1 + 0.75 * patch * (look.bleached ? 0.45 : 1)) * (1 - (look.bleached ? 0.25 : 0.5) * run));
+      }
       if (crest && look.bleached) {
         const pale = ease((n.foot === 9 ? 6 : n.foot) / 6);
         const [r, g, b] = look.bleached;

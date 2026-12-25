@@ -603,7 +603,7 @@ function leafClump(
   density: number,
 ): void {
   const gum = species === 'eucalypt';
-  const count = Math.max(3, Math.round(spec.cards * density * (gum ? 2 : 1) * Math.pow(radius, 1.3)));
+  const count = Math.max(3, Math.round(spec.cards * density * (gum ? 3 : 1) * Math.pow(radius, 1.3)));
   const hue = rand.range(-0.08, 0.08);
   const outward = new THREE.Vector3();
   const along = new THREE.Vector3();
@@ -785,6 +785,17 @@ export function leafMaterial(species: TreeSpecies, detail: TreeDetail, antialias
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n attribute float ${SWAY_ATTRIBUTE};\n uniform float uWind;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${WIND_GLSL}`);
+    if (species === 'eucalypt') {
+      // A gum's leaf is grey with wax, both sides of it, and the crown is silver where it turns in the wind.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         {
+           float wax = dot( diffuseColor.rgb, vec3( 0.25, 0.6, 0.15 ) );
+           diffuseColor.rgb = mix( diffuseColor.rgb, wax * vec3( 1.02, 1.08, 0.98 ), 0.62 ) * ( gl_FrontFacing ? 1.32 : 1.65 );
+         }`,
+      );
+    }
     shader.fragmentShader = shader.fragmentShader
       // Lit by the normal of the crown it belongs to, from either side: a double-sided material turns
       // the normal round on a back face, and half the cards would be lit as the inside of the tree.
@@ -807,7 +818,7 @@ export function leafMaterial(species: TreeSpecies, detail: TreeDetail, antialias
          #endif`,
       );
   };
-  material.customProgramCacheKey = () => 'leaves';
+  material.customProgramCacheKey = () => `leaves:${species}`;
   return material;
 }
 
