@@ -547,6 +547,49 @@ export async function captureBestHeldFrame(page, size, candidates = 6, log = () 
   return best;
 }
 
+/** Play on without drawing: a frame is seconds of a software renderer's work, and nobody is looking at these. */
+async function blind(page, on) {
+  await page.evaluate((off) => {
+    const gl = WebGL2RenderingContext.prototype;
+    window.__kcDraws ??= Object.fromEntries(['drawElements', 'drawElementsInstanced', 'drawArrays', 'drawArraysInstanced'].map((name) => [name, gl[name]]));
+    for (const name of ['drawElements', 'drawElementsInstanced', 'drawArrays', 'drawArraysInstanced']) {
+      if (off) Object.defineProperty(gl, name, { value: () => {}, configurable: true, writable: true });
+      else Object.defineProperty(gl, name, { value: window.__kcDraws[name], configurable: true, writable: true });
+    }
+  }, on);
+}
+
+/**
+ * One frame at a moment known beforehand: a practice round is the same every time for a player who does
+ * nothing, so `scripts/find-stills.ts` can play it without a picture and say when to look, and where.
+ */
+export async function captureStill(page, size, { at, yaw }, log = () => {}) {
+  const tick = () => page.evaluate(() => window.__kcSelf?.()?.tick ?? 0);
+  // The mouse is touched as late as it can be: until then the round is the one that was measured.
+  await blind(page, true);
+  for (let i = 0; i < 1200 && (await tick()) < at - 24; i++) await page.evaluate(() => window.__kcTime.step(1000 / 15));
+  await blind(page, false);
+  const steering = new Steering(page);
+  await steering.begin();
+  try {
+    await steering.calibrate();
+    for (let i = 0; i < 6; i++) {
+      const view = await readView(page);
+      const off = Math.atan2(Math.sin(yaw - view.yaw), Math.cos(yaw - view.yaw));
+      steering.x -= off / steering.radPerPx;
+      steering.y += levelPixels(view.pitch, { radPerPx: steering.radPerPx });
+      await page.mouse.move(steering.x, steering.y);
+      await page.evaluate(() => window.__kcTime.step(1000 / 30));
+    }
+    const frame = await snapAt(page, size);
+    const view = await readView(page);
+    log(`    tick ${await tick()}, yaw ${view.yaw.toFixed(2)}: ${view.others.filter((o) => o.visible).map((o) => `${o.id} ${o.distance.toFixed(1)} m at ${o.bearing.toFixed(2)}`).join(', ')}`);
+    return { frame, score: shotScore(view, frameScore(frame)), players: view.others.filter((o) => o.visible && o.distance < 14 && Math.abs(o.bearing) < 0.6).length };
+  } finally {
+    await steering.end();
+  }
+}
+
 /** Resize the window and wait until the game's canvas has followed it (see `snapAt`). */
 export async function growTo(page, size) {
   await page.setViewportSize(size);

@@ -49,7 +49,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { captureBestHeldFrame, enterMatch, keyScene, pinStoreQuality, releaseKeys, renderScene, rollPastCountdown, serveDist } from './lib/listing.mjs';
+import { captureBestHeldFrame, captureStill, enterMatch, keyScene, pinStoreQuality, releaseKeys, renderScene, rollPastCountdown, serveDist } from './lib/listing.mjs';
 import { timeControlSource } from './lib/trailer.mjs';
 import { decodePng, encodePngRGB } from './lib/png.mjs';
 
@@ -98,17 +98,17 @@ const KEY_ART = [
 const ATTEMPTS = 6;
 const SHOTS = [
   // `round` is the practice round to start from, measured headless: in round 0 of the chase nobody is
-  // near and in sight for its first 20 s, in round 4 somebody is for 92 % of them; in round 7 of the
-  // cage the one filming is on the first card and not on the bench.
+  // near and in sight for its first 20 s, in round 4 somebody is for 92 % of them. With `at` (a tick) and
+  // `yaw`, the one filming stands still and looks there then: `tsx scripts/find-stills.ts <level> <mode> 0 14`.
   // Maps as on Steam, chosen by measured share of time with somebody close and in sight
   // (CLAUDE.md, "Which map a screenshot is shot on is measured"). Meta wants first-person shots and
   // allows one or two third-person ones, so four are the flat-screen first-person view — the eyes
   // a headset player has, though not a headset's own render — and one keeps the kangaroo in frame.
   { file: '01-kangaroo-chase.png', mode: 'Kangaroo Chase', map: 'Jungle World', view: 'first', round: 4 },
-  { file: '02-the-hunt.png', mode: 'The Hunt', map: 'Outback Station', view: 'first' },
-  { file: '03-roo-ball.png', mode: 'Roo Ball', map: 'Jungle World', view: 'first' },
+  { file: '02-the-hunt.png', mode: 'The Hunt', map: 'Outback Station', view: 'first', round: 3, at: 1281, yaw: 1.165 },
+  { file: '03-roo-ball.png', mode: 'Roo Ball', map: 'Jungle World', view: 'first', round: 12, at: 1671, yaw: 0.142 },
   { file: '04-king-of-the-hill.png', mode: 'King of the Hill', map: 'Glacier World', view: 'third' },
-  { file: '05-cage-fight.png', mode: 'Cage Fight', map: 'Jungle World', view: 'first', round: 7 },
+  { file: '05-cage-fight.png', mode: 'Cage Fight', map: 'Jungle World', view: 'first', round: 1, at: 2501, yaw: 0.561 },
 ];
 const SHOT_SIZE = { width: 2560, height: 1440 };
 
@@ -209,7 +209,7 @@ for (const shot of SHOTS.filter((s) => !ART && (ONLY === null || s.file.startsWi
   let best = null;
   // A round spreads its players over the map, and the one filming can start walled off from all of
   // them. A shot with nobody in it is a picture of scenery, so it is another round's turn.
-  for (let attempt = 0; attempt < ATTEMPTS && !(best?.players > 0); attempt++) {
+  for (let attempt = 0; attempt < (shot.at ? 1 : ATTEMPTS) && !(best?.players > 0); attempt++) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
     await pinStoreQuality(context, shot.view);
     await context.addInitScript(timeControlSource());
@@ -220,7 +220,9 @@ for (const shot of SHOTS.filter((s) => !ART && (ONLY === null || s.file.startsWi
     try {
       await enterMatch(page, base, shot.mode, problem, shot.map, { held: true });
       if (!(await rollPastCountdown(page))) problem(`${shot.mode} on ${shot.map}: the round never left its countdown`);
-      const taken = await captureBestHeldFrame(page, SHOT_SIZE, 6, console.log, { needsSomebody: attempt < ATTEMPTS - 1 });
+      const taken = shot.at
+        ? await captureStill(page, SHOT_SIZE, shot, console.log)
+        : await captureBestHeldFrame(page, SHOT_SIZE, 6, console.log, { needsSomebody: attempt < ATTEMPTS - 1 });
       if (taken && (!best || taken.score > best.score)) best = taken;
     } catch (error) {
       console.log(`    attempt ${attempt + 1}: ${String(error).split('\n')[0]}`);
