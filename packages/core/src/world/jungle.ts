@@ -47,6 +47,8 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
   // The fight cage, south-west of the doors on open ground (measured: the nearest clear 16 m disc).
   b.cage(-18, 0, -19, 'jungle');
   // Croc Crossing's pool, on open ground.
+  // The twin cage, on the open floor north of the lobby (measured: clear, and level within half a metre).
+  b.twinCage(-17, 0, 38, 'jungle');
   b.crossing(-12, -42, false, 0, 'jungle');
 
   // Everything that stands on the floor exists now, so the floor can take its shape round it; the
@@ -97,7 +99,8 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
     // 14: diving boards over the pool, and an eleventh door (Cannonball).
     // 15: a raft on the pool and a rope bridge across the canyon.
     // 18: barrels, crates and lanterns left by the cage, on the docks and on two platforms.
-    version: 18,
+    // 19: a twin cage (Mob Brawl).
+    version: 19,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every

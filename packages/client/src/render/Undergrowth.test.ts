@@ -60,11 +60,13 @@ describe.each(MAPS)('what grows on %s', (id) => {
   it('keeps off everything standing there, out of the water, and clear of where things happen', () => {
     const spots = bareSpots(level);
     const hit = makeRaycastResult();
+    // Not the ground itself, which the test above holds them to: it was two thirds of what this counted.
+    const standing = new PhysicsWorld(level.colliders.filter((c) => c.kind !== 'heightfield'));
     let inside = 0;
     let total = 0;
     for (const v of corners(grown(id), id === 'glacier-world' ? 3 : 29)) {
       total++;
-      if (world.isPointInsideSolid(vec3(v.x, v.y + 0.12, v.z))) inside++;
+      if (standing.isPointInsideSolid(vec3(v.x, v.y + 0.12, v.z))) inside++;
       for (const s of spots) {
         if (Math.abs(s.y - v.y) > 1.5) continue;
         expect(Math.hypot(s.x - v.x, s.z - v.z), `over the spot at ${s.x}, ${s.z}`).toBeGreaterThan(s.radius - 0.65);
@@ -75,7 +77,7 @@ describe.each(MAPS)('what grows on %s', (id) => {
       if (hit.hit) expect((hit.surface.flags & SurfaceFlags.Water) !== 0 && hit.point.y > v.y + 0.35).toBe(false);
     }
     // Leaves reach into what they grow against; plants do not stand in it.
-    expect(inside / total).toBeLessThan(0.06);
+    expect(inside / total).toBeLessThan(id === 'glacier-world' ? 0.05 : 0.03);
   });
 
   it('is the same for everybody', () => {

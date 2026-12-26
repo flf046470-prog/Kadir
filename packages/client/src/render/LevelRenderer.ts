@@ -588,12 +588,16 @@ export class LevelRenderer {
     for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material), falls);
     if (falls.length > 0) this.buildFalls(falls, [...bedrock.values()].flat());
     if (fence.length > 0) {
-      const cage = buildCageFence(fence, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
-      this.group.add(cage.fence);
-      this.instanced.push(cage.fence);
-      this.cageDisposers.push(cage.dispose);
-      for (const arena of this.level.arenas ?? []) {
-        const dressing = buildCageDressing(arena, this.profile.shadows, surfaceQualityFor(this.profile).normalMap);
+      // Each cage by itself: the fence is sorted as transparent by where its mesh stands.
+      const arenas = this.level.arenas ?? [];
+      for (const rings of [arenas.filter((a) => a.open === undefined), arenas.filter((a) => a.open !== undefined)]) {
+        if (rings.length === 0) continue;
+        const panels = fence.filter((p) => rings.some((a) => Math.abs(Math.hypot(p.center.x - a.center.x, p.center.z - a.center.z) - a.radius) < 0.01));
+        const cage = buildCageFence(panels, (collider, out) => colliderMatrix(collider, out), this.profile.shadows);
+        this.group.add(cage.fence);
+        this.instanced.push(cage.fence);
+        this.cageDisposers.push(cage.dispose);
+        const dressing = buildCageDressing(rings, this.profile.shadows, surfaceQualityFor(this.profile).normalMap);
         this.group.add(dressing.floor, dressing.frame);
         this.cageDisposers.push(dressing.dispose);
       }

@@ -37,6 +37,8 @@ export interface ArenaDef {
   radius: number;
   /** How high the fence stands above the floor. */
   fenceHeight: number;
+  /** The yaw of the one side with no fence, where this ring opens into the one beside it (`LevelBuilder.twinCage`). */
+  open?: number;
 }
 
 /**

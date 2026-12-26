@@ -202,7 +202,7 @@ async function scene({ name, map, mode, sky, crate, shop }) {
     check('no jolt up or down', worstVerticalJolt(all) <= MAX_JOLT, `${(worstVerticalJolt(all) * 100).toFixed(1)} cm at most`);
     check('no errors', errors.length === 0, errors.join(' | ') || 'none');
   } catch (error) {
-    check(name, false, `${error.message.split('\n')[0]} ${errors.join(' | ')}`);
+    check(name, false, `${error.message.split('\n').slice(0, 12).join(' ')} ${errors.join(' | ')}`);
   } finally {
     await context.close();
   }

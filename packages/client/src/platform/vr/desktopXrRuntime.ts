@@ -226,7 +226,7 @@ class SimOverlay {
   private readonly root: HTMLDivElement;
   private readonly help: HTMLDivElement;
   private readonly status: HTMLDivElement;
-  private readonly exitButton: HTMLButtonElement;
+  private readonly buttons: HTMLDivElement;
   private wasPresenting: boolean | null = null;
 
   constructor(device: IwerDevice) {
@@ -263,15 +263,15 @@ class SimOverlay {
       this.help.append(row);
     }
 
-    const buttons = document.createElement('div');
-    buttons.style.marginTop = '8px';
-    buttons.style.display = 'flex';
-    buttons.style.gap = '8px';
-    this.exitButton = makeButton('Exit VR', () => void device.activeSession?.end());
+    this.buttons = document.createElement('div');
+    this.buttons.style.marginTop = '8px';
+    this.buttons.style.gap = '8px';
+    const exit = makeButton('Exit VR', () => void device.activeSession?.end());
     const leave = makeButton('Leave simulator', () => location.assign(withoutDesktopXr(location.href)));
-    buttons.append(this.exitButton, leave);
+    this.buttons.append(exit, leave);
 
-    this.root.append(title, this.status, this.help, buttons);
+    this.root.append(title, this.status, this.help, this.buttons);
+    this.update(false);
     document.body.append(this.root);
   }
 
@@ -281,9 +281,14 @@ class SimOverlay {
     this.status.textContent = presenting
       ? 'In VR. Click the view to capture the mouse. H hides this.'
       : 'No headset needed: press Enter VR to start an emulated Meta Quest 3 session.';
-    this.exitButton.style.display = presenting ? '' : 'none';
-    // Out of VR the page's own menu is what matters; the key list is for once there is a world.
+    // Out of VR the page's own menu is what matters, and there is no corner of it without a button on some
+    // screen: this is a line at the foot that a press goes through. Over the game modes, it took the presses
+    // meant for the map and for Practice.
+    this.buttons.style.display = presenting ? 'flex' : 'none';
     this.help.style.display = presenting ? '' : 'none';
+    this.root.style.pointerEvents = presenting ? 'auto' : 'none';
+    this.root.style.top = presenting ? '12px' : 'auto';
+    this.root.style.bottom = presenting ? 'auto' : '8px';
   }
 
   toggleHelp(): void {

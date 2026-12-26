@@ -53,7 +53,7 @@ official subtitle" on a capsule and nothing else, and there is no official subti
 
 ```
 Hop, climb and wall-bounce as a kangaroo in a coat of your own through jungle, glacier and
-outback. Tag, hunt, fight in a cage and play Roo Ball across 16 game modes with up to 32 players and
+outback. Tag, hunt, fight in a cage and play Roo Ball across 17 game modes with up to 32 players and
 proximity voice chat. Free to play, and no item makes you faster or stronger.
 ```
 
@@ -90,7 +90,7 @@ goes to the corner with somebody still standing.
 - Night Haul: all of you against the dark. Carry gold back to camp while the yowie listens for you.
 - Conversion Duel: a fistfight for keeps. Lose, and you join the winner's side.
 - Freeze Tag, King of the Hill, Infection, Parkour Race and VR Boxing, plus a Training Room to
-learn the moves against bots. That makes 16 game modes, and private rooms take house rules.
+learn the moves against bots. That makes 17 game modes, and private rooms take house rules.
 
 THREE WORLDS
 
@@ -123,7 +123,7 @@ that is the limit held. No links, no other games, no imitation of the store's ow
 all three are refused by Steam's description rules. No other storefront is named, which keeps the
 same text clear of Epic's rule on media that references other platforms.
 
-Every claim was checked against the code, not written to sound right: 15 modes are
+Every claim was checked against the code, not written to sound right: 17 modes are
 `listModes()` and the coats are the `skin` slot in `cosmetics.ts`; 32 players is `KC_MAX_PLAYERS`; there is one animal, so one
 set of movement numbers; mute/block/report is the Players & safety
 menu; party-follow is `SocialService`; earned season cosmetics are `SEASON_SHELF` and the season
@@ -236,7 +236,7 @@ against the game.
 ```
 Hop, climb and wall-bounce
 3 worlds to chase across
-16 game modes
+17 game modes
 One kangaroo, every coat
 Up to 32 players
 Coming soon. Free to play, no pay-to-win.

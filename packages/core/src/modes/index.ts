@@ -14,6 +14,7 @@ export * from './parkour.js';
 export * from './rooball.js';
 export * from './cage.js';
 export * from './lastroo.js';
+export * from './mobbrawl.js';
 export * from './cannonball.js';
 export * from './crocodile.js';
 export * from './bunyip.js';

@@ -53,13 +53,14 @@ describe('every map has a cage', () => {
     it(`${id}: a fence nobody walks or hops through, on a floor that sits on the ground`, () => {
       const level = buildLevel(id);
       const arena = arenaFor(level);
-      expect(level.arenas).toHaveLength(1);
+      expect(level.arenas).toHaveLength(3);
+      expect(arena.open).toBeUndefined();
       expect(arena.fenceHeight).toBeGreaterThan(3);
       const world = new PhysicsWorld(level.colliders);
 
       // The fence: eight panels, no grip on any of them.
       const panels = level.colliders.filter((c) => c.kind === 'box' && c.drawAs === 'cage');
-      expect(panels).toHaveLength(8);
+      expect(panels).toHaveLength(8 + 14);
       for (const panel of panels) expect(panel.surface.flags & SurfaceFlags.NoGrip).not.toBe(0);
 
       // Run at the fence from the middle, in eight directions, hopping: nobody comes out.

@@ -73,7 +73,7 @@ export function arenaFor(level: LevelDef): ArenaDef {
  * A place to stand beside the cage, outside the fence and facing it: the `index`th of eight-ish round
  * it, or the next one that has ground under it and nothing on it. Null where there is none.
  */
-export function cagesideSpot(ctx: ModeContext, arena: ArenaDef, player: PlayerState, index: number): { position: Vec3; yaw: number } | null {
+export function cagesideSpot(ctx: ModeContext, arena: ArenaDef, player: PlayerState, index: number, rings: readonly ArenaDef[] = [arena]): { position: Vec3; yaw: number } | null {
   const { center, radius } = arena;
   for (let attempt = 0; attempt < 16; attempt++) {
     const angle = ((index * 3 + attempt) / 16) * Math.PI * 2;
@@ -82,11 +82,29 @@ export function cagesideSpot(ctx: ModeContext, arena: ArenaDef, player: PlayerSt
     const ground = groundBelow(ctx.world, x, center.y + 4, z, 8);
     if (!ground) continue;
     const position = vec3(ground.x, ground.y + 0.05, ground.z);
-    if (outsideCage(arena, position) && capsuleFits(ctx.world, position, { radius: player.config.radius, height: player.config.standHeight })) {
+    if (rings.every((ring) => outsideCage(ring, position)) && capsuleFits(ctx.world, position, { radius: player.config.radius, height: player.config.standHeight })) {
       return { position, yaw: Math.atan2(center.x - x, center.z - z) };
     }
   }
   return null;
+}
+
+/** Through the fence where there is most room: `radius` × 0.72 out, on the side furthest from everybody in `others`. */
+export function wayIn(arena: ArenaDef, others: readonly PlayerState[]): { position: Vec3; yaw: number } {
+  const { center, radius } = arena;
+  let best = { position: vec3(center.x, center.y + 0.05, center.z), yaw: 0 };
+  let room = -1;
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    const x = center.x + Math.sin(angle) * radius * 0.72;
+    const z = center.z + Math.cos(angle) * radius * 0.72;
+    const nearest = Math.min(Infinity, ...others.map((other) => Math.hypot(other.position.x - x, other.position.z - z)));
+    if (nearest > room) {
+      room = nearest;
+      best = { position: vec3(x, center.y + 0.05, z), yaw: Math.atan2(center.x - x, center.z - z) };
+    }
+  }
+  return best;
 }
 
 /**

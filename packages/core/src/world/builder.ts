@@ -53,7 +53,14 @@ export const CAGE_FLOOR = 0.5;
 const TANK_WALL = 0.6;
 const BOARD_POST = 1.8;
 const BOARD_THICK = 0.24;
-export const CAGE_APRON = 1.2;
+/** From the middle of a fight floor to its edge: a fifth past the fence, so every size is the same picture. */
+export const cageHalf = (radius: number): number => radius * 1.2;
+/** Each ring of a twin cage, a size smaller: the two are half as big again as the one. */
+export const TWIN_RADIUS = 5;
+/** Is there a panel on side `i` of a ring (its middle at yaw `i` × 45°)? */
+export const ringHasPanel = (arena: ArenaDef, i: number): boolean => arena.open === undefined || i !== Math.round((arena.open / Math.PI) * 4);
+/** Does this ring stand the post after side `i`? The two either side of a gap are the first ring's, not both's. */
+export const ringHasPost = (arena: ArenaDef, i: number): boolean => arena.open === undefined || arena.open < Math.PI || (i !== 5 && i !== 6);
 /** A fence panel's thickness. */
 const CAGE_PANEL = 0.08;
 
@@ -405,7 +412,7 @@ export class LevelBuilder {
     for (const c of this.checkpoints) out.push({ position: c.position, pad: Math.min(c.radius, 3), anyHeight: false });
     for (const body of this.bodies) out.push({ position: body.position, pad: 1, anyHeight: true });
     // The floor's corners, and a step's width round them where people stand to watch.
-    for (const arena of this.arenas) out.push({ position: arena.center, pad: (arena.radius + CAGE_APRON) * Math.SQRT2 + 1.5, anyHeight: false });
+    for (const arena of this.arenas) out.push({ position: arena.center, pad: cageHalf(arena.radius) * Math.SQRT2 + 1.5, anyHeight: false });
     for (const { banks, along, bankHalf } of this.crossings) {
       // The foot of each stair, and down both sides, where whoever is out stands to watch.
       for (const [bank, s] of [[banks[0], -1], [banks[1], 1]] as const) {
@@ -781,11 +788,35 @@ export class LevelBuilder {
    */
   cage(x: number, groundY: number, z: number, zone: string, radius = CAGE_RADIUS): ArenaDef {
     const top = groundY + CAGE_FLOOR;
-    const half = radius + CAGE_APRON;
+    const half = cageHalf(radius);
     this.box(vec3(x, (top + groundY - 0.5) / 2, z), vec3(half, (top - groundY + 0.5) / 2, half), 'wood', 0, zone);
+    // Loose rock spheres a map strews about go too: one at a corner stood 10 cm proud of the floor.
+    this.clearLoose(x, z, half, top, top + CAGE_FENCE);
+    return this.ring({ center: vec3(x, top, z), radius, fenceHeight: CAGE_FENCE }, zone);
+  }
 
+  /**
+   * Two rings side by side in one fence, along X: where they meet neither has a panel, so a fight runs
+   * from one into the other through a gap the width of a panel. The same floor, fence and rules of
+   * placing as `cage`, `TWIN_RADIUS` each. They go into `arenas` after the map's own cage, west first.
+   */
+  twinCage(x: number, groundY: number, z: number, zone: string): void {
+    const top = groundY + CAGE_FLOOR;
+    const half = cageHalf(TWIN_RADIUS);
+    this.box(vec3(x, (top + groundY - 0.5) / 2, z), vec3(TWIN_RADIUS + half, (top - groundY + 0.5) / 2, half), 'wood', 0, zone);
+    this.clearLoose(x, z, TWIN_RADIUS + half, top, top + CAGE_FENCE, half);
+    for (const side of [-1, 1]) {
+      this.ring({ center: vec3(x + side * TWIN_RADIUS, top, z), radius: TWIN_RADIUS, fenceHeight: CAGE_FENCE, open: side < 0 ? Math.PI / 2 : Math.PI * 1.5 }, zone);
+    }
+  }
+
+  /** The fence of one ring: a panel a side but the open one, and a post a corner, shared where two rings meet. */
+  private ring(arena: ArenaDef, zone: string): ArenaDef {
+    const { center, radius } = arena;
+    const { x, y: top, z } = center;
     const side = 2 * radius * Math.tan(Math.PI / 8);
     for (let i = 0; i < 8; i++) {
+      if (!ringHasPanel(arena, i)) continue;
       const angle = (i / 8) * Math.PI * 2;
       // A box's local +Z faces (sin yaw, 0, cos yaw): yawed to `angle`, its long local X runs across
       // the line from the centre, which is what a fence panel does.
@@ -797,15 +828,15 @@ export class LevelBuilder {
         zone,
       );
       if (panel.kind === 'box') panel.drawAs = 'cage';
+    }
+    for (let i = 0; i < 8; i++) {
+      if (!ringHasPost(arena, i)) continue;
+      const angle = (i / 8) * Math.PI * 2;
       const corner = angle + Math.PI / 8;
       const reach = radius / Math.cos(Math.PI / 8);
       this.cylinder(vec3(x + Math.sin(corner) * reach, top + CAGE_FENCE / 2 + 0.1, z + Math.cos(corner) * reach), 0.09, CAGE_FENCE / 2 + 0.1, 'cageMesh', zone);
     }
 
-    // So are the loose rock spheres a map strews about: one at a corner stood 10 cm proud of the floor.
-    this.clearLoose(x, z, half, top, top + CAGE_FENCE);
-
-    const arena: ArenaDef = { center: vec3(x, top, z), radius, fenceHeight: CAGE_FENCE };
     this.arenas.push(arena);
     return arena;
   }

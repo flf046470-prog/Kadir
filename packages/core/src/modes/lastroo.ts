@@ -5,7 +5,7 @@ import type { PlayerState } from '../player/state.js';
 import { respawnPlayer } from '../player/state.js';
 import type { ArenaDef } from '../world/level.js';
 import { RoundMode, activePlayers } from './base.js';
-import { arenaFor, cagesideSpot, outsideCage } from './cage.js';
+import { arenaFor, cagesideSpot, outsideCage, wayIn } from './cage.js';
 import { registerMode } from './registry.js';
 import type { GameModeDef, ModeContext, Objective } from './types.js';
 
@@ -116,26 +116,9 @@ export class LastRooMode extends RoundMode {
     while (this.next < this.line.length) {
       const player = ctx.players.get(this.line[this.next++] as string);
       if (!player?.active) continue;
-      const { center, radius } = this.arena;
-      let best = vec3(center.x, center.y + 0.05, center.z);
-      let room = -1;
-      let yaw = 0;
-      for (let i = 0; i < 8; i++) {
-        const angle = (i / 8) * Math.PI * 2;
-        const x = center.x + Math.sin(angle) * radius * 0.72;
-        const z = center.z + Math.cos(angle) * radius * 0.72;
-        let nearest = Infinity;
-        for (const id of this.standing) {
-          const other = ctx.players.get(id);
-          if (other) nearest = Math.min(nearest, Math.hypot(other.position.x - x, other.position.z - z));
-        }
-        if (nearest > room) {
-          room = nearest;
-          best = vec3(x, center.y + 0.05, z);
-          yaw = Math.atan2(center.x - x, center.z - z);
-        }
-      }
-      respawnPlayer(player, best, ctx.tick);
+      const inside = [...this.standing].map((id) => ctx.players.get(id)).filter((p) => p !== undefined);
+      const { position, yaw } = wayIn(this.arena, inside);
+      respawnPlayer(player, position, ctx.tick);
       player.yaw = yaw;
       player.role = 'fighter';
       player.roleTicks = 0;
@@ -145,7 +128,7 @@ export class LastRooMode extends RoundMode {
       this.flash = `${player.name} is in!`;
       ctx.events.emit('roleChange', player.id, player.position, ctx.tick, 0, { data: 'fighter' });
       // The bell Cage Fight and Conversion Duel ring.
-      ctx.events.emit('roundState', 'system', center, ctx.tick, 0, { data: 'bout' });
+      ctx.events.emit('roundState', 'system', this.arena.center, ctx.tick, 0, { data: 'bout' });
       return;
     }
   }

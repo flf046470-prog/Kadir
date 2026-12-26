@@ -274,7 +274,7 @@ const SIGN_ORDER = ['go', 'visit', 'rule'] as const;
 /** The modes by what a round of them is like. One that is in none of these is still listed, last. */
 const MODE_SHELVES: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['Run and catch', ['kangaroo-chase', 'infection', 'freeze-tag', 'hunt', 'bunyip']],
-  ['Fight', ['boxing', 'cage-fight', 'last-roo', 'duel']],
+  ['Fight', ['boxing', 'cage-fight', 'last-roo', 'mob-brawl', 'duel']],
   ['Beat the others', ['hill', 'roo-ball', 'parkour', 'cannonball', 'croc-crossing']],
   ['Together', ['night-haul', 'training']],
 ];

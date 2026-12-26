@@ -31,14 +31,14 @@ faster, jumps higher, or hits harder.
 
 ## Long description
 
-1453 of a maximum 1500 characters (line breaks counted as two — see `scripts/lib/copy.mjs`).
+1455 of a maximum 1500 characters (line breaks counted as two — see `scripts/lib/copy.mjs`).
 
 ```
 Kangaroo Chase is a physical-movement social game: in VR your hands and body are the controller,
 not a joystick standing in for one. Climb a ledge by reaching for it, throw a punch by throwing
 one, and lean into every hop.
 
-Sixteen modes across three worlds:
+Seventeen modes across three worlds:
 - Kangaroo Chase — the tag mode the game is named for. Escape, or close the gap if
   you are it.
 - The Hunt — one armed hunter, several survivors racing the clock. Earn cash mid-round for traps,
@@ -65,7 +65,7 @@ height calibration.
 
 Every claim in it is checkable against this repository rather than aspirational: fifteen mode files
 under `packages/core/src/modes/` (`chase`, `hunt`, `duel`, `freezetag`, `hill`, `infection`,
-`parkour`, `boxing`, `rooball`, `cage`, `cannonball`, `crocodile`, `bunyip`, `haul`, `social`) plus the custom-mode editor (`packages/core/src/modes/custom.ts`);
+`parkour`, `boxing`, `rooball`, `cage`, `lastroo`, `mobbrawl`, `cannonball`, `crocodile`, `bunyip`, `haul`, `social`) plus the custom-mode editor (`packages/core/src/modes/custom.ts`);
 `KC_MAX_PLAYERS` defaults to 32 (`docs/DEPLOY.md`), capped lower per mode by its `maxPlayers`; voice falloff is `proximityGainAt` in
 `packages/core/src/modes/social.ts`, applied by `packages/client/src/audio/VoiceChat.ts`; the
 free-item and no-pay-to-win claims are

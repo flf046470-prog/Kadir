@@ -4635,3 +4635,8 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - **Last Roo In** (`modes/lastroo.ts`): two in the cage, another every ten seconds, last one standing; the line turns round for the next one.
 - What is drawn behind a menu is paced by time and not by frames (`BackdropPace`): on a machine with no graphics card every other frame of the
   first screen left a press of a button unanswered for thirty seconds (red `check:smoke`). A slow frame is followed by eight times as long without one.
+- **Mob Brawl** (`modes/mobbrawl.ts`): two teams in a twin cage, one more walking in every 8 s by turns, whoever lost the last brawl first. `LevelBuilder.twinCage` puts two
+  rings after the map's own cage in `arenas`; `ArenaDef.open` is the side without a panel. `raycast(out, origin, dir, max)`: with its arguments in another order it
+  hits nothing and says so of every place, which is how a site on top of the old cage measured as clear.
+- The simulator's own box covered the map and Practice buttons of the game modes screen, and `check:headset` read as four slow clicks. Out of VR it is a line at the
+  foot that a press goes through. A click that times out names what was in its way a few lines into the error: print those.
