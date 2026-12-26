@@ -38,7 +38,7 @@ Kangaroo Chase is a physical-movement social game: in VR your hands and body are
 not a joystick standing in for one. Climb a ledge by reaching for it, throw a punch by throwing
 one, and lean into every hop.
 
-Fifteen modes across three worlds:
+Sixteen modes across three worlds:
 - Kangaroo Chase — the tag mode the game is named for. Escape, or close the gap if
   you are it.
 - The Hunt — one armed hunter, several survivors racing the clock. Earn cash mid-round for traps,

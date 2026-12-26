@@ -4610,4 +4610,15 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - Hats are cut to the skull as it is measured (`wearForm.ts`, `wearFit.test.ts`), so one put on before the sculpt arrives is made again after it.
 - **A word used in one tier's shader and declared in another's does not compile, and the thing is not drawn**: gums were missing on the low
   tier. Only `check:smoke` at the phone's size saw it.
-- A scan is cut along the seams of its picture: weld it before thinning it (`welded` in `tools/shop/store.py`), or it comes apart in cracks.
+- The black dashes along the shop's shelves were bevels thinner than a texel, showing what lay beside them on the sheet:
+  `tools/shop/slivers.py` gives each the colour of the nearest broad face. Welding the scans first was tried and broke the clock.
+
+## The founder, the wardrobe, and one panel for whoever keeps order
+
+- Three ranks, `Rank`: player, moderator, founder (`ModerationService.rankOf`; `KC_OWNERS` is the founder). `byRank` things are worn by what
+  somebody is and never owned: `skin_founder` (black mended with gold, a medal on the breast, `CREST` in `hides.ts`) and `hands_hammer`.
+- The hammer is a glove-slot cosmetic, so everybody sees it for nothing new on the wire. `GameClient.swingHammer` only notices the hit and asks
+  (`ui/standing.ts`); a ban or a kick by the founder sends `struck`, and a bolt comes down. `npm run check:founder` plays the whole of it.
+- `ui/standing.ts` and `ui/wardrobe.ts` say what is on a panel for a screen and a headset alike. Until them a headset could neither dress
+  nor moderate. The wardrobe stands in the shop's room; its pictures are `public/shop/wear-<id>.webp` from `npm run shop:pictures`.
+- `Uint8Array` wraps: a colour brightened past 1 came out another colour (gold eyes were green). Clamp before `* 255`.

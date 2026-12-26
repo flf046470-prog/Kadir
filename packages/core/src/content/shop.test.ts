@@ -105,7 +105,7 @@ describe('passes', () => {
       expect(back.passes).toEqual([pass.id]);
       expect(back.opals).toBe(0);
       expect(pass.gives().length).toBeGreaterThan(0);
-      for (const id of pass.gives()) expect(mayWear(getCosmetic(id)!, back, false), id).toBe(true);
+      for (const id of pass.gives()) expect(mayWear(getCosmetic(id)!, back, 'player'), id).toBe(true);
     }
   });
 

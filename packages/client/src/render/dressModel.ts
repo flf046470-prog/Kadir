@@ -571,7 +571,7 @@ function eyeMaterial(iris: number): THREE.MeshStandardMaterial {
     else c.set(0x120d0a);
     c.convertLinearToSRGB();
     dry.fill(y < 2 ? 210 : 24, y * width * 4, (y + 1) * width * 4);
-    for (let x = 0; x < width; x++) data.set([c.r * 255, c.g * 255, c.b * 255, 255], (y * width + x) * 4);
+    for (let x = 0; x < width; x++) data.set([c.r, c.g, c.b, 1].map((v) => Math.min(1, v) * 255), (y * width + x) * 4);
   }
   const map = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
   map.colorSpace = THREE.SRGBColorSpace;

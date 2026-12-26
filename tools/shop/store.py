@@ -5,6 +5,7 @@
     python3.11 tools/shop/store.py bake <room|floor|goods> [samples]
     python3.11 tools/shop/store.py probe                 what the kangaroo reflects
     python3.11 tools/shop/store.py grade                 the bakes, cleaned of noise, as pictures
+    python3 -I tools/shop/slivers.py <shop.glb> 2048     last, on the copy the game ships
 
 Only the kangaroo moves in it, so its light is worked out here once. The workshop is `tools/treasure/hut.py`'s.
 Blender's -Y is the game's +Z; the middle of the stand is the origin.
@@ -195,19 +196,11 @@ def look(out, view='flat'):
     s.cycles.samples = 40; s.render.resolution_x, s.render.resolution_y = 960, 600; s.view_settings.exposure = 0.3; s.render.filepath = out; bpy.ops.render.render(write_still=True)
 
 
-def welded(o):
-    """One skin. A scan comes cut along the seams of its picture, and each patch thinned alone leaves a crack beside the next."""
-    import bmesh
-    if o.data.users > 1: o.data = o.data.copy()
-    b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.remove_doubles(b, verts=b.verts[:], dist=0.0004 / max(o.matrix_world.median_scale, 1e-6)); b.to_mesh(o.data); b.free()
-
-
 def seen(objects):
     """Without the faces nobody in the room can see: half of the sheet was the backs and insides of things, all of it black."""
     import bmesh
     eyes = [Vector((x, y, z)) for z in (0.45, 1.1, 1.75) for y in (-0.9, -2.0, -3.0) for x in (-1.5, -0.5, 0.5, 1.5)]; bpy.context.view_layer.update(); dep = bpy.context.evaluated_depsgraph_get(); s = bpy.context.scene; before = after = 0; gone = []
     for o in objects:
-        welded(o)
         w = o.matrix_world; n3 = w.to_3x3().inverted().transposed(); keep = set()
         for p in o.data.polygons:
             n = (n3 @ p.normal).normalized(); middle = w @ p.center; big = p.area * w.median_scale ** 2 > 4e-5
@@ -237,7 +230,7 @@ def model():
         # Copies share their mesh's size, so one ratio does for all of them.
         first = {o.name.split('.')[0]: len(o.data.polygons) for o in parts}; ratio = min(1, budget / sum(first.values()))
         for o in parts:
-            welded(o); hut.only([o]); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = ratio; bpy.ops.object.modifier_apply(modifier='d')
+            hut.only([o]); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = ratio; bpy.ops.object.modifier_apply(modifier='d')
     d['goods'] = seen(d['goods'])
     ground = d['floor']; layer = ground.data.uv_layers.new(name='bake')
     for l in ground.data.loops: v = ground.data.vertices[l.vertex_index].co; layer.data[l.index].uv = ((v.x + W) / (2 * W), (v.y - FRONT) / (BACK - FRONT))

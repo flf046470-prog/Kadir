@@ -1,6 +1,7 @@
 import type { CosmeticDef } from '@kc/core';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { hammerGeometry, hammerWord } from './hammer.js';
 import { cuffGeometry, gloveGeometry, laceGeometry, leatherTextures } from './gloves.js';
 import { plainForm, type BodyForm } from './wearForm.js';
 import { HATS } from './wearHats.js';
@@ -770,6 +771,19 @@ const RECIPES: Record<string, Recipe> = {
       node: new THREE.Group(),
       handNodes: Array.from({ length: hands }, (_, i) => new THREE.Group().add(kit.mesh(kit.geo(gloveGeometry(i === 0, 0.8)), quilt), kit.mesh(cuff, grip), kit.mesh(ribs, lock))),
     };
+  },
+
+  // The founder's: in the right hand, and the left has nothing on it.
+  hammer: (kit, c, hands) => {
+    const { steel, gold, haft, faces } = hammerGeometry();
+    const face = kit.mat(0xffffff, { map: hammerWord(), transparent: true, alphaTest: 0.35, roughness: 0.35, metalness: 0.5, emissive: c.main, emissiveIntensity: 0.12 });
+    const held = new THREE.Group().add(
+      kit.mesh(kit.geo(steel), kit.mat(0x4a4f5c, { flatShading: false, roughness: 0.36, metalness: 0.85 })),
+      kit.mesh(kit.geo(gold), kit.mat(c.main, { flatShading: false, roughness: 0.26, metalness: 0.95 })),
+      kit.mesh(kit.geo(haft), kit.mat(0x4a2c18, { flatShading: false, roughness: 0.75 })),
+      kit.mesh(kit.geo(faces), face),
+    );
+    return { node: new THREE.Group(), handNodes: Array.from({ length: hands }, (_, i) => (i === 1 ? held : new THREE.Group())) };
   },
 
   // Fireflies: each wanders its own way and lights when it likes.

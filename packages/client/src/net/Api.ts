@@ -1,5 +1,5 @@
 import { listAnimals, listCosmetics, listLevels, listModes, listStoreItems } from '@kc/core';
-import type { AchievementDef, AnimalDef, CosmeticDef, CrateDraw, CrateState, EventProgress, GameModeDef, PlayerProfile, Reward, SeasonDef, StoreItem } from '@kc/core';
+import type { AchievementDef, AnimalDef, CosmeticDef, CrateDraw, CrateState, EventProgress, GameModeDef, PlayerProfile, Rank, Reward, SeasonDef, StoreItem } from '@kc/core';
 import type { SocialActionResult, SocialView } from '@kc/net';
 
 export interface ProfileBundle {
@@ -25,8 +25,8 @@ export interface ProfileBundle {
     premiumOwned: boolean;
     claimable: { level: number; track: 'free' | 'premium'; reward: Reward }[];
   };
-  /** This account moderates: the wardrobe shows it the moderators' coats. */
-  moderator?: boolean;
+  /** What this account is to the server: the wardrobe shows a moderator their coats, and the founder theirs. */
+  rank?: Rank;
   /** The stores whose receipts the server can check: empty where opals cannot be bought. */
   payments?: string[];
   achievements: { def: AchievementDef; value: number; done: boolean }[];

@@ -138,6 +138,15 @@ export function isStarterCosmetic(def: CosmeticDef): boolean {
   return def.unlock === 'free';
 }
 
+/** What somebody is to the server, by its own lists. */
+export type Rank = 'player' | 'moderator' | 'founder';
+
+/** Worn by what somebody is, and never owned. */
+export const byRank = (unlock: UnlockKind): boolean => unlock === 'moderator' || unlock === 'founder';
+
+/** Whether this rank may wear what that rank does: whoever runs the server moderates it too. */
+export const outranks = (rank: Rank, unlock: UnlockKind): boolean => rank === 'founder' || (rank === 'moderator' && unlock === 'moderator');
+
 /** Coins for a season cosmetic bought outright, by how showy it is. Earned in matches, never sold. */
 export const SEASON_COIN_PRICE: Record<'common' | 'rare' | 'epic', number> = { common: 900, rare: 1600, epic: 2600 };
 
@@ -188,6 +197,17 @@ export const MODERATOR_COSMETICS: CosmeticDef[] = [
   cosmetic('skin_nebula', 'Nebula', 'skin', 'legendary', 'nebula', 0x8a5cff, { unlock: 'moderator' }),
 ];
 
+/**
+ * Whoever runs the server, and nobody else: `KC_OWNERS`, asked each time as a moderator's coats are. The
+ * hammer is worn on the hand like a glove, so everybody sees it; what it does is `GameClient.swingHammer`,
+ * and the server asks again who is swinging before anything comes of it.
+ */
+export const FOUNDER_COSMETICS: CosmeticDef[] = [
+  cosmetic('skin_founder', 'Founder', 'skin', 'legendary', 'founder', 0xe8b53a, { unlock: 'founder' }),
+  cosmetic('hands_hammer', 'Ban Hammer', 'hands', 'legendary', 'hammer', 0xe8b53a, { unlock: 'founder' }),
+];
+
 registerCosmetics(LAUNCH_COSMETICS);
 registerCosmetics(MODERATOR_COSMETICS);
+registerCosmetics(FOUNDER_COSMETICS);
 registerCosmetics(SEASON_ONE_COSMETICS);

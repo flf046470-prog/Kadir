@@ -4,7 +4,7 @@ import { freeGadgetIds, getGadget, listGadgets, validateGadgets } from '../gadge
 import { createProfile } from '../progression/profile.js';
 import { equipGadgets, grantContent } from '../progression/inventory.js';
 import { listAnimals } from './animals.js';
-import { isStarterCosmetic, listCosmetics } from './cosmetics.js';
+import { byRank, isStarterCosmetic, listCosmetics } from './cosmetics.js';
 import { listStoreItems, validateCatalog } from './store.js';
 
 /**
@@ -62,7 +62,7 @@ describe('nothing that touches play is sold', () => {
   it('prices every cosmetic at nothing in money, and only a season cosmetic in coins', () => {
     for (const cosmetic of listCosmetics()) {
       expect(cosmetic.priceCents, cosmetic.id).toBe(0);
-      if (isStarterCosmetic(cosmetic) || cosmetic.unlock === 'moderator') expect(cosmetic.priceCoins, cosmetic.id).toBe(0);
+      if (isStarterCosmetic(cosmetic) || byRank(cosmetic.unlock)) expect(cosmetic.priceCoins, cosmetic.id).toBe(0);
       else if (['crate', 'shop', 'pass'].includes(cosmetic.unlock)) expect(cosmetic.priceCoins, cosmetic.id).toBe(-1);
       else {
         expect(cosmetic.unlock, cosmetic.id).toBe('season');

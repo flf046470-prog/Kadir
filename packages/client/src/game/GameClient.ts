@@ -47,7 +47,7 @@ import { furLayers } from '../render/dressModel.js';
 import { teamCoat } from '../render/hides.js';
 import { treeDetailFor } from '../render/Trees.js';
 import { GadgetEntityView } from '../render/GadgetEntities.js';
-import { WorldEffects } from '../render/Effects.js';
+import { WorldEffects, boltRecipe, clangRecipe } from '../render/Effects.js';
 import { WaterContacts, faceRecipe, isDeep, isDrenched, splashRipples, throwRecipe } from '../render/WaterSurface.js';
 import type { Swimmer } from '../render/WaterSurface.js';
 import { ModeMarkers } from '../render/ModeMarkers.js';
@@ -106,6 +106,8 @@ export interface GameCallbacks {
   /** Became a moderator, or stopped being one: the wardrobe has changed. */
   onStanding?(): void;
   onModeration?(): void;
+  /** The founder's hammer has come down on a player. What happens to them is asked next (`ui/standing.ts`). */
+  onHammer?(playerId: string): void;
   /** Photo mode opened or closed, by the player or by a menu coming up over it. */
   onPhotoMode?(open: boolean): void;
   /** A photo was taken: the PNG, or null where the browser would not make one. */
@@ -204,8 +206,12 @@ export function landingKickFor(magnitude: number): number {
  * player is drawn from the interpolation buffer. Offline it drops into a solo practice match
  * with bots — the exact same code path, minus the socket.
  */
-/** Gold for a club member, white for everybody else. */
-const nameColour = (entry: RosterEntry): string | undefined => (entry.club ? CLUB_GOLD : undefined);
+/** Metres a second a hammer's head goes when it is swung and not carried, and how near a body it has to come. */
+const HAMMER_SPEED = 3.5;
+const HAMMER_HITS = 0.62;
+
+/** Gold for the founder and for a club member, white for everybody else. */
+const nameColour = (entry: RosterEntry): string | undefined => (entry.founder || entry.club ? CLUB_GOLD : undefined);
 
 /** Straight down, for asking what is under a player. */
 const DOWN = { x: 0, y: -1, z: 0 };
@@ -743,7 +749,7 @@ export class GameClient {
     }
   }
 
-  private handleModeration(message: Extract<ServerMessage, { t: 'mod-report' | 'mod-reports' | 'mod-result' | 'sanctioned' }>): void {
+  private handleModeration(message: Extract<ServerMessage, { t: 'mod-report' | 'mod-reports' | 'mod-result' | 'sanctioned' | 'struck' }>): void {
     switch (message.t) {
       case 'mod-report': {
         this.modReports = [message.report, ...this.modReports].slice(0, 100);
@@ -759,6 +765,12 @@ export class GameClient {
       case 'mod-result':
         this.callbacks.onNotice(message.message);
         break;
+      case 'struck': {
+        const at = this.remotes.get(message.playerId)?.avatar.group.position ?? (message.playerId === this.localId ? this.localAvatar?.group.position : undefined);
+        if (at) this.effects.burst(boltRecipe(at, Math.random), at);
+        this.audio.hammer(true);
+        return;
+      }
       case 'sanctioned':
         if (message.kind === 'moderator' || message.kind === 'member') {
           this.moderator = message.kind === 'moderator';
@@ -1625,6 +1637,40 @@ export class GameClient {
     });
   }
 
+  /** Where the hammer's head was last frame, and how long before it can come down again. */
+  private readonly hammerWas = new THREE.Vector3();
+  private hammerRest = 0;
+
+  /**
+   * The founder's hammer, swung: the first player its head goes into is struck. A tracked arm has to
+   * swing it; anybody else throws a punch. Only the asking is done here, and the server knows who asks.
+   */
+  private swingHammer(dt: number): void {
+    this.hammerRest -= dt;
+    const head = this.localAvatar?.hammerAt(this.tmpHammer);
+    const mine = this.localPlayer;
+    if (!head || !mine || dt <= 0) {
+      this.hammerRest = Math.max(this.hammerRest, 0.2);
+      return;
+    }
+    const speed = head.distanceTo(this.hammerWas) / dt;
+    this.hammerWas.copy(head);
+    const swung = mine.hands[1].tracked ? speed > HAMMER_SPEED : mine.hands[1].striking;
+    if (!swung || this.hammerRest > 0) return;
+    for (const [id, { entry, avatar }] of this.remotes) {
+      const { x, y, z } = avatar.group.position;
+      if (!avatar.group.visible || Math.hypot(head.x - x, head.z - z) > HAMMER_HITS || head.y < y - 0.2 || head.y > y + 1.5) continue;
+      this.hammerRest = 1.2;
+      this.effects.burst(clangRecipe(head, Math.random), head);
+      this.audio.hammer(false);
+      this.input.feedback?.('hardLand', 'right', 1);
+      if (!entry.bot && this.isOwner) this.callbacks.onHammer?.(id);
+      return;
+    }
+  }
+
+  private readonly tmpHammer = new THREE.Vector3();
+
   private updateAvatars(dt: number): void {
     // Wrapped, for a shader's floats; every movement in a coat is slower than the seam is seldom.
     COAT_TIME.value = (COAT_TIME.value + dt) % 3600;
@@ -1675,6 +1721,8 @@ export class GameClient {
         if (this.input.handVisible?.(i) === false) hand.visible = false;
       });
     }
+
+    this.swingHammer(dt);
 
     const voicePositions = new Map<string, { x: number; y: number; z: number }>();
     const detailBudget = this.options.profileForQuality.maxDetailedPlayers;

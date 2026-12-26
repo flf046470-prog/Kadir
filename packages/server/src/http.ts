@@ -301,16 +301,16 @@ async function handleApi(
     // Opening the game during an event joins it, so the challenges screen counts from here.
     const now = Date.now();
     deps.rooms.moderation.know(profile);
-    const moderator = deps.rooms.moderation.isModerator(playerId);
+    const rank = deps.rooms.moderation.rankOf(playerId);
     // Somebody who moderates no longer is not left wearing the coat that says they do.
-    const worn = verifiedCosmetics(profile.equipped.cosmetics as Record<string, string>, profile, moderator);
+    const worn = verifiedCosmetics(profile.equipped.cosmetics as Record<string, string>, profile, rank);
     delete worn.colour; // kept beside the slots, not among them
     const undressed = Object.keys(worn).length !== Object.keys(profile.equipped.cosmetics).length;
     if (undressed) profile.equipped.cosmetics = worn;
     if (enterActiveEvents(profile, now) || undressed) await deps.accounts.save(profile);
     json(res, 200, {
       profile,
-      ...(moderator ? { moderator } : {}),
+      ...(rank === 'player' ? {} : { rank }),
       payments: deps.purchases.platforms,
       daily: dailyPreview(profile),
       season: getSeasonProgress(profile),
@@ -345,7 +345,7 @@ async function handleApi(
     const body = await readJson(req);
     const outcome = body.animalId
       ? equipAnimal(profile, String(body.animalId))
-      : equipCosmetic(profile, String(body.slot) as CosmeticSlot, body.cosmeticId === null ? null : String(body.cosmeticId), deps.rooms.moderation.isModerator(playerId));
+      : equipCosmetic(profile, String(body.slot) as CosmeticSlot, body.cosmeticId === null ? null : String(body.cosmeticId), deps.rooms.moderation.rankOf(playerId));
     if (!outcome.ok) {
       json(res, 400, { error: outcome.error });
       return;

@@ -984,6 +984,25 @@ export class AudioSystem {
     this.chime(at, isLocalPlayer ? 320 : 520, isLocalPlayer ? 2 : 3);
   }
 
+  /** The founder's hammer: steel ringing where it hits, and thunder when it means it. */
+  hammer(bolt: boolean): void {
+    this.playParts(
+      bolt
+        ? [
+            { kind: 'noise', at: 0, attack: 0.001, decay: 0.12, level: 1, from: 5200, to: 900, q: 0.5 },
+            { kind: 'noise', at: 0.04, attack: 0.02, decay: 1.9, level: 0.9, from: 240, to: 50, q: 0.6 },
+            { kind: 'noise', at: 0.35, attack: 0.15, decay: 2.2, level: 0.5, from: 130, to: 40, q: 0.7 },
+            { kind: 'sine', at: 0, attack: 0.003, decay: 0.7, level: 0.7, from: 82, to: 28 },
+          ]
+        : [
+            { kind: 'noise', at: 0, attack: 0.001, decay: 0.05, level: 0.8, from: 3200, to: 1500, q: 0.8 },
+            { kind: 'triangle', at: 0, attack: 0.001, decay: 0.75, level: 0.28, from: 622, to: 616 },
+            { kind: 'sine', at: 0, attack: 0.001, decay: 0.5, level: 0.2, from: 1571, to: 1560 },
+            { kind: 'sine', at: 0, attack: 0.002, decay: 0.3, level: 0.7, from: 120, to: 48 },
+          ],
+    );
+  }
+
   /** A finger snap: the crack of a fingertip on the palm, and the little hollow under it. */
   snap(): void {
     this.playParts([

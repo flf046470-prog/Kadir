@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { CREST } from './hides.js';
 import type { Glow, Marks } from './hides.js';
 import { fbm, valueNoise } from './noise.js';
 import { loadScan } from './scan.js';
@@ -253,7 +254,53 @@ const GLOW: Readonly<Record<Glow, string>> = {
     float star = step( 0.965, glowHash( floor( grid ) ) ) * smoothstep( 0.42, 0.08, length( fract( grid ) - 0.5 ) );
     totalEmissiveRadiance += vec3( 0.85, 0.92, 1.0 ) * star * ( 1.2 + 1.1 * sin( uCoatTime * 3.0 + glowHash( floor( grid ) + 5.0 ) * 40.0 ) );
   }`,
+  // Black, broken and mended with gold, a light going along the mends; and a medal on the breast.
+  founder: /* glsl */ `
+  {
+    vec3 gold = vec3( 1.0, 0.62, 0.16 );
+    vec3 q = vCoatPos * 6.5;
+    float warp = glowNoise( q * 0.7 );
+    float mend = pow( 1.0 - abs( glowNoise( q + warp * 2.4 ) - 0.5 ) * 2.0, 26.0 );
+    float passing = pow( 0.5 + 0.5 * sin( vCoatPos.y * 4.0 + vCoatPos.z * 3.0 - uCoatTime * 1.4 ), 18.0 );
+    vec2 at = ( vCoatPos.xy - vec2( 0.0, CREST_Y ) ) / CREST_R;
+    float far = length( at );
+    float front = step( 0.05, vCoatPos.z ) * smoothstep( 0.0, 0.2, vCoatNormal.z );
+    mend *= 1.0 - front * smoothstep( 1.5, 1.1, far );
+    totalEmissiveRadiance += gold * mend * ( 0.45 + 1.8 * passing );
+    if ( front > 0.0 && far < 1.45 ) {
+      float turn = atan( at.y, at.x );
+      float rays = step( far, 1.12 + 0.2 * pow( 0.5 + 0.5 * cos( turn * 16.0 ), 2.0 ) );
+      float rim = smoothstep( 0.1, 0.05, abs( far - 0.94 ) );
+      float star = crestStar( at, 0.72, 0.45 );
+      float facet = 0.55 + 0.45 * step( 0.0, sin( ( turn - 1.5708 ) * 5.0 ) );
+      float raised = max( rim, smoothstep( 0.02, -0.02, star ) * facet );
+      float field = step( far, 0.9 );
+      vec3 plate = mix( vec3( 0.72, 0.42, 0.08 ), vec3( 0.02, 0.05, 0.16 ), field );
+      plate = mix( plate, vec3( 1.0, 0.74, 0.26 ), raised );
+      float on = rays * front;
+      diffuseColor.rgb = mix( diffuseColor.rgb, plate, on );
+      metalnessFactor = mix( metalnessFactor, 0.55 + 0.35 * raised, on );
+      roughnessFactor = mix( roughnessFactor, 0.3, on );
+      float glint = pow( 0.5 + 0.5 * sin( at.x * 1.6 + at.y * 1.1 - uCoatTime * 1.6 ), 30.0 );
+      totalEmissiveRadiance += on * gold * ( raised * 0.28 + ( 1.0 - field ) * 0.1 + glint * ( 0.25 + raised ) );
+    }
+  }`.replace('CREST_Y', CREST.y.toFixed(3)).replace('CREST_R', CREST.radius.toFixed(3)),
 };
+
+/** A star of five points, as far as it is from here: under 0 is inside. */
+const CREST_GLSL = /* glsl */ `
+  float crestStar( vec2 p, float r, float waist ) {
+    const vec2 k1 = vec2( 0.809016994, -0.587785252 );
+    const vec2 k2 = vec2( -k1.x, k1.y );
+    p.x = abs( p.x );
+    p -= 2.0 * max( dot( k1, p ), 0.0 ) * k1;
+    p -= 2.0 * max( dot( k2, p ), 0.0 ) * k2;
+    p.x = abs( p.x );
+    p.y -= r;
+    vec2 ba = waist * vec2( -k1.y, k1.x ) - vec2( 0.0, 1.0 );
+    float h = clamp( dot( p, ba ) / dot( ba, ba ), 0.0, r );
+    return length( p - ba * h ) * sign( p.y * ba.x - p.x * ba.y );
+  }`;
 
 /** Layers of hair, and hairs to the metre: about one to five millimetres, a tuft and not a strand. */
 export const SHELLS = 14;
@@ -300,7 +347,7 @@ export function wearCoat(material: THREE.MeshStandardMaterial, coat: Coat, { lim
         ${hide ? 'varying vec3 vHide;' : ''}
         ${shell ? 'varying float vShell;\nfloat furHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }' : ''}
         ${stripe ? 'uniform vec4 uStripe;' : ''}
-        ${glow ? GLOW_NOISE : ''}
+        ${glow ? GLOW_NOISE : ''}${glow === 'founder' ? CREST_GLSL : ''}
         ${pelt ? 'varying vec2 vPeltAt;\nuniform sampler2D uPelt;\nuniform float uPeltRepeat;\nvec2 coatSlope;' : ''}
         float coatHeight;`,
       )

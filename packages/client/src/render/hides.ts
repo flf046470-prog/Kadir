@@ -62,8 +62,11 @@ const LIMBS = ['arm', 'thigh', 'shin', 'foot'];
 
 type Paint = (at: Place, face: Face, c: Coat, extra: { fur: number; bare: number }) => void;
 
-/** Light that moves in a coat (`coat.ts`): the moderators' three, and nobody else's. */
-export type Glow = 'aurora' | 'magma' | 'nebula';
+/** Light that moves in a coat (`coat.ts`): the moderators' three and the founder's, and nobody else's. */
+export type Glow = 'aurora' | 'magma' | 'nebula' | 'founder';
+
+/** The founder's medal, on the sculpt's breast: its middle, and how far it reaches. */
+export const CREST = { y: 1.2, radius: 0.082 };
 
 /** Patterns drawn on the skin rather than painted at its points (`coat.ts`). */
 export type Marks = 'quoll' | 'numbat' | 'neon' | 'bones' | 'snow';
@@ -395,6 +398,18 @@ export const FURS: Readonly<Record<string, Fur>> = {
     glow: 'nebula',
     iris: 0xb39cff,
     paint: () => {},
+  },
+  // Black, mended with gold, and a medal on the breast. No hair stands on the medal.
+  founder: {
+    ground: [0x0b0b0e, 0x121217, 0x1a1a21],
+    length: 0.014,
+    glow: 'founder',
+    iris: 0xffc53d,
+    paint({ p, n, bone }, face, c, extra) {
+      c.over(0xc9952b, bone('arm') * ramp(p.y, 0.86, 0.8) * 0.85);
+      if (p.y > face.eyes.y + 0.1) c.over(0xd9a531, bone('head') * ramp(n.z, 0.2, 0.7) * 0.9);
+      if (n.z > 0 && Math.hypot(p.x, p.y - CREST.y) < CREST.radius * 1.35) extra.fur = 0;
+    },
   },
 };
 

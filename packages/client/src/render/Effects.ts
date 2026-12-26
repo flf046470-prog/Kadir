@@ -46,6 +46,39 @@ export interface ParticleSpec {
   drag: number;
 }
 
+/** A bolt from the sky to somebody's feet, and what it throws up. */
+export function boltRecipe(at: Vec3, rand: Rand): Recipe {
+  const out: Recipe = { soft: [], glow: [] };
+  const still = { vx: 0, vy: 0, vz: 0, gravity: 0, drag: 0 };
+  let [x, z] = [at.x + (rand() - 0.5) * 3, at.z + (rand() - 0.5) * 3];
+  const height = 13;
+  for (let i = 0; i <= 90; i++) {
+    const t = i / 90;
+    x += (at.x - x) * (t * 0.16) + (rand() - 0.5) * 0.3 * (1 - t);
+    z += (at.z - z) * (t * 0.16) + (rand() - 0.5) * 0.3 * (1 - t);
+    out.glow.push({ ...still, x, y: at.y + height * (1 - t), z, life: 0.16 + rand() * 0.2, size: 0.42, grow: -0.6, alpha: 1, color: i % 3 === 0 ? 0xffffff : 0xffd36b });
+  }
+  for (let i = 0; i < 60; i++) {
+    const turn = rand() * Math.PI * 2;
+    const out_ = 2 + rand() * 5;
+    out.glow.push({ x: at.x, y: at.y + 0.3, z: at.z, vx: Math.cos(turn) * out_, vy: 1.5 + rand() * 5, vz: Math.sin(turn) * out_, life: 0.5 + rand() * 0.7, size: 0.13, grow: 0, alpha: 1, color: 0xffb52e, gravity: 9, drag: 0.8 });
+    if (i % 2 === 0) out.soft.push({ x: at.x, y: at.y + 0.15, z: at.z, vx: Math.cos(turn) * out_ * 0.45, vy: 0.4 + rand(), vz: Math.sin(turn) * out_ * 0.45, life: 1.1 + rand(), size: 0.5, grow: 1.1, alpha: 0.4, color: 0x4a4038, gravity: 0.2, drag: 2.4 });
+  }
+  return out;
+}
+
+/** Steel on somebody: sparks off the face of it. */
+export function clangRecipe(at: Vec3, rand: Rand): Recipe {
+  return {
+    soft: [],
+    glow: Array.from({ length: 34 }, () => {
+      const [a, b] = [rand() * Math.PI * 2, rand() * 2 - 1];
+      const v = 2 + rand() * 4;
+      return { x: at.x, y: at.y, z: at.z, vx: Math.cos(a) * v, vy: b * v + 1, vz: Math.sin(a) * v, life: 0.3 + rand() * 0.4, size: 0.09, grow: 0, alpha: 1, color: rand() < 0.4 ? 0xffffff : 0xffc24a, gravity: 9, drag: 1 };
+    }),
+  };
+}
+
 /**
  * A fixed pool of live particles, packed at the front of its arrays so the draw range is exactly
  * the live count. Dead ones are swap-removed; a full pool drops new spawns rather than recycling

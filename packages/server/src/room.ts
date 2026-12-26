@@ -254,7 +254,7 @@ export class Room {
       platform,
       // Shown to everyone in the room, so only what this account owns: a season's cosmetics are
       // earned, and a client naming one it has not earned must not wear it.
-      cosmetics: verifiedCosmetics(cosmetics, profile, this.moderationService?.isModerator(profile.playerId) ?? false),
+      cosmetics: verifiedCosmetics(cosmetics, profile, this.moderationService?.rankOf(profile.playerId)),
       crossPlay,
       moderation: createModerationState(profile.mutedPlayerIds, profile.blockedPlayerIds),
       baseline: null,
@@ -314,7 +314,7 @@ export class Room {
   redress(playerId: string): void {
     const client = this.clients.get(playerId);
     if (!client) return;
-    client.cosmetics = verifiedCosmetics(client.profile.equipped.cosmetics, client.profile, this.moderationService?.isModerator(playerId) ?? false);
+    client.cosmetics = verifiedCosmetics(client.profile.equipped.cosmetics, client.profile, this.moderationService?.rankOf(playerId));
     const player = this.sim.players.get(playerId);
     if (player) player.name = sanitizeName(client.profile.name);
     this.broadcast({ t: 'joined', player: this.rosterEntry(client) }, playerId);
@@ -531,6 +531,10 @@ export class Room {
    * its own: a call already connected is peer-to-peer and never touches the server again, so both
    * ends are told to hang up, exactly as if the other had.
    */
+  strike(playerId: string): void {
+    this.broadcast({ t: 'struck', playerId });
+  }
+
   silenceVoice(playerId: string): void {
     if (!this.clients.has(playerId)) return;
     for (const other of this.clients.values()) {
@@ -819,6 +823,7 @@ export class Room {
       platform: client.platform,
       slot: client.slot,
       ...(this.moderationService?.isModerator(client.playerId) ? { moderator: true } : {}),
+      ...(this.moderationService?.isOwner(client.playerId) ? { founder: true } : {}),
       ...(client.profile.passes.includes('club') ? { club: true } : {}),
     };
   }

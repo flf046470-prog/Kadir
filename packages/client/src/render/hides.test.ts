@@ -1,4 +1,4 @@
-import { listCosmetics } from '@kc/core';
+import { byRank, listCosmetics } from '@kc/core';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
@@ -57,7 +57,7 @@ describe('a coat', () => {
   });
 
   it('has light in it for moderators and for nobody else', () => {
-    for (const c of COATS) expect(furOf(coatOf(c.visual.shape)).glow !== undefined, c.id).toBe(c.unlock === 'moderator');
+    for (const c of COATS) expect(furOf(coatOf(c.visual.shape)).glow !== undefined, c.id).toBe(byRank(c.unlock));
   });
 
   it('is a red for a name it does not know, and the side’s in Conversion Duel', () => {

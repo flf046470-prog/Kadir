@@ -58,6 +58,23 @@ export const UI_CSS = `
 .kc-shop-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
 .kc-shop-canvas:active { cursor: grabbing; }
 .kc-shop-canvas:focus-visible { outline: 3px solid #ffd166; outline-offset: -3px; }
+#kc-identity { align-items: center; flex: none; }
+#kc-identity input[type=text] { min-height: 44px; width: 200px; padding: 0 14px; border: 1px solid rgba(255,255,255,.2); border-radius: 12px; background: rgba(12,20,15,.8); color: inherit; font: inherit; font-weight: 600; }
+#kc-identity input[type=color] { width: 52px; height: 44px; padding: 4px; border: 1px solid rgba(255,255,255,.2); border-radius: 12px; background: rgba(12,20,15,.8); cursor: pointer; }
+#kc-identity input:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+.kc-rail { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; flex: none; }
+.kc-rail-tab { min-height: 44px; padding: 8px 16px; border: 1px solid rgba(255,255,255,.16); border-radius: 999px; background: rgba(12,20,15,.7); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.kc-rail-tab[aria-selected=true] { background: #ffd166; border-color: #ffd166; color: #17130a; }
+.kc-rail-tab:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.kc-wardrobe { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); flex: none; }
+.kc-hanger { --rarity: #8fa39a; border-top: 4px solid var(--rarity); }
+.kc-hanger--rare { --rarity: #4cc9f0; }
+.kc-hanger--epic { --rarity: #b794ff; }
+.kc-hanger--legendary { --rarity: #ffc53d; }
+.kc-hanger .kc-tag { color: var(--rarity); opacity: 1; font-weight: 700; }
+.kc-hanger--locked .kc-shop-try { filter: saturate(.45) brightness(.7); }
+.kc-hanger--locked .kc-shop-try:hover, .kc-hanger--locked .kc-shop-try[aria-pressed=true] { filter: none; }
+.kc-hanger-swatch { display: block; width: 100%; aspect-ratio: 1; }
 .kc-shop-try { padding: 0; border: 0; background: none; cursor: pointer; display: block; width: 100%; }
 .kc-shop-try[aria-pressed=true] { box-shadow: inset 0 -4px 0 #7df0d2; }
 .kc-shop-try:focus-visible { outline: 3px solid #ffd166; outline-offset: -3px; }

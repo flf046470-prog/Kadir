@@ -11,6 +11,7 @@ import { DEFAULT_FUR, furOf, ownCoat } from './hides.js';
 import { dressAsBunyip } from './bunyipDress.js';
 import { plainForm, type BodyForm } from './wearForm.js';
 import { dressModel, type DressDetail, type Dressing } from './dressModel.js';
+import { HAMMER_REACH } from './hammer.js';
 import { HandRig, handQuaternion, reachQuaternion } from './HandRig.js';
 import type { ArmPose } from './HandRig.js';
 import type { HandPose } from '../platform/handPose.js';
@@ -1967,6 +1968,14 @@ export class Avatar {
     this.roleRing.scale.set(scale, scale, 1);
   }
 
+  /** The middle of the hammer's head, in the world, or null with none in hand. */
+  hammerAt(out: THREE.Vector3): THREE.Vector3 | null {
+    const held = this.outfit.hands === 'hands_hammer' ? this.cosmetics.find((build) => build.handNodes.length > 0)?.handNodes[1] : undefined;
+    if (!held?.parent) return null;
+    held.updateWorldMatrix(true, false);
+    return held.localToWorld(out.set(HAMMER_REACH, -0.03, 0.035));
+  }
+
   /** Whether this player is the bunyip. Called every frame, as the role is; dresses once the model is in. */
   setBunyip(on: boolean): void {
     if (on === (this.undress !== null) || (on && !this.modelRoot)) return;
@@ -2091,11 +2100,11 @@ export class Avatar {
       this.rigs.forEach((rig, i) => this.hands[i]!.add(rig.mesh));
     }
     // A glove is modelled round a closed fist, and straight fingers would stick out of it.
-    const gloved = this.cosmetics.some((build) => build.handNodes.length > 0);
     const facing = FACING.set(Math.sin(snapshot.yaw), 0, Math.cos(snapshot.yaw));
     for (let i = 0; i < 2; i++) {
       const hand = this.hands[i] as THREE.Group;
       const rig = this.rigs[i] as HandRig;
+      const gloved = this.cosmetics.some((build) => (build.handNodes[i]?.children.length ?? 0) > 0);
       const hold = this.handHold[i] as HandHold;
       // The body's right is (-cos yaw, 0, sin yaw), as in `locomotion.ts`.
       const outwards = OUTWARDS.set(-facing.z, 0, facing.x).multiplyScalar(i === 0 ? -1 : 1);

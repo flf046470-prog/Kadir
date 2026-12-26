@@ -89,6 +89,7 @@ export class RoomManager {
       silenceVoice: (playerId) => this.roomOf(playerId)?.silenceVoice(playerId),
       liveProfile: (playerId) => this.liveProfile(playerId),
       partyOf: (playerId) => this.social.partyIdOf(playerId),
+      strike: (playerId) => this.roomOf(playerId)?.strike(playerId),
       redress: (playerId) => this.roomOf(playerId)?.redress(playerId),
     });
     this.social = new SocialService(accounts);

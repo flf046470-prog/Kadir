@@ -170,7 +170,7 @@ await shoot('03-season-pass');
 await back();
 await sleep(500);
 
-await page.locator('button', { hasText: 'Customise' }).first().click();
+await page.locator('button', { hasText: 'Wardrobe' }).first().click();
 await sleep(900);
 await shoot('04-customise');
 await back();

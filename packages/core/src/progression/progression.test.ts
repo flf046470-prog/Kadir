@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LAUNCH_ANIMALS, getAnimal, listAnimals, registerAnimals } from '../content/animals.js';
-import { LAUNCH_COSMETICS, getCosmetic, isStarterCosmetic, listCosmetics } from '../content/cosmetics.js';
+import { LAUNCH_COSMETICS, byRank, getCosmetic, isStarterCosmetic, listCosmetics } from '../content/cosmetics.js';
 import { registerStoreItems, validateCatalog } from '../content/store.js';
 import { DAILY_REWARDS } from '../content/rewards.js';
 import { applyFeelProfile, DEFAULT_MOVEMENT, FEEL_BAND, FEEL_FIELDS } from '../player/config.js';
@@ -361,7 +361,7 @@ describe('save system', () => {
    * reward became something every account already owned.
    */
   it('never grants a season cosmetic on creation, migration or load', () => {
-    const season = listCosmetics().filter((c) => !isStarterCosmetic(c) && c.unlock !== 'moderator');
+    const season = listCosmetics().filter((c) => !isStarterCosmetic(c) && !byRank(c.unlock));
     expect(season.length).toBeGreaterThan(0);
     for (const profile of [
       createProfile('fresh', 'Fresh'),

@@ -1,5 +1,5 @@
 import { AUTO_MUTE_MS, KICK_REJOIN_MS, MemorySanctionStore, ReportTracker, autoMuteThreshold } from '@kc/core';
-import type { PlayerProfile, SanctionStore } from '@kc/core';
+import type { PlayerProfile, Rank, SanctionStore } from '@kc/core';
 import type { ModActionKind, ModReportView, ServerMessage } from '@kc/net';
 import type { AccountService } from './accounts.js';
 
@@ -27,6 +27,8 @@ export interface LivePlayers {
   liveProfile(playerId: string): PlayerProfile | null;
   /** The party a player is in, or null. Reports from one party count once towards an auto-mute. */
   partyOf?(playerId: string): string | null;
+  /** The founder is about to throw this player out: their room sees it. */
+  strike?(playerId: string): void;
   /** Show everybody in the player's room what they now have on. */
   redress?(playerId: string): void;
 }
@@ -79,6 +81,11 @@ export class ModerationService {
 
   isModerator(playerId: string): boolean {
     return this.owners.has(playerId) || this.moderators.has(playerId) || this.appointed.has(playerId);
+  }
+
+  /** What this player may wear and do, for everything that asks (`mayWear`). */
+  rankOf(playerId: string): Rank {
+    return this.isOwner(playerId) ? 'founder' : this.isModerator(playerId) ? 'moderator' : 'player';
   }
 
   /**
@@ -170,6 +177,7 @@ export class ModerationService {
       case 'kick': {
         if (!target) return { ok: false, message: `${name} is not online.` };
         this.kicks.set(`${target.roomCode}:${targetId}`, now + KICK_REJOIN_MS);
+        if (this.isOwner(issuerId)) live?.strike?.(targetId);
         live?.send(targetId, { t: 'sanctioned', kind: 'kick', until: now + KICK_REJOIN_MS, message: `A moderator removed you from this room.${note ? ` Reason: ${note}` : ''}` });
         live?.disconnect(targetId, 4010, 'kicked');
         return { ok: true, message: `${name} was kicked.` };
@@ -194,6 +202,7 @@ export class ModerationService {
           if (note) p.sanctionReason = note;
         });
         if (target) {
+          if (this.isOwner(issuerId)) live?.strike?.(targetId);
           live?.send(targetId, { t: 'sanctioned', kind: 'ban', until: until >= PERMANENT ? 0 : until, message: `A moderator banned this account${until >= PERMANENT ? '' : ` for ${span} min`}.${note ? ` Reason: ${note}` : ''}` });
           live?.disconnect(targetId, 4011, 'banned');
         }

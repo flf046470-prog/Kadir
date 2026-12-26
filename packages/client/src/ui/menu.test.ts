@@ -126,4 +126,11 @@ describe('menuEntries', () => {
       }
     }
   });
+
+  it('shows the founder and a moderator their panel, and nobody else one', () => {
+    for (const inMatch of [true, false]) {
+      const list = (rank?: 'player' | 'moderator' | 'founder') => menuEntries({ inMatch, online: true, ...(rank ? { rank } : {}) }).filter((e) => e.action === 'standing').map((e) => e.label);
+      expect([list(), list('player'), list('moderator'), list('founder')]).toEqual([[], [], ['Moderator'], ['Founder']]);
+    }
+  });
 });

@@ -70,6 +70,26 @@ export function arenaFor(level: LevelDef): ArenaDef {
 }
 
 /**
+ * A place to stand beside the cage, outside the fence and facing it: the `index`th of eight-ish round
+ * it, or the next one that has ground under it and nothing on it. Null where there is none.
+ */
+export function cagesideSpot(ctx: ModeContext, arena: ArenaDef, player: PlayerState, index: number): { position: Vec3; yaw: number } | null {
+  const { center, radius } = arena;
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const angle = ((index * 3 + attempt) / 16) * Math.PI * 2;
+    const x = center.x + Math.sin(angle) * (radius + CAGESIDE);
+    const z = center.z + Math.cos(angle) * (radius + CAGESIDE);
+    const ground = groundBelow(ctx.world, x, center.y + 4, z, 8);
+    if (!ground) continue;
+    const position = vec3(ground.x, ground.y + 0.05, ground.z);
+    if (outsideCage(arena, position) && capsuleFits(ctx.world, position, { radius: player.config.radius, height: player.config.standHeight })) {
+      return { position, yaw: Math.atan2(center.x - x, center.z - z) };
+    }
+  }
+  return null;
+}
+
+/**
  * The fight sizes, in order, for teams of these sizes: 1v1, 2v2 … up to the smaller team or four.
  *
  * A card rather than one size, so a room of eight plays every format the mode is named for, and a
@@ -257,26 +277,14 @@ export class CageFightMode extends RoundMode {
    */
   private toCageside(ctx: ModeContext, player: PlayerState): void {
     if (player.role !== 'spectator') ctx.events.emit('roleChange', player.id, player.position, ctx.tick, 0, { data: 'spectator' });
-    const { center, radius } = this.arena;
-    const index = this.order.get(player.id) ?? 0;
-    const reach = radius + CAGESIDE;
-    // Eight-ish places round the cage, starting from the doors' side; a few tries each way past
-    // anything standing there.
-    for (let attempt = 0; attempt < 16; attempt++) {
-      const angle = ((index * 3 + attempt) / 16) * Math.PI * 2;
-      const x = center.x + Math.sin(angle) * reach;
-      const z = center.z + Math.cos(angle) * reach;
-      const ground = groundBelow(ctx.world, x, center.y + 4, z, 8);
-      if (!ground) continue;
-      const position = vec3(ground.x, ground.y + 0.05, ground.z);
-      if (outsideCage(this.arena, position) && capsuleFits(ctx.world, position, { radius: player.config.radius, height: player.config.standHeight })) {
-        respawnPlayer(player, position, ctx.tick);
-        player.yaw = Math.atan2(center.x - x, center.z - z);
-        player.role = 'spectator';
-        player.roleTicks = 0;
-        this.spots.set(player.id, position);
-        return;
-      }
+    const spot = cagesideSpot(ctx, this.arena, player, this.order.get(player.id) ?? 0);
+    if (spot) {
+      respawnPlayer(player, spot.position, ctx.tick);
+      player.yaw = spot.yaw;
+      player.role = 'spectator';
+      player.roleTicks = 0;
+      this.spots.set(player.id, spot.position);
+      return;
     }
     ctx.respawn(player, 'runner');
     player.role = 'spectator';

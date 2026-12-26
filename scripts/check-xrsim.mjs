@@ -183,6 +183,16 @@ try {
       await pull();
       await wait(800);
       check('…and is theirs to wear once bought', await aimAt('wear:costume_patrol'));
+      for (let i = 0; i < 3 && (await page.evaluate(() => window.__kcVr?.()?.shop)); i++) if (await aimAt('back')) await pull();
+      const wardrobe = [];
+      for (const id of ['wardrobe', 'slot:hat', 'item:hat_patrol']) {
+        if (!(await aimAt(id))) break;
+        await pull();
+        wardrobe.push(id);
+      }
+      await wait(600);
+      // Pressed once it is on, and the panel says so by offering to take it off.
+      check('…and the wardrobe puts it on', wardrobe.length === 3 && (await aimAt('none')), wardrobe.join(' → '));
     }
     await context.close();
   }

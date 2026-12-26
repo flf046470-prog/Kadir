@@ -53,7 +53,7 @@ official subtitle" on a capsule and nothing else, and there is no official subti
 
 ```
 Hop, climb and wall-bounce as a kangaroo in a coat of your own through jungle, glacier and
-outback. Tag, hunt, fight in a cage and play Roo Ball across 15 game modes with up to 32 players and
+outback. Tag, hunt, fight in a cage and play Roo Ball across 16 game modes with up to 32 players and
 proximity voice chat. Free to play, and no item makes you faster or stronger.
 ```
 
@@ -90,7 +90,7 @@ goes to the corner with somebody still standing.
 - Night Haul: all of you against the dark. Carry gold back to camp while the yowie listens for you.
 - Conversion Duel: a fistfight for keeps. Lose, and you join the winner's side.
 - Freeze Tag, King of the Hill, Infection, Parkour Race and VR Boxing, plus a Training Room to
-learn the moves against bots. That makes 15 game modes, and private rooms take house rules.
+learn the moves against bots. That makes 16 game modes, and private rooms take house rules.
 
 THREE WORLDS
 
@@ -236,7 +236,7 @@ against the game.
 ```
 Hop, climb and wall-bounce
 3 worlds to chase across
-15 game modes
+16 game modes
 One kangaroo, every coat
 Up to 32 players
 Coming soon. Free to play, no pay-to-win.

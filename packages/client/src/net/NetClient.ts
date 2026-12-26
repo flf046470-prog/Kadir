@@ -42,7 +42,7 @@ export interface NetHandlers {
   onRefused(code: string, message: string): void;
   onStatusChange(status: NetStatus): void;
   /** Report queue and action results for moderators; a sanction notice for its target. */
-  onModeration(message: Extract<ServerMessage, { t: 'mod-report' | 'mod-reports' | 'mod-result' | 'sanctioned' }>): void;
+  onModeration(message: Extract<ServerMessage, { t: 'mod-report' | 'mod-reports' | 'mod-result' | 'sanctioned' | 'struck' }>): void;
 }
 
 /**
@@ -277,6 +277,7 @@ export class NetClient {
       case 'mod-reports':
       case 'mod-result':
       case 'sanctioned':
+      case 'struck':
         this.handlers.onModeration(message);
         break;
       default:

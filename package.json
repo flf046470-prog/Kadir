@@ -59,6 +59,7 @@
     "build:phone": "node scripts/build-android.mjs --target phone",
     "check:voice": "node scripts/check-voice.mjs",
     "check:lobby": "node scripts/check-lobby.mjs",
+    "check:founder": "tsx scripts/check-founder.mjs",
     "check:shop": "node scripts/check-shop.mjs",
     "check:party": "node scripts/check-party.mjs",
     "check:shell": "node scripts/check-shell.mjs",

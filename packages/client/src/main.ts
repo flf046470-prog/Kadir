@@ -31,6 +31,7 @@ import { Shell, wornBy } from './ui/Shell.js';
 import { TuningStore } from './game/TuningStore.js';
 import { SocialClient, parseSocialRow, vrSocialRows } from './social/SocialClient.js';
 import { VRMenu } from './ui/VRPanels.js';
+import { VrWardrobe, dressed } from './ui/wardrobe.js';
 import { SnapMenu } from './ui/snapMenu.js';
 import type { SnapView } from './ui/snapMenu.js';
 import { VrIdentity } from './ui/vrIdentity.js';
@@ -342,6 +343,8 @@ async function main(): Promise<void> {
     friendsMenu?.hide();
     cratesMenu?.hide();
     shopMenu?.hide();
+    wardrobeMenu?.hide();
+    standingMenu?.hide();
     closeVrShop();
     closeVrCrate();
     resultsMenu?.hide();
@@ -376,6 +379,10 @@ async function main(): Promise<void> {
   let cratesMenu: VRMenu | null = null;
   let shopMenu: VRMenu | null = null;
   let armsMenu: VRMenu | null = null;
+  let wardrobeMenu: VRMenu | null = null;
+  const wardrobe = new VrWardrobe();
+  /** The founder's and the moderators' panel. */
+  let standingMenu: VRMenu | null = null;
   /** Where in the shop a headset is: a page of it, how far down, and the one thing being looked at. */
   const shopAt = { page: 'home' as ShopPage, from: 0, item: '' };
   /** The crate standing beside the crates panel, and what was in it. */
@@ -427,6 +434,7 @@ async function main(): Promise<void> {
     try {
       const bundle = await api.getProfile();
       shell.setProfile(bundle);
+      drawVrMenu();
       foundSecrets = bundle.profile.secretsFound;
       animalId = bundle.profile.equipped.animalId;
       cosmetics = wornBy(bundle.profile.equipped);
@@ -534,7 +542,22 @@ async function main(): Promise<void> {
           hud?.toggleShop();
         },
         // A report arriving, or a moderator action coming back, while the safety screen is open.
-        onStanding: () => void api.getProfile().then((bundle) => shell.setProfile(bundle)).catch(() => undefined),
+        onStanding: () => void api.getProfile().then((bundle) => {
+          shell.setProfile(bundle);
+          drawVrMenu();
+        }).catch(() => undefined),
+        // The hammer has come down on somebody: ask what for, in front of whoever swung it.
+        onHammer: (playerId) => {
+          shell.standing.strike(playerId);
+          if (device.kind === 'vr') {
+            drawStanding();
+            standingMenu?.show();
+          } else {
+            if (input instanceof PCInput) input.releasePointerLock();
+            hud?.setVisible(false);
+            shell.show('standing');
+          }
+        },
         onModeration: () => {
           if (shell.currentScreen === 'players') shell.show('players');
         },
@@ -585,10 +608,11 @@ async function main(): Promise<void> {
         results: resultsMenu?.isVisible ?? false,
         crates: cratesMenu?.isVisible ?? false,
         shop: shopMenu?.isVisible ?? false,
+        wardrobe: wardrobeMenu?.isVisible ?? false,
         shopRoom: vrShop !== null,
         snap: snapMenu?.isVisible ?? false,
         crate: vrCrate ? (vrCrate.finished ? 'open' : 'opening') : null,
-        hovered: snapMenu?.hoveredId ?? resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? shopMenu?.hoveredId ?? vrMenu?.hoveredId ?? null,
+        hovered: snapMenu?.hoveredId ?? wardrobeMenu?.hoveredId ?? standingMenu?.hoveredId ?? resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? shopMenu?.hoveredId ?? vrMenu?.hoveredId ?? null,
       });
       hooks.__kcEndRound = () => game?.endSoloRound();
       // An opening shown for `check:headset`: a picture of a draw, and nothing is won by it.
@@ -703,10 +727,12 @@ async function main(): Promise<void> {
 
   /** The headset's main panel, with a line under its title when there is something to say. */
   function drawVrMenu(notice = 'Point and pull the trigger'): void {
+    const { rank } = shell.standingView;
     vrMenu?.setContent('Kangaroo Chase', notice, [
       { id: 'play', label: 'Play' },
       { id: 'practice', label: 'Practice with bots' },
-      ...(session?.token ? [{ id: 'friends', label: 'Friends & party' }, { id: 'crates', label: 'Crates' }, { id: 'shop', label: 'Opal shop' }, { id: 'identity', label: 'Name and colour' }] : []),
+      ...(session?.token ? [{ id: 'friends', label: 'Friends & party' }, { id: 'crates', label: 'Crates' }, { id: 'shop', label: 'Opal shop' }, { id: 'wardrobe', label: 'Wardrobe' }] : []),
+      ...(rank === 'player' ? [] : [{ id: 'standing', label: rank === 'founder' ? 'Founder' : 'Moderator' }]),
       { id: 'arms', label: 'Arm length' },
       { id: 'tuning', label: 'Movement tuning' },
       { id: 'recenter', label: 'Recentre view' },
@@ -778,9 +804,71 @@ async function main(): Promise<void> {
   /** What the shop's kangaroo has on: the item that is open, else the one pointed at, else what the player wears. */
   function dressVrShop(): void {
     if (!vrShop || !shell.account) return;
+    if (wardrobeMenu?.isVisible) {
+      const { wear, behind } = dressed(wornBy(shell.account.equipped), wardrobe.tried(wardrobeMenu.hoveredId));
+      vrShop.wear(wear, behind);
+      return;
+    }
     const at = shopAt.item || (shopMenu?.hoveredId?.startsWith('item:') ? shopMenu.hoveredId.slice(5) : '');
     const { wear, behind } = triedOn(at ? getStoreItem(at) : undefined, wornBy(shell.account.equipped));
     vrShop.wear(wear, behind);
+  }
+
+  function drawWardrobe(): void {
+    const view = shell.wardrobe;
+    if (!wardrobeMenu || !view) return;
+    const { title, subtitle, buttons, columns } = wardrobe.content(view, shell.takeNotice());
+    wardrobeMenu.setContent(title, subtitle, buttons, columns);
+  }
+
+  function wardrobeSelect(id: string): void {
+    const view = shell.wardrobe;
+    if (!view) return;
+    const choice = wardrobe.choose(id, view);
+    if (choice?.kind === 'wear') void shell.wearOne(choice.slot, choice.id).then(drawWardrobe);
+    else if (choice?.kind === 'buy') void shell.buyWithCoins(choice.id, choice.name).then(drawWardrobe);
+    else if (choice) {
+      wardrobeMenu?.hide();
+      closeVrShop();
+      if (choice.kind === 'identity') openIdentity();
+      else if (choice.kind === 'shop') openShopPanel();
+      else if (choice.kind === 'crates') openCratesPanel();
+      else vrMenu?.show();
+      return;
+    }
+    drawWardrobe();
+  }
+
+  function openWardrobe(): void {
+    wardrobe.open();
+    drawWardrobe();
+    wardrobeMenu?.show();
+    void openVrShop();
+  }
+
+  function openShopPanel(): void {
+    Object.assign(shopAt, { page: 'home', from: 0, item: '' });
+    drawShop();
+    shopMenu?.show();
+    void openVrShop();
+    void shell.openShop().then(drawShop);
+  }
+
+  function openCratesPanel(): void {
+    void loadTreasure('lite');
+    drawCrates();
+    cratesMenu?.show();
+  }
+
+  function openIdentity(): void {
+    identity.open(shell.account?.name ?? '');
+    drawIdentity();
+    identityMenu?.show();
+  }
+
+  function drawStanding(): void {
+    const { title, subtitle, buttons } = shell.standing.content(shell.standingView);
+    standingMenu?.setContent(title, shell.takeNotice() || subtitle, buttons);
   }
 
   function closeVrShop(): void {
@@ -791,7 +879,7 @@ async function main(): Promise<void> {
     vrProbe?.dispose();
     vrProbe = null;
     renderer.room = null;
-    if (shopMenu) shopMenu.group.rotation.y = 0;
+    for (const panel of [shopMenu, wardrobeMenu]) if (panel) panel.group.rotation.y = 0;
   }
 
   /** Round the player, in place of the world: the stand a step and a half in front, the list turned aside. */
@@ -802,7 +890,7 @@ async function main(): Promise<void> {
     vrShop = new ShopRoom({ set, reduced: settings.reduceMotion, ...bodyOf() });
     vrShop.group.position.set(0, 0, -2);
     renderer.rig.add(vrShop.group);
-    if (shopMenu) shopMenu.group.rotation.y = -0.8;
+    for (const panel of [shopMenu, wardrobeMenu]) if (panel) panel.group.rotation.y = -0.8;
     const filter = new THREE.PMREMGenerator(renderer.renderer);
     vrProbe = filter.fromEquirectangular(set.probe);
     filter.dispose();
@@ -891,23 +979,21 @@ async function main(): Promise<void> {
           return;
         } else if (id === 'crates') {
           vrMenu?.hide();
-          void loadTreasure('lite');
-          drawCrates();
-          cratesMenu?.show();
+          openCratesPanel();
           return;
         } else if (id === 'shop') {
           vrMenu?.hide();
-          Object.assign(shopAt, { page: 'home', from: 0, item: '' });
-          drawShop();
-          shopMenu?.show();
-          void openVrShop();
-          void shell.openShop().then(drawShop);
+          openShopPanel();
           return;
-        } else if (id === 'identity') {
+        } else if (id === 'wardrobe') {
           vrMenu?.hide();
-          identity.open(shell.account?.name ?? '');
-          drawIdentity();
-          identityMenu?.show();
+          openWardrobe();
+          return;
+        } else if (id === 'standing') {
+          vrMenu?.hide();
+          shell.standing.open();
+          drawStanding();
+          standingMenu?.show();
           return;
         } else if (id === 'friends') {
           vrMenu?.hide();
@@ -1007,6 +1093,19 @@ async function main(): Promise<void> {
       },
     });
 
+    wardrobeMenu = new VRMenu({ renderer, onSelect: wardrobeSelect });
+
+    standingMenu = new VRMenu({
+      renderer,
+      onSelect: (id) =>
+        void shell.stand(id).then((done) => {
+          drawStanding();
+          if (!done) return;
+          standingMenu?.hide();
+          if (!inMatch) vrMenu?.show();
+        }),
+    });
+
     armsMenu = new VRMenu({
       renderer,
       onSelect: (id) => {
@@ -1031,7 +1130,7 @@ async function main(): Promise<void> {
           });
         } else if (action) {
           identityMenu?.hide();
-          vrMenu?.show();
+          openWardrobe();
         }
       },
     });
@@ -1053,7 +1152,7 @@ async function main(): Promise<void> {
         else void startPractice(action.gameId, action.mapId);
       },
     });
-    const panels = [vrMenu, tuningMenu, friendsMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, identityMenu, armsMenu];
+    const panels = [vrMenu, tuningMenu, friendsMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, identityMenu, armsMenu, wardrobeMenu, standingMenu];
     vrInput.pointing = () => panels.some((panel) => typeof panel?.hoveredId === 'string');
     vrInput.onSnap = (hand) => {
       game?.audio.snap();
@@ -1144,6 +1243,8 @@ async function main(): Promise<void> {
         shopMenu?.hide();
         closeVrShop();
         armsMenu?.hide();
+        wardrobeMenu?.hide();
+        standingMenu?.hide();
       }
     };
   }
@@ -1257,7 +1358,7 @@ async function main(): Promise<void> {
         vrInput.updateTracking(dt, settings);
         // Every panel, or the one left out has no hover and its trigger selects nothing: the
         // friends panel was left out, and no row on it could be chosen.
-        for (const menu of [vrMenu, tuningMenu, friendsMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, identityMenu, armsMenu]) menu?.update();
+        for (const menu of [vrMenu, tuningMenu, friendsMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, identityMenu, armsMenu, wardrobeMenu, standingMenu]) menu?.update();
         const push = armsMenu?.isVisible ? vrInput.stickPush() : 0;
         if (push !== 0) setArms(settings.comfort.armLength + push * dt * 0.12);
         vrCrate?.update(dt);

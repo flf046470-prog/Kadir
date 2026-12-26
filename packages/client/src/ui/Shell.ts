@@ -1,15 +1,18 @@
 import { ARM_LENGTH, DEFAULT_COLOUR } from '@kc/core';
-import { ACHIEVEMENTS, COSMETIC_SLOTS, CRATE_COINS, CRATE_GUARANTEE, CRATE_PRICE_COINS, CRATE_RARITIES, CUSTOM_BASES, DEFAULT_MODE_CONFIG, EVENTS, OPAL_STORE, PASSES, ROUNDS_PER_CRATE, crateItems, dailyOpals, crateOddsLabel, emptyCrates, getCosmetic, getPass, getStoreItem, listCredits } from '@kc/core';
+import { ACHIEVEMENTS, CRATE_COINS, CRATE_GUARANTEE, CRATE_PRICE_COINS, CRATE_RARITIES, CUSTOM_BASES, DEFAULT_MODE_CONFIG, EVENTS, OPAL_STORE, ROUNDS_PER_CRATE, crateItems, dailyOpals, crateOddsLabel, emptyCrates, getCosmetic, getPass, getStoreItem, listCredits } from '@kc/core';
 import type { StoreItem } from '@kc/core';
 import { billingFor } from '../net/billing.js';
 import type { Billing } from '../net/billing.js';
 import { SHOP_ITEMS, piecesOf, shopTag, triedOn } from './vrShop.js';
+import { Standing } from './standing.js';
+import type { StandingView } from './standing.js';
+import { SLOT_NAMES, dressed, hanging, slots, tagOf } from './wardrobe.js';
+import type { WardrobeItem, WardrobeView } from './wardrobe.js';
 import type {
   ModeConfig,
-  CosmeticDef,
+  Rank,
   CosmeticSlot,
   CrateDraw,
-  CrateRarity,
   CrateState,
   Credit,
   GameModeDef,
@@ -40,6 +43,7 @@ export type ScreenId =
   | 'tutorial'
   | 'credits'
   | 'players'
+  | 'standing'
   | 'friends'
   | 'challenges'
   | 'crates'
@@ -185,6 +189,7 @@ export type MenuAction =
   | 'tutorial'
   | 'practice'
   | 'players'
+  | 'standing'
   | 'friends'
   | 'challenges'
   | 'crates'
@@ -217,14 +222,17 @@ const STARTS_A_ROUND: ReadonlySet<MenuAction> = new Set<MenuAction>(['play', 'pr
  * other half of the same bug: pressing Play mid-match reconnected over a live match with no
  * warning. Leaving first, then choosing, costs one tap and can never be an accident.
  */
-export function menuEntries(state: { inMatch: boolean; online: boolean; photo?: boolean }): MenuEntry[] {
+export function menuEntries(state: { inMatch: boolean; online: boolean; photo?: boolean; rank?: Rank }): MenuEntry[] {
+  // The founder's coat and hammer and a moderator's coats, and what they can do about somebody.
+  const standing: MenuEntry[] = state.rank && state.rank !== 'player' ? [{ action: 'standing', label: state.rank === 'founder' ? 'Founder' : 'Moderator', variant: 'ghost' }] : [];
   if (state.inMatch) {
     return [
       { action: 'resume', label: 'Resume', variant: 'primary' },
       { action: 'players', label: 'Players & safety', variant: 'ghost' },
       ...(state.online ? [{ action: 'friends' as const, label: 'Friends & party', variant: 'ghost' as const }] : []),
+      ...standing,
       ...(state.photo ? [{ action: 'photo' as const, label: 'Photo mode', variant: 'ghost' as const }] : []),
-      { action: 'customize', label: 'Customise', variant: 'ghost' },
+      { action: 'customize', label: 'Wardrobe', variant: 'ghost' },
       { action: 'settings', label: 'Settings', variant: 'ghost' },
       { action: 'tutorial', label: 'How to play', variant: 'ghost' },
       { action: 'leave', label: 'Leave match', variant: 'danger' },
@@ -235,7 +243,8 @@ export function menuEntries(state: { inMatch: boolean; online: boolean; photo?: 
     { action: 'modes', label: 'Game modes', variant: 'ghost' },
     { action: 'room', label: 'Private room', variant: 'ghost' },
     ...(state.online ? [{ action: 'friends' as const, label: 'Friends & party', variant: 'ghost' as const }] : []),
-    { action: 'customize', label: 'Customise', variant: 'ghost' },
+    { action: 'customize', label: 'Wardrobe', variant: 'ghost' },
+    ...standing,
     { action: 'store', label: 'Season pass', variant: 'ghost' },
     ...(state.online ? [{ action: 'shop' as const, label: 'Opal shop', variant: 'ghost' as const }] : []),
     ...(state.online ? [{ action: 'crates' as const, label: 'Crates', variant: 'ghost' as const }] : []),
@@ -265,9 +274,7 @@ export function wornBy(equipped: { cosmetics: object; colour?: string }): Record
 }
 
 /** What the wardrobe calls each slot. */
-const SLOT_NAMES: Record<CosmeticSlot, string> = {
-  skin: 'Coat', pouch: 'Pouch', hat: 'Hat', mask: 'Mask', glasses: 'Glasses', backpack: 'Backpack', tail: 'Tail', hands: 'Hands', effect: 'Effect', trail: 'Trail', emote: 'Emote',
-};
+const hex = (colour: number): string => colour.toString(16).padStart(6, '0');
 
 export class Shell {
   readonly element: HTMLElement;
@@ -422,7 +429,7 @@ export class Shell {
     clear(this.element);
     this.noticeElement = null;
     if (this.screen !== 'crate') this.closeStage();
-    if (this.screen !== 'shop') this.closeShopStage();
+    if (this.screen !== 'shop' && this.screen !== 'customize') this.closeShopStage();
     if (this.screen === 'none') return;
     switch (this.screen) {
       case 'name':
@@ -457,6 +464,9 @@ export class Shell {
         break;
       case 'players':
         this.element.append(this.playersScreen());
+        break;
+      case 'standing':
+        this.element.append(this.standingScreen());
         break;
       case 'friends':
         this.element.append(this.friendsScreen());
@@ -549,13 +559,17 @@ export class Shell {
         case 'shop':
           this.show(action);
           return;
+        case 'standing':
+          this.standing.open();
+          this.show(action);
+          return;
         default:
           assertNeverAction(action);
       }
     };
 
     const menu = el('div', { class: 'kc-menu' });
-    for (const entry of menuEntries({ inMatch: this.inMatch, online: this.online, photo: this.options.platform === 'pc' })) {
+    for (const entry of menuEntries({ inMatch: this.inMatch, online: this.online, photo: this.options.platform === 'pc', rank: this.profile?.rank ?? 'player' })) {
       const label = entry.action === 'crates' && this.crates.unopened > 0 ? `${entry.label} · ${this.crates.unopened} to open` : entry.label;
       menu.append(button(label, () => run(entry.action), entry.variant));
     }
@@ -810,24 +824,112 @@ export class Shell {
     );
   }
 
-  private customizeScreen(): HTMLElement {
-    const slotRow = el('div', { class: 'kc-row' });
-    for (const slot of COSMETIC_SLOTS) {
-      slotRow.append(button(SLOT_NAMES[slot], () => this.showCosmeticSlot(slot)));
-    }
-    queueMicrotask(() => this.showCosmeticSlot('skin'));
+  /** What the wardrobe hangs: everything, whose it is, and what is on. */
+  get wardrobe(): WardrobeView | null {
+    const bundle = this.profile;
+    if (!bundle) return null;
+    return {
+      rank: bundle.rank ?? 'player',
+      owned: bundle.profile.ownedCosmetics,
+      worn: wornBy(bundle.profile.equipped),
+      cosmetics: this.content?.cosmetics ?? [],
+      store: this.content?.store ?? [],
+      season: (bundle.season.season?.track ?? []).map(({ level, free, premium }) => ({ level, ids: [free?.contentId, premium?.contentId].filter((id) => id !== undefined) })),
+    };
+  }
 
+  /** The place on the body whose things are out, and the one being tried on. */
+  private rail: CosmeticSlot = 'skin';
+  private tryingOn: string | null = null;
+
+  /**
+   * The kangaroo on its stand in the shop's fitting room, wearing what is pressed, and the things
+   * themselves under it. It was a column of buttons with a square of colour on each.
+   */
+  private customizeScreen(): HTMLElement {
+    const view = this.wardrobe;
+    const back = button('Back', () => this.show('menu'));
+    if (!view) return el('div', { class: 'kc-screen' }, this.header('Wardrobe'), el('p', { class: 'kc-note' }, 'The wardrobe needs the server, and it has not answered yet.'), back);
+    const tabs = el('div', { class: 'kc-rail', role: 'tablist' });
+    for (const slot of slots(view)) {
+      const tab = el('button', { class: 'kc-rail-tab', type: 'button', role: 'tab' }, SLOT_NAMES[slot]);
+      tab.setAttribute('aria-selected', String(slot === this.rail));
+      tab.addEventListener('click', () => {
+        this.rail = slot;
+        this.tryingOn = null;
+        this.redrawKeepingPlace();
+      });
+      tabs.append(tab);
+    }
+    const items = hanging(view, this.rail);
+    const mine = items.filter((i) => i.owned).length;
     return el(
       'div',
-      { class: 'kc-screen' },
-      this.header('Customise'),
-      el('p', { class: 'kc-subtitle' }, 'Coats and cosmetics are looks only — they never change how you move.'),
-      this.identity(),
+      { class: 'kc-screen kc-opal-shop' },
+      this.header('Wardrobe', 'Looks only: nothing here changes how you move.'),
+      this.fittingRoom(),
       this.noticeNode(),
-      slotRow,
-      el('div', { id: 'kc-cosmetic-list', class: 'kc-grid' }),
-      button('Back', () => this.show('menu')),
+      this.identity(),
+      tabs,
+      el('p', { class: 'kc-note' }, `${mine} of ${items.length} are yours`),
+      el('div', { id: 'kc-cosmetic-list', class: 'kc-grid kc-wardrobe' }, ...items.map((item) => this.hanger(item))),
+      back,
     );
+  }
+
+  /** The stage, with the kangaroo in what is being tried on. */
+  private fittingRoom(): HTMLElement | null {
+    const equipped = this.profile?.profile.equipped;
+    if (!equipped) return null;
+    this.shopStage ??= this.options.shopStage?.() ?? null;
+    const { wear, behind } = dressed(wornBy(equipped), this.tryingOn);
+    this.shopStage?.wear(wear, behind);
+    return this.shopStage?.element ?? null;
+  }
+
+  private hanger(item: WardrobeItem): HTMLElement {
+    const { def, owned, worn } = item;
+    const look = el('button', { class: 'kc-shop-try', type: 'button' }, el('span', { class: 'kc-hanger-swatch' }));
+    (look.firstElementChild as HTMLElement).style.background = `radial-gradient(circle at 35% 30%, #${hex(def.visual.color)}, #${hex(def.visual.accent ?? 0x10140f)})`;
+    const picture = el('img', { class: 'kc-shop-picture', src: `shop/wear-${def.id}.webp`, alt: '', loading: 'lazy', width: 256, height: 256 }) as HTMLImageElement;
+    picture.addEventListener('load', () => look.replaceChildren(picture));
+    picture.loading = 'eager';
+    look.setAttribute('aria-label', `Try on ${def.name}`);
+    look.setAttribute('aria-pressed', String(this.tryingOn === def.id));
+    look.dataset.cosmetic = def.id;
+    look.addEventListener('click', () => {
+      this.tryingOn = def.id;
+      this.fittingRoom();
+      for (const other of this.element.querySelectorAll('.kc-hanger .kc-shop-try')) other.setAttribute('aria-pressed', String((other as HTMLElement).dataset.cosmetic === def.id));
+    });
+    const action = owned
+      ? worn && def.slot !== 'skin'
+        ? button('Take it off', () => void this.equipCosmetic(def.slot, null))
+        : button(worn ? 'Wearing it' : 'Wear', () => void this.equipCosmetic(def.slot, def.id), worn ? 'ghost' : 'primary')
+      : item.coins
+        ? button(`Buy · ${item.coins.price} coins`, () => void this.buyWithCoins(item.coins!.id, def.name))
+        : def.unlock === 'shop' || def.unlock === 'pass'
+          ? button('See it in the shop', () => this.show('shop'))
+          : def.unlock === 'crate'
+            ? button('Go to the crates', () => this.show('crates'))
+            : null;
+    return el(
+      'div',
+      { class: `kc-card kc-shop-card kc-hanger kc-hanger--${def.rarity}${worn ? ' kc-card--selected' : ''}${owned ? '' : ' kc-hanger--locked'}` },
+      look,
+      el('h3', {}, def.name),
+      el('span', { class: 'kc-tag' }, tagOf(item)),
+      owned ? null : el('p', {}, item.how),
+      action,
+    );
+  }
+
+  /** Draw this screen again without throwing the reader back to the top of it. */
+  private redrawKeepingPlace(): void {
+    const at = this.element.querySelector('.kc-screen')?.scrollTop ?? 0;
+    this.render();
+    const screen = this.element.querySelector('.kc-screen');
+    if (screen) screen.scrollTop = at;
   }
 
   /** The player's name, and a colour of their own: both can be changed at any time, in a round too. */
@@ -871,72 +973,11 @@ export class Shell {
     }
   }
 
-  private showCosmeticSlot(slot: CosmeticSlot): void {
-    const list = this.element.querySelector('#kc-cosmetic-list') as HTMLElement | null;
-    if (!list) return;
-    clear(list);
-
-    const owned = this.profile?.profile.ownedCosmetics ?? [];
-    const equipped = this.profile?.profile.equipped.cosmetics ?? {};
-    const moderator = this.profile?.moderator === true;
-    const items = (this.content?.cosmetics ?? []).filter((c) => c.slot === slot && (c.unlock !== 'moderator' || moderator));
-
-    // A kangaroo always has a coat on: with none chosen it is a red.
-    if (slot !== 'skin') list.append(el('div', { class: 'kc-card' }, el('h3', {}, 'None'), button('Clear slot', () => void this.equipCosmetic(slot, null))));
-    const worn = equipped[slot] ?? (slot === 'skin' ? 'skin_red' : undefined);
-    for (const cosmetic of items) {
-      list.append(this.cosmeticCard(cosmetic, cosmetic.unlock === 'moderator' || owned.includes(cosmetic.id), worn === cosmetic.id));
-    }
-  }
-
-  private cosmeticCard(cosmetic: CosmeticDef, owned: boolean, equipped: boolean): HTMLElement {
-    const swatch = el('div', { class: 'kc-swatch' });
-    swatch.style.background = `#${cosmetic.visual.color.toString(16).padStart(6, '0')}`;
-    // A season cosmetic not yet earned says how to earn it, rather than a flat "Unavailable":
-    // the level that pays it out, and the coin price for anyone who would rather not wait.
-    const level = this.seasonLevelFor(cosmetic.id);
-    const shelf = this.shelfItemFor(cosmetic.id);
-    const from = cosmetic.unlock === 'shop' ? 'In the opal shop' : cosmetic.unlock === 'pass' ? `With the ${PASSES.find((p) => p.gives().includes(cosmetic.id))?.name} pass` : null;
-    return el(
-      'div',
-      { class: `kc-card${equipped ? ' kc-card--selected' : ''}` },
-      swatch,
-      el('h3', {}, cosmetic.name),
-      el('span', { class: 'kc-tag' }, cosmetic.unlock === 'moderator' ? 'moderators only' : cosmetic.seasonId && !owned ? `${cosmetic.rarity} · season` : cosmetic.rarity),
-      !owned && cosmetic.unlock === 'crate' ? el('p', {}, `Out of a crate: ${cosmetic.rarity}, ${crateOddsLabel(cosmetic.rarity as CrateRarity)}`) : null,
-      !owned && level !== null ? el('p', {}, `Season level ${level}${shelf ? `, or 🪙 ${shelf.priceCoins}` : ''}`) : null,
-      !owned && from ? el('p', {}, from) : null,
-      !owned && from
-        ? button('See it in the shop', () => this.show('shop'))
-        : owned || !shelf
-        ? button(
-            equipped ? 'Equipped' : owned ? 'Equip' : 'Unavailable',
-            () => void this.equipCosmetic(cosmetic.slot, cosmetic.id),
-            equipped ? 'primary' : 'ghost',
-          )
-        : button(`Buy · 🪙 ${shelf.priceCoins}`, () => void this.buyWithCoins(shelf.id, cosmetic.name)),
-    );
-  }
-
-  /** The season level whose reward is this cosmetic, if any. */
-  private seasonLevelFor(contentId: string): number | null {
-    for (const entry of this.profile?.season.season?.track ?? []) {
-      if (entry.free?.contentId === contentId || entry.premium?.contentId === contentId) return entry.level;
-    }
-    return null;
-  }
-
-  /** The coin-shelf item that sells this cosmetic, if any. */
-  private shelfItemFor(contentId: string): { id: string; priceCoins: number } | null {
-    const item = (this.content?.store ?? []).find((i) => i.priceCoins > 0 && i.grants.includes(contentId));
-    return item ? { id: item.id, priceCoins: item.priceCoins } : null;
-  }
-
   /**
    * Coins for a season cosmetic. The server decides — it holds the balance and the inventory — so
    * the screen re-reads the profile afterwards rather than crediting itself.
    */
-  private async buyWithCoins(itemId: string, name: string): Promise<void> {
+  async buyWithCoins(itemId: string, name: string): Promise<void> {
     try {
       await this.options.api.purchaseWithCoins(itemId);
       this.notice = `${name} is yours.`;
@@ -1151,6 +1192,7 @@ export class Shell {
     this.shopStage?.dispose();
     this.shopStage = null;
     this.trying = null;
+    this.tryingOn = null;
   }
 
   /** The shop's floor, kept from one drawing of the screen to the next. */
@@ -2163,6 +2205,30 @@ export class Shell {
     );
   }
 
+  /** The founder's and the moderators' panel (`standing.ts`), the same one a headset has. */
+  readonly standing = new Standing();
+
+  get standingView(): StandingView {
+    const { players } = this.options.callbacks.safety();
+    return { rank: this.profile?.rank ?? 'player', worn: this.profile ? wornBy(this.profile.profile.equipped) : {}, players, who: (id, name) => this.who(id, name) };
+  }
+
+  /** Do what was pressed on it. True where it is finished with. */
+  async stand(pressed: string): Promise<boolean> {
+    const choice = this.standing.choose(pressed, this.standingView.worn);
+    if (choice?.kind === 'wear') await this.wearOne(choice.slot, choice.id);
+    else if (choice?.kind === 'act') this.options.callbacks.onSafetyAction(choice.action);
+    return choice?.kind === 'back' || choice?.kind === 'act';
+  }
+
+  private standingScreen(): HTMLElement {
+    const { title, subtitle, buttons } = this.standing.content(this.standingView);
+    const rows = buttons.map(({ id, label, value }) =>
+      button(value ? `${label} · ${value}` : label, () => void this.stand(id).then((done) => (done ? this.show('menu') : this.render())), id.startsWith('do:ban') ? 'danger' : id === 'back' ? 'ghost' : 'primary'),
+    );
+    return el('div', { class: 'kc-screen' }, this.header(title, subtitle), this.noticeNode(), el('div', { class: 'kc-menu' }, ...rows));
+  }
+
   /** Who this player is to the server: what whoever runs it needs to make them a moderator. */
   private playerCode(): HTMLElement {
     const id = this.options.callbacks.localId();
@@ -2327,17 +2393,22 @@ export class Shell {
     clear(this.element);
   }
 
-  private async equipCosmetic(slot: CosmeticSlot, cosmeticId: string | null): Promise<void> {
+  /** Put one thing on, or take off what is there. From a screen or a headset. */
+  async wearOne(slot: CosmeticSlot, cosmeticId: string | null): Promise<void> {
     try {
-      const response = await this.options.api.equipCosmetic(slot, cosmeticId);
-      if (this.profile) this.profile.profile.equipped = response.equipped;
-      this.options.callbacks.onCosmeticsChanged(wornBy(response.equipped));
+      const { equipped } = await this.options.api.equipCosmetic(slot, cosmeticId);
+      if (this.profile) this.profile.profile.equipped = equipped;
+      this.options.callbacks.onCosmeticsChanged(wornBy(equipped));
       this.notice = '';
     } catch (error) {
-      this.notice = `Could not equip: ${(error as Error).message}`;
+      this.notice = `Could not put it on: ${(error as Error).message}`;
     }
-    this.render();
-    this.showCosmeticSlot(slot);
+  }
+
+  private async equipCosmetic(slot: CosmeticSlot, cosmeticId: string | null): Promise<void> {
+    await this.wearOne(slot, cosmeticId);
+    this.tryingOn = null;
+    this.redrawKeepingPlace();
   }
 
   async claimDaily(): Promise<void> {

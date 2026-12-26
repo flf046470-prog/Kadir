@@ -164,6 +164,8 @@ export interface RosterEntry {
   slot: number;
   /** Shown as a badge, so players can tell a moderator from someone claiming to be one. */
   moderator?: boolean;
+  /** Runs the server: a name and a badge of their own. */
+  founder?: boolean;
   /** Has the Boomer Club pass: a gold name. */
   club?: boolean;
   /** Nobody: the server is playing this one (`Room.bots`). Never called, muted, reported or befriended. */
@@ -330,6 +332,12 @@ export interface ServerModResult {
   message: string;
 }
 
+/** The founder has thrown somebody out: everybody sees the bolt come down where they stood. Looks only. */
+export interface ServerStruck {
+  t: 'struck';
+  playerId: string;
+}
+
 /** Told to the player a sanction was applied to, so the silence is explained. */
 export interface ServerSanctioned {
   t: 'sanctioned';
@@ -355,7 +363,8 @@ export type ServerMessage =
   | ServerModReport
   | ServerModReports
   | ServerModResult
-  | ServerSanctioned;
+  | ServerSanctioned
+  | ServerStruck;
 
 export function encodeJson(message: ClientMessage | ServerMessage): string {
   return JSON.stringify(message);

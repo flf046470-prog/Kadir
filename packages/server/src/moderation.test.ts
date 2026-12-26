@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_MUTE_MIN_REPORTERS, MODERATOR_COSMETICS, MemorySaveStore, autoMuteThreshold, equipCosmetic, grantContent, migrateProfile, verifiedCosmetics, wearColour } from '@kc/core';
+import { AUTO_MUTE_MIN_REPORTERS, FOUNDER_COSMETICS, MODERATOR_COSMETICS, MemorySaveStore, autoMuteThreshold, equipCosmetic, grantContent, migrateProfile, verifiedCosmetics, wearColour } from '@kc/core';
 import type { ServerMessage } from '@kc/net';
 import { AccountService } from './accounts.js';
 import { Leaderboard } from './leaderboard.js';
@@ -196,7 +196,7 @@ describe('a moderator’s coat', () => {
   it('is put on by a moderator, and is seen on them', async () => {
     const { room, accounts, socket } = await setup(['ayse']);
     const mod = await accounts.loadOrCreate('mod', 'mod');
-    for (const id of coats) expect(equipCosmetic(mod, 'skin', id, true).ok, id).toBe(true);
+    for (const id of coats) expect(equipCosmetic(mod, 'skin', id, 'moderator').ok, id).toBe(true);
     room.join(new FakeSocket(), mod, 'pc', mod.equipped.cosmetics as Record<string, string>, true);
     expect(socket('ayse').all('joined').at(-1)?.player.cosmetics).toEqual({ skin: coats.at(-1) });
   });
@@ -220,7 +220,7 @@ describe('a moderator’s coat', () => {
   it('comes off at the next door when they are a moderator no longer', async () => {
     const { rooms, room, accounts, socket } = await setup(['ayse']);
     const kerem = await accounts.loadOrCreate('kerem', 'kerem');
-    equipCosmetic(kerem, 'skin', coats[0]!, true);
+    equipCosmetic(kerem, 'skin', coats[0]!, 'moderator');
     room.join(new FakeSocket(), kerem, 'pc', kerem.equipped.cosmetics as Record<string, string>, true);
     expect(rooms.moderation.isModerator('kerem')).toBe(false);
     expect(socket('ayse').all('joined').at(-1)?.player.cosmetics).toEqual({});
@@ -248,13 +248,13 @@ describe('the owner of the server', () => {
     expect(socket('ayse').all('welcome')[0]?.isOwner).toBeUndefined();
     const live = room.playerProfile('ayse')!;
     const coat = MODERATOR_COSMETICS[0]!.id;
-    expect(equipCosmetic(live, 'skin', coat, moderation.isModerator('ayse')).ok).toBe(false);
+    expect(equipCosmetic(live, 'skin', coat, moderation.rankOf('ayse')).ok).toBe(false);
 
     expect((await moderation.act('boss', 'appoint', 'ayse')).ok).toBe(true);
     expect(moderation.isModerator('ayse')).toBe(true);
     expect(socket('ayse').all('sanctioned')[0]?.kind).toBe('moderator');
     expect(socket('kerem').all('joined').at(-1)?.player).toMatchObject({ id: 'ayse', moderator: true });
-    expect(equipCosmetic(live, 'skin', coat, moderation.isModerator('ayse')).ok).toBe(true);
+    expect(equipCosmetic(live, 'skin', coat, moderation.rankOf('ayse')).ok).toBe(true);
     room.redress('ayse');
     expect(socket('kerem').all('joined').at(-1)?.player.cosmetics.skin).toBe(coat);
 
@@ -276,6 +276,32 @@ describe('the owner of the server', () => {
     expect(rooms.moderation.isModerator('ayse')).toBe(false);
     expect((await rooms.moderation.act('boss', 'appoint', 'nobody')).ok).toBe(false);
     expect((await rooms.moderation.act('mod', 'ban', 'boss', 0)).ok).toBe(false);
+  });
+});
+
+describe('the founder’s own things', () => {
+  it('are worn by the founder and by nobody else, a moderator included', async () => {
+    const { rooms, room, accounts, socket } = await setup(['ayse'], ['boss']);
+    const boss = await accounts.loadOrCreate('boss', 'boss');
+    const mod = await accounts.loadOrCreate('mod', 'mod');
+    expect([rooms.moderation.rankOf('boss'), rooms.moderation.rankOf('mod'), rooms.moderation.rankOf('ayse')]).toEqual(['founder', 'moderator', 'player']);
+    for (const { id, slot } of FOUNDER_COSMETICS) {
+      expect(equipCosmetic(boss, slot, id, 'founder').ok, id).toBe(true);
+      expect(equipCosmetic(mod, slot, id, 'moderator').error, id).toBe('not-owned');
+      expect(grantContent(mod, [id]), id).toEqual([]);
+      mod.ownedCosmetics.push(id);
+      expect(verifiedCosmetics({ [slot]: id }, mod, 'moderator'), id).toEqual({});
+    }
+    room.join(new FakeSocket(), boss, 'pc', boss.equipped.cosmetics as Record<string, string>, true);
+    expect(socket('ayse').all('joined').at(-1)?.player).toMatchObject({ founder: true, cosmetics: { skin: 'skin_founder', hands: 'hands_hammer' } });
+  });
+
+  it('strike before everybody, and a moderator’s ban does not', async () => {
+    const { rooms, socket } = await setup(['boss', 'mod', 'ayse', 'kerem'], ['boss']);
+    await rooms.moderation.act('mod', 'kick', 'kerem');
+    expect(socket('ayse').all('struck')).toHaveLength(0);
+    await rooms.moderation.act('boss', 'ban', 'ayse', 0);
+    expect(socket('mod').all('struck')).toEqual([{ t: 'struck', playerId: 'ayse' }]);
   });
 });
 

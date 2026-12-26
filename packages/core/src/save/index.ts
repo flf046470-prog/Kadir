@@ -1,6 +1,6 @@
 import { DEFAULT_LOADOUT, freeGadgetIds, getGadget } from '../gadgets/catalog.js';
 import { getAnimal, listAnimals } from '../content/animals.js';
-import { COSMETIC_SLOTS, getCosmetic, isStarterCosmetic, listCosmetics } from '../content/cosmetics.js';
+import { COSMETIC_SLOTS, byRank, getCosmetic, isStarterCosmetic, listCosmetics } from '../content/cosmetics.js';
 import { START_OPALS, getPass } from '../content/shop.js';
 import type { PlayerProfile } from '../progression/profile.js';
 import { SAVE_VERSION, createProfile, emptyStats, levelForXp } from '../progression/profile.js';
@@ -112,7 +112,7 @@ export function migrateProfile(input: unknown, playerId: string, name = 'Roo'): 
   if (!profile.ownedAnimals.includes(profile.equipped.animalId)) profile.equipped.animalId = 'kangaroo';
   // A moderator's coat is worn by leave of the server's list and is never anybody's; a cosmetic the game
   // no longer has is nobody's either, and neither is left on.
-  profile.ownedCosmetics = profile.ownedCosmetics.filter((id) => (getCosmetic(id)?.unlock ?? 'moderator') !== 'moderator');
+  profile.ownedCosmetics = profile.ownedCosmetics.filter((id) => !byRank(getCosmetic(id)?.unlock ?? 'moderator'));
   for (const slot of COSMETIC_SLOTS) {
     const id = profile.equipped.cosmetics[slot];
     if (id && !getCosmetic(id)) delete profile.equipped.cosmetics[slot];
