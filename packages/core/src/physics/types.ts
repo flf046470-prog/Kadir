@@ -113,8 +113,9 @@ export interface BoxCollider extends ColliderBase {
    * `mover` is moved every tick (`LevelDef.movers`), so nothing static may draw it.
    *
    * `thing` is something somebody left there (`LevelDef.things`), drawn as its scan (`render/Things.ts`).
+   * `tower`: a leg of a cage's lighting rig, drawn with the rig (`render/CageShow.ts`).
    */
-  drawAs?: 'log' | 'cliff' | 'branch' | 'cage' | 'serac' | 'mover' | 'thing';
+  drawAs?: 'log' | 'cliff' | 'branch' | 'cage' | 'serac' | 'mover' | 'thing' | 'tower';
 }
 
 export interface SphereCollider extends ColliderBase {

@@ -104,7 +104,8 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
     // 18: barrels, crates and lanterns left by the cage, on the docks and on two platforms.
     // 19: a twin cage (Mob Brawl).
     // 20: lookouts round the edge, to climb when chased.
-    version: 20,
+    // 21: the lighting rigs over the cages have legs.
+    version: 21,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every

@@ -57,6 +57,8 @@ import { CrocView } from '../render/Croc.js';
 import { MoversView } from '../render/MoversView.js';
 import { WeatherView } from '../render/Weather.js';
 import { WIND } from '../render/wind.js';
+import { CAGE_MODES } from '../render/CageShow.js';
+import type { ShowSink } from '../render/CageShow.js';
 import { SKY_LOOKS } from '../render/moments.js';
 import { VinesView, vineGrip } from '../render/Vines.js';
 import type { VineGrip } from '../render/Vines.js';
@@ -621,6 +623,12 @@ export class GameClient {
     };
   }
 
+  /** Where the cage's sparks and paper go. */
+  private readonly showSink: ShowSink = {
+    glow: (p) => this.effects.burst({ soft: [], glow: [p] }, p),
+    soft: (p) => this.effects.particle(p),
+  };
+
   get modeState(): ModeStateView {
     return this.sim.mode.state();
   }
@@ -1118,6 +1126,7 @@ export class GameClient {
     for (const event of events) {
       const isLocal = event.playerId === this.localId;
       this.audio.handleEvent(event, isLocal);
+      if (event.type === 'roundState' || (event.type === 'punchHit' && event.data === 'knockout')) this.levelRenderer.show?.handle(event.data, event.position);
       this.effects.handleEvent(event, this.renderer.camera.getWorldPosition(this.tmpVec2));
       if (event.type === 'land' && event.material === 'water') this.splash(event.position, typeof event.data === 'number' ? event.data : event.magnitude);
       if (event.type === 'splash') this.throwWater(event);
@@ -1511,6 +1520,12 @@ export class GameClient {
     this.updateContactShadows();
     this.updateWater(sceneDt);
     this.effects.update(sceneDt);
+    const state = this.modeState;
+    const watching = this.renderer.camera.getWorldPosition(this.tmpVec2);
+    // Heard from all over the map, and less of it the further off.
+    const near = Math.round(Math.max(0, 1 - (this.levelRenderer.show?.distance(watching) ?? Infinity) / 70) * 10) / 10;
+    this.levelRenderer.show?.update(time / 1000, sceneDt, watching, state, this.renderer.currentMoment, this.showSink);
+    this.audio.setCrowd(CAGE_MODES.has(state.modeId) ? (state.phase === 'playing' ? 1 : 0.5) * near : 0);
     this.updateCamera(dt);
     this.updateZone(dt);
     this.updateMood();

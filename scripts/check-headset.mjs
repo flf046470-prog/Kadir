@@ -54,6 +54,7 @@ const SCENES = [
   { name: 'outback, sunset', map: 'Outback Station', mode: 'Kangaroo Chase', sky: 'sunset' },
   { name: 'outback, night haul', map: 'Outback Station', mode: 'Night Haul', sky: 'night' },
   { name: 'jungle, croc crossing', map: 'Jungle World', mode: 'Croc Crossing', sky: 'day' },
+  { name: 'jungle, cage fight', map: 'Jungle World', mode: 'Cage Fight', sky: 'day', watch: true },
   { name: 'crate opening', map: 'Jungle World', mode: 'Kangaroo Chase', sky: 'day', crate: { rarity: 'legendary', coins: 0, cosmeticId: 'skin_gold' } },
   { name: 'crate of coins', map: 'Jungle World', mode: 'Kangaroo Chase', sky: 'day', crate: { rarity: 'common', coins: 150 } },
   { name: 'opal shop', map: 'Jungle World', mode: 'Kangaroo Chase', sky: 'day', shop: true },
@@ -113,7 +114,7 @@ const shoot = async (page, file) => {
   writeFileSync(path.join(SHOTS, `${file}.jpg`), Buffer.from(jpeg.split(',')[1], 'base64'));
 };
 
-async function scene({ name, map, mode, sky, crate, shop }) {
+async function scene({ name, map, mode, sky, crate, shop, watch }) {
   // A Quest's browser reports eight cores, which is what `suggestQuality` reads: the tier a real
   // headset starts at.
   const context = await browser.newContext({ viewport: { width: 1280, height: 640 } });
@@ -199,7 +200,8 @@ async function scene({ name, map, mode, sky, crate, shop }) {
     console.log(`\n${name}: ${all.length} frames at ${HZ} Hz, walked ${moved.toFixed(1)} m, script ${quantile(all.map((f) => f.cpu), 0.5).toFixed(1)} ms a frame here (median)`);
     check('draw calls, both eyes', calls <= MAX_CALLS, `${calls} at most (budget ${MAX_CALLS})`);
     check('triangles, both eyes', triangles <= MAX_TRIANGLES, `${Math.round(triangles / 1000)}k at most (budget ${MAX_TRIANGLES / 1000}k)`);
-    check('the view moves evenly', judder(walk) <= MAX_JUDDER, `speed changes ${(judder(walk) * 100).toFixed(1)}% a frame, ${stoppedFrames(walk)} frames stood still`);
+    // Cageside there is a floor to walk into and nowhere to go.
+    if (!watch) check('the view moves evenly', judder(walk) <= MAX_JUDDER, `speed changes ${(judder(walk) * 100).toFixed(1)}% a frame, ${stoppedFrames(walk)} frames stood still`);
     check('no jolt up or down', worstVerticalJolt(all) <= MAX_JOLT, `${(worstVerticalJolt(all) * 100).toFixed(1)} cm at most`);
     check('no errors', errors.length === 0, errors.join(' | ') || 'none');
   } catch (error) {

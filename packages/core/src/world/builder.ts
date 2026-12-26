@@ -63,6 +63,24 @@ export const ringHasPanel = (arena: ArenaDef, i: number): boolean => arena.open 
 export const ringHasPost = (arena: ArenaDef, i: number): boolean => arena.open === undefined || arena.open < Math.PI || (i !== 5 && i !== 6);
 /** A fence panel's thickness. */
 const CAGE_PANEL = 0.08;
+/** The rig over a cage: how high its lights hang over the fight floor, half a leg's thickness, and how far in from the floor's edge it stands. */
+export const RIG_HEIGHT = 7.2;
+export const RIG_LEG = 0.17;
+const RIG_INSET = 0.4;
+
+/** Where a cage's rig stands: its middle, and how far out its legs are. One rig over a twin cage. */
+export function rigOver(rings: readonly ArenaDef[]): { x: number; y: number; z: number; halfX: number; halfZ: number } {
+  const xs = rings.map((r) => r.center.x);
+  const first = rings[0] as ArenaDef;
+  const half = cageHalf(first.radius) - RIG_INSET;
+  return {
+    x: (Math.min(...xs) + Math.max(...xs)) / 2,
+    y: first.center.y,
+    z: first.center.z,
+    halfX: (Math.max(...xs) - Math.min(...xs)) / 2 + half,
+    halfZ: half,
+  };
+}
 
 /**
  * Thinnest a ramp step may be, in metres.
@@ -799,7 +817,18 @@ export class LevelBuilder {
     this.box(vec3(x, (top + groundY - 0.5) / 2, z), vec3(half, (top - groundY + 0.5) / 2, half), 'wood', 0, zone);
     // Loose rock spheres a map strews about go too: one at a corner stood 10 cm proud of the floor.
     this.clearLoose(x, z, half, top, top + CAGE_FENCE);
-    return this.ring({ center: vec3(x, top, z), radius, fenceHeight: CAGE_FENCE }, zone);
+    const ring = this.ring({ center: vec3(x, top, z), radius, fenceHeight: CAGE_FENCE }, zone);
+    this.rig([ring], zone);
+    return ring;
+  }
+
+  /** The four legs of the lights over a cage, at the corners of its floor. No hold on them: they are not a way over the fence. */
+  private rig(rings: readonly ArenaDef[], zone: string): void {
+    const { x, y, z, halfX, halfZ } = rigOver(rings);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const leg = this.box(vec3(x + sx * halfX, y + RIG_HEIGHT / 2, z + sz * halfZ), vec3(RIG_LEG, RIG_HEIGHT / 2, RIG_LEG), 'cageMesh', 0, zone);
+      if (leg.kind === 'box') leg.drawAs = 'tower';
+    }
   }
 
   /**
@@ -812,9 +841,10 @@ export class LevelBuilder {
     const half = cageHalf(TWIN_RADIUS);
     this.box(vec3(x, (top + groundY - 0.5) / 2, z), vec3(TWIN_RADIUS + half, (top - groundY + 0.5) / 2, half), 'wood', 0, zone);
     this.clearLoose(x, z, TWIN_RADIUS + half, top, top + CAGE_FENCE, half);
-    for (const side of [-1, 1]) {
-      this.ring({ center: vec3(x + side * TWIN_RADIUS, top, z), radius: TWIN_RADIUS, fenceHeight: CAGE_FENCE, open: side < 0 ? Math.PI / 2 : Math.PI * 1.5 }, zone);
-    }
+    const rings = [-1, 1].map((side) =>
+      this.ring({ center: vec3(x + side * TWIN_RADIUS, top, z), radius: TWIN_RADIUS, fenceHeight: CAGE_FENCE, open: side < 0 ? Math.PI / 2 : Math.PI * 1.5 }, zone),
+    );
+    this.rig(rings, zone);
   }
 
   /** The fence of one ring: a panel a side but the open one, and a post a corner, shared where two rings meet. */

@@ -104,7 +104,8 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
     // 15: drums, crates and a generator at the station and by the cage.
     // 16: a twin cage (Mob Brawl).
     // 17: lookouts to climb when chased.
-    version: 17,
+    // 18: the lighting rigs over the cages have legs.
+    version: 18,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every

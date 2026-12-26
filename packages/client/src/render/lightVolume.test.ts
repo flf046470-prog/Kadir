@@ -90,7 +90,11 @@ describe('the lighting code', () => {
 
   it('gives every material the same textures and numbers, which three.js would copy', () => {
     const own = THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms);
-    for (const [name, uniform] of Object.entries(LIGHT_UNIFORMS)) expect(own[name]?.value, name).toBe(uniform.value);
+    for (const [name, uniform] of Object.entries(LIGHT_UNIFORMS)) {
+      const { value } = uniform;
+      if (Array.isArray(value)) value.forEach((v, i) => expect((own[name] as { value: unknown[] }).value[i], name).toBe(v));
+      else expect(own[name]?.value, name).toBe(value);
+    }
   });
 
   it('leaves everything as it was where there is no light for the map', () => {

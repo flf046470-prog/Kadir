@@ -72,6 +72,9 @@ export const LIGHT_UNIFORMS = {
   uLightTint: shared(new THREE.Color(1, 1, 1)),
   /** The clouds' shadows: how far they have gone over the ground (x, z), and how dark they are. */
   uLightCloud: shared(new THREE.Vector3()),
+  /** The rigs over the two cages: x, height of the floor, z and how far out they light. How bright, and what colour, is `uLightRigs`. */
+  uLightRigAt: { value: [new THREE.Vector4(0, 0, 0, 1), new THREE.Vector4(0, 0, 0, 1)] }, // a list is copied, what is in it is not
+  uLightRigs: shared(new THREE.Color(0, 0, 0)),
 };
 
 const VERTEX_PARS = /* glsl */ `
@@ -97,6 +100,8 @@ uniform vec3 uLightOver;
 uniform mat4 uLightSunAt;
 uniform vec3 uLightTint;
 uniform vec3 uLightCloud;
+uniform vec4 uLightRigAt[ 2 ];
+uniform vec3 uLightRigs;
 
 #define PLACE_LIFT ${(2 * SHADE_LIFT).toFixed(2)}
 
@@ -111,6 +116,8 @@ struct PlaceLight {
   float sun;
   // What a cloud going over leaves of it.
   float clear;
+  // From the lamps over a cage, on a face turned this way.
+  float rig;
 };
 
 PlaceLight placeLight( vec3 world, vec3 face, vec3 n ) {
@@ -137,6 +144,12 @@ PlaceLight placeLight( vec3 world, vec3 face, vec3 n ) {
   vec2 c = ( world.xz - uLightCloud.xy ) * ${CLOUD_SCALE.toFixed(4)};
   float patch_ = sin( c.x + 1.4 * sin( c.y * 0.71 + 0.6 ) ) * sin( c.y * 1.13 + 1.2 * sin( c.x * 0.57 ) );
   here.clear = 1.0 - uLightCloud.z * smoothstep( 0.12, 0.62, patch_ );
+  here.rig = 0.0;
+  if ( uLightRigs.g > 0.0 ) for ( int i = 0; i < 2; i ++ ) {
+    vec4 r = uLightRigAt[ i ];
+    float near = smoothstep( r.w * 1.35, r.w * 0.75, distance( world.xz, r.xz ) ) * smoothstep( r.y - 1.5, r.y - 0.2, world.y );
+    here.rig = max( here.rig, near * max( 0.0, 0.4 + 0.6 * n.y ) );
+  }
   return here;
 }
 `;
@@ -172,7 +185,7 @@ const BOUNCE = /* glsl */ `
 	if ( placed ) {
 		// Where neither sky nor wall sends anything there is still enough to see a shape by, and it leans towards the way out.
 		float least = ( uLight.w + uLight.z * vLightBody ) * ( 1.0 - place.overhead );
-		irradiance += place.bounce + least * ( 0.7 + 0.3 * dot( inverseTransformDirection( geometryNormal, viewMatrix ), normalize( place.from + vec3( 0.0, 0.3, 0.0 ) ) ) );
+		irradiance += place.rig * uLightRigs + place.bounce + least * ( 0.7 + 0.3 * dot( inverseTransformDirection( geometryNormal, viewMatrix ), normalize( place.from + vec3( 0.0, 0.3, 0.0 ) ) ) );
 	}
 `;
 
@@ -278,6 +291,17 @@ export function overheadAt(file: LightFile, x: number, y: number, z: number): nu
   }
   const share = 0.5 * (mean[0] as number) ** (2 * SHADE_LIFT);
   return Math.min(1, Math.max(0, share * (1 + 2 * ((mean[1] as number) * 2 - 1))));
+}
+
+/** The lamps over the cages of a map: where they are, and how bright and what colour together. Black is off. */
+export function setRigs(rigs: readonly { x: number; y: number; z: number; reach: number }[], color: THREE.Color): void {
+  // Where there is none, it is so high up that nothing is under it.
+  LIGHT_UNIFORMS.uLightRigAt.value.forEach((at, i) => {
+    const r = rigs[i];
+    if (r) at.set(r.x, r.y, r.z, r.reach);
+    else at.set(0, 1e5, 0, 1);
+  });
+  LIGHT_UNIFORMS.uLightRigs.value.copy(color);
 }
 
 export class LightVolume {

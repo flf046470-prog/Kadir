@@ -51,6 +51,8 @@ export class AudioSystem {
   /** The wind, always there: `setWind`. */
   private wind: { gain: GainNode; band: BiquadFilterNode; at: number } | null = null;
   private thunderAt = 0;
+  /** The people round a cage: `setCrowd`, `cheer`. */
+  private crowd: { gain: GainNode; roar: GainNode; level: number } | null = null;
   private buses: Record<'sfx' | 'music' | 'voice', GainNode> | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private settings: Settings | null = null;
@@ -256,6 +258,7 @@ export class AudioSystem {
         // Into a guard it is glove on glove: low and dull. `magnitude` is already the share that
         // got through, so it is quiet without help.
         this.impact(at, Math.min(1, event.magnitude / 20), event.data === 'guard' ? 70 : event.data === 'head' ? 180 : 120);
+        if (event.data === 'knockout') this.cheer(0.8, 2.4);
         break;
       case 'bodyHit':
         // A ball is small and hollow beside a landing kangaroo: the same knock, pitched well up,
@@ -324,10 +327,12 @@ export class AudioSystem {
         if (event.data === 'bout') {
           this.impact(at, 0.8, 240);
           this.chime(at, 540, 3);
+          this.cheer(0.55, 1.8);
         } else if (event.data === 'draw' || event.data === 'fight:draw') {
           this.chime(at, 300, 2);
         } else if (typeof event.data === 'string' && event.data.startsWith('fight:')) {
           this.chime(at, 600, 2);
+          this.cheer(1, 4.5);
         }
         break;
       default:
@@ -816,6 +821,63 @@ export class AudioSystem {
     source.connect(low).connect(gain).connect(bus);
     source.start();
     source.stop(t + 3.6);
+  }
+
+  /**
+   * The people round a cage, 0 for none: a murmur made of many voices at once, which is what is left of
+   * speech when there are too many to follow. `cheer` is the same people on their feet.
+   */
+  setCrowd(level: number): void {
+    const ctx = this.ctx;
+    const bus = this.buses?.sfx;
+    if (!ctx || !bus || !this.noiseBuffer || (level === 0 && !this.crowd)) return;
+    if (!this.crowd) {
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const roar = ctx.createGain();
+      roar.gain.value = 0;
+      gain.connect(bus);
+      roar.connect(bus);
+      // The three places a throat makes loud, each swelling by itself, at paces that never line up.
+      for (const [rate, centre, q, share, pace] of [[0.71, 520, 1.6, 0.8, 0.31], [0.93, 1050, 2.2, 0.55, 0.47], [1.13, 2400, 2.6, 0.22, 0.83], [0.57, 300, 1.2, 0.5, 0.19]] as const) {
+        const source = ctx.createBufferSource();
+        source.buffer = this.noiseBuffer;
+        source.loop = true;
+        source.playbackRate.value = rate;
+        const band = ctx.createBiquadFilter();
+        band.type = 'bandpass';
+        band.frequency.value = centre;
+        band.Q.value = q;
+        const swell = ctx.createGain();
+        swell.gain.value = share;
+        const wave = ctx.createOscillator();
+        wave.frequency.value = pace;
+        const depth = ctx.createGain();
+        depth.gain.value = share * 0.4;
+        wave.connect(depth).connect(swell.gain);
+        source.connect(band).connect(swell);
+        swell.connect(gain);
+        swell.connect(roar);
+        source.start();
+        wave.start();
+      }
+      this.crowd = { gain, roar, level: -1 };
+    }
+    if (this.crowd.level === level) return;
+    this.crowd.level = level;
+    this.crowd.gain.gain.setTargetAtTime(level * 0.05, ctx.currentTime, 0.8);
+  }
+
+  /** The crowd on its feet: up in a third of a second, and `seconds` coming down again. */
+  private cheer(size: number, seconds: number): void {
+    const ctx = this.ctx;
+    // Only where there is a crowd: two in a ring on open ground have nobody watching.
+    if (!ctx || !this.crowd || this.crowd.level <= 0) return;
+    const { gain } = this.crowd.roar;
+    const now = ctx.currentTime;
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(0.34 * size, now, 0.12);
+    gain.setTargetAtTime(0, now + 0.5 + seconds * 0.3, seconds * 0.35);
   }
 
   /** The wind as it is on the map this moment, 0..1: heard in its gusts, and hardly at all under a roof. */

@@ -14,6 +14,7 @@ import { boulderMaterial, boulderMeshes, boulderPlace, boulderShapes, isBoulder 
 import { cliffCrest, cliffGeometry, crestRise } from './Cliffs.js';
 import { buildCreepers } from './Creepers.js';
 import { rockFaceMaterial } from './rockFace.js';
+import { CageShow } from './CageShow.js';
 import { buildCageDressing, buildCageFence, isCagePost } from './Cage.js';
 import { barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSpeciesFor } from './Trees.js';
 import { PLANT_VARIANTS, bouncePadGeometry, isBouncePad, isMound, isPlantKind, moundGeometry, plantGeometry, plantMaterial, standsOnPad } from './Plants.js';
@@ -129,6 +130,8 @@ export class LevelRenderer {
   /** One material for all the rock of the map (`rockFace.ts`). */
   private rock: THREE.Material | null = null;
   private cageDisposers: (() => void)[] = [];
+  /** The lights, screens and fire over the map's cages; null on a map with none. */
+  show: CageShow | null = null;
   private instanced: THREE.InstancedMesh[] = [];
   private checkpointRings: THREE.Mesh[] = [];
   /** Every water material this level built — one per `kind:water` collider bucket, usually one. */
@@ -484,6 +487,8 @@ export class LevelRenderer {
         seracs.push(collider);
         return;
       }
+      // A leg of the lights over a cage: drawn with the rest of them (`CageShow.ts`).
+      if (collider.kind === 'box' && collider.drawAs === 'tower') return;
       if (collider.kind === 'box' && collider.drawAs === 'cage') {
         fence.push(collider);
         return;
@@ -602,6 +607,12 @@ export class LevelRenderer {
         this.group.add(dressing.floor, dressing.frame);
         this.cageDisposers.push(dressing.dispose);
       }
+      // Bare aluminium, brushed dull.
+      const metal = new THREE.MeshStandardMaterial({ color: 0xb9bdc2, roughness: 0.42, metalness: 0.75, flatShading: true });
+      const show = new CageShow(this.level, metal, treeDetailFor(this.profile.foliageBudget) === 'lite', this.profile.shadows);
+      this.show = show;
+      this.group.add(show.group);
+      this.cageDisposers.push(() => show.dispose());
     }
   }
 

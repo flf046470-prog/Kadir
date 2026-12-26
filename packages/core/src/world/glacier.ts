@@ -91,7 +91,8 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
     // 14: a camp's stores against the fight floor and on the docks.
     // 15: a twin cage (Mob Brawl).
     // 16: lookouts to climb when chased.
-    version: 16,
+    // 17: the lighting rigs over the cages have legs.
+    version: 17,
     seed,
     killPlaneY,
     // Scales with the map: 54 puts the turn-back at 40.5 m, which is this rink's far rim, and
