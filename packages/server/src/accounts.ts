@@ -11,6 +11,9 @@ import { createProfile, sanitizeName } from '@kc/core';
  * replacing `verifyToken` only.
  */
 export class AccountService {
+  /** Erased while this server has been up. A room or a request still holding the profile must not write it back. */
+  private readonly erased = new Set<string>();
+
   constructor(
     private readonly store: SaveStore,
     private readonly secret: string,
@@ -31,6 +34,7 @@ export class AccountService {
     if (!Number.isFinite(expiry) || expiry < now) return null;
     const expected = this.sign(`${playerId}.${expiryRaw}`);
     if (!safeEqual(expected, signature)) return null;
+    if (this.erased.has(playerId)) return null;
     return playerId;
   }
 
@@ -55,8 +59,31 @@ export class AccountService {
     return this.store.load(playerId);
   }
 
-  save(profile: PlayerProfile): Promise<void> {
-    return this.store.save(profile);
+  async save(profile: PlayerProfile): Promise<void> {
+    if (this.erased.has(profile.playerId)) return;
+    await this.store.save(profile);
+  }
+
+  /** From here on nothing is saved under this id and its sessions are no good. */
+  close(playerId: string): void {
+    this.erased.add(playerId);
+  }
+
+  /** It could not be erased after all, and is theirs as before. */
+  reopen(playerId: string): void {
+    this.erased.delete(playerId);
+  }
+
+  /**
+   * Erase an account. A ban or a mute still running is kept, with nothing else about the player:
+   * erasing would otherwise be how it is lifted.
+   */
+  async erase(profile: PlayerProfile, now = Date.now()): Promise<void> {
+    this.close(profile.playerId);
+    if (!this.store.delete) throw new Error('this store cannot delete an account');
+    const { playerId, banUntil = 0, muteUntil = 0, sanctionReason } = profile;
+    if (Math.max(banUntil, muteUntil) <= now) return this.store.delete(playerId);
+    await this.store.save({ ...createProfile(playerId, 'Roo'), banUntil, muteUntil, ...(sanctionReason ? { sanctionReason } : {}) });
   }
 
   private sign(payload: string): string {

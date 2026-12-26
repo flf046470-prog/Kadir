@@ -65,6 +65,11 @@ export class Leaderboard {
     return (await this.store.top(this.key(levelId), 1))[0] ?? null;
   }
 
+  /** Off every board, of every version of every map. */
+  remove(playerId: string): Promise<void> {
+    return this.store.remove(playerId);
+  }
+
   personalBest(levelId: string, playerId: string): Promise<LeaderboardEntry | null> {
     return this.store.personalBest(this.key(levelId), playerId);
   }

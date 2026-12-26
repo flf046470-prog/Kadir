@@ -1,3 +1,4 @@
+import { DELETE_WARNING } from './vrSettings.js';
 import { ARM_LENGTH, DEFAULT_COLOUR } from '@kc/core';
 import { ACHIEVEMENTS, CRATE_COINS, CRATE_GUARANTEE, CRATE_PRICE_COINS, CRATE_RARITIES, CUSTOM_BASES, DEFAULT_MODE_CONFIG, EVENTS, OPAL_STORE, ROUNDS_PER_CRATE, crateItems, dailyOpals, crateOddsLabel, emptyCrates, getCosmetic, getPass, getStoreItem, listCredits } from '@kc/core';
 import type { StoreItem } from '@kc/core';
@@ -66,6 +67,8 @@ export interface ShellCallbacks {
   onCosmeticsChanged(cosmetics: Record<string, string>): void;
   onSettingsChanged(settings: Settings): void;
   onNameChanged(name: string): void;
+  /** Erase the account; resolves to why it could not be, or never comes back because the page starts again. */
+  onDeleteAccount(): Promise<string>;
   /** The results screen's "Play again": start another round, not merely close a menu. */
   onPlayAgain(): void;
   /** Go back into the round this menu is sitting on top of. */
@@ -1944,8 +1947,29 @@ export class Shell {
       { class: 'kc-screen' },
       this.header('Settings'),
       panel,
-      el('div', { class: 'kc-row' }, button('Credits & licences', () => this.show('credits')), button('Back', () => this.show('menu'))),
+      el('div', { class: 'kc-row' }, button('Credits & licences', () => this.show('credits')), button('Privacy', () => window.open('/privacy.html', '_blank', 'noopener')), this.deleteButton(), button('Back', () => this.show('menu'))),
+      this.noticeNode(),
     );
+  }
+
+  /** Pressed twice, with what it costs said in between. */
+  private deleteButton(): HTMLElement {
+    let sure = false;
+    const node = button('Delete my account', () => {
+      if (!sure) {
+        sure = true;
+        node.textContent = 'Yes, delete it for good';
+        node.classList.add('kc-btn--danger');
+        this.setNotice(DELETE_WARNING);
+        return;
+      }
+      node.disabled = true;
+      void this.options.callbacks.onDeleteAccount().then((problem) => {
+        node.disabled = false;
+        this.setNotice(problem);
+      });
+    }) as HTMLButtonElement;
+    return node;
   }
 
   /**

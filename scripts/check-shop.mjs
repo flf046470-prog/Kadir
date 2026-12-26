@@ -60,6 +60,7 @@ async function open(base) {
   await page.getByRole('button', { name: 'Opal shop' }).click();
   return page;
 }
+const tokenOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('kc.session.v1') ?? 'null')?.token ?? null);
 const opals = async (page) => Number((await page.locator('.kc-opal-shop').innerText()).match(/You have (\d+) opals/)?.[1]);
 const shot = (page, name) => (shots ? page.screenshot({ path: `${shots}/${name}.png` }) : null);
 const card = (page, name) => page.locator('.kc-shop-card', { has: page.getByRole('heading', { name, exact: true }) });
@@ -109,6 +110,22 @@ const kept = await page.evaluate(async () => {
   return (await (await fetch('/api/profile', { headers: { authorization: `Bearer ${token}` } })).json()).profile;
 });
 check('all of it is there after a reload', kept.opals === 170 && kept.passes.includes('club') && kept.equipped.cosmetics.hat === 'hat_patrol' && kept.ownedCosmetics.includes('skin_midnight'), `${kept.opals} opals, passes ${kept.passes}, wearing ${kept.equipped.cosmetics.hat}`);
+// And all of it goes, when that is asked for: Meta wants the way to it easy to find.
+await page.getByRole('button', { name: 'Back' }).click();
+await page.getByRole('button', { name: 'Settings' }).click();
+await shot(page, 'settings');
+const old = await tokenOf(page);
+await page.getByRole('button', { name: 'Delete my account' }).click();
+check('one press deletes nothing', (await tokenOf(page)) === old && /do not come back/.test(await page.locator('.kc-notice').innerText()));
+await shot(page, 'delete');
+// The page starts again by itself.
+await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Yes, delete it for good' }).click()]);
+await page.getByRole('button', { name: 'Start' }).waitFor();
+const refused = (await fetch(`${play}/api/profile`, { headers: { authorization: `Bearer ${old}` } })).status;
+check('a deleted account is gone, and the game asks for a name', (await tokenOf(page)) === null && refused === 401, `its key gets HTTP ${refused}, kept here: ${await tokenOf(page)}`);
+await page.goto(`${play}/privacy`);
+check('the privacy policy says how', /Delete my account/.test(await page.locator('main').innerText()));
+await shot(page, 'privacy');
 await page.close();
 
 const live = await open(real);

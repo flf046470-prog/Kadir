@@ -272,6 +272,7 @@ async function main(): Promise<void> {
         onCosmeticsChanged: (cosmetics) => game?.setCosmetics(cosmetics),
         onSettingsChanged: settingsChanged,
         onNameChanged: (name) => void createSession(name),
+        onDeleteAccount: deleteAccount,
         onPlayAgain: () => playAgain(),
         onResume: () => closeMenu(),
         onEnterVr: () => enterVr?.(),
@@ -434,6 +435,20 @@ async function main(): Promise<void> {
       shell.setOnline(false);
       shell.setNotice('Playing offline — the server could not be reached.');
     }
+  }
+
+  /** Erase the account on the server, then who is playing on this device, and begin again. Says why where it could not. */
+  async function deleteAccount(): Promise<string> {
+    if (!session?.token) return 'There is no account to delete: you are playing offline.';
+    try {
+      await api.deleteAccount();
+    } catch (error) {
+      console.warn('[account] not deleted:', (error as Error).message);
+      return 'Your account could not be deleted just now. Please try again.';
+    }
+    store.forgetPlayer(sessionServer);
+    location.reload();
+    return '';
   }
 
   async function bootGame(name: string): Promise<void> {
@@ -771,8 +786,8 @@ async function main(): Promise<void> {
   }
 
   function drawSettings(): void {
-    const { title, subtitle, buttons } = vrSettings.content(settings);
-    settingsMenu?.setContent(title, subtitle, buttons);
+    const { title, subtitle, buttons, body } = vrSettings.content(settings);
+    settingsMenu?.setContent(title, subtitle, buttons, 1, body);
   }
 
   function drawLessons(): void {
@@ -1149,6 +1164,10 @@ async function main(): Promise<void> {
         if (did === 'closed') {
           settingsMenu?.hide();
           vrMenu?.show();
+          return;
+        }
+        if (did === 'erase') {
+          void deleteAccount().then((problem) => settingsMenu?.setContent('Not deleted', problem, [{ id: 'back', label: 'Back' }]));
           return;
         }
         if (did === 'changed') {

@@ -164,6 +164,23 @@ export class RoomManager {
     return this.roomOf(playerId)?.playerProfile(playerId) ?? null;
   }
 
+  /** Erase an account and everything kept under it. What is left, and why, is in `public/privacy.html`. */
+  async eraseAccount(profile: PlayerProfile): Promise<void> {
+    const { playerId } = profile;
+    // Closed first: leaving a room saves the profile, and would put back what is about to go.
+    this.accounts.close(playerId);
+    this.roomOf(playerId)?.disconnect(playerId, 4012, 'account deleted');
+    try {
+      await this.social.forget(profile);
+      await this.leaderboard.remove(playerId);
+      await this.accounts.erase(profile);
+    } catch (error) {
+      // Left closed, whoever asked could not ask again.
+      this.accounts.reopen(playerId);
+      throw error;
+    }
+  }
+
   get roomCount(): number {
     return this.rooms.size;
   }

@@ -8,7 +8,10 @@ import type { VrButton } from './VRPanels.js';
  * to find them. A row is a sentence and what it is now; the trigger moves it on to the next one, round
  * and round, so nothing here has to be dragged or typed.
  */
-type Page = 'top' | 'comfort' | 'sound' | 'play';
+type Page = 'top' | 'comfort' | 'sound' | 'play' | 'delete';
+
+/** What erasing an account costs, said before it is done. */
+export const DELETE_WARNING = 'Your name, friends, coins, opals, passes, costumes and records go for good. Opals and passes that were paid for do not come back.';
 
 interface Row {
   id: string;
@@ -49,7 +52,7 @@ const amount = (id: string, label: string, values: readonly number[], names: rea
 
 const LOUD = ['Off', 'Quiet', 'Half', 'Loud', 'Full'] as const;
 
-const PAGES: Record<Exclude<Page, 'top'>, { title: string; about: string; rows: readonly Row[] }> = {
+const PAGES: Record<Exclude<Page, 'top' | 'delete'>, { title: string; about: string; rows: readonly Row[] }> = {
   comfort: {
     title: 'Comfort',
     about: 'If you feel unwell, stop and take the headset off',
@@ -107,7 +110,18 @@ export class VrSettings {
     this.page = 'top';
   }
 
-  content(settings: Settings): { title: string; subtitle: string; buttons: VrButton[] } {
+  content(settings: Settings): { title: string; subtitle: string; body?: string; buttons: VrButton[] } {
+    if (this.page === 'delete') {
+      return {
+        title: 'Delete my account',
+        subtitle: 'There is no way back',
+        body: DELETE_WARNING,
+        buttons: [
+          { id: 'back', label: 'Keep it', sign: 'go' },
+          { id: 'erase', label: 'Delete it for good', sign: 'stop' },
+        ],
+      };
+    }
     if (this.page === 'top') {
       return {
         title: 'Settings',
@@ -117,6 +131,7 @@ export class VrSettings {
           { id: 'arms', label: 'Arm length', sign: 'rule' },
           { id: 'recenter', label: 'Recentre view', sign: 'rule' },
           { id: 'tuning', label: 'Movement tuning, for practice', sign: 'rule' },
+          { id: 'page:delete', label: 'Delete my account', sign: 'rule' },
           { id: 'back', label: 'Back' },
         ],
       };
@@ -133,7 +148,8 @@ export class VrSettings {
   }
 
   /** A row was chosen: `changed` when a setting moved, `closed` when the panel is done with. */
-  choose(id: string, settings: Settings): 'changed' | 'closed' | 'moved' {
+  choose(id: string, settings: Settings): 'changed' | 'closed' | 'moved' | 'erase' {
+    if (id === 'erase' && this.page === 'delete') return 'erase';
     if (id === 'back') {
       if (this.page === 'top') return 'closed';
       this.page = 'top';
@@ -143,7 +159,7 @@ export class VrSettings {
       this.page = id.slice(5) as Page;
       return 'moved';
     }
-    const row = this.page === 'top' ? undefined : PAGES[this.page].rows.find((r) => r.id === id);
+    const row = this.page === 'top' || this.page === 'delete' ? undefined : PAGES[this.page].rows.find((r) => r.id === id);
     if (!row) return 'moved';
     row.set(settings, (row.at(settings) + 1) % row.steps.length);
     return 'changed';

@@ -203,6 +203,23 @@ export class SocialService {
     return this.result(meId, true, 'Invite declined.');
   }
 
+  /** An account is being erased: out of everybody's list, out of its party, and its name forgotten. */
+  async forget(profile: PlayerProfile): Promise<void> {
+    const meId = profile.playerId;
+    const party = this.partyFor(meId);
+    if (party) this.removeMember(party, meId);
+    for (const otherId of new Set([...profile.friendIds, ...profile.friendRequestsIn, ...profile.friendRequestsOut])) {
+      this.cancelInvitesBetween(meId, otherId);
+      await this.locked([otherId], async () => {
+        const other = await this.profile(otherId);
+        if (!other) return;
+        severFriendship(profile, other);
+        await this.accounts.save(other);
+      });
+    }
+    this.names.delete(meId);
+  }
+
   leaveParty(meId: string): Promise<SocialActionResult> {
     const party = this.partyFor(meId);
     if (!party) return this.result(meId, false, 'You are not in a party.');

@@ -54,7 +54,8 @@ import { timeControlSource } from './lib/trailer.mjs';
 import { compose, decodePng, encodePngRGB } from './lib/png.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const DIST = path.join(root, 'dist', 'client');
+/** `KC_DIST` is another copy of the built client, so that building again does not change what is being photographed. */
+const DIST = process.env.KC_DIST ?? path.join(root, 'dist', 'client');
 const outDir = path.join(root, 'packaging', 'meta-quest', 'listing');
 
 const CHECK_ONLY = process.argv.includes('--check');

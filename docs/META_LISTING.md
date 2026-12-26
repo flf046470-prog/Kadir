@@ -117,15 +117,13 @@ that are not in front of you at submission time.
 
 - **Website:** the live deployment, `https://game-server-production-d3a6.up.railway.app`, until
   a dedicated marketing domain exists.
-- **Privacy policy:** **not written yet — this blocks submission.** Meta requires a live URL
-  here; there is no page to point at. It has to cover what the server actually collects: guest
-  account tokens, a chosen display name, purchase/receipt records once any exist, and voice
-  audio, which is peer-to-peer WebRTC and never touches the server (see CLAUDE.md's Voice
-  section for exactly what that mesh does and does not enforce). Write it against the real data
-  flows in `packages/server/src/`, not a generic template — a policy that describes a server this
-  one is not would be worse than none.
+- **Privacy policy:** `https://<the game's address>/privacy` (`packages/client/public/privacy.html`),
+  written against what `packages/server/src/` really keeps. It tells players how to delete their account
+  (Settings, Delete my account, on the page and in the headset), which is VRC.Quest.Privacy.4. **Change it
+  whenever what is kept changes.** Two things in it are the account holder's to confirm before submitting:
+  that the game is not for children under 13, and that somebody answers the support address below.
 - **Terms of service:** optional; not written.
-- **Support contact:** optional; not set.
+- **Support contact:** **needed**: the privacy policy sends people to the contact on the store page.
 
 ## Content rating
 

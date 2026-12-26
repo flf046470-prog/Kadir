@@ -4666,3 +4666,10 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - `render/wearEffects.ts` is what goes about with a player and what is left behind one: `motes` (one draw call of points, size in metres) and `ribbon`. One draw call or two each.
 - A trail is only drawn behind somebody moving, so seven trails in the shop had one and the same picture, and trying one on showed nothing. `ShopRoom` lays it: the avatar is moved to where
   its run would be for `update`, and put back on the stand to be drawn. Only while the trail itself is looked at (`behind`).
+
+## Privacy, and deleting an account
+
+- `/privacy` is `public/privacy.html` and says what the server really keeps. Anything new that is kept goes in it, and into `RoomManager.eraseAccount`, in the same commit.
+- Erasing closes the id first (`AccountService.close`): whoever leaves a room is saved, and the file came back. A running ban stays, with nothing beside it; payment numbers stay so a receipt
+  is spent once. Meta requires the way to it (VRC.Quest.Privacy.4). `erase.test.ts`, and the end of `check:shop`.
+- `KC_DIST=<copy of dist/client>` lets `pack:meta:listing` photograph one build while another is made.

@@ -120,6 +120,11 @@ export class Api {
     return this.request('/api/profile/name', { method: 'POST', body: JSON.stringify({ name }) });
   }
 
+  /** Erase this account on the server. There is no way back. */
+  deleteAccount(): Promise<{ deleted: boolean }> {
+    return this.request('/api/profile/delete', { method: 'POST', body: JSON.stringify({ confirm: 'delete' }) });
+  }
+
   /** Mix a coat (`#rrggbb`) and put it on. */
   setColour(colour: string): Promise<{ equipped: PlayerProfile['equipped'] }> {
     return this.request('/api/profile/colour', { method: 'POST', body: JSON.stringify({ colour }) });

@@ -26,6 +26,18 @@ describe('the settings in a headset', () => {
     }
   });
 
+  it('erases an account only from the page that says what it costs', () => {
+    const menu = new VrSettings();
+    const settings = structuredClone(DEFAULT_SETTINGS);
+    expect(menu.choose('erase', settings)).toBe('moved');
+    menu.choose('page:delete', settings);
+    expect(menu.content(settings).body).toMatch(/do not come back/);
+    // What is nearest the thumb keeps it.
+    expect(menu.content(settings).buttons[0]?.id).toBe('back');
+    expect(menu.choose('erase', settings)).toBe('erase');
+    expect(menu.choose('back', settings)).toBe('moved');
+  });
+
   it('back goes up a page, and then out', () => {
     const menu = new VrSettings();
     const settings = structuredClone(DEFAULT_SETTINGS);

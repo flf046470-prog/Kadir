@@ -329,6 +329,17 @@ async function handleApi(
     return;
   }
 
+  if (path === '/api/profile/delete' && method === 'POST') {
+    // Said in the body as well, so that nothing which merely posts here can do it.
+    if ((await readJson(req)).confirm !== 'delete') {
+      json(res, 400, { error: 'not confirmed' });
+      return;
+    }
+    await deps.rooms.eraseAccount(profile);
+    json(res, 200, { deleted: true });
+    return;
+  }
+
   if (path === '/api/profile/colour' && method === 'POST') {
     const outcome = wearColour(profile, (await readJson(req)).colour);
     if (!outcome.ok) {
@@ -524,7 +535,7 @@ async function etagOf(file: string, info: { size: number; mtimeMs: number }): Pr
 
 async function serveStatic(config: ServerConfig, path: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const root = resolve(config.publicDir);
-  const requested = path === '/' ? '/index.html' : path;
+  const requested = path === '/' ? '/index.html' : path === '/privacy' ? '/privacy.html' : path;
   const target = resolve(join(root, normalize(requested)));
   // Path traversal guard: the resolved file must stay inside the public root.
   if (!target.startsWith(root)) {

@@ -33,6 +33,8 @@ export interface LeaderboardStore {
    */
   submit(levelId: string, entry: LeaderboardEntry, maxEntries: number): Promise<number>;
   personalBest(levelId: string, playerId: string): Promise<LeaderboardEntry | null>;
+  /** Take every time of theirs off every board. */
+  remove(playerId: string): Promise<void>;
   /** Persist anything buffered. A no-op for stores that write through. */
   flush(): Promise<void>;
 }
@@ -111,6 +113,17 @@ export class FileLeaderboardStore implements LeaderboardStore {
   async personalBest(levelId: string, playerId: string): Promise<LeaderboardEntry | null> {
     await this.ensureLoaded();
     return (this.byLevel.get(levelId) ?? []).find((e) => e.playerId === playerId) ?? null;
+  }
+
+  async remove(playerId: string): Promise<void> {
+    await this.ensureLoaded();
+    for (const [levelId, list] of this.byLevel) {
+      const kept = list.filter((e) => e.playerId !== playerId);
+      if (kept.length === list.length) continue;
+      this.byLevel.set(levelId, kept);
+      this.dirty = true;
+    }
+    await this.flush();
   }
 }
 
@@ -208,6 +221,10 @@ export class SqlLeaderboardStore implements LeaderboardStore {
     );
     const row = result.rows[0];
     return row ? toEntry(row) : null;
+  }
+
+  async remove(playerId: string): Promise<void> {
+    await this.sql.query('DELETE FROM parkour_times WHERE player_id = $1', [playerId]);
   }
 
   /** Writes go straight to the database, so there is nothing buffered to flush. */

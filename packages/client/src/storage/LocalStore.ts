@@ -70,6 +70,12 @@ export class LocalStore {
     this.remove(sessionKeyFor(server));
   }
 
+  /** Who is playing, gone from this device; how they like the game set up stays. */
+  forgetPlayer(server: string | null = null): void {
+    this.clearSession(server);
+    this.remove(KEYS.name);
+  }
+
   loadName(): string {
     return this.read(KEYS.name) ?? '';
   }

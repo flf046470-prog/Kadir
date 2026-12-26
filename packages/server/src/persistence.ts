@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import type { RedemptionLedger } from './purchases.js';
@@ -39,6 +39,14 @@ export class FileSaveStore implements SaveStore {
     const previous = this.writing.get(profile.playerId) ?? Promise.resolve();
     const next = previous.then(() => this.writeNow(profile));
     this.writing.set(profile.playerId, next.catch(() => undefined));
+    return next;
+  }
+
+  async delete(playerId: string): Promise<void> {
+    // After whatever is being written, or the file would be back a moment later.
+    const previous = this.writing.get(playerId) ?? Promise.resolve();
+    const next = previous.then(() => rm(this.path(playerId), { force: true }));
+    this.writing.set(playerId, next.catch(() => undefined));
     return next;
   }
 

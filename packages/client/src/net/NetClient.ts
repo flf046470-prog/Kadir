@@ -49,7 +49,7 @@ export interface NetHandlers {
  * Close codes that mean "do not come back". Reconnecting after a kick walked straight back into
  * the refusal six times with a backoff; after a ban, it asked a server that had already said no.
  */
-const FINAL_CLOSE_CODES = new Set([4001, 4010, 4011]);
+const FINAL_CLOSE_CODES = new Set([4001, 4010, 4011, 4012]);
 /** The code the server closes with when it cannot give this player a room (`gateway.ts`). */
 const NO_ROOM = 4004;
 
