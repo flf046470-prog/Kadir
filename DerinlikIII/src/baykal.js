@@ -136,6 +136,7 @@ function buildBaykal() {
   });
   heard.push(() => (!got && player.x < 20 && has('lakeLog') ? { x: FLAGS[RIGHT][0], z: FLAGS[RIGHT][1], kind: 'clue' } : null));
   // 03 the hoist house on the north shore; x -1.6..1.6, z 40.6..45
+  hiddenTape('tape1', [-1.57, 1.3, 42.6], Math.PI / 2);
   room(-1.6, 1.6, 40.6, 45, 2.5, M.soviet, { floor: M.metal, s: [{ c: 0, w: 1, h: 2.1 }] }); const lock = new Door(-.5, 40.5, 1, 2.1, { mat: M.metal, name: 'İstasyon' }); let open = got; const hatch = { unlock() { open = true; lock.locked = false; } }; lock.locked = !open; lock.lockMsg = 'Kilitli. Anahtar gölün altında.';
   bulb([0, 2.25, 42.6], 0xbfe0ff, .9, 6); box([-.9, 0, 43], [.9, .07, 44.8], M.metal, { collide: false }); box([.7, 1.1, 43.6], [.78, 1.4, 44], M.rust, { collide: false, tile: .3 });
   const X = 40, under = (down) => { state.transit = true; player.enabled = false; $('fade').style.opacity = '1'; sfx.rumble(null, 3); later(2600, () => { [player.x, player.z, player.yaw] = down ? [X, 1.2, Math.PI] : [0, 42, 0]; player.pitch = 0; state.checkpoint = [player.x, player.z, player.yaw]; $('fade').style.opacity = '0'; player.enabled = true; state.transit = false; objective(down ? 'Suyun kırk metre altındasın. Kayıt odası kuzeyde.' : 'Trene dön.'); }); };

@@ -13,6 +13,7 @@ window.DL_PACKS = {   // each one its own durable purchase; flat: needs a flat s
   const cap = window.Capacitor; if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return;
   const call = (method, options = {}) => cap.nativePromise('Derinlik', method, options);
   document.documentElement.classList.add('ios-app');
+  try { navigator.audioSession.type = 'playback'; } catch (_) { /* before iOS 16.4 */ }   // heard with the silent switch on, like a film
 
   /* the store: getDigitalGoodsService + PaymentRequest, answered by StoreKit */
   window.getDigitalGoodsService = async () => ({
@@ -35,6 +36,7 @@ window.DL_PACKS = {   // each one its own durable purchase; flat: needs a flat s
   window.dlApp = {
     restoreSaves: async () => { if (Object.keys(all()).length) return false; const { data } = await call('restoreBackup'); if (!data) return false; for (const [k, v] of Object.entries(JSON.parse(data))) set.call(localStorage, k, v); return true; },
     restorePurchases: () => call('restore'),
+    haptic: (kind) => { call('haptic', { kind }).catch(() => {}); },
     saveImage: (dataUrl, name) => call('share', { data: dataUrl.split(',')[1], name }).catch((e) => console.warn('share', e)),
   };
 })();

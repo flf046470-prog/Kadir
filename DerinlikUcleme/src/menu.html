@@ -20,14 +20,14 @@ button, select { font: inherit; color: inherit; } button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
 #doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.5rem, 1.2vw, 1rem); min-height: 0; }
 .door { position: relative; overflow: hidden; border: 0; padding: 0; text-align: start; background: #000 center/cover; display: flex; align-items: flex-end; min-height: 11rem; isolation: isolate; }
-.door::before { content: ""; position: absolute; inset: 0; background: var(--img) center/cover; filter: saturate(.8) brightness(.72); transform: scale(1.02); transition: transform 1.2s cubic-bezier(.2, .7, .2, 1), filter .6s; z-index: -2; }
+.door::before { content: ""; position: absolute; inset: 0; background: var(--img) center/cover; filter: saturate(.95) brightness(1.02); transform: scale(1.02); transition: transform 1.2s cubic-bezier(.2, .7, .2, 1), filter .6s; z-index: -2; }
 .door::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(5, 5, 6, .92) 8%, rgba(5, 5, 6, .35) 52%, transparent 78%); z-index: -1; }
-.door:hover::before, .door:focus-visible::before, .door:active::before { transform: scale(1.07); filter: saturate(1) brightness(.98); }
+.door:hover::before, .door:focus-visible::before, .door:active::before { transform: scale(1.07); filter: saturate(1.1) brightness(1.3); }
 .door > div { padding: clamp(.7rem, 2.2vh, 1.3rem) clamp(.8rem, 1.4vw, 1.4rem); display: grid; gap: .3rem; width: 100%; }
 .door b { font-weight: 300; font-size: clamp(1.25rem, 5vh, 2.3rem); letter-spacing: .12em; line-height: 1.05; } .door:nth-child(3) b { font-family: var(--osd); letter-spacing: .06em; color: var(--lamp); }
 .door span { color: #cfc8ba; font-size: clamp(.86rem, 2.5vh, 1.02rem); max-width: 34ch; } .door i { font: 1.1rem/1 var(--osd); font-style: normal; color: var(--lamp); display: flex; gap: .45em; align-items: center; }
 .door i::before { content: ""; width: .5em; height: .5em; border-radius: 50%; background: var(--lamp); box-shadow: 0 0 .7em var(--lamp); } .door.shut i { color: var(--ash); } .door.shut i::before { background: none; box-shadow: inset 0 0 0 1.5px var(--ash); }
-.door.shut::before { filter: saturate(.25) brightness(.5); }
+.door.shut::before { filter: saturate(.45) brightness(.82); }
 footer { display: flex; gap: .7rem 1.1rem; align-items: center; flex-wrap: wrap; } footer p { margin: 0; flex: 1 1 16rem; color: var(--ash); font-size: .92rem; max-width: 60ch; }
 .buy { border: 0; background: var(--lamp); color: #140b02; font-weight: 600; min-height: 3rem; padding: .3rem 1.3rem; letter-spacing: .03em; } .buy[disabled] { opacity: .55; } footer .buy { margin-inline-start: auto; }
 dialog { border: 0; padding: 0; color: var(--bone); background: #0e0d0c; width: min(100% - 2rem, 52rem); max-height: calc(100% - 1.5rem); box-shadow: 0 0 0 1px rgba(228, 222, 210, .16), 0 30px 90px #000; } dialog::backdrop { background: rgba(0, 0, 0, .74); }
@@ -50,7 +50,7 @@ html:is([lang=ar], [lang=fa], [lang=ur], [lang=hi], [lang=bn], [lang=ta], [lang=
 <script>
 const $ = (id) => document.getElementById(id), LANGS = /*LANGS*/{}, TEXTS = /*TEXTS*/{}, GAMES = /*GAMES*/[], FULL = window.DL_FULL, PACKS = window.DL_PACKS, BILLING = 'https://quest.meta.com/billing';
 const G = [{ key: 'derinlik', save: 'derinlik.save.v2', page: '/*FIRST*/', name: 'DERİNLİK', text: "Dört kapı: Sakarya, Nevşehir, Kola ve Paris'in altı." }, { key: 'derinlik2', save: 'derinlik2.save.v1', page: 'g2.html', name: 'DERİNLİK II', text: 'Antarktika. Buzun altında beşinci mühür.' }, { key: 'derinlik3', save: 'derinlik3.save.v1', page: 'g3.html', name: 'DERİNLİK III', text: 'Beş ülkeden beş sinyal ve dönüşü olmayan bir gece treni.' }];
-const BADGES = ['door:İlk kapıdan geç.', 'ticket:Trende biletini zımbalat.', 'end1:Birinci oyunda bir sona ulaş.', 'end2:İkinci oyunda bir sona ulaş.', 'unseen:Bir bölümü hiç yakalanmadan bitir.', 'dark:Bir bölümü feneri hiç açmadan bitir.', 'evidence:Otuz kanıt topla.', 'nightmare:Bir bölümü kâbus modunda bitir.'];
+const BADGES = ['door:İlk kapıdan geç.', 'ticket:Trende biletini zımbalat.', 'end1:Birinci oyunda bir sona ulaş.', 'end2:İkinci oyunda bir sona ulaş.', 'end3:Üçüncü oyunda bir sona ulaş.', 'tapes:Beş gizli kaseti bul.', 'unseen:Bir bölümü hiç yakalanmadan bitir.', 'dark:Bir bölümü feneri hiç açmadan bitir.', 'evidence:Otuz kanıt topla.', 'nightmare:Bir bölümü kâbus modunda bitir.'];
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } }, put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) { /* no storage */ } };
 let lang = (() => { let l; try { l = localStorage.getItem('derinlik.lang'); } catch (_) { /* no storage */ } if (LANGS[l]) return l; const n = navigator.language || 'en', b = n.split('-')[0]; return LANGS[n] ? n : b === 'pt' ? 'pt-BR' : b === 'zh' ? (/-(TW|HK|MO|Hant)\b/i.test(n) ? 'zh-TW' : 'zh-CN') : b === 'no' || b === 'nn' ? 'nb' : LANGS[b] ? b : 'en'; })();
 const t = (s) => (lang === 'tr' ? s : TEXTS[lang]?.[s] ?? TEXTS.en?.[s] ?? s), el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };

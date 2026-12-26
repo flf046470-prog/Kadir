@@ -5,6 +5,7 @@
 {
 const PACKS = window.DL_PACKS;   // src/app.js: the main menu sells the same list
 for (const [l, d] of Object.entries(I18N_MORE)) I18N_DATA[l] = { ...d, ...I18N_DATA[l] };
+for (const l of Object.keys(I18N_DATA)) if (l !== 'en') I18N_DATA[l] = { ...I18N_DATA.en, ...I18N_DATA[l] };   // a line a language lacks is shown in English, not in Turkish
 const readJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } };
 const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* no storage: this run only */ } };
 const packs = { owned: new Set(readJSON('derinlik.packs.v1', [])), price: {}, set: { light: 0, body: 0, view: 0, mood: 0, nightmare: false, trial: false, explore: false, ...readJSON('derinlik.look.v1', {}) } };
@@ -83,18 +84,18 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStar
 const clockEl = document.createElement('div'); clockEl.id = 'trial'; clockEl.hidden = true; $('hud').append(clockEl);
 FX.on('draw', () => { const on = trial(); if (clockEl.hidden === on) clockEl.hidden = !on; if (on) { const b = readJSON(`${GAME_KEY}.best.v1`, {})[state.chapter]; clockEl.textContent = clock(run.t) + (b ? ` / ${clock(b)}` : ''); } });
 /* a finished chapter: the record and the badges */
-const BADGES = { door: 'İlk kapıdan geç.', end1: 'Birinci oyunda bir sona ulaş.', end2: 'İkinci oyunda bir sona ulaş.', ticket: 'Trende biletini zımbalat.', unseen: 'Bir bölümü hiç yakalanmadan bitir.', dark: 'Bir bölümü feneri hiç açmadan bitir.', evidence: 'Otuz kanıt topla.', nightmare: 'Bir bölümü kâbus modunda bitir.' };
+const BADGES = { door: 'İlk kapıdan geç.', end1: 'Birinci oyunda bir sona ulaş.', end2: 'İkinci oyunda bir sona ulaş.', end3: 'Üçüncü oyunda bir sona ulaş.', tapes: 'Beş gizli kaseti bul.', ticket: 'Trende biletini zımbalat.', unseen: 'Bir bölümü hiç yakalanmadan bitir.', dark: 'Bir bölümü feneri hiç açmadan bitir.', evidence: 'Otuz kanıt topla.', nightmare: 'Bir bölümü kâbus modunda bitir.' };
 function badge(k) { const b = readJSON('derinlik.badges.v1', {}); if (b[k]) return; b[k] = Date.now(); writeJSON('derinlik.badges.v1', b); setTimeout(() => toast(`<b>${t('Başarımlar')}</b>${t(BADGES[k])}`), 7000); }   // wall-clock: the next chapter clears the game's own timers
 function finished() {
   badge('door'); if (!run.caught && !packs.set.explore) badge('unseen'); if (!run.torch) badge('dark'); if (nightmare()) badge('nightmare');
   if (trial() && !packs.set.explore) { const all = readJSON(`${GAME_KEY}.best.v1`, {}), i = state.chapter; if (!all[i] || run.t < all[i]) { all[i] = +run.t.toFixed(1); writeJSON(`${GAME_KEY}.best.v1`, all); toast(`<b>${t('Yeni rekor')}</b>${clock(run.t)}`); } }
 }
 FX.on('transit', finished);
-FX.on('ending', () => { finished(); badge(GAME_KEY === 'derinlik' ? 'end1' : 'end2'); });
+FX.on('ending', () => { finished(); badge({ derinlik: 'end1', derinlik2: 'end2', derinlik3: 'end3' }[GAME_KEY]); });
 let seen = 0;
 FX.on('frame', () => {
   if (state.evidence.size === seen) return;
-  if (state.evidence.size > seen) { const all = new Set(readJSON('derinlik.found.v1', [])); for (const k of state.evidence) all.add(`${GAME_KEY}:${k}`); writeJSON('derinlik.found.v1', [...all]); if (all.size >= 30) badge('evidence'); if (state.evidence.has('punched')) badge('ticket'); }
+  if (state.evidence.size > seen) { const all = new Set(readJSON('derinlik.found.v1', [])); for (const k of state.evidence) all.add(`${GAME_KEY}:${k}`); writeJSON('derinlik.found.v1', [...all]); if (all.size >= 30) badge('evidence'); if (state.evidence.has('punched')) badge('ticket'); if ([1, 2, 3, 4, 5].every((n) => state.evidence.has(`tape${n}`))) badge('tapes'); }
   seen = state.evidence.size;
 });
 
