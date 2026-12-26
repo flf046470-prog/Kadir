@@ -47,13 +47,16 @@ describe('weather', () => {
     view.dispose();
   });
 
-  it('is nothing at all by day, and is gone when the sky changes', () => {
+  it('drops nothing by day, and is gone when the sky changes', () => {
     const view = new WeatherView(level, 1);
     expect(view.group.children).toHaveLength(0);
+    const falls = (): number => view.group.children.filter((m) => m.name === 'fall').length;
     view.set('rain');
-    expect(view.group.children).toHaveLength(2);
+    expect(falls()).toBe(2);
     view.set('day');
-    expect(view.group.children).toHaveLength(0);
+    expect(falls()).toBe(0);
+    // Leaves on the wind, and birds.
+    expect(view.group.children).toHaveLength(2);
     view.set('night');
     const flies = view.group.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry>;
     expect(flies.geometry.instanceCount).toBe(FIREFLIES);

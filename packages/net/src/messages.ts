@@ -125,6 +125,8 @@ export interface ServerWelcome {
   t: 'welcome';
   /** The sky over this round (`SkyMoment`). Looks only. */
   sky?: string;
+  /** The second of the round a shower starts to come over, if one does. Looks only. */
+  shower?: number;
   playerId: string;
   roomCode: string;
   isPrivate: boolean;
@@ -278,6 +280,8 @@ export interface ServerRoomState {
   t: 'room';
   /** The sky over this round (`SkyMoment`): it changes with the round. */
   sky?: string;
+  /** The second of the round a shower starts to come over, if one does. Looks only. */
+  shower?: number;
   roomCode: string;
   isPrivate: boolean;
   modeId: string;

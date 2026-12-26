@@ -48,6 +48,7 @@ const MAX_JOLT = 0.05;
 
 const SCENES = [
   { name: 'jungle, day', map: 'Jungle World', mode: 'Kangaroo Chase', sky: 'day' },
+  { name: 'jungle, a shower', map: 'Jungle World', mode: 'Kangaroo Chase', sky: 'shower' },
   { name: 'jungle, rain', map: 'Jungle World', mode: 'Kangaroo Chase', sky: 'rain' },
   { name: 'glacier, snow', map: 'Glacier World', mode: 'Kangaroo Chase', sky: 'snow' },
   { name: 'outback, sunset', map: 'Outback Station', mode: 'Kangaroo Chase', sky: 'sunset' },

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WIND } from './wind.js';
 import { Rand, SurfaceFlags, colliderBottom, colliderTop, fractalNoise2, heightfieldHeight, heightfieldMaxX, heightfieldMaxZ, heightfieldNormal, vec3 } from '@kc/core';
 import type { BoxCollider, Collider, HeightfieldCollider, LevelDef, SurfaceMaterial } from '@kc/core';
 import { loadScan } from './scan.js';
@@ -832,6 +833,7 @@ function undergrowthMaterial(layer: LayerName, profile: Pick<PerformanceProfile,
   const wind = { get value() { return performance.now() / 1000; } };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind;
+    shader.uniforms.uGale = WIND.gale;
     shader.uniforms.uUntil = { value: until };
     shader.uniforms.uAtlas = { value: size };
     shader.vertexShader = shader.vertexShader
@@ -841,6 +843,7 @@ function undergrowthMaterial(layer: LayerName, profile: Pick<PerformanceProfile,
          attribute vec4 grow;
          attribute float rise;
          uniform float uWind;
+         uniform float uGale;
          uniform float uUntil;
          varying vec3 vGrow;
          varying float vThere;`,
@@ -856,7 +859,7 @@ function undergrowthMaterial(layer: LayerName, profile: Pick<PerformanceProfile,
            #endif
            stands = modelMatrix * stands;
            vThere = 1.0 - smoothstep( uUntil * 0.75, uUntil, distance( stands.xyz, cameraPosition ) );
-           float gust = 0.55 + 0.45 * sin( uWind * 0.41 + stands.x * 0.09 + stands.z * 0.12 );
+           float gust = uGale * ( 0.55 + 0.45 * sin( uWind * 0.41 + stands.x * 0.09 + stands.z * 0.12 ) );
            float lean = sin( uWind * 1.5 + stands.x * 0.7 + stands.z * 0.5 );
            float flutter = sin( uWind * 4.3 + stands.x * 7.1 + stands.z * 6.3 );
            transformed.x += grow.a * gust * ( lean * 0.022 + flutter * 0.006 );

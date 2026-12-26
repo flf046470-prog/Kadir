@@ -7,7 +7,10 @@ import { isDemotion, nextTier } from './governor.js';
 import { buildPostChain, disposePostChain, resizePostChain, type PostChain } from './postChain.js';
 import { buildSkyEnvironment } from './sky.js';
 import { HORIZON_LIGHT } from './Horizon.js';
-import { DAY_LIGHT, SKY_LOOKS } from './moments.js';
+import { CLOUD_SHADE, DAY_LIGHT, SKY_LOOKS, showeryLook } from './moments.js';
+import type { SkyLook } from './moments.js';
+import { SkyDome } from './SkyDome.js';
+import { WIND_WAY } from './wind.js';
 import { RAIN_ON_WATER } from './Water.js';
 import { WETNESS } from './surfaces.js';
 import { underwaterLook } from './underwater.js';
@@ -28,6 +31,8 @@ installLight();
 const HEMI_BASE = 1.15;
 const SUN_BASE = 1.9;
 const EXPOSURE = 1.05;
+/** How fast the clouds' shadows cross the ground, metres a second. */
+const CLOUD_PACE = 4.5;
 
 /**
  * The sun's offset from whatever it is currently focused on (constructor and `updateShadowFocus`
@@ -219,6 +224,15 @@ export class Renderer {
   private darkness = 0;
   private readonly eye = new THREE.Vector3();
   private moment: SkyMoment = 'day';
+  /** How the sky lights the map now: the moment's, or that with some of a shower over it. */
+  private look: SkyLook = SKY_LOOKS.day;
+  /** The panorama with its clouds going over, and how much of a shower has come over it. */
+  private readonly dome = new SkyDome();
+  private shower = 0;
+  private overcast: { texture: THREE.DataTexture; horizon: THREE.Color } | null = null;
+  private overcastAsked = false;
+  /** The photographed horizon's colour, which the fog takes, before any shower. */
+  private readonly clearHorizon = new THREE.Color(0xffffff);
   private viewReach = 0;
   /**
    * The level's image-based lighting, rebuilt per level and disposed with the old one.
@@ -296,6 +310,7 @@ export class Renderer {
     this.camera.position.set(0, 1.6, 0);
     this.rig.add(this.camera);
     this.scene.add(this.rig);
+    this.scene.add(this.dome.mesh);
 
     // Ground colour is a placeholder until `applyLevel` reads the level's own — 0x3d5232 is the
     // jungle floor, and it was the bounce light on every map until levels got to choose.
@@ -403,7 +418,7 @@ export class Renderer {
     this.skyPhoto?.dispose();
     this.skyPhoto = null;
     this.skyPhotoMoment = null;
-    this.scene.backgroundRotation.set(0, 0, 0);
+    this.dome.set(null);
     this.scene.environmentRotation.set(0, 0, 0);
     this.skyLevelId = level.id;
     this.light();
@@ -425,17 +440,61 @@ export class Renderer {
     this.setDarkness(this.darkness);
   }
 
+  /**
+   * How much of a shower is overhead, 0..1, over a day: the overcast comes across, the sun goes soft and
+   * then goes, and the ground gets wet. `setDarkness` has to be called after it, as it is every frame.
+   */
+  setShower(amount: number): void {
+    const now = this.moment === 'day' ? amount : 0;
+    if (now > 0 && !this.overcastAsked) void this.fetchOvercast();
+    if (now === this.shower) return;
+    this.shower = now;
+    this.light();
+  }
+
+  /** What falls in a shower on this map. */
+  private get showerMoment(): SkyMoment {
+    return this.skyLevelId === 'glacier-world' ? 'snow' : 'rain';
+  }
+
+  private async fetchOvercast(): Promise<void> {
+    this.overcastAsked = true;
+    const { photo } = SKY_LOOKS[this.showerMoment];
+    if (!photo || this.profile.textureDetail === 'none') return;
+    const loaded = await loadSkyPhoto(photo);
+    if (!loaded) return;
+    if (this.disposed) {
+      loaded.texture.dispose();
+      return;
+    }
+    // Its last few degrees are brown with the photographer's own haze: the air here is the clouds' grey.
+    const { r, g, b } = loaded.horizon;
+    const grey = r * 0.2126 + g * 0.7152 + b * 0.0722;
+    loaded.horizon.lerp(new THREE.Color(grey * 0.97, grey, grey * 1.04), 0.8);
+    this.overcast = loaded;
+    this.dome.setOver(loaded.texture, 0);
+  }
+
+  /** The clouds and their shadows where they are at a time in seconds. */
+  private drift(): void {
+    const time = performance.now() / 1000;
+    this.dome.update(time, this.scene.backgroundIntensity, this.overcast ? this.shower : 0);
+    const gone = time * CLOUD_PACE;
+    this.places.setClouds(gone * WIND_WAY.x, gone * WIND_WAY.z, CLOUD_SHADE[this.moment] * (1 - this.shower));
+  }
+
   get currentMoment(): SkyMoment {
     return this.moment;
   }
 
   private light(): void {
-    const look = SKY_LOOKS[this.moment];
+    this.look = showeryLook(SKY_LOOKS[this.moment], SKY_LOOKS[this.showerMoment], this.shower);
+    const { look } = this;
     this.sun.color.setHex(look.colour);
     this.hemi?.color.setHex(look.sky);
     const at = sunPositionFor(this.sun.target.position.x, this.sun.target.position.z, look.light);
     this.sun.position.set(at.x, at.y, at.z);
-    this.places.setMoment(this.moment);
+    this.places.setMoment(this.moment, look, this.shower);
     this.places.setStrength(BAKED_LIGHT.bounce, BAKED_LIGHT.least, BAKED_LIGHT.body);
     WETNESS.value = look.wet;
     RAIN_ON_WATER.value = look.wet;
@@ -456,7 +515,7 @@ export class Renderer {
    * edge, and a player needs to see the ledge they are about to jump to.
    */
   setDarkness(darkness: number): void {
-    const look = SKY_LOOKS[this.moment];
+    const { look } = this;
     const values = darknessValues(darkness, this.baseFogDensity * look.fog);
     this.darkness = values.amount;
 
@@ -469,6 +528,10 @@ export class Renderer {
     this.baseSkyColor.getRGB(this.skyRgb, THREE.SRGBColorSpace);
     // A photograph brings its own colour; the flat sky is the day's, and is tinted towards this one.
     const tint = this.skyPhotoMoment === this.moment ? [1, 1, 1] as const : look.tint;
+    if (this.skyPhotoMoment === this.moment) {
+      const over = this.overcast?.horizon ?? this.skyFill.copy(this.clearHorizon).multiplyScalar(0.7);
+      this.baseSkyColor.copy(this.clearHorizon).lerp(over, this.shower).getRGB(this.skyRgb, THREE.SRGBColorSpace);
+    }
     const sky = new THREE.Color().setRGB(
       this.skyRgb.r * values.skyScale * tint[0],
       this.skyRgb.g * values.skyScale * tint[1],
@@ -477,7 +540,8 @@ export class Renderer {
     );
     // With a photographed sky the panorama stays and is dimmed instead; `skyScale` is a statement
     // about displayed brightness, so it is taken back to linear for the intensity.
-    this.scene.background = this.skyPhoto ?? sky;
+    this.scene.background = sky;
+    this.dome.mesh.visible = this.skyPhoto !== null;
     this.scene.backgroundIntensity = this.skyPhoto ? values.skyScale ** 2.2 : 1;
     const fog = this.scene.fog;
     if (fog instanceof THREE.FogExp2) {
@@ -518,7 +582,7 @@ export class Renderer {
    * opens instead, and the air in the cave takes the cave's own colour and not the sky's.
    */
   private bakedDarkness(values: DarknessValues): void {
-    const look = SKY_LOOKS[this.moment];
+    const { look } = this;
     // A zone is a ball, and part of the cave's lies out on the open ground: an eye out there has not opened.
     const eye = this.camera.getWorldPosition(this.eye);
     const t = eyeOpening(values.amount) * (1 - Math.min(1, this.places.overhead(eye.x, eye.y, eye.z) / 0.75));
@@ -544,6 +608,7 @@ export class Renderer {
     fog.density = look.fogDensity;
     fog.color.lerp(new THREE.Color(look.color), look.amount);
     this.scene.background = fog.color;
+    this.dome.mesh.visible = false;
     this.scene.backgroundIntensity = 1;
     HORIZON_LIGHT.air.value.copy(fog.color);
     HORIZON_LIGHT.haze.value = 1 + look.amount * 11;
@@ -684,6 +749,7 @@ export class Renderer {
 
   render(): void {
     const { room, scene } = this;
+    this.drift();
     if (!room) {
       this.draw();
       return;
@@ -731,8 +797,8 @@ export class Renderer {
   /** Keep the shadow frustum over what the player is looking at — one cascade is enough at this scale. */
   updateShadowFocus(playerX: number, playerZ: number, yaw: number): void {
     if (!this.profile.shadows) return;
-    const { x, z } = shadowFocusFor(playerX, playerZ, yaw, this.profile.shadowMapSize, SKY_LOOKS[this.moment].light);
-    const sunPos = sunPositionFor(x, z, SKY_LOOKS[this.moment].light);
+    const { x, z } = shadowFocusFor(playerX, playerZ, yaw, this.profile.shadowMapSize, this.look.light);
+    const sunPos = sunPositionFor(x, z, this.look.light);
     this.sun.position.set(sunPos.x, sunPos.y, sunPos.z);
     this.sun.target.position.set(x, 0, z);
     this.sun.target.updateMatrixWorld();
@@ -757,7 +823,7 @@ export class Renderer {
     }
     const lightDirection = new THREE.Vector3(look.light.x, look.light.y, look.light.z).normalize();
     const rotation = skyRotation(loaded.analysis.sunAzimuth, lightDirection);
-    this.scene.backgroundRotation.set(0, rotation, 0);
+    this.dome.set(loaded.texture, rotation, look.light, loaded.analysis.sunElevation);
     this.scene.environmentRotation.set(0, rotation, 0);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -772,12 +838,15 @@ export class Renderer {
     this.skyPhotoMoment = moment;
     // Fog fades distant geometry into the photographed horizon, not into the level's flat colour:
     // a fog that is not the sky's own horizon draws a seam round the whole map.
+    this.clearHorizon.copy(loaded.horizon);
     this.baseSkyColor.copy(loaded.horizon);
     this.setDarkness(this.darkness);
   }
 
   dispose(): void {
     this.disposed = true;
+    this.dome.dispose();
+    this.overcast?.texture.dispose();
     this.skyPhoto?.dispose();
     globalThis.removeEventListener('resize', this.onResize);
     if (this.post) disposePostChain(this.post);

@@ -1,6 +1,7 @@
 import { DistantLand } from './DistantLand.js';
 import { loadHorizon } from './Horizon.js';
 import * as THREE from 'three';
+import { blow } from './wind.js';
 import { SURFACES, colliderBottom, heightfieldMaxX, heightfieldMaxZ, vec3 } from '@kc/core';
 import type { PhysicsWorld, BoxCollider, Collider, CylinderCollider, HeightfieldCollider, LevelDef, PropInstance, SphereCollider, SurfaceMaterial } from '@kc/core';
 import { terrainGeometry } from './Terrain.js';
@@ -1123,7 +1124,9 @@ export class LevelRenderer {
     });
   }
 
-  animate(time: number): void {
+  /** `shower`: how much of one is overhead, for the wind that comes with it. */
+  animate(time: number, shower = 0): void {
+    blow(time, shower);
     for (let i = 0; i < this.checkpointRings.length; i++) {
       const ring = this.checkpointRings[i] as THREE.Mesh;
       if (!ring.visible) continue;

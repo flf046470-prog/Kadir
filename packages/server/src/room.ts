@@ -31,6 +31,7 @@ import {
   enterActiveEvents,
   evaluateEvents,
   concealedFrom,
+  showerStart,
   skyAt,
 } from '@kc/core';
 import type {
@@ -287,6 +288,7 @@ export class Room {
     socket.sendJson({
       t: 'welcome',
       sky: this.sky,
+      shower: this.shower,
       playerId: profile.playerId,
       roomCode: this.code,
       isPrivate: this.isPrivate,
@@ -753,6 +755,10 @@ export class Room {
       });
   }
 
+  private get shower(): number | undefined {
+    return showerStart(this.level.id, this.round, this.modeId) ?? undefined;
+  }
+
   private get sky(): SkyMoment {
     return skyAt(this.level.id, this.round, this.modeId);
   }
@@ -852,6 +858,7 @@ export class Room {
     this.broadcast({
       t: 'room',
       sky: this.sky,
+      shower: this.shower,
       roomCode: this.code,
       isPrivate: this.isPrivate,
       modeId: this.modeId,

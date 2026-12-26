@@ -47,7 +47,10 @@ export class AudioSystem {
   /** Everything but voices goes through here: with your head under water it is what muffles the world. */
   private muffle: BiquadFilterNode | null = null;
   private under = 0;
-  private weather: { kind: 'rain' | 'snow'; gain: GainNode; roof: BiquadFilterNode; sources: AudioScheduledSourceNode[]; covered: boolean | null } | null = null;
+  private weather: { kind: 'rain' | 'snow'; gain: GainNode; roof: BiquadFilterNode; sources: AudioScheduledSourceNode[]; covered: boolean | null; amount: number } | null = null;
+  /** The wind, always there: `setWind`. */
+  private wind: { gain: GainNode; band: BiquadFilterNode; at: number } | null = null;
+  private thunderAt = 0;
   private buses: Record<'sfx' | 'music' | 'voice', GainNode> | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private settings: Settings | null = null;
@@ -727,8 +730,10 @@ export class AudioSystem {
    * Rain or wind over the zone's own bed. Under a roof it is the same rain further off: quieter, and
    * without its top, which is what a roof takes out of it.
    */
-  setWeather(moment: SkyMoment, covered: boolean): void {
-    const kind = moment === 'rain' || moment === 'snow' ? moment : null;
+  setWeather(moment: SkyMoment, covered: boolean, shower: { kind: 'rain' | 'snow'; amount: number } | null = null): void {
+    const kind = moment === 'rain' || moment === 'snow' ? moment : (shower?.kind ?? null);
+    // By tenths: it is told every frame, and a ramp is only begun when there is something to change.
+    const amount = Math.ceil((moment === kind ? 1 : (shower?.amount ?? 0)) * 10) / 10;
     const ctx = this.ctx;
     const bus = this.buses?.sfx;
     if (!ctx || !bus || !this.noiseBuffer) return;
@@ -774,12 +779,70 @@ export class AudioSystem {
           sources.push(gust);
         }
       }
-      this.weather = { kind, gain, roof, sources, covered: null };
+      this.weather = { kind, gain, roof, sources, covered: null, amount: 0 };
+      this.thunderAt = ctx.currentTime + 6 + Math.random() * 14;
     }
-    if (this.weather.covered === covered) return;
+    if (kind === 'rain' && ctx.currentTime > this.thunderAt) {
+      this.thunderAt = ctx.currentTime + 24 + Math.random() * 40;
+      this.thunder(ctx, bus);
+    }
+    if (this.weather.covered === covered && this.weather.amount === amount) return;
     this.weather.covered = covered;
-    this.weather.gain.gain.setTargetAtTime((kind === 'rain' ? 0.16 : 0.1) * (covered ? 0.45 : 1), ctx.currentTime, 0.5);
+    this.weather.amount = amount;
+    this.weather.gain.gain.setTargetAtTime((kind === 'rain' ? 0.16 : 0.1) * (covered ? 0.45 : 1) * amount, ctx.currentTime, 0.5);
     this.weather.roof.frequency.setTargetAtTime(covered ? 700 : 9000, ctx.currentTime, 0.4);
+  }
+
+  /** Thunder a long way off: a low roll that comes in two or three pushes and takes its time to go. */
+  private thunder(ctx: AudioContext, bus: AudioNode): void {
+    if (!this.noiseBuffer || this.muted) return;
+    const now = ctx.currentTime;
+    const source = ctx.createBufferSource();
+    source.buffer = this.noiseBuffer;
+    source.loop = true;
+    source.playbackRate.value = 0.17;
+    const low = ctx.createBiquadFilter();
+    low.type = 'lowpass';
+    low.frequency.setValueAtTime(170, now);
+    low.frequency.exponentialRampToValueAtTime(55, now + 5.5);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    let t = now;
+    for (const [after, level] of [[0.35, 0.3], [0.9, 0.13], [0.5, 0.24], [1.1, 0.09]] as const) {
+      t += after * (0.7 + Math.random() * 0.6);
+      gain.gain.linearRampToValueAtTime(level, t);
+    }
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 3.5);
+    source.connect(low).connect(gain).connect(bus);
+    source.start();
+    source.stop(t + 3.6);
+  }
+
+  /** The wind as it is on the map this moment, 0..1: heard in its gusts, and hardly at all under a roof. */
+  setWind(gust: number, covered: boolean): void {
+    const ctx = this.ctx;
+    const bus = this.buses?.sfx;
+    if (!ctx || !bus || !this.noiseBuffer) return;
+    if (!this.wind) {
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuffer;
+      source.loop = true;
+      source.playbackRate.value = 0.29;
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 300;
+      band.Q.value = 0.8;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      source.connect(band).connect(gain).connect(bus);
+      source.start();
+      this.wind = { gain, band, at: 0 };
+    }
+    // Five times a second is as finely as a gust is heard.
+    if (ctx.currentTime < this.wind.at) return;
+    this.wind.at = ctx.currentTime + 0.2;
+    this.wind.gain.gain.setTargetAtTime(0.11 * gust * gust * (covered ? 0.3 : 1), ctx.currentTime, 0.35);
+    this.wind.band.frequency.setTargetAtTime(240 + 420 * gust, ctx.currentTime, 0.35);
   }
 
   setUnderwater(amount: number): void {

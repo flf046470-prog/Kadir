@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { SkyMoment } from '@kc/core';
 import type { SkyPhoto } from './hdriSky.js';
 
@@ -36,3 +37,30 @@ export const SKY_LOOKS: Readonly<Record<SkyMoment, SkyLook>> = {
   rain: { photo: { file: '/sky/overcast_soil_puresky.hdr', exposure: 0.42 }, light: { x: 40, y: 62, z: 21 }, colour: 0xdfe6ea, sky: 0xaebbc2, sun: 0.3, hemi: 0.75, fog: 1.9, dim: 0.3, tint: [0.62, 0.66, 0.68], wet: 1 },
   snow: { photo: { file: '/sky/overcast_soil_puresky.hdr', exposure: 0.5 }, light: { x: 40, y: 62, z: 21 }, colour: 0xe6ecf2, sky: 0xc4d0da, sun: 0.35, hemi: 0.8, fog: 1.7, dim: 0.2, tint: [0.8, 0.84, 0.88], wet: 0 },
 };
+
+const mixHex = (a: number, b: number, t: number): number => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
+
+/**
+ * A map's day with a shower `t` of the way over it, 0..1. The light stays where the day's is: the shadows
+ * were worked out for it, and they go soft and then go, rather than swinging round.
+ */
+export function showeryLook(from: SkyLook, over: SkyLook, t: number): SkyLook {
+  if (t <= 0) return from;
+  const mix = (a: number, b: number): number => a + (b - a) * t;
+  return {
+    photo: from.photo,
+    light: from.light,
+    colour: mixHex(from.colour, over.colour, t),
+    sky: mixHex(from.sky, over.sky, t),
+    sun: mix(from.sun, over.sun),
+    hemi: mix(from.hemi, over.hemi),
+    // Thinner than a whole round of it: the walls are still rock to whoever is running along them.
+    fog: mix(from.fog, 1 + (over.fog - 1) * 0.55),
+    dim: mix(from.dim, over.dim),
+    tint: [mix(from.tint[0], over.tint[0]), mix(from.tint[1], over.tint[1]), mix(from.tint[2], over.tint[2])],
+    wet: mix(from.wet, over.wet),
+  };
+}
+
+/** How dark the shadow of a cloud is on the ground, 0..1, and how much of the ground is under one. */
+export const CLOUD_SHADE: Readonly<Record<SkyMoment, number>> = { day: 0.55, sunset: 0.3, night: 0.25, rain: 0, snow: 0 };

@@ -30,3 +30,32 @@ export function skyAt(levelId: string, round: number, modeId = ''): SkyMoment {
 export function asSkyMoment(value: unknown): SkyMoment {
   return (SKY_MOMENTS as readonly unknown[]).includes(value) ? (value as SkyMoment) : 'day';
 }
+
+/** Out of how many rounds under a clear day one has a shower go over, on each map. */
+const SHOWERS: Readonly<Record<string, number>> = { 'jungle-world': 3, 'glacier-world': 3, 'outback-station': 3 };
+/** Seconds a shower takes to come over, stays, and goes. */
+export const SHOWER_COMES = 14;
+export const SHOWER_STAYS = 45;
+export const SHOWER_GOES = 22;
+
+/** The second of the `round`th round at which a shower starts to come over, or null if none does. Only by day. */
+export function showerStart(levelId: string, round: number, modeId = ''): number | null {
+  const every = SHOWERS[levelId];
+  if (!every || skyAt(levelId, round, modeId) !== 'day') return null;
+  let h = Math.imul(Math.floor(round) + 1, 0x9e3779b1) ^ (levelId.length * 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = (h ^ (h >>> 13)) >>> 0;
+  if (h % every !== 0) return null;
+  return 20 + ((h >>> 8) % 45);
+}
+
+/** How much of a shower that starts at `start` is overhead `seconds` into the round, 0..1. */
+export function showerAt(start: number | null | undefined, seconds: number): number {
+  if (typeof start !== 'number' || !Number.isFinite(start)) return 0;
+  const t = seconds - start;
+  const smooth = (v: number): number => {
+    const c = Math.min(1, Math.max(0, v));
+    return c * c * (3 - 2 * c);
+  };
+  return Math.min(smooth(t / SHOWER_COMES), 1 - smooth((t - SHOWER_COMES - SHOWER_STAYS) / SHOWER_GOES));
+}

@@ -3,6 +3,7 @@ import type { SkyMoment } from '@kc/core';
 import { BOUNCE_RANGE, SUN_MAP_HEIGHT, SUN_MAP_WIDTH, readLight } from './lightFile.js';
 import type { LightFile, SunFrame, SunName } from './lightFile.js';
 import { DAY_LIGHT, SKY_LOOKS } from './moments.js';
+import type { SkyLook } from './moments.js';
 
 /**
  * Light that knows where it is: how much sky, how much sun and what colour off the walls reaches a
@@ -31,6 +32,9 @@ export const SUN_SLACK = 0.38;
  * hundreds of times darker than the clearing outside it, an eye takes both in and a screen does not.
  */
 export const SHADE_LIFT = 0.7;
+
+/** Radians of the clouds' pattern to a metre of ground. */
+const CLOUD_SCALE = 0.052;
 
 /** A texture or a vector that is the same one in every material: three.js copies a material's uniforms by `clone`. */
 function shared<T extends { clone(): unknown }>(value: T): { value: T } {
@@ -66,6 +70,8 @@ export const LIGHT_UNIFORMS = {
   uLightOver: shared(new THREE.Vector3(1, 1, 1)),
   uLightSunAt: shared(new THREE.Matrix4()),
   uLightTint: shared(new THREE.Color(1, 1, 1)),
+  /** The clouds' shadows: how far they have gone over the ground (x, z), and how dark they are. */
+  uLightCloud: shared(new THREE.Vector3()),
 };
 
 const VERTEX_PARS = /* glsl */ `
@@ -90,6 +96,7 @@ uniform vec3 uLightFrom;
 uniform vec3 uLightOver;
 uniform mat4 uLightSunAt;
 uniform vec3 uLightTint;
+uniform vec3 uLightCloud;
 
 #define PLACE_LIFT ${(2 * SHADE_LIFT).toFixed(2)}
 
@@ -102,6 +109,8 @@ struct PlaceLight {
   vec3 from;
   vec3 bounce;
   float sun;
+  // What a cloud going over leaves of it.
+  float clear;
 };
 
 PlaceLight placeLight( vec3 world, vec3 face, vec3 n ) {
@@ -124,6 +133,10 @@ PlaceLight placeLight( vec3 world, vec3 face, vec3 n ) {
   vec2 off = abs( sunAt.xy - 0.5 );
   if ( max( off.x, off.y ) > 0.5 ) here.sun = 1.0;
   here.sun = mix( here.overhead, here.sun, uLight.y );
+  // Patches some fifty metres across, bent by one another so that none is round and none comes twice alike.
+  vec2 c = ( world.xz - uLightCloud.xy ) * ${CLOUD_SCALE.toFixed(4)};
+  float patch_ = sin( c.x + 1.4 * sin( c.y * 0.71 + 0.6 ) ) * sin( c.y * 1.13 + 1.2 * sin( c.x * 0.57 ) );
+  here.clear = 1.0 - uLightCloud.z * smoothstep( 0.12, 0.62, patch_ );
   return here;
 }
 `;
@@ -147,6 +160,7 @@ const SUN = /* glsl */ `
 			#else
 			directLight.color *= place.sun;
 			#endif
+			directLight.color *= place.clear;
 		}
 		#endif
 `;
@@ -221,8 +235,7 @@ export const sunSharpness = (moment: SkyMoment): number => (moment === 'rain' ||
  * What the light off the walls is multiplied by under this sky: it was worked out for a day, about
  * half of it from the sun and half from the sky.
  */
-export function bounceTint(moment: SkyMoment, out = new THREE.Color()): THREE.Color {
-  const look = SKY_LOOKS[moment];
+export function bounceTint(moment: SkyMoment, out = new THREE.Color(), look: SkyLook = SKY_LOOKS[moment]): THREE.Color {
   const day = SKY_LOOKS.day;
   const now = new THREE.Color();
   const then = new THREE.Color();
@@ -321,9 +334,15 @@ export class LightVolume {
     return this.file ? overheadAt(this.file, x, y, z) : 1;
   }
 
-  setMoment(moment: SkyMoment): void {
-    LIGHT_UNIFORMS.uLight.value.y = sunSharpness(moment);
-    bounceTint(moment, LIGHT_UNIFORMS.uLightTint.value);
+  /** Where the clouds' shadows have got to, and how dark they are. */
+  setClouds(x: number, z: number, dark: number): void {
+    LIGHT_UNIFORMS.uLightCloud.value.set(x, z, dark);
+  }
+
+  /** `look` and `cover`: the sky as a shower has made it, and how much of one there is. */
+  setMoment(moment: SkyMoment, look: SkyLook = SKY_LOOKS[moment], cover = 0): void {
+    LIGHT_UNIFORMS.uLight.value.y = sunSharpness(moment) * (1 - cover);
+    bounceTint(moment, LIGHT_UNIFORMS.uLightTint.value, look);
     if (!this.file || this.sun === sunFor(moment)) return;
     this.sun = sunFor(moment);
     LIGHT_UNIFORMS.uLightSunAt.value.copy(sunMatrix(this.file.header.suns[this.sun]));

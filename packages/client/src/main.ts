@@ -609,7 +609,10 @@ async function main(): Promise<void> {
       hooks.__kcContactShadows = (enabled) => game?.setContactShadowsShown(enabled);
       // The sky over this round, for `check:headset`: practice opens by day, and rain and night have a
       // cost of their own. Looks only, as every sky is.
-      hooks.__kcSky = (sky) => game?.setSky(asSkyMoment(sky));
+      hooks.__kcSky = (sky) => {
+        game?.setSky(asSkyMoment(sky));
+        if (sky === 'shower') game?.bringShower();
+      };
       // What is standing in the scene, to see where a frame's triangles go. Reads only.
       hooks.__kcScene = () => renderer.scene;
       // The headset's panels and wrist, and a round ended on demand, for `check:xrsim`'s end-of-round

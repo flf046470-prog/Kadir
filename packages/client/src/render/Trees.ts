@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WIND } from './wind.js';
 import { Rand, SurfaceFlags, fractalNoise2, hashString } from '@kc/core';
 import type { BoxCollider, Collider, CylinderCollider, LevelDef, PropInstance } from '@kc/core';
 import { Corners, Floats } from './grow.js';
@@ -789,8 +790,9 @@ export function leafMaterial(species: TreeSpecies, detail: TreeDetail, antialias
   material.userData.wind = wind;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind;
+    shader.uniforms.uGale = WIND.gale;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n attribute float ${SWAY_ATTRIBUTE};\n uniform float uWind;`)
+      .replace('#include <common>', `#include <common>\n attribute float ${SWAY_ATTRIBUTE};\n uniform float uWind;\n uniform float uGale;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${WIND_GLSL}`);
     if (species === 'eucalypt') {
       // A gum's leaf is grey with wax, both sides of it, and the crown is silver where it turns in the wind.
@@ -836,7 +838,7 @@ export function leafMaterial(species: TreeSpecies, detail: TreeDetail, antialias
  */
 const WIND_GLSL = `
   {
-    float gust = 0.55 + 0.45 * sin( uWind * 0.37 + position.x * 0.045 + position.z * 0.06 );
+    float gust = uGale * ( 0.55 + 0.45 * sin( uWind * 0.37 + position.x * 0.045 + position.z * 0.06 ) );
     float lean = sin( uWind * 1.15 + position.x * 0.31 + position.z * 0.23 );
     float flutter = sin( uWind * 3.7 + position.x * 2.1 + position.y * 2.9 + position.z * 1.7 );
     transformed.x += ${SWAY_ATTRIBUTE} * gust * ( lean * 0.09 + flutter * 0.025 );

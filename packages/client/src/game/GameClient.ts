@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { asSkyMoment, skyAt,
+import { SHOWER_COMES, asSkyMoment, showerAt, showerStart, skyAt,
   Bot,
   Buttons,
   MicGate,
@@ -56,6 +56,7 @@ import { YowieView } from '../render/Yowie.js';
 import { CrocView } from '../render/Croc.js';
 import { MoversView } from '../render/MoversView.js';
 import { WeatherView } from '../render/Weather.js';
+import { WIND } from '../render/wind.js';
 import { SKY_LOOKS } from '../render/moments.js';
 import { VinesView, vineGrip } from '../render/Vines.js';
 import type { VineGrip } from '../render/Vines.js';
@@ -289,6 +290,9 @@ export class GameClient {
   private vines: VinesView;
   private moversView: MoversView;
   private weather: WeatherView;
+  /** The second of this round a shower starts to come over, or null; and how much of it is overhead. */
+  private showerFrom: number | null = null;
+  private shower = 0;
   /** Practice rounds played: the server counts a room's, nobody counts these. */
   private soloRounds = 0;
   /** Added to a practice round's number for its seed: the store capture's way to another start. */
@@ -445,6 +449,7 @@ export class GameClient {
       onVoiceSignal: (fromId, payload, kind) => void this.voice.handleSignal(fromId, payload, kind),
       onRoomState: (state) => {
         this.setSky(asSkyMoment(state.sky));
+        this.showerFrom = state.shower ?? null;
         this.roomCode = state.roomCode;
         // `?? []` because the wire is not a type system. A server older than the lobby list sends
         // this message without `players`, and the client reading `.length` off it threw a page
@@ -928,6 +933,7 @@ export class GameClient {
     }
     this.modeId = modeId;
     const seed = practiceSeed(this.soloRounds + this.seedOffset);
+    this.showerFrom = showerStart(this.level.id, this.soloRounds, modeId);
     this.setSky(skyAt(this.level.id, this.soloRounds++, modeId));
     this.sim = new Simulation({ level: this.level, modeId, seed });
     this.bodyMotion.reset();
@@ -1033,7 +1039,7 @@ export class GameClient {
     this.tuning.applyTo(this.sim);
   }
 
-  private handleWelcome(message: { playerId: string; serverTick: number; modeId: string; players: RosterEntry[]; roomCode: string; isPrivate: boolean; levelId: string; levelSeed: number; sky?: string; iceServers?: IceServerConfig[]; isModerator?: boolean; isOwner?: boolean }): void {
+  private handleWelcome(message: { playerId: string; serverTick: number; modeId: string; players: RosterEntry[]; roomCode: string; isPrivate: boolean; levelId: string; levelSeed: number; sky?: string; shower?: number; iceServers?: IceServerConfig[]; isModerator?: boolean; isOwner?: boolean }): void {
     // A real match starts: the server owns the configs from here on.
     this.soloPractice = false;
     // Before any call is placed: a relay configured on the server is what connects players behind
@@ -1057,6 +1063,7 @@ export class GameClient {
     // disagreeing with the server, on a map the player was not looking at.
     this.useLevel(message.levelId);
     this.setSky(asSkyMoment(message.sky));
+    this.showerFrom = message.shower ?? null;
 
     // Rebuild the local simulation to match the server's world and clock exactly.
     this.sim = new Simulation({ level: this.level, modeId: message.modeId, seed: message.levelSeed });
@@ -1265,7 +1272,6 @@ export class GameClient {
     this.renderer.scene.add(this.moversView.group);
     this.weather.dispose();
     this.weather = this.makeWeather();
-    this.weather.set(this.renderer.currentMoment);
     this.lastVine.clear();
     // Dust hanging where the old map's ground was would hang in mid-air over the new one.
     this.effects.clear();
@@ -1310,7 +1316,13 @@ export class GameClient {
     const { foliageBudget } = this.renderer.currentProfile;
     const weather = new WeatherView(this.level, foliageBudget >= 240 ? 1 : foliageBudget >= 160 ? 0.7 : 0.4);
     this.renderer.scene.add(weather.group);
+    weather.set(this.renderer.currentMoment);
     return weather;
+  }
+
+  /** A shower that is just over now, for `check:headset`. Looks only. */
+  bringShower(): void {
+    this.showerFrom = (this.isSoloPractice ? this.sim.tick : this.stats.tick) * TICK_DT - SHOWER_COMES;
   }
 
   /** The sky over this round. */
@@ -1502,7 +1514,7 @@ export class GameClient {
     this.updateCamera(dt);
     this.updateZone(dt);
     this.updateMood();
-    this.levelRenderer.animate(time / 1000);
+    this.levelRenderer.animate(time / 1000, this.shower);
     this.levelRenderer.see(this.renderer.camera.getWorldPosition(this.tmpVec2));
     this.modeMarkers.animate(time / 1000, this.tmpVec2, SKY_LOOKS[this.renderer.currentMoment].dim);
     this.secrets.animate(time / 1000);
@@ -1934,6 +1946,10 @@ export class GameClient {
 
     const target = sample ? sample.zone.darkness * sample.weight : 0;
     this.darkness += (target - this.darkness) * Math.min(1, dt * 2.2);
+    const tick = this.isSoloPractice ? this.sim.tick : this.stats.tick;
+    this.shower = this.showerFrom === null ? 0 : showerAt(this.showerFrom, tick * TICK_DT);
+    this.renderer.setShower(this.shower);
+    this.weather.setShower(this.shower);
     this.renderer.setDarkness(this.darkness);
     this.effects.setDarkness(Math.max(this.darkness, SKY_LOOKS[this.renderer.currentMoment].dim));
     // The eye that sees, not the player's head: a third-person camera dips under on its own.
@@ -1941,7 +1957,9 @@ export class GameClient {
     const depth = depthAt(this.level.pools, eye);
     this.weather.update(eye, performance.now() / 1000);
     this.weather.group.visible = depth <= 0;
-    this.audio.setWeather(this.renderer.currentMoment, this.weather.covered(eye.x, eye.y, eye.z));
+    const covered = this.weather.covered(eye.x, eye.y, eye.z);
+    this.audio.setWeather(this.renderer.currentMoment, covered, this.weather.falling);
+    this.audio.setWind(WIND.gust.value, covered);
     this.renderer.setUnderwater(depth);
     this.audio.setUnderwater(depth > 0 ? 1 : 0);
   }

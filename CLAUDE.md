@@ -4646,3 +4646,10 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - `LevelBuilder.lookout` is two posts, two decks and a walk between: two ways up, so whoever follows one can be left by the other. Twelve of them, put where nothing
   climbable was within 15 m (28 / 13 / 32 % of the ground, now 5 / 4 / 7). On terrain call it after `sculpt`: before, the floor is laid flat round every post.
 - **No bot had ever climbed after anybody**, so a player on any branch or deck was safe for the round. `isUp` + `climbFoot` in `Bot`: 36 of 36 reached, 2.6-8.3 s.
+
+## The air moves
+
+- `render/wind.ts` is one wind (`WIND`) for leaves, grass, rain, dust and what is heard. `SkyDome` replaced `scene.background`: the panorama's clouds slide, its sun does not,
+  because the shadows on the ground are the sun's. `scene.background` is only the fog's colour now. Cloud shadows are in `lightVolume`'s chunk, for every lit thing.
+- A shower comes over some rounds that began clear (`showerStart` / `showerAt`, `shower` on the wire, looks only). The light keeps the day's direction through it.
+- `Renderer` reads `this.look`, never `SKY_LOOKS[moment]`: a shower is in between two. `look.html?shower=&gust=` shows them.
