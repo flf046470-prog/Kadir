@@ -293,6 +293,19 @@ function seedFor(material: SurfaceMaterial): number {
  * same split that let the darkness curve be checked without a browser.
  */
 export function surfaceTextureData(material: SurfaceMaterial, size: number): SurfaceTextureData {
+  const key = `${material}:${size}`;
+  const kept = made.get(key);
+  if (kept) return kept;
+  const data = paintSurface(material, size);
+  if (size <= KEPT) made.set(key, data);
+  return data;
+}
+
+/** The small ones stand in for photographs on every map that is loaded: painted once, at a few hundred kB each. */
+const KEPT = 128;
+const made = new Map<string, SurfaceTextureData>();
+
+function paintSurface(material: SurfaceMaterial, size: number): SurfaceTextureData {
   const recipe = RECIPES[material] ?? RECIPES.rock;
   const seed = seedFor(material);
 

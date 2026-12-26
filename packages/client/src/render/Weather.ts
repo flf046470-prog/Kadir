@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { PhysicsWorld, Rand, makeRaycastResult } from '@kc/core';
+import { Rand, makeRaycastResult } from '@kc/core';
 import type { LevelDef, SkyMoment } from '@kc/core';
+import { worldOf } from './solids.js';
 
 /**
  * Rain, snow, and fireflies on a jungle night.
@@ -28,7 +29,7 @@ export interface Roof {
 
 /** The top of everything on a map, cell by cell. */
 export function roofOf(level: LevelDef, reach = 100): Roof {
-  const world = new PhysicsWorld(level.colliders);
+  const world = worldOf(level);
   const n = Math.ceil((reach * 2) / CELL);
   const roof: Roof = { minX: -reach, minZ: -reach, cols: n, rows: n, heights: new Float32Array(n * n) };
   const hit = makeRaycastResult();

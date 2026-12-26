@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { darknessValues } from './Renderer.js';
+import { darknessValues, shadeOpening } from './Renderer.js';
 
 /**
  * What a zone's darkness does to the scene.
@@ -145,5 +145,15 @@ describe('darknessValues', () => {
     const clear = darknessValues(0.75, 0.002);
     const hazy = darknessValues(0.75, 0.02);
     expect(hazy.fogDensity).toBeGreaterThan(clear.fogDensity);
+  });
+});
+
+describe('shadeOpening', () => {
+  it('opens the eye at the foot of a deep canyon, and leaves the open and a forest alone', () => {
+    // What the baked light says is overhead: a canyon's floor 0.21, under the trees 0.5.
+    expect(shadeOpening(0.5)).toBe(0);
+    expect(shadeOpening(0.34)).toBe(0);
+    expect(shadeOpening(0.21)).toBeGreaterThan(0.5);
+    expect(shadeOpening(0)).toBeCloseTo(0.9);
   });
 });

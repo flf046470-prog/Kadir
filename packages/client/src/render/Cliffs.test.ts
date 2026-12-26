@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, PhysicsWorld, buildLevel, listLevels, makeRaycastResu
 import type { BoxCollider, Collider } from '@kc/core';
 import { cliffCrest, cliffGeometry } from './Cliffs.js';
 import { BULGE, REACH } from './rockBoxes.js';
+import { isIron } from './Iron.js';
 import { isBedrock } from './Bedrock.js';
 import { LevelRenderer } from './LevelRenderer.js';
 import { profileFor } from '../platform/Platform.js';
@@ -141,7 +142,7 @@ describe('the cliffs round every map', () => {
       });
       // Plain boxes, plus the glacier's ice towers, which are drawn as their boxes until the serac
       // models load (there is no `AssetLibrary` here), and a sheet for each pool. No cliff is among them.
-      expect(boxes, level.id).toBe(level.colliders.filter((c) => c.kind === 'box' && ((!c.drawAs && c.surface.material !== 'wood' && !isBedrock(c)) || c.drawAs === 'serac')).length + (level.pools?.length ?? 0));
+      expect(boxes, level.id).toBe(level.colliders.filter((c) => c.kind === 'box' && ((!c.drawAs && c.surface.material !== 'wood' && !isBedrock(c) && !isIron(c)) || c.drawAs === 'serac')).length + (level.pools?.length ?? 0));
       expect(rock, `${level.id} cliff triangles`).toBeGreaterThan(0);
       expect(rock, `${level.id} cliff triangles`).toBeLessThan(90_000); // The outback's, whose crest stands highest.
       renderer.dispose();

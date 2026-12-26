@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { PhysicsWorld, fractalNoise2, makeRaycastResult, valueNoise2 } from '@kc/core';
+import { fractalNoise2, makeRaycastResult, valueNoise2 } from '@kc/core';
 import type { LevelDef } from '@kc/core';
 import { LeafMesh } from './Trees.js';
 import { rockHash } from './rockFace.js';
+import { worldOf } from './solids.js';
 
 /**
  * What hangs down a forest cliff: curtains of creeper off its edge and scrub along its top.
@@ -18,11 +19,11 @@ const LONGEST = 11;
 const CORNERS = 9;
 const SALT = 0x76696e65;
 
-/** Leaf cards for the walls of `cliffs`, whose crest is at `crest(x, z)`. `share` is how many of them, 0 to 1, and `size` how large each is: fewer have to be larger. */
-export function buildCreepers(level: Pick<LevelDef, 'colliders' | 'seed'>, cliffs: THREE.BufferGeometry, crest: (x: number, z: number) => number, share: number, size = 1): THREE.BufferGeometry | null {
+/** Leaf cards for the walls of `cliffs`, whose crest is at `crest(x, z)`. `share` is how many of them, 0 to 1, and `size` how large each is: fewer have to be larger. Without `tops`, nothing grows where somebody may stand. */
+export function buildCreepers(level: Pick<LevelDef, 'colliders' | 'seed'>, cliffs: THREE.BufferGeometry, crest: (x: number, z: number) => number, share: number, size = 1, tops = true): THREE.BufferGeometry | null {
   const seed = level.seed ^ SALT;
   const leaves = new LeafMesh();
-  const world = new PhysicsWorld(level.colliders);
+  const world = worldOf(level);
   const ray = makeRaycastResult();
   const at = cliffs.getAttribute('position');
   const index = cliffs.getIndex() as THREE.BufferAttribute;
@@ -43,6 +44,7 @@ export function buildCreepers(level: Pick<LevelDef, 'colliders' | 'seed'>, cliff
     out.normalize();
     if (out.y < -0.3) continue;
     const top = out.y > 0.7;
+    if (top && !tops) continue;
     const wanted = area * (top ? 0.8 : 1.5) * share;
     const n = Math.floor(wanted + rockHash(seed, t, 1));
     for (let k = 0; k < n; k++) {

@@ -43,6 +43,14 @@ export const waterLook = (levelId: string): WaterLook => WATERS[levelId] ?? FORE
  * one of them closes on itself at the tile's edge.
  */
 export function waterNormalData(size = WATER_NORMAL_SIZE): Uint8Array {
+  let data = normals.get(size);
+  if (!data) normals.set(size, (data = paintNormals(size)));
+  return data;
+}
+
+const normals = new Map<number, Uint8Array>();
+
+function paintNormals(size: number): Uint8Array {
   const waves: { fx: number; fy: number; amp: number; phase: number }[] = [];
   // A fixed spread of directions and lengths; a golden-angle walk keeps any two from lining up.
   for (let i = 0; i < 26; i++) {
@@ -54,16 +62,29 @@ export function waterNormalData(size = WATER_NORMAL_SIZE): Uint8Array {
     if (f > 0) waves.push({ fx, fy, amp: 1 / Math.pow(f, 1.15), phase: (i * 1.7) % (Math.PI * 2) });
   }
   const slope = waves.reduce((s, w) => s + (w.amp * Math.hypot(w.fx, w.fy)) ** 2 / 2, 0) ** 0.5;
+  // Every wave closes on itself at the tile's edge, so one row of it is all of it.
+  const rows = waves.map((w) => Float64Array.from({ length: size }, (_, k) => Math.cos((k / size) * Math.PI * 2 + w.phase) * w.amp));
   const out = new Uint8Array(size * size * 4);
+  const dxs = new Float64Array(size);
+  const dys = new Float64Array(size);
   for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      let dx = 0;
-      let dy = 0;
-      for (const w of waves) {
-        const c = Math.cos(((x * w.fx + y * w.fy) / size) * Math.PI * 2 + w.phase) * w.amp;
-        dx += c * w.fx;
-        dy += c * w.fy;
+    dxs.fill(0);
+    dys.fill(0);
+    waves.forEach(({ fx, fy }, k) => {
+      const row = rows[k] as Float64Array;
+      const step = ((fx % size) + size) % size;
+      let at = (((y * fy) % size) + size) % size;
+      for (let x = 0; x < size; x++) {
+        const c = row[at] as number;
+        dxs[x] = (dxs[x] as number) + c * fx;
+        dys[x] = (dys[x] as number) + c * fy;
+        at += step;
+        if (at >= size) at -= size;
       }
+    });
+    for (let x = 0; x < size; x++) {
+      const dx = dxs[x] as number;
+      const dy = dys[x] as number;
       const nx = (-dx / slope) * 0.32;
       const ny = (-dy / slope) * 0.32;
       const l = Math.hypot(nx, ny, 1);

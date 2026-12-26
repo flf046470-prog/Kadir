@@ -330,30 +330,44 @@ function crystals(variant: number, lite: boolean): THREE.BufferGeometry {
   return sculpt.build(true);
 }
 
-/** Dripstone: stacked rounded collars where the drip held, narrowing to a blunt wet tip. */
+/**
+ * Dripstone grown up from a floor. Each has stood under a drip that came and went: swollen in some places
+ * and starved in others, never plumb, and rounded off where the drop lands. Smaller ones stand round it.
+ */
 function stalagmites(variant: number, lite: boolean): THREE.BufferGeometry {
   const rand = new Rand(9400 + variant);
   const sculpt = new Sculpt();
-  const segments = lite ? 9 : 14;
-  const rings = lite ? 8 : 15;
-  const phase = rand.range(0, 6);
-  const lobes = Array.from({ length: segments }, (_, i) => Math.sin((i / segments) * Math.PI * 2 * 3 + phase) * 0.07 + rand.range(-0.05, 0.05));
+  const segments = lite ? 7 : 11;
+  const rings = lite ? 8 : 11;
+  // Slim and tall, a squat one with a flat splashed top, and a pair grown side by side.
+  const [height, radius, blunt] = [[1.85, 0.27, 0.16], [1.55, 0.44, 0.42], [1.8, 0.33, 0.24]][variant % 3] as [number, number, number];
+  const turn = rand.range(0, 6);
   const spires = [
-    { at: 0, angle: 0, height: 1.8, r: [0.4, 0.33, 0.46][variant % 3] as number },
-    { at: 0.36, angle: phase, height: rand.range(0.5, 0.85), r: 0.21 },
+    { at: 0, angle: 0, height, r: radius, blunt },
+    { at: radius * 1.15, angle: turn, height: height * [0.34, 0.24, 0.72][variant % 3]!, r: radius * 0.68, blunt: 0.2 },
+    { at: radius * 1.6, angle: turn + rand.range(1.7, 2.6), height: rand.range(0.22, 0.4), r: radius * 0.5, blunt: 0.3 },
+    ...(lite ? [] : [{ at: radius * 1.9, angle: turn + rand.range(3.6, 4.4), height: rand.range(0.14, 0.3), r: radius * 0.42, blunt: 0.3 }]),
   ];
   for (const spire of spires) {
+    const swell = Array.from({ length: rings + 1 }, () => rand.range(0.84, 1.14));
+    const lobes = Array.from({ length: segments }, () => rand.range(0.88, 1.1));
+    const lean = [rand.range(-0.045, 0.045), rand.range(-0.045, 0.045)] as const;
     const stations: Station[] = [];
     for (let k = 0; k <= rings; k++) {
       const t = k / rings;
-      const taper = Math.pow(1 - t, 0.72) * 0.86 + 0.14 * (1 - t * t * t);
-      const collar = 1 + Math.sin(t * 17 + phase + spire.at * 9) * 0.075 * (1 - t);
-      const flare = 1 + 0.35 * Math.max(0, 1 - t * 7);
-      stations.push({ r: k === rings ? 0 : spire.r * taper * collar * flare, y: spire.height * t - (k === 0 ? 0.08 : 0), color: [1, 1, 1] });
+      // Spread over the floor at the foot, near enough a post above that, and domed.
+      const post = spire.blunt + (1 - spire.blunt) * (1 - t) ** 1.25;
+      const dome = Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.86) / 0.14) ** 2));
+      const foot = 1 + 0.75 * Math.max(0, 1 - t * 9) ** 2;
+      stations.push({ r: k === rings ? 0 : spire.r * post * dome * foot * (swell[k] as number), y: spire.height * t - (k === 0 ? 0.08 : 0), color: [1, 1, 1] });
     }
-    const x = Math.sin(spire.angle) * spire.at;
-    const z = Math.cos(spire.angle) * spire.at;
-    sculpt.revolve(stations, segments, (v) => v.add(new THREE.Vector3(x + Math.sin(v.y * 1.7 + phase) * 0.03, 0, z)), (_, i) => 1 + (lobes[i] as number));
+    const [x, z] = [Math.sin(spire.angle) * spire.at, Math.cos(spire.angle) * spire.at];
+    sculpt.revolve(
+      stations,
+      segments,
+      (v) => v.add(new THREE.Vector3(x + lean[0] * v.y * v.y, 0, z + lean[1] * v.y * v.y)),
+      (ring, i) => 1 + ((lobes[i] as number) - 1) * (1.2 + 0.5 * Math.sin(ring * 1.9 + i)),
+    );
   }
   return sculpt.build();
 }
@@ -374,26 +388,29 @@ export function plantGeometry(kind: PlantKind, variant: number, lite: boolean): 
 export const isMound = (c: Collider): c is CylinderCollider & { drawAs: 'mound' } => c.kind === 'cylinder' && c.drawAs === 'mound';
 
 /**
- * A termite mound filling a cylinder of radius 1 and half-height 1: buttresses run up it and round
- * over into a domed top. Carved only inwards, and the crown is the cylinder's top, because it is
- * stood on and hidden behind.
+ * A termite mound filling a cylinder of radius 1 and half-height 1: earth carried up a mouthful at a time,
+ * so buttresses of different widths, knuckled where each season was added, on a foot the rain has washed
+ * smooth. Carved only inwards, and the crown is the cylinder's top, because it is stood on and hidden behind.
  */
 export function moundGeometry(variant: number, lite: boolean): THREE.BufferGeometry {
   const rand = new Rand(9600 + variant);
   const sculpt = new Sculpt();
-  const segments = lite ? 12 : 28;
+  const segments = lite ? 16 : 32;
   const buttresses = 5 + variant;
   const phase = rand.range(0, 6);
-  const profile: [number, number][] = [[1, -1], [0.97, -0.6], [0.93, -0.1], [0.9, 0.35], [0.85, 0.7], [0.74, 0.88], [0.5, 0.97], [0, 1]];
-  const rough = Array.from({ length: segments * profile.length }, () => rand.range(0, 0.035));
+  const profile: [number, number][] = [[1, -1], [1, -0.96], [0.97, -0.86], [0.96, -0.55], [0.95, -0.2], [0.94, 0.15], [0.91, 0.45], [0.86, 0.7], [0.72, 0.88], [0.42, 0.97], [0, 1]];
+  const rough = Array.from({ length: segments * profile.length }, () => rand.range(0, 1));
+  const deep = Array.from({ length: buttresses }, () => rand.range(0.55, 1));
   sculpt.revolve(
     profile.map(([r, y]) => ({ r, y, color: [1, 1, 1] })),
     segments,
     (v) => v,
     (ring, i) => {
-      const a = (i / segments) * Math.PI * 2;
-      const groove = Math.pow(0.5 - 0.5 * Math.cos(a * buttresses + phase + ring * 0.12), 3);
-      return 1 - groove * 0.17 - (rough[ring * segments + i] as number);
+      const turns = ((i / segments) * buttresses + phase + ring * 0.05 + buttresses) % buttresses;
+      const groove = Math.pow(0.5 - 0.5 * Math.cos(turns * Math.PI * 2), 2.2) * (deep[Math.floor(turns)] as number);
+      const knuckle = 0.5 + 0.5 * Math.sin(ring * 2.3 + Math.floor(turns) * 1.7);
+      const foot = ring < 2;
+      return 1 - groove * (foot ? 0.03 : 0.14) - (1 - groove) * knuckle * 0.05 - (rough[ring * segments + i] as number) * (foot ? 0.05 : 0.045);
     },
   );
   return sculpt.build();

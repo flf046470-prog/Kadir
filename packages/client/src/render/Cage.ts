@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CAGE_APRON, CAGE_FLOOR } from '@kc/core';
 import type { ArenaDef, BoxCollider, CylinderCollider, LevelDef } from '@kc/core';
 
-import { fbm, heightToNormal } from './noise.js';
+import { fbmField, heightToNormal } from './noise.js';
 import { loadScan } from './scan.js';
 
 /** The chain-link's diamond, in metres across, and the wire's share of it. */
@@ -160,49 +160,72 @@ const BLACK = 0x17181c;
  * a paw print in the middle, a red and a blue corner, and a black apron outside the fence.
  */
 export function canvasTexture(radius: number, half: number): THREE.DataTexture {
+  const key = `${radius}:${half}`;
+  let data = canvases.get(key);
+  if (!data) canvases.set(key, (data = paintCanvas(radius, half)));
+  const texture = tiling(data, CANVAS_SIZE);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** Painted once: every map's cage is the same size, and nothing is ever drawn on one. */
+const canvases = new Map<string, Uint8Array>();
+
+function paintCanvas(radius: number, half: number): Uint8Array {
   const data = new Uint8Array(CANVAS_SIZE * CANVAS_SIZE * 4);
   const c = new THREE.Color();
-  const ink = new THREE.Color();
-  const cloth = new THREE.Color(0xb4ae9f);
+  const [cloth, black, green, red, blue] = [0xb4ae9f, BLACK, 0x1d3b2a, RED, BLUE].map((hex) => new THREE.Color(hex)) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color, THREE.Color];
+  const stains = fbmField(CANVAS_SIZE, { octaves: 4, frequency: 8, lacunarity: 2, gain: 0.55 }, 5, 0.5);
+  // Distance to the nearest fence panel: the octagon's flats face 0, 45, 90… degrees.
+  const flats = Array.from({ length: 8 }, (_, i) => [Math.sin((i * Math.PI) / 4), Math.cos((i * Math.PI) / 4)] as const);
   for (let py = 0; py < CANVAS_SIZE; py++) {
+    const z = (((py + 0.5) / CANVAS_SIZE) * 2 - 1) * half;
     for (let px = 0; px < CANVAS_SIZE; px++) {
-      const u = (px + 0.5) / CANVAS_SIZE;
-      const v = (py + 0.5) / CANVAS_SIZE;
-      const x = (u * 2 - 1) * half;
-      const z = (v * 2 - 1) * half;
-      // Distance to the nearest fence panel: the octagon's flats face 0, 45, 90… degrees.
+      const x = (((px + 0.5) / CANVAS_SIZE) * 2 - 1) * half;
       let edge = Infinity;
-      for (let i = 0; i < 8; i++) edge = Math.min(edge, radius - (x * Math.sin((i * Math.PI) / 4) + z * Math.cos((i * Math.PI) / 4)));
-      const stain = fbm(u, v, { octaves: 4, frequency: 8, lacunarity: 2, gain: 0.55 }, 5);
+      for (const flat of flats) edge = Math.min(edge, radius - (x * flat[0] + z * flat[1]));
+      const stain = stains[py * CANVAS_SIZE + px] as number;
       if (edge < 0) {
-        c.set(BLACK).multiplyScalar(0.85 + stain * 0.4);
+        c.copy(black).multiplyScalar(0.85 + stain * 0.4);
+      } else if (edge < 0.3) {
+        c.copy(black);
       } else {
         c.copy(cloth).multiplyScalar(0.84 + stain * 0.2);
         // Sewn from strips; the seams run one way.
         if (Math.abs(((x + 60) % 2.4) - 1.2) < 0.018) c.multiplyScalar(0.8);
-        const paint = (color: number, strength: number): void => {
-          c.lerp(ink.set(color), strength * (0.72 + stain * 0.3));
-        };
+        const worn = 0.72 + stain * 0.3;
         const r = Math.hypot(x, z);
-        if (Math.abs(r - 1.9) < 0.07 || Math.abs(r - 1.72) < 0.025) paint(0x1d3b2a, 0.95);
-        if (paw(x, z)) paint(0x1d3b2a, 0.92);
+        if (Math.abs(r - 1.9) < 0.07 || Math.abs(r - 1.72) < 0.025) c.lerp(green, 0.95 * worn);
+        if (r < 1.6 && paw(x, z)) c.lerp(green, 0.92 * worn);
         // The corners stand where the red and the blue team do, on Z.
-        if (Math.abs(z) > radius * 0.72) paint(z > 0 ? BLUE : RED, 0.85);
+        if (Math.abs(z) > radius * 0.72) c.lerp(z > 0 ? blue : red, 0.85 * worn);
         // Scuffed dark by feet, most of all round the middle.
         c.multiplyScalar(1 - 0.5 * Math.max(0, stain - 0.45) * (r < 4.5 ? 3 : 1.4));
-        if (edge < 0.3) c.set(BLACK);
       }
-      c.convertLinearToSRGB();
       const i = (py * CANVAS_SIZE + px) * 4;
-      data[i] = Math.round(THREE.MathUtils.clamp(c.r, 0, 1) * 255);
-      data[i + 1] = Math.round(THREE.MathUtils.clamp(c.g, 0, 1) * 255);
-      data[i + 2] = Math.round(THREE.MathUtils.clamp(c.b, 0, 1) * 255);
+      data[i] = srgbByte(c.r);
+      data[i + 1] = srgbByte(c.g);
+      data[i + 2] = srgbByte(c.b);
       data[i + 3] = 255;
     }
   }
-  const texture = tiling(data, CANVAS_SIZE);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
+  return data;
+}
+
+/** The lowest linear value that is written as each byte: `Color.convertLinearToSRGB` turned round. */
+const STEPS = Float64Array.from({ length: 257 }, (_, b) => {
+  if (b === 0 || b === 256) return b ? Infinity : -Infinity;
+  const v = (b - 0.5) / 255;
+  return v < 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** (1 / 0.41666);
+});
+/** Which byte to start looking from, for every 1024th of the way. */
+const NEAREST = Uint8Array.from({ length: 1025 }, (_, i) => STEPS.findLastIndex((v) => v <= i / 1024));
+/** A linear value as an sRGB byte. */
+function srgbByte(value: number): number {
+  let b = NEAREST[Math.min(1024, Math.max(0, Math.floor(value * 1024)))] as number;
+  while (value >= (STEPS[b + 1] as number)) b++;
+  while (value < (STEPS[b] as number)) b--;
+  return b;
 }
 
 /** A kangaroo's print: one long toe, a short one either side of it, and the heel. */

@@ -73,6 +73,12 @@ export function eyeOpening(darkness: number): number {
   return 1 - (1 - a) * (1 - a);
 }
 
+/** And for how little sky there is over it, 0..1, whatever the zone says: the floor of a deep canyon is day, seen by an eye that is used to it. */
+export function shadeOpening(overhead: number): number {
+  const a = Math.min(1, Math.max(0, (0.34 - overhead) / 0.2));
+  return 0.9 * a * a * (3 - 2 * a);
+}
+
 interface Offset {
   x: number;
   y: number;
@@ -520,7 +526,8 @@ export class Renderer {
     this.sun.intensity = BAKED_LIGHT.sun * look.sun;
     this.scene.environmentIntensity = BAKED_LIGHT.sky;
     this.scene.backgroundIntensity = 1;
-    this.renderer.toneMappingExposure = EXPOSURE * (1 + (BAKED_LIGHT.opening - 1) * t);
+    const shade = shadeOpening(this.places.overhead(eye.x, eye.y, eye.z));
+    this.renderer.toneMappingExposure = EXPOSURE * (1 + (BAKED_LIGHT.opening - 1) * Math.max(t, shade));
     const fog = this.scene.fog;
     if (fog instanceof THREE.FogExp2) fog.density = this.baseFogDensity * look.fog * (1 + t * 1.5);
   }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Rand, SurfaceFlags, fractalNoise2, hashString } from '@kc/core';
 import type { BoxCollider, Collider, CylinderCollider, LevelDef, PropInstance } from '@kc/core';
+import { Corners, Floats } from './grow.js';
 import { LEAF_ALPHA_TEST, leafTexture } from './leafTexture.js';
 import type { TreeSpecies } from './leafTexture.js';
 import { loadScan } from './scan.js';
@@ -180,6 +181,9 @@ function isClear(spaces: readonly ClearSpace[], x: number, y: number, z: number,
     if (y < s.y0 - margin || y > s.y1 + margin) continue;
     const dx = x - s.x;
     const dz = z - s.z;
+    // Past its corner whichever way it is turned.
+    const past = s.halfX + s.halfZ + 2 * margin;
+    if (Math.abs(dx) > past || Math.abs(dz) > past) continue;
     const c = Math.cos(s.yaw);
     const n = Math.sin(s.yaw);
     if (Math.abs(dx * c - dz * n) < s.halfX + margin && Math.abs(dx * n + dz * c) < s.halfZ + margin) return false;
@@ -191,9 +195,9 @@ type Tint = [number, number, number];
 
 /** A growing mesh of tubes. Rings are shared between their quads, so smooth normals close round them. */
 class WoodMesh {
-  readonly positions: number[] = [];
-  readonly colors: number[] = [];
-  readonly indices: number[] = [];
+  readonly positions = new Floats();
+  readonly colors = new Floats();
+  readonly indices = new Corners();
 
   /** Skin `rings` (all the same length, each going round from side to up) in order. */
   skin(rings: THREE.Vector3[][], tint: (p: THREE.Vector3, ring: number, side: number) => Tint): void {
@@ -201,15 +205,16 @@ class WoodMesh {
     const sides = (rings[0] as THREE.Vector3[]).length;
     rings.forEach((ring, r) =>
       ring.forEach((p, s) => {
-        this.positions.push(p.x, p.y, p.z);
-        this.colors.push(...tint(p, r, s));
+        this.positions.push3(p.x, p.y, p.z);
+        this.colors.push3(...tint(p, r, s));
       }),
     );
     for (let r = 0; r < rings.length - 1; r++) {
       for (let s = 0; s < sides; s++) {
         const a = start + r * sides + s;
         const b = start + r * sides + ((s + 1) % sides);
-        this.indices.push(a, b, a + sides, b, b + sides, a + sides);
+        this.indices.push(a, b, a + sides);
+        this.indices.push(b, b + sides, a + sides);
       }
     }
   }
@@ -218,8 +223,8 @@ class WoodMesh {
   cap(ring: THREE.Vector3[], centre: THREE.Vector3, tint: Tint): void {
     const start = this.positions.length / 3;
     for (const p of [centre, ...ring]) {
-      this.positions.push(p.x, p.y, p.z);
-      this.colors.push(...tint);
+      this.positions.push3(p.x, p.y, p.z);
+      this.colors.push3(...tint);
     }
     for (let s = 0; s < ring.length; s++) this.indices.push(start, start + 1 + s, start + 1 + ((s + 1) % ring.length));
   }
@@ -248,9 +253,9 @@ class WoodMesh {
 
   geometry(): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
-    geometry.setIndex(this.indices);
+    geometry.setAttribute('position', this.positions.attribute(3));
+    geometry.setAttribute('color', this.colors.attribute(3));
+    geometry.setIndex(this.indices.attribute());
     geometry.computeVertexNormals();
     return geometry;
   }
@@ -258,12 +263,12 @@ class WoodMesh {
 
 /** A growing mesh of leaf cards. */
 export class LeafMesh {
-  readonly positions: number[] = [];
-  readonly normals: number[] = [];
-  readonly uvs: number[] = [];
-  readonly colors: number[] = [];
-  readonly sway: number[] = [];
-  readonly indices: number[] = [];
+  readonly positions = new Floats();
+  readonly normals = new Floats();
+  readonly uvs = new Floats();
+  readonly colors = new Floats();
+  readonly sway = new Floats();
+  readonly indices = new Corners();
 
   /**
    * One spray: its stem at `stem`, growing along `along`, facing `face`. `normal` is what it is lit
@@ -282,30 +287,31 @@ export class LeafMesh {
         // Folded forward at the rib, and drooping at the tip.
         if (folded) p.addScaledVector(face, (u === 0 ? 0.16 : -0.06) * size);
         p.y -= v * size * 0.12;
-        this.positions.push(p.x, p.y, p.z);
-        this.normals.push(normal.x, normal.y, normal.z);
-        this.uvs.push(u0 + (u + 0.5) * 0.5, v0 + v * 0.5);
+        this.positions.push3(p.x, p.y, p.z);
+        this.normals.push3(normal.x, normal.y, normal.z);
+        this.uvs.push2(u0 + (u + 0.5) * 0.5, v0 + v * 0.5);
         // Darker at the stem, deep in the clump, than at the tips in the light.
         const depth = v === 0 ? 0.62 : 1;
-        this.colors.push(tint[0] * depth, tint[1] * depth, tint[2] * depth);
+        this.colors.push3(tint[0] * depth, tint[1] * depth, tint[2] * depth);
         this.sway.push(v === 0 ? 0.25 : 1);
       }
     }
     const n = columns.length;
     for (let c = 0; c < n - 1; c++) {
       const a = start + c;
-      this.indices.push(a, a + 1, a + n, a + 1, a + n + 1, a + n);
+      this.indices.push(a, a + 1, a + n);
+      this.indices.push(a + 1, a + n + 1, a + n);
     }
   }
 
   geometry(): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
-    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
-    geometry.setAttribute(SWAY_ATTRIBUTE, new THREE.Float32BufferAttribute(this.sway, 1));
-    geometry.setIndex(this.indices);
+    geometry.setAttribute('position', this.positions.attribute(3));
+    geometry.setAttribute('normal', this.normals.attribute(3));
+    geometry.setAttribute('uv', this.uvs.attribute(2));
+    geometry.setAttribute('color', this.colors.attribute(3));
+    geometry.setAttribute(SWAY_ATTRIBUTE, this.sway.attribute(1));
+    geometry.setIndex(this.indices.attribute());
     return geometry;
   }
 }
@@ -603,7 +609,7 @@ function leafClump(
   density: number,
 ): void {
   const gum = species === 'eucalypt';
-  const count = Math.max(3, Math.round(spec.cards * density * (gum ? 2 : 1) * Math.pow(radius, 1.3)));
+  const count = Math.max(3, Math.round(spec.cards * density * (gum ? 3 : 1) * Math.pow(radius, 1.3)));
   const hue = rand.range(-0.08, 0.08);
   const outward = new THREE.Vector3();
   const along = new THREE.Vector3();
@@ -786,6 +792,17 @@ export function leafMaterial(species: TreeSpecies, detail: TreeDetail, antialias
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n attribute float ${SWAY_ATTRIBUTE};\n uniform float uWind;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${WIND_GLSL}`);
+    if (species === 'eucalypt') {
+      // A gum's leaf is grey with wax, both sides of it, and the crown is silver where it turns in the wind.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         {
+           float wax = dot( diffuseColor.rgb, vec3( 0.25, 0.6, 0.15 ) );
+           diffuseColor.rgb = mix( diffuseColor.rgb, wax * vec3( 1.02, 1.08, 0.98 ), 0.62 ) * ( gl_FrontFacing ? 1.32 : 1.65 );
+         }`,
+      );
+    }
     shader.fragmentShader = shader.fragmentShader
       // Lit by the normal of the crown it belongs to, from either side: a double-sided material turns
       // the normal round on a back face, and half the cards would be lit as the inside of the tree.
@@ -808,7 +825,7 @@ export function leafMaterial(species: TreeSpecies, detail: TreeDetail, antialias
          #endif`,
       );
   };
-  material.customProgramCacheKey = () => 'leaves';
+  material.customProgramCacheKey = () => `leaves:${species}`;
   return material;
 }
 
