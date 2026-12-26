@@ -79,13 +79,13 @@ const earholes = (parts: THREE.BufferGeometry[], form: BodyForm, tint: number | 
 /** Leaves broad enough to keep the rain off, laid round one another and tied with a creeper. */
 const leaf: Fitted = (kit, c, form) => {
   const rest = restOn(form);
-  const greens = [0x33501f, 0x456326, 0x5d7430].map((green) => tone(new THREE.Color(green).lerp(new THREE.Color(c.main), 0.06).getHex()));
+  const greens = [0x2b3416, 0x394220, 0x51562c].map((green) => tone(new THREE.Color(green).lerp(new THREE.Color(c.main), 0.06).getHex()));
   const parts: THREE.BufferGeometry[] = [];
-  const top = new THREE.Vector3(0, form.crown.y + 0.05, rest.z);
-  for (const [count, long, lift, turn] of [[8, 0.098, 0, 0], [5, 0.03, 0.007, 0.35]] as const) {
+  const top = new THREE.Vector3(0, form.crown.y + 0.034, rest.z);
+  for (const [count, long, lift, turn] of [[9, 0.098, 0, 0], [7, 0.044, 0.006, 0.35]] as const) {
     for (let i = 0; i < count; i++) {
       const a0 = (i / count) * TURN + turn;
-      const wide = (TURN / count) * (count === 8 ? 0.92 : 0.75);
+      const wide = (TURN / count) * (count === 9 ? 1.02 : 0.95);
       const green = greens[(i * 2 + count) % 3]!;
       const fresh = 0.85 + 0.3 * ((i * 0.618) % 1);
       const g = cloth(
@@ -100,7 +100,7 @@ const leaf: Fitted = (kit, c, form) => {
           const rim = v < 0.5 ? Math.sin(v * Math.PI) : 1;
           const past = Math.max(0, v - 0.5) * 2;
           const r = r0 * rim + long * past;
-          const y = lerp(top.y + lift, rest.height(a) + 0.01 + lift, v < 0.5 ? 1 - Math.cos(v * Math.PI) : 1) - past * past * (count === 8 ? 0.03 : 0.004) + Math.sin(i * 5.1) * 0.006 * past;
+          const y = lerp(top.y + lift, rest.height(a) + 0.01 + lift, v < 0.5 ? 1 - Math.cos(v * Math.PI) : 1) - past * past * (count === 9 ? 0.03 : 0.012) + Math.sin(i * 5.1) * 0.006 * past;
           // Folded along its rib, and its edge not quite flat.
           const fold = Math.abs(across) * 0.007 * (0.3 + past) + 0.0025 * Math.sin(v * 17 + across * 2 + i) * Math.abs(across);
           return new THREE.Vector3(Math.sin(a) * r, y + fold, rest.z + Math.cos(a) * r);
@@ -108,8 +108,8 @@ const leaf: Fitted = (kit, c, form) => {
         {
           tint: (u, v) => {
             const across = Math.abs(u * 2 - 1);
-            const rib = 0.55 * bump(across, 0.1) + 0.16 * Math.max(0, Math.cos((v * 9 - across * 2.2) * TURN)) ** 6 * (1 - across);
-            const dry = smoothstep(v, 0.9, 1) * 0.6 + smoothstep(across, 0.86, 1) * 0.25;
+            const rib = 0.4 * bump(across, 0.07) + 0.12 * Math.max(0, Math.cos((v * 9 - across * 2.2) * TURN)) ** 6 * (1 - across);
+            const dry = smoothstep(v, 0.9, 1) * 0.6 + smoothstep(across, 0.8, 1) * 0.3 + 0.22 * Math.max(0, Math.sin(v * 13 + i * 2.4) * Math.sin(u * 7 + i)) ** 2;
             return green.map((x, k) => (x * (1 + rib * 0.9) + [0.05, 0.05, 0.01][k]! * rib) * fresh * (1 - dry) + [0.11, 0.055, 0.018][k]! * dry) as unknown as Tint;
           },
           flip: true,
@@ -130,7 +130,7 @@ const leaf: Fitted = (kit, c, form) => {
   const grass = strap(ringOf(rest, { up: 0.006 }, { count: 36 }), 0.012, 0.0045, { closed: true, tint: (u) => tone(Math.floor(u * 36) % 2 ? 0x8a7a45 : 0x6a5c34, 0.9) });
   cutEars(grass, form.ears, 0.001);
   const stalk = cord([top.clone().setY(top.y - 0.004), top.clone().add(new THREE.Vector3(0.004, 0.018, -0.003)), top.clone().add(new THREE.Vector3(0.013, 0.034, -0.008))], 0.0032, { sides: 6, tint: () => tone(0x6b5a34, 0.8) });
-  const green = stuffMaterial('leather', 0xffffff, { side: THREE.DoubleSide, roughness: 0.46, grain: 0.5 });
+  const green = stuffMaterial('leather', 0xffffff, { side: THREE.DoubleSide, roughness: 0.8, grain: 0.9 });
   return { parts: [kit.sew([...parts, ...creeper, grass, stalk], green)], hair: flattenUnder(form, rest) };
 };
 
@@ -553,7 +553,7 @@ const cork: Fitted = (kit, c, form) => {
   return { parts: [kit.sew([felt, ...cordage, ...holes], stuffMaterial('felt', 0xffffff, { worn: 0x1d140c })), corks], hair: flattenUnder(form, rest), animate: ({ time, speed }) => swing(time, speed) };
 };
 
-/** A school beanie of six panels with a propeller on a wire, high enough to spin over the ears. */
+/** A school beanie of six panels with a propeller on a short stem, far enough forward to spin clear of the ears. */
 const propeller: Fitted = (kit, c, form) => {
   const rest = restOn(form, { front: 0.05, back: 0.024 });
   const [red, yellow] = [tone(dyed(c.main, 0.85, 0.55)), tone(dyed(c.accent, 0.9, 0.75))];
@@ -561,16 +561,19 @@ const propeller: Fitted = (kit, c, form) => {
   const cap = panelled(shell(form, rest, off, { round: 36, down: 8 }), rest, (a) => (Math.floor((a / TURN) * 6 + 6) % 2 ? red : yellow));
   const cuff = strap(ringOf(rest, { out: 0.001, up: 0.007 }, { count: 36 }), 0.015, 0.0045, { closed: true, tint: () => red });
   const holes = earholes([cap, cuff], form, red);
+  const [height, REACH] = [0.034, 0.052];
   const root = summit(form, off(1, 0));
-  const height = Math.max(0.1, ...form.ears.map((ear) => ear.tip.y - root.y)) + 0.03;
+  const swept = (z: number): number => Math.min(...form.ears.flatMap((ear) => Array.from({ length: 12 }, (_, i) => ear.outside(new THREE.Vector3(root.x + Math.sin((i / 12) * TURN) * REACH, root.y + height, z + Math.cos((i / 12) * TURN) * REACH)))), 1);
+  for (let i = 0; i < 40 && swept(root.z) < 0.006; i++) root.z += 0.002;
+  root.y = onto(cap, new THREE.Vector3(root.x, root.y + 0.1, root.z), new THREE.Vector3(0, -1, 0))?.y ?? root.y;
   const steel = [
-    cord([root.clone().setY(root.y - 0.004), root.clone().setY(root.y + height * 0.5), root.clone().setY(root.y + height)], 0.0018, { sides: 6 }),
-    new THREE.CylinderGeometry(0.0075, 0.0095, 0.006, 16).translate(root.x, root.y, root.z),
+    cord([root.clone().setY(root.y - 0.006), root.clone().setY(root.y + height * 0.5), root.clone().setY(root.y + height)], 0.0026, { sides: 6 }),
+    new THREE.CylinderGeometry(0.0075, 0.0105, 0.007, 16).translate(root.x, root.y + 0.001, root.z),
   ];
   const blades = [0, 1, 2].flatMap((k) =>
     [1, -1].map((face) => cloth(6, 4, (u, v) => {
-      const r = 0.008 + u * 0.072;
-      const w = (v - 0.5) * 0.03 * Math.sin(0.35 + u * 2.35) ** 0.6;
+      const r = 0.007 + u * (REACH - 0.007);
+      const w = (v - 0.5) * 0.026 * Math.sin(0.35 + u * 2.35) ** 0.6;
       const tilt = 0.75 - u * 0.45;
       return new THREE.Vector3(r, w * Math.sin(tilt) + face * 0.0006, w * Math.cos(tilt)).applyAxisAngle(new THREE.Vector3(0, 1, 0), (k / 3) * TURN);
     }, { flip: face > 0, tint: () => (k === 0 ? yellow : k === 1 ? red : tone(0x2560a8)) })));
@@ -765,9 +768,18 @@ const beanie: Fitted = (kit, c, form) => {
   const rest = restOn(form, { front: 0.044, back: 0.012 });
   const [wool, pale] = [tone(dyed(c.main, 0.85, 0.8)), tone(dyed(c.accent, 0.6, 0.86))];
   const rib = (a: number): number => Math.cos(a * 24);
+  const [front, back] = [rest.height(0), rest.height(Math.PI)];
+  const level = (z: number): number => lerp(back, front, (z - rest.z + rest.radius(Math.PI)) / (rest.radius(0) + rest.radius(Math.PI)));
+  const peak = summit(form, 0.012, 0.006);
+  const tall = peak.y - level(peak.z);
   const cap = shell(form, rest, (v, a) => 0.007 + 0.013 * Math.sin(v * Math.PI * 0.8) + 0.0008 * rib(a) * (1 - v), {
-    round: 36, down: 14, top: 0.006,
-    tint: (_, v) => ([6, 7, 10, 11].includes(Math.round(v * 14)) ? pale : wool),
+    round: 36, down: 20, top: 0.006,
+    // Knitted level, whatever the ears push it into: by how high a place is over the plane of the band.
+    tint: (_, v, p) => {
+      const h = (p.y - level(p.z)) / tall;
+      const stripe = Math.min(1, Math.max(0, 1 - (Math.min(Math.abs(h - 0.47), Math.abs(h - 0.75)) - 0.055) / 0.02));
+      return wool.map((w, k) => lerp(w, pale[k]!, v > 0.96 ? 0 : stripe)) as unknown as Tint;
+    },
   });
   const cuff = turned(rest, [{ out: 0.001, up: -0.002 }, { out: 0.006, up: -0.0035 }, { out: 0.0095, up: 0.002 }, { out: 0.0105, up: 0.012 }, { out: 0.0085, up: 0.021 }, { out: 0.003, up: 0.023 }], { round: 48, shape: (p, a, step) => {
     const r = Math.hypot(p.x, p.z - rest.z);
