@@ -33,7 +33,7 @@ BUILT FOR VR
 • Explore mode for anyone who wants the story without being chased
 
 WHAT IS FREE AND WHAT IS NOT
-The first chapter of the first game is free. The full version add-on opens all chapters of the three games. Four optional packs are sold separately: looks for your gear, four atmospheres, nightmare mode and time trial. No pack makes the game easier or holds back a part of the story.
+The first chapter of the first game is free. The full game add-on opens all chapters of the three games. Four optional packs are sold separately: looks for your gear, four atmospheres, nightmare mode and time trial. No pack makes the game easier or holds back a part of the story.
 
 No ads, no account, no tracking.
 ```
@@ -42,7 +42,7 @@ No ads, no account, no tracking.
 
 | SKU | Name | Description |
 |---|---|---|
-| derinlik_full | Full version | All chapters of all three games. |
+| derinlik_full | Full game | All chapters of all three games. |
 | derinlik_gear | Equipment pack | Five torch lights, four camcorder bodies and four viewfinder colours. Looks only. |
 | derinlik_mood | Atmosphere pack | The same corridors on a different night: red, blue, foggy or pale. |
 | derinlik_nightmare | Nightmare mode | Faster hunters that see further. Caught, you start the chapter again. |

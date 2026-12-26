@@ -98,7 +98,7 @@ Kulaklık önerilir. Oyunda titreyen ışık, kovalamaca ve rahatsız edici sahn
 
 | Product ID | Display name EN (max 30) | Description EN (max 45) | Display name TR | Description TR |
 |---|---|---|---|---|
-| derinlik_full | Full version | All chapters of all three games | Tam sürüm | Üç oyunun bütün bölümleri |
+| derinlik_full | Full game | All chapters of all three games | Tam sürüm | Üç oyunun bütün bölümleri |
 | derinlik_gear | Equipment pack | Torch, camcorder and viewfinder looks | Ekipman paketi | Fener, kamera ve vizör görünümleri |
 | derinlik_mood | Atmosphere pack | Four more nights for the same halls | Atmosfer paketi | Aynı koridorlar için dört ayrı gece |
 | derinlik_nightmare | Nightmare mode | Faster hunters, chapters start over | Kâbus modu | Daha hızlı avcılar, bölüm baştan başlar |

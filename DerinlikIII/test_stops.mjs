@@ -1,5 +1,5 @@
 // Plays the four further stops and the last carriage of DERİNLİK III, each from a save: Ekin really walks, the puzzles are solved as a player would.
-// Usage: node DerinlikIII/test_stops.mjs <taklamakan|jirisan|kii|ladakh|son> [shots dir] (SHOTS=regex, ANSWER=ben|biz|onlar|sen|sus)
+// Usage: node DerinlikIII/test_stops.mjs <taklamakan|jirisan|kii|ladakh|son> [shots dir] (SHOTS=regex, CAUGHT=1: be caught first, then play the stop through, ANSWER=ben|biz|onlar|sen|sus)
 import fs from 'fs'; import http from 'http'; import path from 'path'; import { createRequire } from 'module'; import { fileURLToPath } from 'url'; import { execSync } from 'child_process';
 let chromium; try { ({ chromium } = await import('playwright')); } catch (_) { ({ chromium } = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright')); }
 const here = path.dirname(fileURLToPath(import.meta.url)), stop = process.argv[2], shots = process.argv[3]; let html = fs.readFileSync(process.env.PAGE || path.join(here, 'dist/index.html'), 'utf8');
@@ -81,6 +81,13 @@ const PLAY = {
 };
 try {
   const before = ALL.slice(0, stop === 'son' ? 5 : ALL.indexOf(stop)); await put(Object.fromEntries((stop === 'son' ? process.env.ORDER?.split(',') || ['baykal', 'kii', 'taklamakan', 'ladakh', 'jirisan'] : before).map((k) => [k, OPEN[k]])), ['ticket', 'punched', ...(stop === 'son' ? ['tape1', 'tape2', 'tape3', 'tape4', 'tape5'] : [])], CH);
-  await boot('continueBtn'); await ready(); check('chapter', await ev((c) => window.__derinlik.state.chapter === c, CH)); await run(1); await PLAY[stop]();
+  await boot('continueBtn'); await ready(); check('chapter', await ev((c) => window.__derinlik.state.chapter === c, CH)); await run(1);
+  if (process.env.CAUGHT) { // stand where the place hunts, with the hunter on, until it takes you; the stop must still be playable afterwards
+    const spot = { taklamakan: [0, 14], ladakh: [0, 12], jirisan: [0, 5] }[stop]; await ev(() => { window.__back = 0; window.__derinlik.FX.on('respawn', () => window.__back++); window.__derinlik.DEBUG.enemyOff = false; });
+    if (stop === 'jirisan') { await ev(() => { const d = window.__derinlik; d.player.z = 27; }); await run(3); } await ev(([x, z]) => { const d = window.__derinlik; d.player.x = x; d.player.z = z; }, spot);
+    let sec = 0; for (; sec < 200 && !(await ev(() => window.__back)); sec += 2) await run(2); check('caught', await ev(() => window.__back === 1), `after ${sec} s`); console.log(`caught after ${sec} s: ${await ev(() => document.getElementById('toast').innerText)}`);
+    await ev(() => { window.__derinlik.DEBUG.enemyOff = true; }); check('back in control', await ready()); await boot('continueBtn'); await ready(); await run(1);
+  }
+  await PLAY[stop]();
 } catch (e) { check('run', false, String(e.message).split('\n')[0]); }
 check('no page errors', !errors.length, [...new Set(errors)].slice(0, 4).join(' | ')); console.log(bad ? 'FAIL' : 'PASS', `${n - bad}/${n}`, `${((Date.now() - t0) / 1000).toFixed(0)}s`); await browser.close(); server.close(); process.exit(bad ? 1 : 0);

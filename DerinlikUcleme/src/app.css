@@ -35,3 +35,5 @@ html, body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap
 .app-touch.app-touch #cam .bl, .app-touch.app-touch #cam .br, .app-touch.app-touch #cam .blx, .app-touch.app-touch #cam .brx { display: none; }
 .app-touch #cam .trx { right: calc(5vmin + 4.6rem); } @media (max-height: 460px) { .app-touch #subs { bottom: calc(3vh + env(safe-area-inset-bottom, 0px)); } .app-touch #subs p { max-width: calc(100vw - 27rem); font-size: 1rem; } }
 .app-touch #tbtns [data-k=interact] { grid-column: 3; } .app-touch #tbtns [data-k=cam] { grid-column: 2; }
+/* on a touch screen the pause button sits in the viewfinder's upper right corner: the corner steps aside */
+body:has(#touch:not([hidden])) #cam .tr { right: calc(5vmin + 62px); }

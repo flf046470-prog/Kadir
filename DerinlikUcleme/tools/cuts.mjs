@@ -58,15 +58,15 @@ export const CUTS = {
     s('cellar', 3.2, { cap: 'She came to film an abandoned building.' }), s('gate1', 2.8, { cap: 'Something behind the wall answered.' }),
     card('FOUR DOORS', 1.5), s('hall', 2.2), s('glyphs', 3.0, { cap: 'The camera sees what you cannot.' }), s('copy', 2.6, { kind: 'enemy' }), s('seal', 2.2),
     card('ONE SEAL UNDER THE ICE', 1.7), s('tunnel', 2.2), s('whiteout', 2.6), s('hollow', 3.2, { cap: 'The one in the ice is you.' }), s('source', 2.4),
-    card('FIVE COUNTRIES. ONE NIGHT TRAIN.', 1.9), s('corridor', 2.4), s('c0', 1.0, { kind: 'step' }), s('c1', 1.0, { kind: 'step' }), s('c2', 1.4, { kind: 'step' }),
+    card('FIVE NIGHTS, ONE TRAIN', 1.9), s('corridor', 2.4), s('c0', 1.0, { kind: 'step' }), s('c1', 1.0, { kind: 'step' }), s('c2', 1.4, { kind: 'step' }),
     s('baikal', 2.4, { cap: 'It cannot see. It hears.' }), s('below', 2.4), s('dish', 2.2, { cap: 'The sand buries one door and opens another.' }), s('sand', 2.0, { kind: 'enemy' }), s('ward', 2.6, { cap: 'One thing in this corridor has changed.' }), s('box', 2.4, { cap: 'Do not let it go on ringing.' }), s('dome', 2.2), s('ray', 2.6, { cap: 'Hold your breath.' }), s('last', 2.6, { cap: 'Who woke us?' }),
     s('bones', .5, { kind: 'pulse' }), s('window', .5, { kind: 'pulse' }), s('c2', .4, { kind: 'pulse' }), s('wood', .4, { kind: 'pulse' }), s('kola', .35, { kind: 'pulse' }), s('beds', .35, { kind: 'pulse' }), s('source', .5, { kind: 'pulse' }),
     s('nurse', 3.0, { behind: true }), { end: 'THREE GAMES. ONE STORY.', sub: 'FIRST CHAPTER FREE', dur: 5.2 } ] },
   /* App Store preview: only the game as it is on the phone, touch controls and all; 15-30 s, 1920 x 886 (iPad: 1600 x 1200) */
   apple: { size: [960, 443], scale: 2, hud: true, touch: true, shots: [
     s('cellar', 2.2, { push: 1, cap: 'Walk in. Look closely.' }), s('glyphs', 2.8, { cap: 'See what your eyes cannot', tap: 'cam' }), s('copy', 1.9, { kind: 'enemy', cap: 'Hide. It has your voice.' }),
-    s('tunnel', 1.8, { push: 1 }), s('hollow', 2.8, { tap: 'cam', cap: 'Film the truth under the ice' }), s('corridor', 1.8, { push: 1, cap: 'Board a train with no return' }), s('c1', .9, { kind: 'step' }), s('c2', 1.2, { kind: 'step' }),
-    s('listen', 2.4, { cap: 'Stand still and listen' }), s('dish', 1.8, { push: 1 }), s('ward', 1.9, { push: 1, cap: 'Find what has changed' }), s('box', 1.8, { cap: 'Count the rings' }), s('ray', 2.3, { tap: 'cam', cap: 'Hold your breath' }), s('last', 1.6), { end: 'THREE GAMES. ONE STORY.', sub: '', dur: 2.4 } ] },
+    s('hollow', 2.8, { tap: 'cam', cap: 'Film the truth under the ice' }), s('corridor', 1.8, { push: 1, cap: 'Board a train with no return' }), s('c1', .9, { kind: 'step' }), s('c2', 1.2, { kind: 'step' }),
+    s('listen', 2.4, { cap: 'Stand still and listen' }), s('dish', 1.8, { push: 1 }), s('ward', 1.9, { push: 1, cap: 'Find what has changed' }), s('box', 1.8, { cap: 'Count the rings' }), s('ray', 2.3, { tap: 'cam', cap: 'Hold your breath' }), s('nurse', 2.8, { behind: true }), { end: 'THREE GAMES. ONE STORY.', sub: '', dur: 2.4 } ] },
   /* the menu's three doors */
   doors: { size: [900, 700], scale: 1, hud: false, stills: true, shots: [s('seal', 1, { file: 'door1' }), s('source', 1, { file: 'door2' }), s('corridor', 1, { file: 'door3' })] },
   /* App Store screenshots: iPhone 6.9" 2868 x 1320, iPad 13" 2752 x 2064 */
