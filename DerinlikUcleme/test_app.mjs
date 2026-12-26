@@ -1,5 +1,5 @@
 // Tests the three-game app against a stand-in StoreKit (the native plugin is replaced, so this checks the game's side only).
-//   node DerinlikUcleme/test_app.mjs <menu|gate|packs|modes|rtl|vr> [folder for pictures]      (after python3 DerinlikUcleme/make.py; vr: make.py --quest)
+//   node DerinlikUcleme/test_app.mjs <menu|gate|packs|modes|rtl|pad|vr> [folder for pictures]      (after python3 DerinlikUcleme/make.py; vr: make.py --quest)
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import path from 'path';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = new URL('.', import.meta.url).pathname, part = process.argv[2], web = here + (part === 'vr' ? 'quest' : 'www'), shots = process.argv[3]; if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -73,6 +73,16 @@ const PARTS = {
     await ev(p, () => { const s = window.__derinlik.state; s.evidence.add('probe'); window.__derinlik.respawn ? window.__derinlik.respawn('') : window.__derinlik.FX.emit('respawn'); }); await p.waitForTimeout(1500); ok(await ev(p, () => !window.__derinlik.state.evidence.has('probe')), 'nightmare: caught, the chapter starts as it was entered');
     await ev(p, () => window.__passes.setLook('explore', true)); ok(await ev(p, () => !window.__passes.nightmare()), 'explore mode switches nightmare off');
     const q = await page({ url: 'g2.html?chapter=0', set: { ...owned('derinlik_full'), 'derinlik2.chapters.v1': JSON.stringify({ 0: { v: 2, chapter: 0, evidence: [], seals: [], echo: 0, time: 0, choices: {} } }) } }); await game(q); ok(await ev(q, () => !document.getElementById('continueBtn').hidden), 'a chapter picked on the menu'); await play(q, 'continueBtn'); await shot(q, '2_second');
+  },
+  async pad() { // a controller made up by the page: what it does to the game is real
+    const p = await page({ url: 'g1.html', set: owned('derinlik_full') }); await game(p);
+    await ev(p, () => { window.__pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; navigator.getGamepads = () => [window.__pad]; });
+    const press = async (i) => { await ev(p, (i) => { window.__pad.buttons[i].pressed = true; window.__derinlik.draw(1 / 30); window.__pad.buttons[i].pressed = false; window.__derinlik.draw(1 / 30); }, i); };
+    await ev(p, () => { window.__derinlik.DEBUG.manual = true; }); await press(0); await ev(p, () => { window.__derinlik.DEBUG.manual = false; }); ok(await until(p, () => window.__derinlik.state.started && window.__derinlik.player.enabled), 'A starts the game'); await ev(p, () => { window.__derinlik.DEBUG.manual = true; window.__derinlik.DEBUG.enemyOff = true; });
+    const g = () => ev(p, () => { const d = window.__derinlik; return { x: d.player.x, z: d.player.z, yaw: d.player.yaw, crouch: d.player.crouch ?? d.player.crouched, torch: d.torch.visible, cam: d.state.camRaised, paused: !document.getElementById('paused').hidden }; }), a = await g();
+    await ev(p, () => { const d = window.__derinlik; if (d.state.reading) d.closeReader(); window.__pad.axes = [0, -1, 0, 0]; for (let i = 0; i < 20; i++) { d.draw(1 / 30); d.step(1 / 30); } window.__pad.axes = [0, 0, 0, 0]; d.draw(1 / 30); }); const c = await g(); ok(Math.hypot(c.x - a.x, c.z - a.z) > .3, 'the left stick walks', JSON.stringify([a, c]));
+    await ev(p, () => { window.__pad.axes = [0, 0, 1, 0]; for (let i = 0; i < 5; i++) window.__derinlik.draw(1 / 30); window.__pad.axes = [0, 0, 0, 0]; }); ok(Math.abs((await g()).yaw - c.yaw) > .05, 'the right stick looks');
+    await press(2); ok((await g()).torch !== c.torch, 'X: torch'); await press(3); ok((await g()).cam !== c.cam, 'Y: camcorder'); await press(1); ok((await g()).crouch !== c.crouch, 'B: crouch'); await press(9); ok((await g()).paused, 'Menu: pause'); await press(9); ok(!(await g()).paused, 'and back'); await p.context().close();
   },
   async vr() {
     const press = async (p, hand, id) => { await ev(p, ([h, id]) => window.__dev.controllers[h].updateButtonValue(id, 1), [hand, id]); await p.waitForTimeout(350); await ev(p, ([h, id]) => window.__dev.controllers[h].updateButtonValue(id, 0), [hand, id]); await p.waitForTimeout(350); }, menu = (p) => ev(p, () => document.getElementById('toast').innerText);

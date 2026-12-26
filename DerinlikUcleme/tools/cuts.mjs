@@ -73,6 +73,8 @@ export const CUTS = {
   iphone: { size: [956, 440], scale: 3, hud: true, touch: true, stills: true, shots: [s('glyphs', 1, { file: '1', at01: .9 }), s('hall', 1, { file: '2' }), s('hollow', 1, { file: '3', at01: .9 }), s('corridor', 1, { file: '4' }), s('dish', 1, { file: '5' }), s('ward', 1, { file: '6' }), s('box', 1, { file: '7' }), s('dome', 1, { file: '8' })] },
 };
 CUTS.appleipad = { ...CUTS.apple, size: [800, 600] };
+/* Meta Horizon Store screenshots: 2560 x 1440, without the flat screen's buttons */
+CUTS.metashots = { size: [1280, 720], scale: 2, hud: false, stills: true, shots: ['gate1', 'hall', 'copy', 'source', 'corridor', 'dish', 'nurse', 'box', 'dome', 'last'].map((n, i) => s(n, 1, { file: String(i + 1), at01: .8 })) };
 CUTS.ipad = { ...CUTS.iphone, size: [1376, 1032], scale: 2 };
 export const ALL = Object.keys(S).map((n) => s(n, 1, { file: n })); CUTS.all = { size: [960, 540], scale: 1, hud: false, stills: true, shots: ALL };
 /* only the third game's four further stops, to look at while cutting */
