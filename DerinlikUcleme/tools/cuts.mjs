@@ -38,6 +38,16 @@ const S = {
   listen: { g: 3, ch: 1, warm: .4, k: [[2.6, 13, 0, 38, 1.5], [2.6, 13, .6, 38, 1.5]], keys: ['KeyR'] },
   under: { g: 3, ch: 1, at: [40, 3], warm: 1, k: [[40, 3, 40, 24, 1.4], [40, 6.4, 40, 24, 1.4]] },
   window: { g: 3, ch: 1, torch: true, prep: stand(40, 10) + stand(40, 11.6) + stand(40, 13) + 'for(let t=0;t<3;t+=.5)d.advance(.5);', k: [[39.7, 12.7, 41.6, 13, 1.4], [40.2, 12.9, 41.6, 13, 1.45]] },
+  dish: { g: 3, ch: 2, k: [[0, 9.4, 0, 21, 3.6], [.6, 11.6, 0, 21, 4.4]] },
+  sand: { g: 3, ch: 2, prep: "d.W.taklamakan.storm.phase='storm';d.W.taklamakan.storm.t=11;d.advance(2);d.W.taklamakan.storm.t=9;", k: [[1.2, 10.4, 0, 21, 1.7], [1.2, 11, 0, 21, 1.7]] },
+  ward: { g: 3, ch: 3, k: [[0, 1.4, 0, 20, 1.45], [0, 4.6, 0, 20, 1.4]] },
+  nurse: { g: 3, ch: 3, torch: true, turn: [.3, .16], k: [[0, 12, 0, 20, 1.5], [0, 12.1, 0, 20, 1.5]], during: "const n=d.W.jirisan.nurse;n.visible=true;n.position.set(0,0,9.2+u*1.1);n.rotation.y=.04;d.W.jirisan.dim(9.6);" },
+  beds: { g: 3, ch: 3, at: [41, 3], k: [[41, 2, 41, 14, 1.2], [41, 4.4, 41, 14, 1.15]] },
+  wood: { g: 3, ch: 4, torch: true, k: [[0, 12, -2, 24, 1.6], [-.8, 14, -2.4, 24, 1.6]] },
+  box: { g: 3, ch: 4, torch: true, k: [[-5.8, 16.4, -8.4, 16.5, 1.55], [-6.6, 16.5, -8.4, 16.5, 1.5]] },
+  dome: { g: 3, ch: 5, k: [[0, 7.6, 0, 22, 2.6], [0, 10, 0, 22, 3.2]] },
+  ray: { g: 3, ch: 5, cam: true, camAt: .3, prep: "const L=d.W.ladakh;L.ghost.position.set(0,0,13);", k: [[0, 9, 0, 14, 1.3], [0, 9.6, 0, 14, 1.35]], during: "d.W.ladakh.ghost.position.set(0,0,13.2-u*.8);" },
+  last: { g: 3, ch: 6, choices: { baykal: 'open', taklamakan: 'turn', jirisan: 'wake', kii: 'stay', ladakh: 'open' }, at: [0, 61], k: [[0, 61.4, 0, 72, 1.35], [0, 64, 0, 72, 1.4]] },
 };
 const s = (name, dur, more = {}) => ({ name, ...S[name], dur, ...more }), card = (text, dur, sub = '', more = {}) => ({ card: text, sub, dur, ...more });
 
@@ -45,22 +55,25 @@ export const CUTS = {
   /* Meta Horizon Store: the story of the three games, seen through Ekin's eyes, no touch buttons; 1920 x 1080 */
   meta: { size: [1920, 1080], scale: 1, hud: false, shots: [
     card('03:17', 2.2, '', { osd: true }),
-    s('cellar', 3.4, { cap: 'She came to film an abandoned building.' }), s('gate1', 3.0, { cap: 'Something behind the wall answered.' }),
-    card('FOUR DOORS', 1.6), s('hall', 2.6), s('glyphs', 3.2, { cap: 'The camera sees what you cannot.' }), s('kola', 2.2), s('copy', 2.8, { kind: 'enemy' }), s('seal', 2.4),
-    card('ONE SEAL UNDER THE ICE', 1.8), s('tunnel', 2.4), s('whiteout', 2.8), s('mess', 2.0), s('hollow', 3.4, { cap: 'The one in the ice is you.' }), s('source', 2.8),
-    card('FIVE SIGNALS', 1.8), s('corridor', 2.6), s('c0', 1.1, { kind: 'step' }), s('c1', 1.1, { kind: 'step' }), s('c2', 1.5, { kind: 'step' }), s('baikal', 2.8, { cap: 'It cannot see. It hears.' }), s('below', 2.8), s('window', 2.6),
-    s('bones', .5, { kind: 'pulse' }), s('under', .5, { kind: 'pulse' }), s('c2', .4, { kind: 'pulse' }), s('kola', .4, { kind: 'pulse' }), s('source', .5, { kind: 'pulse' }),
-    s('behind', 3.0), { end: 'THREE GAMES. ONE STORY.', sub: 'FIRST CHAPTER FREE', dur: 5.2 } ] },
-  /* App Store preview: the game as it is on the phone, touch controls and all; 15-30 s, 1920 x 886 (iPad: 1600 x 1200) */
+    s('cellar', 3.2, { cap: 'She came to film an abandoned building.' }), s('gate1', 2.8, { cap: 'Something behind the wall answered.' }),
+    card('FOUR DOORS', 1.5), s('hall', 2.2), s('glyphs', 3.0, { cap: 'The camera sees what you cannot.' }), s('copy', 2.6, { kind: 'enemy' }), s('seal', 2.2),
+    card('ONE SEAL UNDER THE ICE', 1.7), s('tunnel', 2.2), s('whiteout', 2.6), s('hollow', 3.2, { cap: 'The one in the ice is you.' }), s('source', 2.4),
+    card('FIVE COUNTRIES. ONE NIGHT TRAIN.', 1.9), s('corridor', 2.4), s('c0', 1.0, { kind: 'step' }), s('c1', 1.0, { kind: 'step' }), s('c2', 1.4, { kind: 'step' }),
+    s('baikal', 2.4, { cap: 'It cannot see. It hears.' }), s('below', 2.4), s('dish', 2.2, { cap: 'The sand buries one door and opens another.' }), s('sand', 2.0, { kind: 'enemy' }), s('ward', 2.6, { cap: 'One thing in this corridor has changed.' }), s('box', 2.4, { cap: 'Do not let it go on ringing.' }), s('dome', 2.2), s('ray', 2.6, { cap: 'Hold your breath.' }), s('last', 2.6, { cap: 'Who woke us?' }),
+    s('bones', .5, { kind: 'pulse' }), s('window', .5, { kind: 'pulse' }), s('c2', .4, { kind: 'pulse' }), s('wood', .4, { kind: 'pulse' }), s('kola', .35, { kind: 'pulse' }), s('beds', .35, { kind: 'pulse' }), s('source', .5, { kind: 'pulse' }),
+    s('nurse', 3.0, { behind: true }), { end: 'THREE GAMES. ONE STORY.', sub: 'FIRST CHAPTER FREE', dur: 5.2 } ] },
+  /* App Store preview: only the game as it is on the phone, touch controls and all; 15-30 s, 1920 x 886 (iPad: 1600 x 1200) */
   apple: { size: [960, 443], scale: 2, hud: true, touch: true, shots: [
-    s('cellar', 2.6, { push: 1 }), s('glyphs', 3.2, { cap: 'See what your eyes cannot', tap: 'cam' }), s('copy', 2.2, { kind: 'enemy', cap: 'Hide. It has your voice.' }),
-    s('tunnel', 2.2, { push: 1 }), s('hollow', 3.0, { tap: 'cam', cap: 'Film the truth under the ice' }), s('corridor', 2.0, { push: 1, cap: 'Board a train with no return' }), s('c1', 1.0, { kind: 'step' }), s('c2', 1.3, { kind: 'step' }),
-    s('listen', 3.0, { cap: 'Stand still and listen' }), s('below', 2.3), s('window', 2.0), { end: 'THREE GAMES. ONE STORY.', sub: '', dur: 2.9 } ] },
+    s('cellar', 2.2, { push: 1, cap: 'Walk in. Look closely.' }), s('glyphs', 2.8, { cap: 'See what your eyes cannot', tap: 'cam' }), s('copy', 1.9, { kind: 'enemy', cap: 'Hide. It has your voice.' }),
+    s('tunnel', 1.8, { push: 1 }), s('hollow', 2.8, { tap: 'cam', cap: 'Film the truth under the ice' }), s('corridor', 1.8, { push: 1, cap: 'Board a train with no return' }), s('c1', .9, { kind: 'step' }), s('c2', 1.2, { kind: 'step' }),
+    s('listen', 2.4, { cap: 'Stand still and listen' }), s('dish', 1.8, { push: 1 }), s('ward', 1.9, { push: 1, cap: 'Find what has changed' }), s('box', 1.8, { cap: 'Count the rings' }), s('ray', 2.3, { tap: 'cam', cap: 'Hold your breath' }), s('last', 1.6), { end: 'THREE GAMES. ONE STORY.', sub: '', dur: 2.4 } ] },
   /* the menu's three doors */
   doors: { size: [900, 700], scale: 1, hud: false, stills: true, shots: [s('seal', 1, { file: 'door1' }), s('source', 1, { file: 'door2' }), s('corridor', 1, { file: 'door3' })] },
   /* App Store screenshots: iPhone 6.9" 2868 x 1320, iPad 13" 2752 x 2064 */
-  iphone: { size: [956, 440], scale: 3, hud: true, touch: true, stills: true, shots: [s('glyphs', 1, { file: '1', at01: .9 }), s('hall', 1, { file: '2' }), s('hollow', 1, { file: '3', at01: .9 }), s('corridor', 1, { file: '4' }), s('listen', 1, { file: '5' }), s('window', 1, { file: '6' })] },
+  iphone: { size: [956, 440], scale: 3, hud: true, touch: true, stills: true, shots: [s('glyphs', 1, { file: '1', at01: .9 }), s('hall', 1, { file: '2' }), s('hollow', 1, { file: '3', at01: .9 }), s('corridor', 1, { file: '4' }), s('dish', 1, { file: '5' }), s('ward', 1, { file: '6' }), s('box', 1, { file: '7' }), s('dome', 1, { file: '8' })] },
 };
 CUTS.appleipad = { ...CUTS.apple, size: [800, 600] };
 CUTS.ipad = { ...CUTS.iphone, size: [1376, 1032], scale: 2 };
 export const ALL = Object.keys(S).map((n) => s(n, 1, { file: n })); CUTS.all = { size: [960, 540], scale: 1, hud: false, stills: true, shots: ALL };
+/* only the third game's four further stops, to look at while cutting */
+CUTS.far = { size: [960, 540], scale: 1, hud: false, stills: true, shots: (process.env.ONLY || 'dish sand ward nurse beds wood box dome ray last').split(' ').map((n) => s(n, 1, { file: n, at01: .8 })) };

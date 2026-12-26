@@ -49,6 +49,6 @@ function buildLadakh() {
   note(paper([-5.4, .02, 22.6], .8), 'rayLast'); hiddenTape('tape5', [6.97, 1.2, 9.6], -Math.PI / 2); heard.push(() => (done < 3 && has('rayLog') ? { x: player.x + (gx - player.x) + Math.sin(simTime * 3) * 2.4, z: gz + Math.cos(simTime * 2.3) * 2.4, kind: 'clue' } : null));
   twoWays('ladakh', 'word5', { value: 'open', label: 'Kubbeyi açık bırak', sign: 'AÇIK', pos: [-3.2, 1.25, 23.9], rotY: Math.PI, bg: '#10203a' }, { value: 'close', label: 'Kubbeyi kapat', sign: 'KAPAT', pos: [3.4, 1.25, 23.9], rotY: Math.PI, bg: '#3a1410' }); trainStop([1.8, 1.2, .02], 0, 'ladakh');
   streaks({ n: 320, color: 0xe4eeff, vel: [2.2, -.8, .6], len: .035, opacity: .8, amount: () => (player.z > 6.4 ? .7 : 0), top: 5 }); if (ac) { ambienceWind(410, .05); ambienceHum({ x: 0, y: 2, z: 15 }, [73, 146.5], .02); }
-  later(4200, () => say([['Ekin', 'Her cümleden sonra duruyorum. Beş bin metre.', 3000]])); W.ladakh = { get at() { return at; }, cx, cz };
+  later(4200, () => say([['Ekin', 'Her cümleden sonra duruyorum. Beş bin metre.', 3000]])); W.ladakh = { get at() { return at; }, cx, cz, ghost };
   return { spawn: [0, 4.6, 0], fog: [0x070b16, .012], ambient: [0x8ea8d8, .05], objective: 'Işın gözlemevi. Masadaki deftere bak.' };
 }
