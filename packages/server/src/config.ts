@@ -1,7 +1,7 @@
 import { env } from 'node:process';
 import { parseIceConfig, type IceConfig } from './ice.js';
 import { parseModerators } from './moderation.js';
-import { parseOnlineOrigin } from './origins.js';
+import { parseOnlineOrigin, parseSupportEmail } from './origins.js';
 
 export interface ServerConfig {
   port: number;
@@ -34,6 +34,8 @@ export interface ServerConfig {
    * Set on the server bundled into the PC build; see `parseOnlineOrigin`.
    */
   onlineOrigin: string;
+  /** What `/support` gives as the address to write to (`KC_SUPPORT_EMAIL`), or nothing. */
+  supportEmail?: string;
   publicDir: string;
   /**
    * What to serve at `/.well-known/assetlinks.json`: a JSON array of statements, or a
@@ -95,6 +97,7 @@ export function loadConfig(): ServerConfig {
     messageRateLimit: int('KC_MSG_RATE', 90),
     allowedOrigins: (env.KC_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean),
     onlineOrigin: parseOnlineOrigin(env.KC_ONLINE_ORIGIN),
+    supportEmail: parseSupportEmail(env.KC_SUPPORT_EMAIL),
     publicDir: env.KC_PUBLIC_DIR ?? 'dist/client',
     assetLinksFile: env.KC_ASSETLINKS ?? '',
     stores: {

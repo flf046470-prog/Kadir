@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { parseSupportEmail } from './origins.js';
 import { createHttpHandler } from './http.js';
 import type { ServerConfig } from './config.js';
 
@@ -89,6 +90,32 @@ beforeAll(async () => {
 
 afterAll(() => {
   server.close();
+});
+
+describe('/support', () => {
+  const page = async (supportEmail: string): Promise<string> => {
+    await writeFile(join(dir, 'public', 'support.html'), '<h1>help</h1><!-- contact -->');
+    const handler = createHttpHandler({ config: config({ publicDir: join(dir, 'public'), supportEmail }) } as unknown as Parameters<typeof createHttpHandler>[0]);
+    const own = createServer((req, res) => void handler(req, res));
+    await new Promise<void>((resolve) => own.listen(0, '127.0.0.1', resolve));
+    const at = own.address();
+    const text = await (await fetch(`http://127.0.0.1:${typeof at === 'object' && at ? at.port : 0}/support`)).text();
+    own.close();
+    return text;
+  };
+
+  it('gives the address players write to, once there is one', async () => {
+    expect(await page('help@example.net')).toContain('<a href="mailto:help@example.net">');
+    const without = await page('');
+    expect(without).toContain('<h1>help</h1>');
+    expect(without).not.toMatch(/mailto|contact/);
+  });
+
+  it('takes nothing for an address that is not one', () => {
+    for (const bad of ['help', 'a@b', '"><script>@x.y', 'a@b.c?bcc=d@e.f']) expect(() => parseSupportEmail(bad)).toThrow();
+    expect(parseSupportEmail(' help@example.net ')).toBe('help@example.net');
+    expect(parseSupportEmail(undefined)).toBe('');
+  });
 });
 
 describe('/.well-known/', () => {

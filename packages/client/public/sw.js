@@ -115,10 +115,14 @@ async function keptThenFresh(event, cacheName) {
 }
 
 /** Navigations go to the network first so a deploy is picked up, with the shell as the fallback. */
+const PAGES = /^\/(privacy|terms|support)(\.html)?$/;
+
 async function navigate(request) {
   try {
     const response = await fetch(request);
-    if (response.ok) {
+    // Only the game itself is kept for a day without a connection. The help and privacy pages were kept in its
+    // place too, so whoever had read one of them last found it where the game should have been.
+    if (response.ok && !PAGES.test(new URL(request.url).pathname)) {
       const cache = await caches.open(SHELL_CACHE);
       cache.put('/', response.clone());
     }

@@ -72,6 +72,21 @@ export function withOnlineOrigin(html: string, onlineOrigin: string): string {
   return html.includes('</head>') ? html.replace('</head>', `    ${meta}\n  </head>`) : `${meta}\n${html}`;
 }
 
+/** `KC_SUPPORT_EMAIL`: the address players write to. A mistyped one stops the server rather than being shown to them. */
+export function parseSupportEmail(raw: string | undefined): string {
+  const text = (raw ?? '').trim();
+  if (text && !/^[^\s@<>"&?]+@[^\s@<>"&?]+\.[^\s@<>"&?]+$/.test(text)) throw new Error('KC_SUPPORT_EMAIL is not an e-mail address');
+  return text;
+}
+
+/** `support.html` as served, with how to write to us when an address is set and without a word about it when none is. */
+export function withSupportEmail(html: string, email: string): string {
+  const contact = email
+    ? `<p>If the answer is not here, write to <a href="mailto:${escapeAttribute(email)}">${escapeAttribute(email)}</a>. Say what happened, on which headset or device, and your player code.</p>`
+    : '';
+  return html.replace('<!-- contact -->', () => contact);
+}
+
 function escapeAttribute(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }

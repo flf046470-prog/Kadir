@@ -35,7 +35,7 @@ import type { ServerConfig } from './config.js';
 import type { Leaderboard } from './leaderboard.js';
 import type { RoomManager } from './rooms.js';
 import type { PurchaseService } from './purchases.js';
-import { originPermitted, withOnlineOrigin } from './origins.js';
+import { originPermitted, withOnlineOrigin, withSupportEmail } from './origins.js';
 
 export interface HttpDeps {
   config: ServerConfig;
@@ -533,9 +533,12 @@ async function etagOf(file: string, info: { size: number; mtimeMs: number }): Pr
   return tag;
 }
 
+/** Pages with a name of their own, for people who are not in the game. */
+const PAGES: Record<string, string> = { '/': '/index.html', '/privacy': '/privacy.html', '/terms': '/terms.html', '/support': '/support.html' };
+
 async function serveStatic(config: ServerConfig, path: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const root = resolve(config.publicDir);
-  const requested = path === '/' ? '/index.html' : path === '/privacy' ? '/privacy.html' : path === '/terms' ? '/terms.html' : path;
+  const requested = PAGES[path] ?? path;
   const target = resolve(join(root, normalize(requested)));
   // Path traversal guard: the resolved file must stay inside the public root.
   if (!target.startsWith(root)) {
@@ -548,6 +551,11 @@ async function serveStatic(config: ServerConfig, path: string, req: IncomingMess
     if (!info.isFile()) throw new Error('not a file');
     if (target === resolve(join(root, 'index.html'))) {
       await serveIndex(config, target, res);
+      return;
+    }
+    if (requested === '/support.html') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+      res.end(withSupportEmail(await readFile(target, 'utf8'), config.supportEmail ?? ''));
       return;
     }
     // Vite writes a hash of the content into every name under `/assets/`, so those never change. The

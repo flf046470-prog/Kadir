@@ -122,7 +122,8 @@ that are not in front of you at submission time.
   whenever what is kept changes.** Two things in it are the account holder's to confirm before submitting:
   that the game is not for children under 13, and that somebody answers the support address below.
 - **Terms of service:** `/terms` (`packages/client/public/terms.html`): a plain draft, for the account holder to read and agree with.
-- **Support contact:** **needed**: the privacy policy sends people to the contact on the store page.
+- **Support contact:** `/support` (`packages/client/public/support.html`). It gives an address only once `KC_SUPPORT_EMAIL` is set on the
+  server, and Meta refuses a support page with no way to write (VRC.Publishing.2), so set it before filling the field in.
 
 ## Content rating
 

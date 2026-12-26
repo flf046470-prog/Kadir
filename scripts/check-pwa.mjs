@@ -127,6 +127,14 @@ redrawn.set('/models/probe.glb', 'new');
 const after = await model('probe.glb');
 console.log(`redrawn model  before=${before} after=${after}`);
 
+// Somebody who read the help page last still finds the game, not that page, once the connection is gone.
+await page.evaluate(async () => {
+  const frame = Object.assign(document.createElement('iframe'), { src: '/support.html' });
+  document.body.append(frame);
+  await new Promise((resolve) => frame.addEventListener('load', resolve));
+  frame.remove();
+});
+
 // The real test: no server at all, exactly like a headset launch with no Wi-Fi.
 expectNetworkFailures = true;
 await new Promise((resolve) => server.close(resolve));

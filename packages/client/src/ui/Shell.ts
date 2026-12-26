@@ -1947,7 +1947,7 @@ export class Shell {
       { class: 'kc-screen' },
       this.header('Settings'),
       panel,
-      el('div', { class: 'kc-row' }, button('Credits & licences', () => this.show('credits')), button('Privacy', () => window.open('/privacy.html', '_blank', 'noopener')), this.deleteButton(), button('Back', () => this.show('menu'))),
+      el('div', { class: 'kc-row' }, button('Credits & licences', () => this.show('credits')), button('Help', () => window.open('/support', '_blank', 'noopener')), button('Privacy', () => window.open('/privacy.html', '_blank', 'noopener')), this.deleteButton(), button('Back', () => this.show('menu'))),
       this.noticeNode(),
     );
   }
