@@ -610,6 +610,7 @@ async function main(): Promise<void> {
         __kcContactShadows?: (enabled: boolean) => unknown;
         __kcSky?: (sky: unknown) => void;
         __kcScene?: () => unknown;
+        __kcFilm?: unknown;
       };
       if (game && hooks.__kcRound) game.seedOffset = hooks.__kcRound;
       hooks.__kcView = () => game?.captureView() ?? null;
@@ -628,6 +629,21 @@ async function main(): Promise<void> {
       hooks.__kcSky = (sky) => {
         game?.setSky(asSkyMoment(sky));
         if (sky === 'shower') game?.bringShower();
+      };
+      // A solo round filmed for a promo video (`scripts/pack-shorts.mjs`): `GameClient.film`.
+      hooks.__kcFilm = {
+        on: () => {
+          if (game) game.film = { aim: null };
+        },
+        skip: (ticks: number) => game?.skip(ticks),
+        view: () => game?.filmView() ?? null,
+        clear: (from: THREE.Vector3Like, to: THREE.Vector3Like) => game?.clearTo(from, to) ?? 0,
+        draw: (on: boolean) => {
+          if (game?.film) game.film.undrawn = !on;
+        },
+        aim: (aim: NonNullable<GameClient['film']>['aim']) => {
+          if (game?.film) game.film.aim = aim;
+        },
       };
       // What is standing in the scene, to see where a frame's triangles go. Reads only.
       hooks.__kcScene = () => renderer.scene;

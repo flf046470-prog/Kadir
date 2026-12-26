@@ -2231,6 +2231,10 @@ export class Avatar {
     if (!shown && this.nameSprite) this.nameSprite.visible = false;
   }
 
+  setNamed(shown: boolean): void {
+    if (this.nameSprite) this.nameSprite.visible = shown;
+  }
+
   private updateNameplate(cameraPosition: THREE.Vector3): void {
     if (!this.nameSprite) return;
     const distance = this.group.position.distanceTo(cameraPosition);
@@ -2304,7 +2308,8 @@ export class Avatar {
 
   setDetailed(detailed: boolean): void {
     // Distant avatars drop their hands and nameplate; the body silhouette is what matters.
-    for (const hand of this.hands) hand.visible = detailed;
+    // Never on: `update` has already put them away where the model's own arms are what is drawn.
+    if (!detailed) for (const hand of this.hands) hand.visible = false;
     if (this.nameSprite) this.nameSprite.visible = detailed;
   }
 

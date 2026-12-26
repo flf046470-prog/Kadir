@@ -41,5 +41,24 @@ window.shoot = async ({ rarity = 'legendary', id, coins = 0, t = 0, wearing = {}
   reveal.dispose();
   return { url, calls, triangles };
 };
+/** An opening played on, a frame at a time, for a film of it: `begin`, then `next` as often as there are frames. */
+let playing = null;
+window.begin = async (draw) => {
+  const model = await library.load(getAnimal('kangaroo').model);
+  playing = new CrateReveal({ draw, wearing: {}, reduced: false, detail, shadows: detail === 'full', treasure, model: Promise.resolve(model) });
+  stage.scene.add(playing.group);
+  await new Promise((f) => setTimeout(f, 200));
+};
+window.next = (dt, keep) => {
+  playing.update(dt);
+  if (!keep) return null;
+  const { camera } = stage;
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = innerWidth < innerHeight ? 58 : 36;
+  camera.updateProjectionMatrix();
+  lookAtCrate(camera, playing, innerWidth, innerHeight);
+  renderer.render(stage.scene, camera);
+  return renderer.domElement.toDataURL('image/jpeg', 0.92);
+};
 document.title = treasure || q.get('treasure') === '0' ? 'ready' : 'ready without the hut';
 </script></body>

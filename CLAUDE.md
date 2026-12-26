@@ -4690,3 +4690,11 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - Maven Central answers 429 to Gradle's parallel downloads from here: `org.gradle.workers.max=1` in `~/.gradle/gradle.properties`, and run it again; what came is kept.
 - The permanent key was made on 2026-12-26 and given to the owner: SHA-256 `34:B3:16:A9…0F:F5:0E`. It is in no repository and does not outlive a container, so ask the owner for it before building an update.
   `KC_ASSETLINKS` must carry the statement of whichever key a package is signed with; several may be in the list. The version code is the hour of the build (`versionCodeAt`).
+
+## Promo videos, and what Meta takes besides
+
+- `find-moments.ts` plays a round without a picture and says when things happen; `pack-shorts.mjs` films those moments (`assets/trailer/shots.json`) in the built game with a free
+  camera (`scripts/lib/shorts.mjs`), and `edit-shorts.mjs` cuts them (`cuts.json`) in English and Turkish. `GameClient.film` exists only under automation and in a solo round.
+- `--test` draws one frame in fifteen: look at that before filming anything whole. The medium tier is 0.8 s a frame against 2.0. `KC_DIST` films one build while another is made.
+- `store-extras.mjs` makes the 360 picture, the logo with nothing behind it and the icon in two layers. Meta's limit for the 360 is 2.3 MB, and grain is what weighs (`pack-panorama.py`).
+- **Filming found a bug players saw**: `setDetailed` turned the hands back on after `update` had put them away, so whoever stood up left a pair of arms on the ground.

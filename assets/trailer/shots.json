@@ -1,0 +1,230 @@
+[
+  {
+    "id": "ice-tag",
+    "mode": "Kangaroo Chase",
+    "map": "Glacier World",
+    "round": 1,
+    "at": 513,
+    "seconds": 2.6,
+    "who": [
+      "local",
+      "bot4"
+    ],
+    "far": 4.6,
+    "high": 1.25,
+    "side": 0.45,
+    "sky": "day",
+    "chase": true
+  },
+  {
+    "id": "ice-turn",
+    "mode": "Kangaroo Chase",
+    "map": "Glacier World",
+    "round": 0,
+    "at": 622,
+    "seconds": 2.6,
+    "who": [
+      "bot3",
+      "bot1"
+    ],
+    "far": 4.6,
+    "high": 1.25,
+    "side": -0.45,
+    "sky": "sunset",
+    "chase": true
+  },
+  {
+    "id": "chase-turn",
+    "mode": "Kangaroo Chase",
+    "map": "Jungle World",
+    "round": 0,
+    "at": 3298,
+    "seconds": 4,
+    "who": [
+      "bot0",
+      "bot1"
+    ],
+    "far": 4.6,
+    "high": 1.25,
+    "side": -0.45,
+    "sky": "sunset",
+    "chase": true
+  },
+  {
+    "id": "goal",
+    "mode": "Roo Ball",
+    "map": "Outback Station",
+    "round": 0,
+    "at": 1593,
+    "seconds": 5,
+    "who": [
+      "local",
+      "body:rooball"
+    ],
+    "far": 5,
+    "high": 1.5,
+    "side": 0.3,
+    "turn": 0.12,
+    "sky": "day"
+  },
+  {
+    "id": "cage-ko",
+    "mode": "Cage Fight",
+    "map": "Jungle World",
+    "round": 1,
+    "at": 880,
+    "seconds": 5.5,
+    "who": [
+      "local",
+      "bot1"
+    ],
+    "far": 3.2,
+    "high": 0.8,
+    "side": 1.2,
+    "turn": 0.35,
+    "slow": [
+      2.3,
+      3.6
+    ],
+    "sky": "day"
+  },
+  {
+    "id": "cage-three",
+    "mode": "Cage Fight",
+    "map": "Jungle World",
+    "round": 1,
+    "at": 2667,
+    "seconds": 4.6,
+    "who": [
+      "bot2",
+      "bot0",
+      "bot1"
+    ],
+    "far": 4,
+    "high": 1.6,
+    "side": 0.8,
+    "turn": 0.3,
+    "sky": "night",
+    "slow": [
+      1.8,
+      3.6
+    ]
+  },
+  {
+    "id": "last-roo",
+    "mode": "Last Roo In",
+    "map": "Jungle World",
+    "round": 1,
+    "at": 4124,
+    "seconds": 5,
+    "who": [
+      "local",
+      "bot1"
+    ],
+    "far": 3.4,
+    "high": 1.0,
+    "side": 1.4,
+    "turn": 0.3,
+    "sky": "day",
+    "slow": [
+      2.2,
+      3.7
+    ]
+  },
+  {
+    "id": "mob",
+    "mode": "Mob Brawl",
+    "map": "Outback Station",
+    "round": 0,
+    "at": 3089,
+    "seconds": 5.5,
+    "who": [
+      "local",
+      "bot4",
+      "bot3",
+      "bot0"
+    ],
+    "far": 5,
+    "high": 2.4,
+    "side": 0.8,
+    "turn": 0.25,
+    "sky": "day"
+  },
+  {
+    "id": "cannonball",
+    "mode": "Cannonball",
+    "map": "Jungle World",
+    "round": 0,
+    "at": 1321,
+    "seconds": 3.6,
+    "who": [
+      "bot2"
+    ],
+    "far": 5,
+    "high": 0.6,
+    "side": 1.6,
+    "turn": 0.1,
+    "follow": 5,
+    "sky": "day"
+  },
+  {
+    "id": "croc",
+    "mode": "Croc Crossing",
+    "map": "Jungle World",
+    "round": 2,
+    "at": 2214,
+    "seconds": 4.2,
+    "who": [
+      "body:croc",
+      "local"
+    ],
+    "far": 5.5,
+    "high": 3,
+    "side": 0.5,
+    "sky": "day",
+    "chase": true,
+    "eye": 0.3
+  },
+  {
+    "id": "haul",
+    "mode": "Night Haul",
+    "map": "Jungle World",
+    "round": 1,
+    "at": 2867,
+    "seconds": 4.6,
+    "who": [
+      "body:yowie",
+      "local"
+    ],
+    "far": 4.6,
+    "high": 1.3,
+    "side": 0.45,
+    "sky": "night",
+    "chase": true
+  },
+  {
+    "id": "hunt",
+    "mode": "The Hunt",
+    "map": "Outback Station",
+    "round": 0,
+    "at": 2081,
+    "seconds": 3.2,
+    "who": [
+      "bot2"
+    ],
+    "far": 4.5,
+    "high": 1.2,
+    "side": 0.3,
+    "turn": 0.2,
+    "sky": "day"
+  },
+  {
+    "id": "crate",
+    "crate": {
+      "rarity": "legendary",
+      "coins": 0,
+      "cosmeticId": "skin_opal"
+    },
+    "seconds": 6
+  }
+]

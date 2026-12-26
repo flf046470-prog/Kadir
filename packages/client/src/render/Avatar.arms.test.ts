@@ -49,4 +49,21 @@ describe('a kangaroo on its arms', () => {
     avatar.group.updateWorldMatrix(true, true);
     expect(at(avatar, 'head').y).toBeGreaterThan(1.1);
   });
+
+  it('leaves no pair of arms behind on the ground when it gets up', async () => {
+    const avatar = await kangaroo();
+    const hands = [-0.2, 0.2].map((x) => ({ x, y: 0.05, z: 0.4, anchored: true })) as unknown as PlayerSnapshot['hands'];
+    const drawn = (): number => (avatar as unknown as { hands: THREE.Group[] }).hands.filter((hand) => hand.visible).length;
+    // The order the game does it in: moved, then told whether it is near enough for its hands.
+    const frame = (held: PlayerSnapshot['hands'], near: boolean): void => {
+      avatar.update(sent(0, held), 1 / 60, new THREE.Vector3(0, 1, 5));
+      avatar.setDetailed(near);
+    };
+    frame(hands, true);
+    expect(drawn()).toBe(2);
+    frame(null, true);
+    expect(drawn()).toBe(0);
+    frame(hands, false);
+    expect(drawn()).toBe(0);
+  });
 });

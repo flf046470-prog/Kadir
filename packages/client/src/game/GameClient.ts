@@ -333,6 +333,14 @@ export class GameClient {
   private lastFrameTime = 0;
   private running = false;
   private online = false;
+  /**
+   * A round being filmed (`scripts/pack-shorts.mjs`), and only under automation: the local kangaroo is a bot's,
+   * and `aim` places the camera and says what it looks at. Solo rounds only, so nobody sees over a wall by it.
+   */
+  film: { aim: ((camera: THREE.PerspectiveCamera, dt: number) => { x: number; z: number } | null) | null; undrawn?: boolean } | null = null;
+  private filmBot: Bot | null = null;
+  /** What happens in a tick that is skipped is neither heard nor seen: a minute of it would all come at once. */
+  private skipping = false;
   private cameraYaw = 0;
   private cameraPitch = 0;
   /** Horizontal speed, smoothed for the camera's look-ahead and field of view. */
@@ -941,7 +949,7 @@ export class GameClient {
     }
     this.modeId = modeId;
     const seed = practiceSeed(this.soloRounds + this.seedOffset);
-    this.showerFrom = showerStart(this.level.id, this.soloRounds, modeId);
+    this.showerFrom = this.film ? null : showerStart(this.level.id, this.soloRounds, modeId);
     this.setSky(skyAt(this.level.id, this.soloRounds++, modeId));
     this.sim = new Simulation({ level: this.level, modeId, seed });
     this.bodyMotion.reset();
@@ -969,6 +977,7 @@ export class GameClient {
         slot: i + 1,
       });
     }
+    this.filmBot = this.film ? new Bot(this.localId, { skill: 0.75, seed: seed - 400, arms: true }) : null;
     this.levelRenderer.setCheckpointsVisible(modeId === 'parkour');
     this.soloPractice = true;
     this.soloResultsSent = false;
@@ -1535,15 +1544,39 @@ export class GameClient {
     this.secrets.animate(time / 1000);
 
     const local = this.localPlayer;
-    if (local && !this.title.showing) this.renderer.updateShadowFocus(local.position.x, local.position.z, local.yaw);
+    if (local && !this.title.showing && !this.film?.aim) this.renderer.updateShadowFocus(local.position.x, local.position.z, local.yaw);
 
     this.stats.players = this.remotes.size + 1;
     const draw = this.backdrop.draws(time, this.callbacks.worldCovered(), this.renderer.renderer.xr.isPresenting, this.title.showing);
     if (this.waitingFor !== null) {
       // A flat screen has the loading picture over it. A headset has only what is drawn here.
       if (this.loadingCard && this.renderer.renderer.xr.isPresenting) this.renderer.renderer.render(this.loadingCard.scene, this.renderer.camera);
-    } else if (draw) this.renderer.render();
+    } else if (draw && !this.film?.undrawn) this.renderer.render();
     if (this.photoWanted) this.takePhoto();
+  }
+
+  /** Play a solo round on without drawing it, to the moment that is to be filmed. */
+  skip(ticks: number): number {
+    this.skipping = true;
+    if (this.soloPractice) for (let i = 0; i < ticks; i++) this.stepSimulation();
+    this.skipping = false;
+    return this.sim.tick;
+  }
+
+  /** Whoever and whatever is in a solo round, for the camera that films it. */
+  filmView(): { people: { id: string; role: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; alive: boolean }[]; bodies: { kind: string; x: number; y: number; z: number }[] } | null {
+    if (!this.soloPractice) return null;
+    return {
+      people: [...this.sim.players.values()].map((p) => ({ id: p.id === this.localId ? 'local' : p.id, role: p.role, x: p.position.x, y: p.position.y, z: p.position.z, vx: p.velocity.x, vy: p.velocity.y, vz: p.velocity.z, alive: p.alive })),
+      bodies: this.sim.bodies.bodies.map((b) => ({ kind: b.kind, x: b.position.x, y: b.position.y, z: b.position.z })),
+    };
+  }
+
+  /** How far it is clear from one place towards another, for the same camera. */
+  clearTo(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }): number {
+    const reach = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+    this.sim.world.raycast(this.raycastResult, from, { x: (to.x - from.x) / reach, y: (to.y - from.y) / reach, z: (to.z - from.z) / reach }, reach);
+    return this.raycastResult.hit ? this.raycastResult.distance : reach;
   }
 
   private stepSimulation(): void {
@@ -1564,7 +1597,8 @@ export class GameClient {
       if (local) this.sim.setIntent(this.localId, this.prediction.record(this.inputSeq, intent, local));
       this.net.sendIntent(intent);
     } else {
-      this.sim.setIntent(this.localId, intent, false);
+      const filmed = this.filmBot && this.localPlayer;
+      this.sim.setIntent(this.localId, filmed && this.filmBot ? this.filmBot.think(filmed, this.sim.players.values(), this.level, TICK_DT, this.sim.mode.objectiveFor?.(filmed) ?? null) : intent, false);
       // Offline: drive the bots so practice behaves like a real match.
       for (const bot of this.bots) {
         const self = this.sim.players.get(bot.playerId);
@@ -1583,7 +1617,7 @@ export class GameClient {
 
     if (!this.online) {
       const events = this.sim.events.drain();
-      this.handleEvents(events);
+      if (!this.skipping) this.handleEvents(events);
       const state = this.sim.mode.state();
       this.callbacks.onModeState(state);
       this.modeMarkers.update(state.markers, this.settings.colorblindSafe);
@@ -1996,6 +2030,15 @@ export class GameClient {
     }
     const local = this.localPlayer;
     if (!local) return;
+    if (this.film?.aim && this.soloPractice) {
+      this.renderer.rig.position.set(0, 0, 0);
+      const seen = this.film.aim(this.renderer.camera, dt);
+      // Who chases whom is in the ring; a name over a head belongs to the game and not to a film of it.
+      this.localAvatar?.setNamed(false);
+      for (const [, remote] of this.remotes) remote.avatar.setNamed(false);
+      if (seen) this.renderer.updateShadowFocus(seen.x, seen.z, 0);
+      return;
+    }
 
     const { x: px, y: py, z: pz, rig: rigY } = this.drawn;
 

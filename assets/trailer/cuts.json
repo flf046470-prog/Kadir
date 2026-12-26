@@ -1,0 +1,46 @@
+[
+  { "id": "01-run", "mood": "chase", "parts": [
+    { "shot": "ice-turn", "en": "You run on your arms", "tr": "Kollarınla koşarsın" },
+    { "shot": "ice-tag", "en": "Somebody is right behind you", "tr": "Biri tam arkanda" },
+    { "shot": "chase-turn", "en": "Caught? Now you chase", "tr": "Yakalandın mı? Şimdi sen kovala" } ] },
+  { "id": "02-goal", "mood": "victory", "hit": 3.4, "parts": [
+    { "shot": "goal", "en": "The ball is bigger than you", "tr": "Top senden büyük" } ] },
+  { "id": "03-cage", "mood": "match", "hit": 2.5, "parts": [
+    { "shot": "cage-ko", "en": "Into the cage", "tr": "Kafese gir" },
+    { "shot": "last-roo", "en": "The last one standing wins", "tr": "Son ayakta kalan kazanır" } ] },
+  { "id": "04-brawl", "mood": "chase", "parts": [
+    { "shot": "mob", "en": "Bring your whole team", "tr": "Takımını topla gel" },
+    { "shot": "cage-three", "en": "Everybody fights", "tr": "Herkes dövüşür" } ] },
+  { "id": "05-cannonball", "mood": "victory", "hit": 1.75, "parts": [
+    { "shot": "cannonball", "en": "Biggest splash wins", "tr": "En büyük sıçratan kazanır" } ] },
+  { "id": "06-crocodile", "mood": "chase", "parts": [
+    { "shot": "croc", "en": "It can hear you swim", "tr": "Yüzdüğünü duyuyor" } ] },
+  { "id": "07-night", "mood": "chase", "hit": 2.8, "parts": [
+    { "shot": "haul", "en": "Take the gold. Don't wake it", "tr": "Altını al. Onu uyandırma" } ] },
+  { "id": "08-hunt", "mood": "chase", "parts": [
+    { "shot": "hunt", "en": "You are being hunted", "tr": "Bu sefer av sensin" } ] },
+  { "id": "09-crate", "mood": "menu", "hit": 3.3, "parts": [
+    { "shot": "crate", "en": "1 crate in 200 has this inside", "tr": "200 kasadan birinde bu var" } ] },
+  { "id": "10-one-game", "mood": "match", "parts": [
+    { "shot": "ice-turn", "for": 1.6, "en": "Chase", "tr": "Kovalamaca" },
+    { "shot": "goal", "from": 2.4, "for": 1.8, "en": "Football", "tr": "Futbol" },
+    { "shot": "cage-ko", "from": 1.2, "for": 1.8, "en": "Boxing", "tr": "Boks" },
+    { "shot": "cannonball", "from": 0.4, "for": 2.0, "en": "Diving", "tr": "Dalış" },
+    { "shot": "croc", "from": 1.4, "for": 1.8, "en": "Crocodile", "tr": "Timsah" },
+    { "shot": "haul", "from": 1.2, "for": 1.8, "en": "Gold at night", "tr": "Gece altın avı" },
+    { "shot": "mob", "from": 1.8, "for": 1.8, "en": "All in one game", "tr": "Hepsi tek oyunda" } ] },
+  { "id": "film", "wide": true, "mood": "match", "hit": 2.6, "parts": [
+    { "shot": "ice-turn", "en": "You run on your arms", "tr": "Kollarınla koşarsın" },
+    { "shot": "ice-tag" },
+    { "shot": "chase-turn", "en": "Caught? Now you chase", "tr": "Yakalandın mı? Şimdi sen kovala" },
+    { "shot": "goal", "en": "Play football with a ball bigger than you", "tr": "Senden büyük bir topla futbol" },
+    { "shot": "cannonball", "en": "Dive for the biggest splash", "tr": "En büyük sıçrama için atla" },
+    { "shot": "croc", "en": "Cross before it hears you", "tr": "Timsah duymadan karşıya geç" },
+    { "shot": "hunt", "en": "Hide from the hunter", "tr": "Avcıdan kaç" },
+    { "shot": "cage-ko", "en": "Fight in the cage", "tr": "Kafeste dövüş" },
+    { "shot": "cage-three" },
+    { "shot": "mob", "en": "Bring your whole team", "tr": "Takımını topla gel" },
+    { "shot": "last-roo" },
+    { "shot": "haul", "en": "Carry the gold home at night", "tr": "Gece altını kampa taşı" },
+    { "shot": "crate", "en": "Win new looks by playing", "tr": "Oynayarak yeni görünümler kazan" } ] }
+]

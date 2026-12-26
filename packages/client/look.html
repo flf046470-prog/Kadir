@@ -68,6 +68,9 @@ window.shoot = ([cx, cy, cz], [tx, ty, tz], t = 1, dark = 0, fov = null) => {
   r.camera.position.set(cx, cy, cz);
   r.camera.fov = Number(fov ?? q.get('fov') ?? (vr ? 90 : 70));
   r.camera.updateProjectionMatrix();
+  // Straight up and straight down have no up of their own: the two faces of a surrounding picture need one.
+  const steep = Math.hypot(tx - cx, tz - cz) < 1e-6;
+  r.camera.up.set(0, steep ? 0 : 1, steep ? Math.sign(cy - ty) : 0);
   r.camera.lookAt(new THREE.Vector3(tx, ty, tz));
   r.camera.updateMatrixWorld();
   r.setDarkness(dark);
@@ -103,6 +106,26 @@ window.shoot = ([cx, cy, cz], [tx, ty, tz], t = 1, dark = 0, fov = null) => {
   lr.see(r.camera.position);
   r.updateShadowFocus(cx, cz, Math.atan2(tx - cx, tz - cz));
   r.render();
+};
+/** Only the cast, on one plain colour: drawn on black and on white, the two say how solid each pixel is. */
+window.alone = (shot, colours) => {
+  const kept = new Set(cast.map((one) => one.avatar.group));
+  window.shoot(...shot);
+  const hidden = r.scene.children.filter((o) => o.visible && !kept.has(o) && !o.isLight && !(o.isGroup && o.getObjectByProperty('isLight', true)));
+  for (const o of hidden) o.visible = false;
+  const before = r.scene.background;
+  const fog = r.scene.fog;
+  r.scene.fog = null;
+  // Both of the one moment: drawn a run apart, its ears had moved.
+  const urls = colours.map((colour) => {
+    r.scene.background = new THREE.Color(colour);
+    r.render();
+    return document.querySelector('canvas').toDataURL('image/png');
+  });
+  r.scene.background = before;
+  r.scene.fog = fog;
+  for (const o of hidden) o.visible = true;
+  return urls;
 };
 document.title = 'ready';
 </script></body>
