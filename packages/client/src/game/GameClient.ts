@@ -1564,10 +1564,10 @@ export class GameClient {
   }
 
   /** Whoever and whatever is in a solo round, for the camera that films it. */
-  filmView(): { people: { id: string; role: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; alive: boolean }[]; bodies: { kind: string; x: number; y: number; z: number }[] } | null {
+  filmView(): { people: { id: string; role: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; alive: boolean; yaw: number; eye: number }[]; bodies: { kind: string; x: number; y: number; z: number }[] } | null {
     if (!this.soloPractice) return null;
     return {
-      people: [...this.sim.players.values()].map((p) => ({ id: p.id === this.localId ? 'local' : p.id, role: p.role, x: p.position.x, y: p.position.y, z: p.position.z, vx: p.velocity.x, vy: p.velocity.y, vz: p.velocity.z, alive: p.alive })),
+      people: [...this.sim.players.values()].map((p) => ({ id: p.id === this.localId ? 'local' : p.id, role: p.role, x: p.position.x, y: p.position.y, z: p.position.z, vx: p.velocity.x, vy: p.velocity.y, vz: p.velocity.z, alive: p.alive, yaw: p.yaw, eye: headOffset(p) })),
       bodies: this.sim.bodies.bodies.map((b) => ({ kind: b.kind, x: b.position.x, y: b.position.y, z: b.position.z })),
     };
   }

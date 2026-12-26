@@ -31,6 +31,21 @@ export function director(shot) {
     });
   };
   film.aim((camera, dt) => {
+    if (shot.eyes) {
+      // What the player sees, as in a headset: out of their own head, at whoever `eyes` names.
+      const view = film.view();
+      const me = view?.people.find((p) => p.id === 'local');
+      const other = shot.eyes.startsWith('body:') ? view?.bodies.find((b) => b.kind === shot.eyes.slice(5)) : view?.people.find((p) => p.id === shot.eyes);
+      if (!me || !other) return state.look;
+      camera.position.set(me.x, me.y + me.eye, me.z);
+      camera.fov = shot.fov ?? 70;
+      camera.updateProjectionMatrix();
+      const turn = shot.off ?? 0;
+      const [dx, dz] = [other.x - me.x, other.z - me.z];
+      camera.lookAt(me.x + dx * Math.cos(turn) - dz * Math.sin(turn), other.y + (shot.eye ?? 0.45), me.z + dx * Math.sin(turn) + dz * Math.cos(turn));
+      camera.updateMatrixWorld();
+      return { x: me.x + dx * 0.5, z: me.z + dz * 0.5 };
+    }
     const them = subjects();
     if (them.length === 0) return state.look;
     const mid = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };

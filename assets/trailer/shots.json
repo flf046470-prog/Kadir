@@ -3,12 +3,12 @@
     "id": "ice-tag",
     "mode": "Kangaroo Chase",
     "map": "Glacier World",
-    "round": 1,
-    "at": 513,
-    "seconds": 2.6,
+    "round": 0,
+    "at": 3373,
+    "seconds": 2.8,
     "who": [
-      "local",
-      "bot4"
+      "bot4",
+      "bot1"
     ],
     "far": 4.6,
     "high": 1.25,

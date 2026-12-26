@@ -223,7 +223,7 @@ export function timeControlSource() {
         // Read the frame back in the same task that drew it, while the drawing buffer still holds
         // it: once the page composites, a WebGL canvas without preserveDrawingBuffer is cleared.
         const canvas = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0];
-        return canvas ? canvas.toDataURL('image/jpeg', 0.92) : null;
+        return canvas ? canvas.toDataURL(snap === 'png' ? 'image/png' : 'image/jpeg', 0.92) : null;
       },
     };
   })();`;
