@@ -2,12 +2,13 @@
   {
     "id": "01-kangaroo-chase",
     "mode": "Kangaroo Chase",
-    "map": "Glacier World",
+    "map": "Jungle World",
     "round": 1,
-    "at": 571,
-    "eyes": "bot4",
+    "at": 2869,
+    "eyes": "bot2",
     "seconds": 0.5,
-    "sky": "day"
+    "sky": "day",
+    "eye": 0.45
   },
   {
     "id": "03-roo-ball",
@@ -24,10 +25,10 @@
     "mode": "Cage Fight",
     "map": "Jungle World",
     "round": 1,
-    "at": 960,
-    "eyes": "bot1",
+    "at": 2185,
+    "eyes": "bot2",
     "seconds": 0.5,
     "sky": "day",
-    "eye": 1.1
+    "eye": 1.0
   }
 ]

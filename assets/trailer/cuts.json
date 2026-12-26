@@ -29,16 +29,15 @@
     { "shot": "croc", "from": 1.4, "for": 1.8, "en": "Crocodile", "tr": "Timsah" },
     { "shot": "haul", "from": 1.2, "for": 1.8, "en": "Gold at night", "tr": "Gece altın avı" },
     { "shot": "mob", "from": 1.8, "for": 1.8, "en": "All in one game", "tr": "Hepsi tek oyunda" } ] },
-  { "id": "film", "wide": true, "mood": "match", "hit": 2.6, "parts": [
+  { "id": "film", "wide": true, "plainEnd": true, "mood": "match", "hit": 2.6, "parts": [
     { "shot": "ice-turn", "en": "You run on your arms", "tr": "Kollarınla koşarsın" },
     { "shot": "ice-tag", "for": 2.2 },
-    { "shot": "chase-turn", "en": "Caught? Now you chase", "tr": "Yakalandın mı? Şimdi sen kovala" },
+    { "shot": "chase-turn", "for": 3.2, "en": "Caught? Now you chase", "tr": "Yakalandın mı? Şimdi sen kovala" },
     { "shot": "goal", "en": "Play football with a ball bigger than you", "tr": "Senden büyük bir topla futbol" },
     { "shot": "cannonball", "en": "Dive for the biggest splash", "tr": "En büyük sıçrama için atla" },
     { "shot": "croc", "en": "Cross before it hears you", "tr": "Timsah duymadan karşıya geç" },
     { "shot": "hunt", "en": "Hide from the hunter", "tr": "Avcıdan kaç" },
     { "shot": "cage-ko", "for": 4.7, "en": "Fight in the cage", "tr": "Kafeste dövüş" },
-    { "shot": "cage-three" },
     { "shot": "mob", "en": "Bring your whole team", "tr": "Takımını topla gel" },
     { "shot": "last-roo", "from": 0.5, "for": 3.8 },
     { "shot": "haul", "for": 3.3, "en": "Carry the gold home at night", "tr": "Gece altını kampa taşı" },

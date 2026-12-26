@@ -57,12 +57,13 @@ const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const caption = (text, wide) => `<div style="position: absolute; ${wide ? 'left: 90px; bottom: 90px; max-width: 1500px;' : 'left: 50%; top: 250px; transform: translateX(-50%); width: max-content; max-width: 900px;'}">
   <div style="${SIGN} font-size: ${wide ? 66 : 84}px; background: #ffcd00; color: #16130a; padding: .34em .5em .2em; box-shadow: inset 0 0 0 .05em #ffcd00, inset 0 0 0 .1em #16130a, 0 .06em .4em rgba(0,0,0,.5); text-wrap: balance;">${escape(text)}</div></div>`;
 
-const ending = async (wide) => {
+/** `plain` leaves out that it is coming soon: on the store's own page it will have come. */
+const ending = async (wide, plain) => {
   const scene = (await readFile(path.join(root, `assets/brand/scene-${wide ? 'wide' : 'tall'}.jpg`))).toString('base64');
   return `<div style="position: absolute; inset: 0; background: url(data:image/jpeg;base64,${scene}) center / cover"></div>
   <div style="position: absolute; left: 50%; top: ${wide ? '7%' : '9%'}; transform: translateX(-50%); display: grid; justify-items: center; gap: 26px;">
     <div style="${SIGN} font-size: ${wide ? 150 : 176}px; background: #0b5d3b; color: #fff; padding: .3em .42em .16em; box-shadow: inset 0 0 0 .035em #0b5d3b, inset 0 0 0 .08em #fff, 0 .05em .3em rgba(0,0,0,.45);">Kangaroo${wide ? '\u00a0' : '\n'}Chase</div>
-    <div style="${SIGN} font-size: ${wide ? 54 : 62}px; background: #fff; color: #16130a; padding: .36em .6em .2em; box-shadow: inset 0 0 0 .05em #fff, inset 0 0 0 .1em #16130a, 0 .06em .4em rgba(0,0,0,.45);">${SOON[lang]}</div>
+    ${plain ? '' : `<div style="${SIGN} font-size: ${wide ? 54 : 62}px; background: #fff; color: #16130a; padding: .36em .6em .2em; box-shadow: inset 0 0 0 .05em #fff, inset 0 0 0 .1em #16130a, 0 .06em .4em rgba(0,0,0,.45);">${SOON[lang]}</div>`}
   </div>`;
 };
 
@@ -91,7 +92,7 @@ async function edit(cut) {
     inputs.push('-i', path.join(SHOTS, `${part.shot}-${shape}.mp4`));
     const n = inputs.filter((x) => x === '-i').length - 1;
     // The night is as dark in the game, on a screen in a dark room; on a phone in daylight it would be black.
-    let chain = `[${n}:v]trim=start=${from}:duration=${long},setpts=PTS-STARTPTS${part.shot === 'haul' ? ',eq=gamma=1.35:saturation=1.1' : ''}[p${i}]`;
+    let chain = `[${n}:v]trim=start=${from}:duration=${long},setpts=PTS-STARTPTS,setsar=1${part.shot === 'haul' ? ',eq=gamma=1.35:saturation=1.1' : ''}[p${i}]`;
     if (part[lang]) {
       await picture(at(`${i}.png`), wide, caption(part[lang], wide), true);
       inputs.push('-loop', '1', '-framerate', String(FPS), '-t', String(long), '-i', at(`${i}.png`));
@@ -102,7 +103,7 @@ async function edit(cut) {
     joined.push(`[v${i}]`);
     seconds += long;
   }
-  await picture(at('end.png'), wide, await ending(wide), false);
+  await picture(at('end.png'), wide, await ending(wide, cut.plainEnd && lang === 'en'), false);
   inputs.push('-loop', '1', '-framerate', String(FPS), '-t', String(END + FADE), '-i', at('end.png'));
   const last = inputs.filter((x) => x === '-i').length - 1;
   const [w, h] = wide ? [1920, 1080] : [1080, 1920];
@@ -111,7 +112,7 @@ async function edit(cut) {
   const total = seconds + END;
   await music(at('score.pcm'), cut, total);
   const out = path.join(OUT, `kangaroo-chase-${cut.id}-${lang}.mp4`);
-  await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...inputs, '-f', 's16le', '-ar', '48000', '-ac', '1', '-i', at('score.pcm'), '-filter_complex', `${filters.join(';')};[${last + 1}:a]loudnorm=I=-15:TP=-1.5,afade=t=out:st=${(total - 0.7).toFixed(2)}:d=0.7,aresample=48000[s]`, '-map', '[v]', '-map', '[s]', '-t', total.toFixed(3), '-c:v', 'libx264', '-preset', 'medium', '-crf', wide ? '17' : '19', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', out], { maxBuffer: 1 << 26 });
+  await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...inputs, '-f', 's16le', '-ar', '48000', '-ac', '1', '-i', at('score.pcm'), '-filter_complex', `${filters.join(';')};[${last + 1}:a]loudnorm=I=-15:TP=-1.5,afade=t=out:st=${(total - 0.7).toFixed(2)}:d=0.7,aresample=48000[s]`, '-map', '[v]', '-map', '[s]', '-t', total.toFixed(3), '-c:v', 'libx264', '-preset', 'medium', '-crf', wide ? '17' : '19', '-maxrate', wide ? '13M' : '22M', '-bufsize', wide ? '26M' : '44M', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', out], { maxBuffer: 1 << 26 });
   console.log(`${path.basename(out)}  ${total.toFixed(1)} s`);
 }
 

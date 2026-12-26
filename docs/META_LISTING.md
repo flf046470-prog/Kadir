@@ -105,7 +105,7 @@ that are not in front of you at submission time.
   turn is there for players who prefer it, and the turn vignette scales with how much you are
   turning rather than being flat. Whatever comfort tier the dashboard's own questionnaire derives
   from those answers is the one to accept; this file states the mechanics, not a self-assigned
-  label Meta might score differently.
+  label Meta might score differently. Asked outright, choose Intense: players pull themselves along fast with their arms.
 - **Internet connectivity:** Required for real matches (the server is authoritative); the
   practice mode against bots works fully offline.
 - **In-app purchases:** Yes: four consumable packs of opals, $0.99 to $4.99. Opals buy looks and passes,
@@ -115,14 +115,13 @@ that are not in front of you at submission time.
 
 ## Publisher details
 
-- **Website:** the live deployment, `https://game-server-production-d3a6.up.railway.app`, until
-  a dedicated marketing domain exists.
+- **Website:** `https://kangaroo-chase.onrender.com`, until `kanguru.fiorematch.com` points at it.
 - **Privacy policy:** `https://<the game's address>/privacy` (`packages/client/public/privacy.html`),
   written against what `packages/server/src/` really keeps. It tells players how to delete their account
   (Settings, Delete my account, on the page and in the headset), which is VRC.Quest.Privacy.4. **Change it
   whenever what is kept changes.** Two things in it are the account holder's to confirm before submitting:
   that the game is not for children under 13, and that somebody answers the support address below.
-- **Terms of service:** optional; not written.
+- **Terms of service:** `/terms` (`packages/client/public/terms.html`): a plain draft, for the account holder to read and agree with.
 - **Support contact:** **needed**: the privacy policy sends people to the contact on the store page.
 
 ## Content rating
@@ -163,12 +162,9 @@ without a browser; the full run needs Playwright and drives the real, built game
   headset's frame. Replacing them with real captures
   from an actual Quest session is the one asset upgrade worth doing before submission if a
   headset becomes available.
-- **The trailer video.** Meta wants 30 seconds to 2 minutes of MP4/H.264/AAC. What
-  `capture:trailer` produces from this environment is a 12 fps GIF assembled from swiftshader
-  frames (`dist/trailer/kangaroo-chase-trailer.gif`) — real footage, wrong container and frame
-  rate for the requirement. The static trailer *cover image* is produced above; the video needs
-  either a real headset/PC capture re-encoded with `ffmpeg`, or accepting the listing without a
-  trailer (optional, per Meta's own guidelines) until one exists.
+- **The trailer video** is `dist/videos/kangaroo-chase-film-en.mp4` (`pack-shorts.mjs --wide`, `edit-shorts.mjs --only film`): 1080p, H.264 and AAC.
+- **Everything the form asks for, in one zip:** `npm run pack:meta:kit`. The texts not in this file (keywords, Turkish, specifications,
+  rating answers, data use, add-ons, notes for the reviewer) are `assets/store/meta/`.
 - **The privacy policy, IARC filing and developer account itself.** All three require a legal or
   administrative action by the account holder, not a build step. See "Publisher details" and
   "Content rating" above.

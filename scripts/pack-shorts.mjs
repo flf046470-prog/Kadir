@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { enterMatch, growTo, hideInterface, pinStoreQuality, serveDist } from './lib/listing.mjs';
 import { director } from './lib/shorts.mjs';
 import { findFfmpeg, timeControlSource } from './lib/trailer.mjs';
+import { decodePng, encodePngRGB } from './lib/png.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const OUT = path.join(root, 'dist', 'shorts');
@@ -122,7 +123,7 @@ async function film(shot) {
     from = await (shot.crate ? opening(shot) : round(shot));
     if (STILLS && STRIDE === 1) {
       const url = await from.next(1 / FPS, 'png');
-      await writeFile(path.join(root, 'packaging', 'meta-quest', 'listing', `${shot.id}.png`), Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+      await writeFile(path.join(root, 'packaging', 'meta-quest', 'listing', `${shot.id}.png`), encodePngRGB(decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'))));
       console.log(`${shot.id}.png: ${Math.round((Date.now() - started) / 1000)} s`);
       return;
     }

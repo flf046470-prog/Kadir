@@ -15,6 +15,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
+import { encodePngRGB } from './lib/png.mjs';
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 const OUT = path.join(root, 'packaging', 'meta-quest', 'listing');
 const PORT = 5196;
@@ -163,14 +165,15 @@ async function layers() {
     return document.querySelector('canvas').toDataURL('image/png');
   }, [[30, 1.5, 9], [18, 3.2, 2], 2, 0, 55]);
   for (const side of [512, 180]) {
-    const url = await behind.evaluate(async ([src, n]) => {
+    const pixels = await behind.evaluate(async ([src, n]) => {
       const c = Object.assign(document.createElement('canvas'), { width: n, height: n });
       const g = c.getContext('2d');
       g.filter = `blur(${n / 128}px)`;
       g.drawImage(await createImageBitmap(await (await fetch(src)).blob()), -n * 0.03, -n * 0.03, n * 1.06, n * 1.06);
-      return c.toDataURL('image/png');
+      return [...g.getImageData(0, 0, n, n).data];
     }, [scene, side]);
-    writeFileSync(path.join(OUT, `IconBackground-${side}x${side}.png`), bytesOf(url));
+    // Meta wants this one with no layer for see-through at all, and a canvas always writes one.
+    writeFileSync(path.join(OUT, `IconBackground-${side}x${side}.png`), encodePngRGB({ width: side, height: side, data: Buffer.from(pixels) }));
     console.log(`IconBackground-${side}x${side}.png`);
   }
   await behind.close();

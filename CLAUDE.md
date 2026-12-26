@@ -4698,3 +4698,5 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - `--test` draws one frame in fifteen: look at that before filming anything whole. The medium tier is 0.8 s a frame against 2.0. `KC_DIST` films one build while another is made.
 - `store-extras.mjs` makes the 360 picture, the logo with nothing behind it and the icon in two layers. Meta's limit for the 360 is 2.3 MB, and grain is what weighs (`pack-panorama.py`).
 - **Filming found a bug players saw**: `setDetailed` turned the hands back on after `update` had put them away, so whoever stood up left a pair of arms on the ground.
+- `npm run pack:meta:kit` puts everything Meta's form asks for, optional parts too, into one zip in the form's order, with a Turkish guide. It refuses a missing file, a wrong size,
+  a see-through picture where Meta wants 24-bit, a text over its limit and a film that is not 30 to 120 s of H.264 and AAC. Answers for the rating, data use and add-ons are `assets/store/meta/`: change them with the game.

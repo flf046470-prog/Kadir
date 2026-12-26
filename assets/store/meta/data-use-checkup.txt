@@ -1,0 +1,13 @@
+Ask for these two and nothing else. An admin of the developer account has to send it.
+
+USER ID
+  Usage        Verify purchases from our server
+  Description  Our server uses the user ID that comes with a purchase to ask Meta whether that person owns the item and to use it
+               up, and then adds the opals to the player's game account. It is not used for advertising or analytics and is not
+               given to anybody else.
+
+IN-APP PURCHASES
+  Usage        Offer in-app purchases to the user
+  Description  The game is free and sells four consumable packs of opals, its own currency. Opals buy costumes and passes that only
+               change how a player looks. The server checks every purchase with Meta before giving anything, and keeps the store's
+               number for the payment so that one payment cannot be used twice.

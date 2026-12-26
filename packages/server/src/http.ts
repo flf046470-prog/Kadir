@@ -535,7 +535,7 @@ async function etagOf(file: string, info: { size: number; mtimeMs: number }): Pr
 
 async function serveStatic(config: ServerConfig, path: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const root = resolve(config.publicDir);
-  const requested = path === '/' ? '/index.html' : path === '/privacy' ? '/privacy.html' : path;
+  const requested = path === '/' ? '/index.html' : path === '/privacy' ? '/privacy.html' : path === '/terms' ? '/terms.html' : path;
   const target = resolve(join(root, normalize(requested)));
   // Path traversal guard: the resolved file must stay inside the public root.
   if (!target.startsWith(root)) {
