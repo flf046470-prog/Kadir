@@ -1,0 +1,32 @@
+name: DERINLIK translate
+# Fills the missing translations from the English texts, several languages at once. The files come out as artifacts; nothing is committed here.
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/derinlik-translate.yml", "DerinlikUcleme/tools/translate.py"]
+permissions:
+  contents: read
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        langs: ["el,bn,pl", "ro,ta,uk", "bg,ur,nl", "sr,sv", "hr,hy,cs", "sk,az,hu", "sl,kk,id", "da,ms,vi", "nb,fil,th", "fi,gl", "et,af", "lv,de", "lt,fr", "ca,es", "sq,pt-BR", "mk,ru", "ar,zh-CN", "he,zh-TW", "fa,ko", "hi,it"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install ctranslate2==4.9.5 sentencepiece==0.2.3 numpy
+      - name: The model (MADLAD-400 3B, Google, Apache 2.0)
+        run: |
+          mkdir model; cd model
+          for f in config.json model.bin sentencepiece.model shared_vocabulary.json; do curl -fsSL --retry 4 -o $f https://huggingface.co/santhosh/madlad400-3b-ct2/resolve/main/$f; done
+          echo "f3c87256a2c888100c179d7dcd7f41df17c767469546c59d32c7dde86c740a6b  model.bin" | sha256sum -c
+      - run: python DerinlikUcleme/tools/translate.py model --langs ${{ matrix.langs }} --threads 4 --redo DerinlikWeb,DerinlikII,DerinlikIII,DerinlikUcleme
+      - run: mkdir out && for l in $(echo ${{ matrix.langs }} | tr , ' '); do for d in DerinlikWeb DerinlikII DerinlikIII DerinlikUcleme; do mkdir -p out/$d/i18n; cp $d/i18n/$l.json out/$d/i18n/; done; done
+      - id: n
+        run: echo "n=$(echo ${{ matrix.langs }} | tr , _)" >> $GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with: { name: "i18n-${{ steps.n.outputs.n }}", path: out, retention-days: 7 }

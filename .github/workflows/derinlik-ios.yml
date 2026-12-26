@@ -1,0 +1,40 @@
+name: DERINLIK iOS
+# Builds the iPhone/iPad app without signing and opens it in the simulator. It publishes nothing.
+on:
+  workflow_dispatch:
+  push:
+    paths: ["DerinlikUcleme/ios/**", "DerinlikUcleme/package-lock.json", "DerinlikUcleme/pack.py", "DerinlikUcleme/i18n/**", ".github/workflows/derinlik-ios.yml"]
+permissions:
+  contents: read
+concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Build the pages, copy them into the app and pack it
+        working-directory: DerinlikUcleme
+        run: (cd ../DerinlikWeb && npm ci --no-audit --no-fund --ignore-scripts=false) && npm ci --no-audit --no-fund && python3 make.py && npx cap sync ios && python3 make.py --quest && python3 pack.py /tmp/zips && unzip -q /tmp/zips/derinlik-ios.zip -d /tmp/pack
+      - name: Build the packed project for the simulator
+        working-directory: /tmp/pack/derinlik-ios/ios/App
+        run: |
+          xcodebuild -version
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build | tail -60; exit ${PIPESTATUS[0]}
+      - name: Open it on an iPhone and an iPad
+        run: |
+          mkdir -p shots; APP=$(find /tmp/dd/Build/Products -name "App.app" -maxdepth 3 | head -1)
+          xcrun simctl list devices available | tee shots/devices.txt
+          for kind in "iPhone.*Pro Max" "iPad Pro 13"; do
+            ID=$(xcrun simctl list devices available | grep -E "$kind" | tail -1 | grep -oE '[0-9A-F-]{36}' | head -1); [ -n "$ID" ] || continue
+            N=$(echo "$kind" | cut -d. -f1 | tr -d ' '); xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+            xcrun simctl install "$ID" "$APP"; xcrun simctl launch "$ID" com.derinlik.trilogy; sleep 40
+            xcrun simctl io "$ID" screenshot "shots/$N.png"
+            xcrun simctl spawn "$ID" log show --last 2m --style compact --predicate 'process == "App"' | grep -iE "derinlik|capacitor|⚡|error" | tail -80 > "shots/$N.log" || true
+            xcrun simctl shutdown "$ID"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: simulator, path: shots, retention-days: 14 }

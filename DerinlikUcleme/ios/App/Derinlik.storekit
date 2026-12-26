@@ -1,0 +1,105 @@
+{
+  "identifier": "D3R1N1K0",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "0.99",
+      "familyShareable": false,
+      "internalID": "6700000001",
+      "localizations": [
+        {
+          "description": "All chapters of all three games",
+          "displayName": "Full game",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "derinlik_full",
+      "referenceName": "derinlik_full",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": false,
+      "internalID": "6700000002",
+      "localizations": [
+        {
+          "description": "Torch, camcorder and viewfinder looks",
+          "displayName": "Equipment pack",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "derinlik_gear",
+      "referenceName": "derinlik_gear",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": false,
+      "internalID": "6700000003",
+      "localizations": [
+        {
+          "description": "Four more nights for the same halls",
+          "displayName": "Atmosphere pack",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "derinlik_mood",
+      "referenceName": "derinlik_mood",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": false,
+      "internalID": "6700000004",
+      "localizations": [
+        {
+          "description": "Faster hunters, chapters start over",
+          "displayName": "Nightmare mode",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "derinlik_nightmare",
+      "referenceName": "derinlik_nightmare",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": false,
+      "internalID": "6700000005",
+      "localizations": [
+        {
+          "description": "A clock and a record per chapter",
+          "displayName": "Time trial",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "derinlik_trial",
+      "referenceName": "derinlik_trial",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "0.99",
+      "familyShareable": false,
+      "internalID": "6700000006",
+      "localizations": [
+        {
+          "description": "Freeze the game and take a picture",
+          "displayName": "Photo mode",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "derinlik_photo",
+      "referenceName": "derinlik_photo",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_locale": "en_US",
+    "_storefront": "USA"
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

@@ -1,0 +1,39 @@
+/* the trilogy's additions to a game page: packs in the pause menu, the clock, photo mode */
+#paused .screen-inner { width: min(100%, 46rem); }
+#packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .55rem; }
+.pk { display: flex; gap: .8rem; justify-content: space-between; align-items: center; padding: .65rem .8rem; background: rgba(255, 255, 255, .045); border-inline-start: 2px solid rgba(228, 222, 210, .25); }
+.pk.own { border-color: var(--sodium); } .pk b { font-weight: 600; letter-spacing: .03em; } .pk b label { cursor: pointer; } .pk small { display: block; color: var(--ash); line-height: 1.4; margin-top: .15rem; }
+.pk .opt { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .45rem; font-size: .86rem; } .pk label { font-size: .92rem; } .pk input { accent-color: var(--sodium); }
+.buy { flex: none; font: 600 .9rem/1 var(--ui); color: var(--void); background: var(--sodium); border: 0; padding: .7rem .9rem; min-height: 2.75rem; cursor: pointer; }
+.pk .buy[data-photo] { margin-top: .5rem; background: transparent; color: var(--bone); box-shadow: inset 0 0 0 1px rgba(228, 222, 210, .45); }
+.sw { display: inline-flex; gap: .3rem; } .sw button { width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 2px solid transparent; background: var(--c); background-clip: content-box; padding: .2rem; cursor: pointer; } .sw button.on { border-color: var(--bone); }
+#trial { position: fixed; left: 50%; transform: translateX(-50%); top: calc(12px + env(safe-area-inset-top, 0px)); font: 1.5rem/1 var(--osd); color: var(--sodium); font-variant-numeric: tabular-nums; }
+#trial:not([hidden]) ~ #battery, #hud:has(#trial:not([hidden])) #battery { top: calc(42px + env(safe-area-inset-top, 0px)); }
+body.photo #hud, body.photo #tbtns, body.photo .ice, body.photo #toast { visibility: hidden; }
+#photo { position: fixed; inset: auto 0 calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; gap: .6rem; justify-content: center; align-items: center; z-index: 19; }
+#photo .fs { display: flex; gap: .3rem; } #photo .fs button { width: 2.75rem; height: 2.75rem; font: 1.2rem var(--osd); color: var(--bone); background: rgba(5, 5, 6, .55); border: 1px solid rgba(228, 222, 210, .4); } #photo .fs button.on { background: var(--bone); color: var(--void); }
+@media (max-height: 460px) { #photo button.go { padding: .8rem 1rem; } #start .screen-inner, #paused .screen-inner, #end .screen-inner { padding-block: 1rem; } }
+.screen { padding-inline: calc(16px + env(safe-area-inset-left, 0px)) calc(16px + env(safe-area-inset-right, 0px)); }
+#stick { left: calc(16px + 1rem + env(safe-area-inset-left, 0px)); } #tbtns { right: calc(16px + .5rem + env(safe-area-inset-right, 0px)); }
+#objective { left: calc(16px + env(safe-area-inset-left, 0px)); } #toast { right: calc(16px + env(safe-area-inset-right, 0px)); }
+/* scripts whose letters join or stack must never be spaced out */
+html:is([lang=ar], [lang=fa], [lang=ur], [lang=hi], [lang=bn], [lang=ta], [lang=he]) body *:not(h1):not(.sub) { letter-spacing: 0 !important; }
+/* a phone held sideways: what you came to press is always in reach */
+@media (max-height: 520px) { .screen { place-items: start center; } #start h1 { font-size: min(11.5vw, 4.4rem, 17vh) !important; } #start .screen-inner { gap: .7rem; }
+  .screen-inner > .row:last-of-type { position: sticky; bottom: 0; padding-block: .7rem; background: linear-gradient(transparent, var(--void) 32%); z-index: 1; } }
+/* touch controls: drawn signs, the lit ones are on; the big one is the hand */
+.app-touch #stick { pointer-events: none; opacity: .38; transition: opacity .25s; background: radial-gradient(circle, rgba(5, 5, 6, .05) 55%, rgba(5, 5, 6, .35)); } .app-touch #stick.held { opacity: .9; } .app-touch #stick b { background: rgba(228, 222, 210, .55); }
+.app-touch #tbtns { grid-template-columns: repeat(3, 3.6rem); gap: .6rem; align-items: center; justify-items: center; }
+.app-touch #tbtns button { width: 3.6rem; height: 3.6rem; display: grid; place-items: center; padding: 0; border: 1px solid rgba(228, 222, 210, .3); background: rgba(5, 5, 6, .42); transition: background .15s, border-color .15s, transform .1s; -webkit-touch-callout: none; }
+#tbtns svg { width: 1.75rem; height: 1.75rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.app-touch #tbtns button.on { border-color: var(--sodium); color: var(--sodium); } .app-touch #tbtns button.hit { background: rgba(255, 176, 58, .32); transform: scale(.94); }
+.app-touch #tbtns [data-k=pause] { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); width: 2.9rem; height: 2.9rem; opacity: .75; }
+.app-touch #tbtns [data-k=interact] { width: 4.5rem; height: 4.5rem; margin: -.45rem; } .app-touch #tbtns [data-k=interact].ready { border-color: var(--bone); background: rgba(228, 222, 210, .24); box-shadow: 0 0 1.2rem rgba(228, 222, 210, .25); }
+.app-touch #toast { right: calc(74px + env(safe-area-inset-right, 0px)); } .app-touch #prompt kbd { display: none; } .app-touch #prompt { top: calc(50% + 1.8rem); }
+.app-touch #tapeGrid { max-width: 34rem; } .pad #stick, .pad #tbtns button:not([data-k=pause]) { visibility: hidden; }
+html, body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+.app-touch.app-touch #cam .bl, .app-touch.app-touch #cam .br, .app-touch.app-touch #cam .blx, .app-touch.app-touch #cam .brx { display: none; }
+.app-touch #cam .trx { right: calc(5vmin + 4.6rem); } @media (max-height: 460px) { .app-touch #subs { bottom: calc(3vh + env(safe-area-inset-bottom, 0px)); } .app-touch #subs p { max-width: calc(100vw - 27rem); font-size: 1rem; } }
+.app-touch #tbtns [data-k=interact] { grid-column: 3; } .app-touch #tbtns [data-k=cam] { grid-column: 2; }
+/* on a touch screen the pause button sits in the viewfinder's upper right corner: the corner steps aside */
+body:has(#touch:not([hidden])) #cam .tr { right: calc(5vmin + 62px); }
