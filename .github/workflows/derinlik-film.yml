@@ -1,0 +1,46 @@
+name: DERINLIK film
+# Films the trailers and the store pictures from the game itself, frame by frame, on several machines at once. It publishes nothing.
+on:
+  workflow_dispatch:
+  push:
+    paths: ["DerinlikUcleme/tools/film.mjs", "DerinlikUcleme/tools/cuts.mjs", ".github/workflows/derinlik-film.yml"]
+permissions:
+  contents: read
+concurrency: { group: "film-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { cut: meta, part: "0/10", id: "0of10" }
+          - { cut: meta, part: "1/10", id: "1of10" }
+          - { cut: meta, part: "2/10", id: "2of10" }
+          - { cut: meta, part: "3/10", id: "3of10" }
+          - { cut: meta, part: "4/10", id: "4of10" }
+          - { cut: meta, part: "5/10", id: "5of10" }
+          - { cut: meta, part: "6/10", id: "6of10" }
+          - { cut: meta, part: "7/10", id: "7of10" }
+          - { cut: meta, part: "8/10", id: "8of10" }
+          - { cut: meta, part: "9/10", id: "9of10" }
+          - { cut: apple, part: "0/4", id: "0of4" }
+          - { cut: apple, part: "1/4", id: "1of4" }
+          - { cut: apple, part: "2/4", id: "2of4" }
+          - { cut: apple, part: "3/4", id: "3of4" }
+          - { cut: appleipad, part: "0/4", id: "0of4" }
+          - { cut: appleipad, part: "1/4", id: "1of4" }
+          - { cut: appleipad, part: "2/4", id: "2of4" }
+          - { cut: appleipad, part: "3/4", id: "3of4" }
+          - { cut: iphone, part: "0/1", id: "0of1" }
+          - { cut: ipad, part: "0/1", id: "0of1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm i -g playwright && npx playwright install --with-deps chromium
+      - run: (cd DerinlikWeb && npm ci --no-audit --no-fund) && python3 DerinlikUcleme/make.py
+      - run: node DerinlikUcleme/tools/film.mjs ${{ matrix.cut }} film --part ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.cut }}-${{ matrix.id }}", path: film, retention-days: 7, compression-level: 0 }

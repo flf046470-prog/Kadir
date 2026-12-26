@@ -1,9 +1,9 @@
 // Tests the three-game app against a stand-in StoreKit (the native plugin is replaced, so this checks the game's side only).
-//   node DerinlikUcleme/test_app.mjs <menu|gate|packs|modes|rtl> [folder for pictures]      (after python3 DerinlikUcleme/make.py)
+//   node DerinlikUcleme/test_app.mjs <menu|gate|packs|modes|rtl|vr> [folder for pictures]      (after python3 DerinlikUcleme/make.py; vr: make.py --quest)
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import path from 'path';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const here = new URL('.', import.meta.url).pathname, web = here + 'www', part = process.argv[2], shots = process.argv[3]; if (shots) fs.mkdirSync(shots, { recursive: true });
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg' };
+const here = new URL('.', import.meta.url).pathname, part = process.argv[2], web = here + (part === 'vr' ? 'quest' : 'www'), shots = process.argv[3]; if (shots) fs.mkdirSync(shots, { recursive: true });
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const srv = http.createServer((q, r) => { let f = path.join(web, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html'; if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); }).listen(0);
 await new Promise((r) => srv.once('listening', r)); const URL0 = `http://localhost:${srv.address().port}/`;
 let bad = 0, n = 0; const errs = [], ok = (c, m) => { n++; if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
@@ -15,6 +15,14 @@ const NATIVE = `(() => { const S = () => JSON.parse(localStorage.getItem('fake')
     if (method === 'owned') return { ids: S().ids }; if (method === 'products') return { items: o.ids.map((id) => ({ id, title: id, currency: 'USD', value: '0.99' })) };
     if (method === 'buy') { if (S().mode === 'purchased') put({ ids: [...new Set([...S().ids, o.id])] }); return { state: S().mode }; }
     if (method === 'backup') { put({ backup: o.data }); return {}; } if (method === 'restoreBackup') return { data: S().backup }; if (method === 'haptic') { window.__hap = (window.__hap || 0) + 1; return {}; } return {}; } }; })();`;
+// the stand-in for Meta's store on a headset, and a headset (IWER, Meta's own emulator of WebXR; not a real one)
+const META = `(() => { const S = () => JSON.parse(sessionStorage.getItem('fake') || '{"ids":[],"ok":true}'), put = (o) => sessionStorage.setItem('fake', JSON.stringify({ ...S(), ...o })); window.__fake = { get: S, set: put };
+  window.getDigitalGoodsService = async (u) => { if (u !== 'https://quest.meta.com/billing') throw new Error(u); return { listPurchases: async () => S().ids.map((itemId) => ({ itemId })), getDetails: async (ids) => ids.map((itemId) => ({ itemId, price: { currency: 'USD', value: '0.99' } })) }; };
+  window.PaymentRequest = class { constructor(m) { this.id = m[0].data.sku; } async show() { if (!S().ok) throw new DOMException('no', 'AbortError'); put({ ids: [...S().ids, this.id] }); return { complete: async () => {} }; } }; })();`;
+async function headset(url, ids = []) {
+  const iwer = fs.readFileSync(here + '../DerinlikQuest/node_modules/iwer/build/iwer.min.js', 'utf8'), ctx = await b.newContext({ viewport: { width: 640, height: 360 } }), p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.addInitScript(`sessionStorage.getItem('fake') || sessionStorage.setItem('fake', ${JSON.stringify(JSON.stringify({ ids, ok: true }))}); localStorage.setItem('derinlik.lang', 'en');` + META); await p.addInitScript(iwer + ';window.__dev=new IWER.XRDevice(IWER.metaQuest3);__dev.installRuntime({forceInstall:true});__dev.position.set(0,1.6,0);'); await p.goto(URL0 + url, { waitUntil: 'load', timeout: 60000 }); return p;
+}
 async function page({ w = 932, h = 430, touch = true, set = {}, lang = 'tr', url = '' } = {}) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch }), p = await ctx.newPage();
   p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
@@ -65,6 +73,15 @@ const PARTS = {
     await ev(p, () => { const s = window.__derinlik.state; s.evidence.add('probe'); window.__derinlik.respawn ? window.__derinlik.respawn('') : window.__derinlik.FX.emit('respawn'); }); await p.waitForTimeout(1500); ok(await ev(p, () => !window.__derinlik.state.evidence.has('probe')), 'nightmare: caught, the chapter starts as it was entered');
     await ev(p, () => window.__passes.setLook('explore', true)); ok(await ev(p, () => !window.__passes.nightmare()), 'explore mode switches nightmare off');
     const q = await page({ url: 'g2.html?chapter=0', set: { ...owned('derinlik_full'), 'derinlik2.chapters.v1': JSON.stringify({ 0: { v: 2, chapter: 0, evidence: [], seals: [], echo: 0, time: 0, choices: {} } }) } }); await game(q); ok(await ev(q, () => !document.getElementById('continueBtn').hidden), 'a chapter picked on the menu'); await play(q, 'continueBtn'); await shot(q, '2_second');
+  },
+  async vr() {
+    const press = async (p, hand, id) => { await ev(p, ([h, id]) => window.__dev.controllers[h].updateButtonValue(id, 1), [hand, id]); await p.waitForTimeout(350); await ev(p, ([h, id]) => window.__dev.controllers[h].updateButtonValue(id, 0), [hand, id]); await p.waitForTimeout(350); }, menu = (p) => ev(p, () => document.getElementById('toast').innerText);
+    const p = await headset(''); ok(await until(p, () => window.__derinlik?.state.started && window.__derinlik.FX.xr.on && window.__derinlik.player.enabled, null, 60000), 'the installed app opens the first game in the headset');
+    await until(p, () => window.__passes.packs.price.derinlik_full); await press(p, 'left', 'x-button'); const m = await menu(p); ok(/Continue/.test(m) && /0\.99/.test(m) && /Nightmare/.test(m), `X opens the menu: ${m.replace(/\s+/g, ' ').slice(0, 160)}`); ok(!/Photo/.test(m), 'photo mode is not offered in the headset'); ok(await ev(p, () => window.__derinlik.FX.xr.menu.vr.on), 'the game waits');
+    const pick = async (re) => { for (let k = 0; k < 14; k++) { if (await ev(p, (re) => { const v = window.__derinlik.FX.xr.menu.vr; return new RegExp(re).test(v.items[v.i][0]); }, re)) return true; await ev(p, () => window.__dev.controllers.right.updateAxes('thumbstick', 0, 1)); await p.waitForTimeout(250); await ev(p, () => window.__dev.controllers.right.updateAxes('thumbstick', 0, 0)); await p.waitForTimeout(250); } return false; };
+    ok(await pick('Nightmare'), 'the right stick moves through it'); await press(p, 'right', 'trigger'); ok(await until(p, () => window.__passes.packs.owned.has('derinlik_nightmare'), null, 8000), 'the right trigger buys a pack'); await press(p, 'right', 'trigger'); ok(await ev(p, () => window.__passes.packs.set.nightmare), 'and switches it on');
+    ok(await pick('Full version'), 'the full version is in the list'); await press(p, 'right', 'trigger'); ok(await until(p, () => window.__derinlik.shop.owned, null, 8000), 'bought'); await p.waitForTimeout(400); ok(/DERİNLİK III/.test(await ev(p, () => window.__derinlik.FX.xr.menu.vr.items.map((x) => x[0]).join())), 'the other games appear'); await press(p, 'left', 'x-button'); ok(!(await ev(p, () => window.__derinlik.FX.xr.menu.vr.on)), 'X closes it'); await p.context().close();
+    const q = await headset('g3.html', ['derinlik_full']); ok(await until(q, () => window.__derinlik?.state.started && window.__derinlik.FX.xr.on && window.__derinlik.player.enabled, null, 60000), 'the third game opens in the headset'); await q.waitForTimeout(1500); await shot(q, 'third'); await q.context().close();
   },
   async rtl() {
     for (const lang of ['ar', 'de', 'ja']) { const p = await page({ lang }); await p.waitForTimeout(500); await shot(p, lang); ok(await ev(p, () => document.documentElement.scrollWidth <= innerWidth + 1 && document.documentElement.scrollHeight <= innerHeight + 1), `${lang}: the menu fits`); if (lang === 'ar') ok(await ev(p, () => document.documentElement.dir === 'rtl'), 'right to left');
