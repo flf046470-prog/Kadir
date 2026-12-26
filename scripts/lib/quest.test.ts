@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error a script, without types
 import { questGradle, questManifest, questRepositories } from './quest.mjs';
+// @ts-expect-error a script, without types
+import { versionCodeAt } from './twa.mjs';
 
 const manifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="a.b">
   <uses-feature
@@ -34,6 +36,13 @@ describe('the Quest package', () => {
     expect(template.minSdkVersion).toBeGreaterThanOrEqual(29);
     // Without it there is no voice chat, and nothing says why.
     expect(template.enableMicrophone).toBe(true);
+  });
+
+  it('has a higher number every time, over a new year as well', () => {
+    const at = (iso: string) => versionCodeAt(new Date(iso));
+    expect(at('2026-12-26T20:30:00Z')).toBe(26122620);
+    expect(at('2027-01-01T00:00:00Z')).toBeGreaterThan(at('2026-12-31T23:59:00Z'));
+    expect(at('2099-12-31T23:00:00Z')).toBeLessThan(2_100_000_000);
   });
 
   it('stops on a project it does not recognise', () => {

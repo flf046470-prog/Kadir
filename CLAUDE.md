@@ -4688,3 +4688,5 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - **The package id and the address are two things**: `--domain <host> --package-id com.fiorematch.kanguru`. The host may change in an update; the id and the signing key never. An immersive app whose
   `assetlinks.json` does not verify does not start at all.
 - Maven Central answers 429 to Gradle's parallel downloads from here: `org.gradle.workers.max=1` in `~/.gradle/gradle.properties`, and run it again; what came is kept.
+- The permanent key was made on 2026-12-26 and given to the owner: SHA-256 `34:B3:16:A9…0F:F5:0E`. It is in no repository and does not outlive a container, so ask the owner for it before building an update.
+  `KC_ASSETLINKS` must carry the statement of whichever key a package is signed with; several may be in the list. The version code is the hour of the build (`versionCodeAt`).

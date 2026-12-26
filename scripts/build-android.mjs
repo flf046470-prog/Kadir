@@ -45,6 +45,7 @@ import http from 'node:http';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { versionCodeAt } from './lib/twa.mjs';
 import { META_CLI, questGradle, questManifest, questRepositories } from './lib/quest.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -232,6 +233,8 @@ async function main() {
           maskableIconUrl: `${local}/icons/icon-maskable-512.png`,
           webManifestUrl: `${local}/manifest.webmanifest`,
           signingKey: { path: KEYSTORE, alias: ALIAS },
+          // `update` adds one of its own.
+          appVersionCode: versionCodeAt(new Date()) - 1,
         },
         null,
         2,
@@ -267,6 +270,15 @@ async function main() {
       },
       stdio: ['ignore', 'inherit', 'inherit'],
     });
+    if (TARGET_NAME === 'quest') {
+      // Meta asks for signature scheme v2 (VRC.Quest.Packaging.2).
+      const apksigner = path.join(SDK, 'build-tools', '36.1.0', 'apksigner');
+      const signed = path.join(outDir, 'app-release-signed.apk');
+      const env = { ...process.env, JAVA_HOME: JDK };
+      // Asked as an Android old enough to need v2: asked as the package's own, it answers for v3 and says v2 is not there.
+      const seen = execFileSync(apksigner, ['verify', '-v', '--min-sdk-version', '24', signed], { encoding: 'utf8', env });
+      if (!/v2 scheme[^\n]*: true/.test(seen)) die(`the package is not signed with v2:\n${seen}`);
+    }
   } finally {
     server.close();
     // Put the shipped URLs back so the file on disk describes the real origin, not loopback.

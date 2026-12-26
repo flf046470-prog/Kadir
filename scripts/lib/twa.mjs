@@ -103,6 +103,17 @@ export function isBareHost(domain) {
   return /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain);
 }
 
+/**
+ * The number a store orders builds by, from the hour one is made: 26122620 is 20:00 UTC on 26 December 2026.
+ *
+ * The template says 1 and the tool adds one, so every package was number 2, and a store takes an update only
+ * with a number higher than the last. Android allows up to 2,100,000,000.
+ */
+export function versionCodeAt(date) {
+  const two = (n) => String(n).padStart(2, '0');
+  return Number(`${date.getUTCFullYear() % 100}${two(date.getUTCMonth() + 1)}${two(date.getUTCDate())}${two(date.getUTCHours())}`);
+}
+
 /** Render a target's template into its `twa-manifest.json`. */
 export async function renderTwaManifest({ outDir, domain, packageId, version }) {
   const template = await readFile(path.join(outDir, 'twa-manifest.template.json'), 'utf8');
