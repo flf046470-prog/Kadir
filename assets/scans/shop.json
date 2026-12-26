@@ -1,0 +1,166 @@
+{
+  "$comment": "Scans built into packages/client/public/shop-room/ by tools/shop/.",
+  "assets": [
+    {
+      "id": "CashRegister_01",
+      "name": "Cash Register 01",
+      "authors": {
+        "Joe Seabuhr": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/CashRegister_01",
+      "used": "the opal shop"
+    },
+    {
+      "id": "brass_goblets",
+      "name": "Brass Goblets",
+      "authors": {
+        "Tina": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/brass_goblets",
+      "used": "the opal shop"
+    },
+    {
+      "id": "fishermans_hat",
+      "name": "Fishermans Hat",
+      "authors": {
+        "PierreB3D": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/fishermans_hat",
+      "used": "the opal shop"
+    },
+    {
+      "id": "hanging_industrial_lamp",
+      "name": "Hanging Industrial Lamp",
+      "authors": {
+        "Kuutti Siitonen": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/hanging_industrial_lamp",
+      "used": "the opal shop"
+    },
+    {
+      "id": "mantel_clock_01",
+      "name": "Mantel Clock 01",
+      "authors": {
+        "Yann Kervran": "All",
+        "Rico Cilliers": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/mantel_clock_01",
+      "used": "the opal shop"
+    },
+    {
+      "id": "painted_wooden_cabinet",
+      "name": "Painted Wooden Cabinet",
+      "authors": {
+        "Kirill Sannikov": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/painted_wooden_cabinet",
+      "used": "the opal shop"
+    },
+    {
+      "id": "standing_chalkboard_01",
+      "name": "Standing Chalkboard 01",
+      "authors": {
+        "ParzivalCG": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/standing_chalkboard_01",
+      "used": "the opal shop"
+    },
+    {
+      "id": "vintage_suitcase",
+      "name": "Vintage Suitcase",
+      "authors": {
+        "Maximilian Schuster": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/vintage_suitcase",
+      "used": "the opal shop"
+    },
+    {
+      "id": "wicker_basket_01",
+      "name": "Wicker Basket 01",
+      "authors": {
+        "Kuutti Siitonen": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/wicker_basket_01",
+      "used": "the opal shop"
+    },
+    {
+      "id": "wine_barrel_01",
+      "name": "Wine Barrel 01",
+      "authors": {
+        "James Ray Cock": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/wine_barrel_01",
+      "used": "the opal shop"
+    },
+    {
+      "id": "wooden_bookshelf_worn",
+      "name": "Wooden Bookshelf Worn",
+      "authors": {
+        "Ulan Cabanilla": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/wooden_bookshelf_worn",
+      "used": "the opal shop"
+    },
+    {
+      "id": "wooden_lantern_01",
+      "name": "Wooden Lantern 01",
+      "authors": {
+        "James Ray Cock": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/wooden_lantern_01",
+      "used": "the opal shop"
+    },
+    {
+      "id": "wooden_table_02",
+      "name": "Wooden Table 02",
+      "authors": {
+        "Serhii Khromov": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/wooden_table_02",
+      "used": "the opal shop"
+    },
+    {
+      "id": "blue_painted_planks",
+      "name": "Blue Painted Planks",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/blue_painted_planks",
+      "used": "the opal shop"
+    },
+    {
+      "id": "wood_floor_worn",
+      "name": "Wood Floor Worn",
+      "authors": {
+        "Dimitrios Savva": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/wood_floor_worn",
+      "used": "the opal shop"
+    },
+    {
+      "id": "dark_wooden_planks",
+      "name": "Dark Wooden Planks",
+      "authors": {
+        "Amal Kumar": "All"
+      },
+      "licence": "CC0-1.0",
+      "url": "https://polyhaven.com/a/dark_wooden_planks",
+      "used": "the opal shop"
+    }
+  ]
+}

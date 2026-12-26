@@ -1,0 +1,131 @@
+<!doctype html>
+<!--
+  A map through the game's real Renderer from fixed cameras, for judging how it looks. A tool: the build
+  takes only index.html, so this never ships. Driven by scripts/look.mjs.
+  ?av=1&ax=&ay=&az=&ayaw= stands a kangaroo there, its model on; &light=0 leaves the baked light off
+  ?level=&tier=low|medium|high&plat=pc|vr&sky=day|sunset|night|rain|snow&pack=0&wait=ms&shower=0..1&gust=0..1&fight=cage-fight|last-roo|mob-brawl&won=red|blue&fov=
+-->
+<body style="margin:0;background:#000"><div id="c" style="position:fixed;inset:0"></div>
+<script type="module">
+import { buildLevel, createPlayerState, DEFAULT_SETTINGS, getAnimal, LAUNCH_COSMETICS, registerCosmetics, SnapFlags, snapshotPlayer } from '@kc/core';
+import * as THREE from 'three';
+import { profileFor } from '/src/platform/Platform.ts';
+import { AssetLibrary } from '/src/render/AssetLibrary.ts';
+import { LevelRenderer } from '/src/render/LevelRenderer.ts';
+import { Avatar } from '/src/render/Avatar.ts';
+import { Renderer } from '/src/render/Renderer.ts';
+import { WeatherView } from '/src/render/Weather.ts';
+import { WorldEffects } from '/src/render/Effects.ts';
+import { furLayers, PELT } from '/src/render/dressModel.ts';
+import { loadScan } from '/src/render/scan.ts';
+import { WIND } from '/src/render/wind.ts';
+
+const q = new URLSearchParams(location.search);
+const vr = q.get('plat') === 'vr';
+const tier = q.get('tier') ?? 'high';
+const level = buildLevel(q.get('level') ?? 'jungle-world');
+const profile = profileFor(vr ? 'vr' : 'pc', tier, DEFAULT_SETTINGS);
+if (vr) profile.renderScale = 1;
+const r = new Renderer({ container: document.getElementById('c'), platform: vr ? 'vr' : 'pc', profile, pixelRatio: 1 });
+r.setGovernorEnabled(false);
+r.applyLevel(level);
+const lr = new LevelRenderer(level, profile, new AssetLibrary());
+r.setViewReach(lr.viewReach);
+r.scene.add(lr.group);
+lr.setCheckpointsVisible(false);
+if (q.get('sky')) r.setMoment(q.get('sky'));
+const weather = new WeatherView(level, vr ? 0.4 : 1);
+r.scene.add(weather.group);
+weather.set(q.get('sky') ?? 'day');
+const fx = new WorldEffects();
+r.scene.add(fx.group);
+const shower = Number(q.get('shower') ?? 0);
+r.setShower(shower);
+weather.setShower(shower);
+if (q.get('pack') !== '0') await lr.pack();
+let kangaroo = null;
+if (q.get('av')) {
+  kangaroo = new Avatar('kangaroo', profile.shadows);
+  kangaroo.setName('', '#ffffff', false);
+  r.scene.add(kangaroo.group);
+  kangaroo.attachModel(await new AssetLibrary().load(getAnimal('kangaroo').model), vr ? 'lite' : 'full');
+}
+// `cast` is who is in the picture: [{ x, z, yaw, y?, speed?, vy?, t?, wear?, grounded? }], each run up to where it is shown.
+const cast = JSON.parse(q.get('cast') ?? '[]');
+for (const one of cast) {
+  registerCosmetics(LAUNCH_COSMETICS);
+  one.avatar = new Avatar('kangaroo', profile.shadows);
+  one.avatar.setName('', '#ffffff', false);
+  if (one.wear) one.avatar.setCosmetics(one.wear);
+  one.avatar.attachModel(await new AssetLibrary().load(getAnimal('kangaroo').model), vr ? 'lite' : 'full');
+  if (one.legs) one.avatar.setLegless(false);
+  r.scene.add(one.avatar.group);
+}
+await new Promise((f) => setTimeout(f, Number(q.get('wait') ?? 4000)));
+window.scene = r.scene;
+if (q.get('light') === '0') { r.places.enabled = false; r.setDarkness(0); }
+window.shoot = ([cx, cy, cz], [tx, ty, tz], t = 1, dark = 0, fov = null) => {
+  r.camera.position.set(cx, cy, cz);
+  r.camera.fov = Number(fov ?? q.get('fov') ?? (vr ? 90 : 70));
+  r.camera.updateProjectionMatrix();
+  // Straight up and straight down have no up of their own: the two faces of a surrounding picture need one.
+  const steep = Math.hypot(tx - cx, tz - cz) < 1e-6;
+  r.camera.up.set(0, steep ? 0 : 1, steep ? Math.sign(cy - ty) : 0);
+  r.camera.lookAt(new THREE.Vector3(tx, ty, tz));
+  r.camera.updateMatrixWorld();
+  r.setDarkness(dark);
+  if (kangaroo) {
+    const s = snapshotPlayer(createPlayerState({ id: 'look', animalId: 'kangaroo' }));
+    Object.assign(s, { x: Number(q.get('ax')), y: Number(q.get('ay') ?? 0), z: Number(q.get('az')), yaw: Number(q.get('ayaw') ?? 0), flags: SnapFlags.Grounded | SnapFlags.Alive });
+    kangaroo.update(s, 1 / 60, r.camera.position);
+  }
+  for (const { avatar, x, z, y = 0, yaw = 0, speed = 0, vy = 0, t: at = 1, grounded = true, pitch = 0, hands = null } of cast) {
+    const s = snapshotPlayer(createPlayerState({ id: 'look', animalId: 'kangaroo' }));
+    Object.assign(s, { y, yaw, vy, pitch, vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed, flags: (grounded ? SnapFlags.Grounded : 0) | SnapFlags.Alive, hands });
+    const steps = Math.round(at * 60);
+    for (let i = 1; i <= steps; i++) {
+      const back = ((i - steps) / 60) * speed;
+      avatar.update(Object.assign(s, { x: x + Math.sin(yaw) * back, z: z + Math.cos(yaw) * back }), 1 / 60, r.camera.position);
+    }
+    avatar.setMarks(false);
+    avatar.setFur(furLayers(Math.hypot(cx - x, cy - y, cz - z), !vr));
+  }
+  // The clouds go by the page's clock: `t` is the time of day it is a picture of.
+  performance.now = () => t * 1000;
+  lr.animate(t, shower);
+  if (q.get('gust')) WIND.gust.value = Number(q.get('gust'));
+  WIND.gone.value = t * 3;
+  weather.update(r.camera.position, t);
+  const fight = q.get('fight');
+  const state = fight ? { modeId: fight, phase: 'playing', timeRemaining: 154, scores: {}, roles: {}, headline: 'Joey v Digger', ...(fight === 'last-roo' ? {} : { tally: { red: 2, blue: 1 } }) } : null;
+  for (let i = 0; i < 90; i++) lr.show?.update(t + i / 30, 1 / 30, r.camera.position, state, q.get('sky') ?? 'day', null);
+  if (q.get('won')) {
+    lr.show?.handle('fight:' + q.get('won'), { x: tx, z: tz });
+    for (let i = 0; i < 30; i++) lr.show?.update(t + 3 + i / 30, 1 / 30, r.camera.position, state, q.get('sky') ?? 'day', { glow: (p) => fx.burst({ soft: [], glow: [p] }, p), soft: (p) => fx.particle(p) }), fx.update(1 / 30);
+  }
+  lr.see(r.camera.position);
+  r.updateShadowFocus(cx, cz, Math.atan2(tx - cx, tz - cz));
+  r.render();
+};
+/** Only the cast, on one plain colour: drawn on black and on white, the two say how solid each pixel is. */
+window.alone = (shot, colours) => {
+  const kept = new Set(cast.map((one) => one.avatar.group));
+  window.shoot(...shot);
+  const hidden = r.scene.children.filter((o) => o.visible && !kept.has(o) && !o.isLight && !(o.isGroup && o.getObjectByProperty('isLight', true)));
+  for (const o of hidden) o.visible = false;
+  const before = r.scene.background;
+  const fog = r.scene.fog;
+  r.scene.fog = null;
+  // Both of the one moment: drawn a run apart, its ears had moved.
+  const urls = colours.map((colour) => {
+    r.scene.background = new THREE.Color(colour);
+    r.render();
+    return document.querySelector('canvas').toDataURL('image/png');
+  });
+  r.scene.background = before;
+  r.scene.fog = fog;
+  for (const o of hidden) o.visible = true;
+  return urls;
+};
+document.title = 'ready';
+</script></body>

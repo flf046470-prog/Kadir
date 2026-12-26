@@ -1,0 +1,16 @@
+[
+  {"file": "packages/client/public/textures/ground/litter_ch.ktx2", "from": "Forest Leaves 03", "author": "Dimitrios Savva, Rob Tuytel (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/forest_leaves_03"},
+  {"file": "packages/client/public/textures/ground/litter_nr.ktx2", "from": "Forest Leaves 03", "author": "Dimitrios Savva, Rob Tuytel (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/forest_leaves_03"},
+  {"file": "packages/client/public/textures/ground/mud_ch.ktx2", "from": "Mud Forest", "author": "eye-candy.xyz (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/mud_forest"},
+  {"file": "packages/client/public/textures/ground/mud_nr.ktx2", "from": "Mud Forest", "author": "eye-candy.xyz (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/mud_forest"},
+  {"file": "packages/client/public/textures/ground/beach_ch.ktx2", "from": "Gravelly Sand", "author": "Dario Barresi (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/gravelly_sand"},
+  {"file": "packages/client/public/textures/ground/beach_nr.ktx2", "from": "Gravelly Sand", "author": "Dario Barresi (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/gravelly_sand"},
+  {"file": "packages/client/public/textures/ground/redsoil_ch.ktx2", "from": "Red Mud Stones", "author": "Rob Tuytel (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/red_mud_stones"},
+  {"file": "packages/client/public/textures/ground/redsoil_nr.ktx2", "from": "Red Mud Stones", "author": "Rob Tuytel (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/red_mud_stones"},
+  {"file": "packages/client/public/textures/ground/gravel_ch.ktx2", "from": "Red Dirt Mud 01", "author": "Rob Tuytel (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/red_dirt_mud_01"},
+  {"file": "packages/client/public/textures/ground/gravel_nr.ktx2", "from": "Red Dirt Mud 01", "author": "Rob Tuytel (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/red_dirt_mud_01"},
+  {"file": "packages/client/public/textures/ground/snow_ch.ktx2", "from": "Snow010A", "author": "Lennart Demes (ambientCG)", "licence": "CC0", "url": "https://ambientcg.com/view?id=Snow010A"},
+  {"file": "packages/client/public/textures/ground/snow_nr.ktx2", "from": "Snow010A", "author": "Lennart Demes (ambientCG)", "licence": "CC0", "url": "https://ambientcg.com/view?id=Snow010A"},
+  {"file": "packages/client/public/textures/ground/crust_ch.ktx2", "from": "Snow008A", "author": "Lennart Demes (ambientCG)", "licence": "CC0", "url": "https://ambientcg.com/view?id=Snow008A"},
+  {"file": "packages/client/public/textures/ground/crust_nr.ktx2", "from": "Snow008A", "author": "Lennart Demes (ambientCG)", "licence": "CC0", "url": "https://ambientcg.com/view?id=Snow008A"}
+]
