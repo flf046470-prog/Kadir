@@ -29,7 +29,7 @@ THREE GAMES, ONE STORY
 BUILT FOR VR
 • Crouch by crouching. Look round a corner by leaning.
 • Smooth movement with snap turning and a comfort vignette
-• Subtitles and documents on a panel in front of you, in 52 languages
+• Subtitles and documents on a panel in front of you, in 51 languages
 • Explore mode for anyone who wants the story without being chased
 
 WHAT IS FREE AND WHAT IS NOT
@@ -58,4 +58,4 @@ No ads, no account, no tracking.
 | Player mode | Single user |
 | Age group | TEENS_AND_ADULTS |
 | Package | com.derinlik.quest, version code 2 or higher (`make.py --quest --version N`) |
-| Languages | Interface and subtitles in 52 languages, machine-translated from English and not yet read by native speakers |
+| Languages | Interface and subtitles in 51 languages, machine-translated from English and not yet read by native speakers |

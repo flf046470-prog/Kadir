@@ -3,7 +3,7 @@ name: DERINLIK iOS
 on:
   workflow_dispatch:
   push:
-    paths: ["DerinlikUcleme/ios/**", "DerinlikUcleme/package-lock.json", ".github/workflows/derinlik-ios.yml"]
+    paths: ["DerinlikUcleme/ios/**", "DerinlikUcleme/package-lock.json", "DerinlikUcleme/pack.py", "DerinlikUcleme/i18n/**", ".github/workflows/derinlik-ios.yml"]
 permissions:
   contents: read
 concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }
@@ -15,11 +15,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - name: Build the pages and copy them into the app
+      - name: Build the pages, copy them into the app and pack it
         working-directory: DerinlikUcleme
-        run: (cd ../DerinlikWeb && npm ci --no-audit --no-fund --ignore-scripts=false) && npm ci --no-audit --no-fund && python3 make.py && npx cap sync ios
-      - name: Build for the simulator
-        working-directory: DerinlikUcleme/ios/App
+        run: (cd ../DerinlikWeb && npm ci --no-audit --no-fund --ignore-scripts=false) && npm ci --no-audit --no-fund && python3 make.py && npx cap sync ios && python3 make.py --quest && python3 pack.py /tmp/zips && unzip -q /tmp/zips/derinlik-ios.zip -d /tmp/pack
+      - name: Build the packed project for the simulator
+        working-directory: /tmp/pack/derinlik-ios/ios/App
         run: |
           xcodebuild -version
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build | tail -60; exit ${PIPESTATUS[0]}

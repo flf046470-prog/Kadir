@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        langs: ["el,bn,pl", "ro,ta,uk", "bg,ur,nl", "sr,ka,sv", "hr,hy,cs", "sk,az,hu", "sl,kk,id", "da,ms,vi", "nb,fil,th", "fi,gl", "et,af", "lv,de", "lt,fr", "ca,es", "sq,pt-BR", "mk,ru", "ar,zh-CN", "he,zh-TW", "fa,ko", "hi,it"]
+        langs: ["sr", "sv"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

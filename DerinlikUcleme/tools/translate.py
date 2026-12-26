@@ -13,7 +13,7 @@ import ctranslate2, sentencepiece
 REPO = pathlib.Path(__file__).resolve().parents[2]
 DIRS = [REPO / d / "i18n" for d in ("DerinlikUcleme", "DerinlikWeb", "DerinlikIII", "DerinlikII")]
 OLD = "de fr es pt-BR ru zh-CN zh-TW ja ko it pl uk nl sv cs hu id vi th".split()
-NEW = "el ro bg sr hr sk sl da nb fi et lv lt ca sq mk ar he fa hi bn ta ur ka hy az kk ms fil gl af".split()
+NEW = "el ro bg sr hr sk sl da nb fi et lv lt ca sq mk ar he fa hi bn ta ur hy az kk ms fil gl af".split()
 TAG = {"pt-BR": "pt", "zh-CN": "zh", "zh-TW": "zh_Hant", "nb": "no", "he": "iw"}
 ap = argparse.ArgumentParser(); ap.add_argument("model"); ap.add_argument("--langs", default=",".join(NEW + OLD)); ap.add_argument("--part", default="0/1"); ap.add_argument("--threads", type=int, default=4); ap.add_argument("--redo", default="", help="folders, e.g. DerinlikIII,DerinlikUcleme")
 a = ap.parse_args(); i, n = map(int, a.part.split("/")); langs = a.langs.split(",")[i::n]

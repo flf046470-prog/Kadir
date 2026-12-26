@@ -15,6 +15,7 @@
 
 - `make.py` → `www/` (iPhone, iPad), `make.py --quest` → `quest/` (Quest sitesi)
 - `src/` menü, mağaza, dokunmatik kontroller, paketler · `i18n/` menü metinleri
+- `pack.py` tek başına çalışan iki zip üretir (Xcode projesi ve Quest sitesi)
 - `ios/` Xcode projesi · `store/` mağaza metinleri (`python3 store/check.py` uzunlukları denetler)
 - `tools/film.mjs`, `cuts.mjs`, `score.py`, `encode.py` fragmanlar ve mağaza görselleri
 

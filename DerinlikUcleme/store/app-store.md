@@ -57,7 +57,7 @@ HOW IT PLAYS
 MADE FOR IPHONE AND IPAD
 • Touch controls that come to your thumb, or a game controller
 • Plays without a connection
-• 52 languages
+• 51 languages
 • No ads, no account, no tracking
 
 WHAT IS FREE AND WHAT IS NOT
@@ -85,7 +85,7 @@ NASIL OYNANIR
 IPHONE VE IPAD İÇİN
 • Başparmağına gelen dokunmatik kontroller ya da oyun kumandası
 • Bağlantı olmadan oynanır
-• 52 dil
+• 51 dil
 • Reklam, hesap ve izleme yok
 
 NE ÜCRETSİZ, NE DEĞİL
