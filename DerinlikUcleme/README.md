@@ -31,7 +31,7 @@
 ## Meta Horizon Store'a yükleme
 
 1. `python3 make.py --quest`, `quest/` klasörünü herkese açık bir HTTPS adresine koy (Vercel kök dizini: `DerinlikUcleme`).
-2. `python3 make.py --quest --host <ALAN> --app-id <APP_ID> --keystore <depo dışındaki anahtar> --version 2` → `twa/twa-manifest.json`.
+2. `python3 make.py --quest --host <ALAN> --app-id <APP_ID> --keystore <depo dışındaki anahtar> --version 1` → `twa/twa-manifest.json`.
 3. APK ve yükleme adımları `DerinlikQuest/README.md` ile aynıdır (`cd DerinlikUcleme/twa`).
 4. Panelde beş *Durable* eklenti aç (`store/meta-store.md`), her biri 0,99 USD.
 

@@ -57,5 +57,5 @@ No ads, no account, no tracking.
 | Comfort | Moderate |
 | Player mode | Single user |
 | Age group | TEENS_AND_ADULTS |
-| Package | com.derinlik.quest, version code 2 or higher (`make.py --quest --version N`) |
+| Package | com.derinlik.trilogy, its own key; the version code rises with every upload (`make.py --quest --version N`) |
 | Languages | Interface and subtitles in 51 languages, machine-translated from English and not yet read by native speakers |

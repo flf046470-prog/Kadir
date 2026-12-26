@@ -27,7 +27,7 @@ QUEST = """DERİNLİK: Üçleme · Meta Quest
 
 1. site/ klasörünü herkese açık bir HTTPS adresinin köküne koy (index.html kökte olmalı).
 2. privacy.html içindeki [support e-mail] yerine destek adresini yaz.
-3. Depoda: python3 DerinlikUcleme/make.py --quest --host <ALAN> --app-id <APP_ID> --keystore <depo dışındaki anahtar> --version 2
+3. Depoda: python3 DerinlikUcleme/make.py --quest --host <ALAN> --app-id <APP_ID> --keystore <depo dışındaki anahtar> --version 1
    Bu komut imzalı paket için twa/twa-manifest.json dosyasını ve sitenin .well-known/assetlinks.json dosyasını üretir; siteyi yeniden yükle.
 4. APK adımları: DerinlikQuest/README.md
 5. Panelde beş Durable eklenti aç (magaza/meta-store.md), her biri 0,99 USD.

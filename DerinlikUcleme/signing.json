@@ -1,0 +1,6 @@
+{
+ "_comment": "Public identity of the trilogy's Meta Quest signing key (the key itself and its password are NOT in the repository).",
+ "package": "com.derinlik.trilogy",
+ "alias": "derinlik-trilogy",
+ "sha256": "5B:7E:74:48:FD:97:C8:72:A9:01:27:BE:48:64:81:46:34:8D:B3:A3:9B:FC:53:6F:9A:A2:E5:1A:1E:AF:05:58"
+}
