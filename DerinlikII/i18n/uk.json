@@ -235,10 +235,6 @@
  "78° GÜNEY · 03.17": "78° ПД. Ш. · 03.17",
  "Son sinyal buradan geldi.": "Останній сигнал прийшов звідси.",
  "KAYDETME": "НЕ ЗАПИСУЙ",
- "Ekin": "Екін",
- "Deniz": "Деніз",
- "Camille": "Камілль",
- "Élise": "Еліз",
  "Kapının öbür yanı. Paris'ten beri buradasın.": "По той бік брами. Ти тут ще з Парижа.",
  "Kapıyı içeriden ben kapattım. Şimdi biri dışarıdan açıyor.": "Я зачинила браму зсередини. Тепер хтось відчиняє її ззовні.",
  "Geçit açıldı. Halkadan geç.": "Прохід відкрито. Пройди крізь кільце.",
@@ -288,5 +284,9 @@
  "Kafesin iki yayı var: biri tünelde, biri buzun içinde. Yansıman geç kalıyor; önce onun basacağı yerde dur, sonra öbürüne yürü.": "У клітки дві пружини: одна в тунелі, друга всередині криги. Твоє відображення запізнюється; спершу стань там, де має натиснути воно, потім іди до іншої.",
  "Buzun içindeki benim.": "У кризі — я.",
  "ESKİ KAMP": "СТАРИЙ ТАБІР",
- "YEDİ KİŞİ": "СЕМЕРО ЛЮДЕЙ"
+ "YEDİ KİŞİ": "СЕМЕРО ЛЮДЕЙ",
+ "Ekin": "Екін",
+ "Deniz": "Деніз",
+ "Camille": "Камілль",
+ "Élise": "Еліз"
 }

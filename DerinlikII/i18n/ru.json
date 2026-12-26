@@ -235,10 +235,6 @@
  "78° GÜNEY · 03.17": "78° Ю. Ш. · 03.17",
  "Son sinyal buradan geldi.": "Последний сигнал пришёл отсюда.",
  "KAYDETME": "НЕ ЗАПИСЫВАЙ",
- "Ekin": "Экин",
- "Deniz": "Дениз",
- "Camille": "Камиль",
- "Élise": "Элиз",
  "Kapının öbür yanı. Paris'ten beri buradasın.": "По ту сторону двери. Ты здесь со времён Парижа.",
  "Kapıyı içeriden ben kapattım. Şimdi biri dışarıdan açıyor.": "Я закрыла дверь изнутри. Теперь кто-то открывает её снаружи.",
  "Geçit açıldı. Halkadan geç.": "Проход открыт. Пройди сквозь кольцо.",
@@ -288,5 +284,9 @@
  "Kafesin iki yayı var: biri tünelde, biri buzun içinde. Yansıman geç kalıyor; önce onun basacağı yerde dur, sonra öbürüne yürü.": "У клетки две пружины: одна в туннеле, другая внутри льда. Твоё отражение опаздывает; сначала встань там, где должно нажать оно, потом иди к другой.",
  "Buzun içindeki benim.": "Во льду — я.",
  "ESKİ KAMP": "СТАРЫЙ ЛАГЕРЬ",
- "YEDİ KİŞİ": "СЕМЬ ЧЕЛОВЕК"
+ "YEDİ KİŞİ": "СЕМЬ ЧЕЛОВЕК",
+ "Ekin": "Экин",
+ "Deniz": "Дениз",
+ "Camille": "Камиль",
+ "Élise": "Элиз"
 }

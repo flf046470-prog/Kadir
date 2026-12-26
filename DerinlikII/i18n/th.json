@@ -235,10 +235,6 @@
  "78° GÜNEY · 03.17": "ละติจูด 78° ใต้ · 03.17",
  "Son sinyal buradan geldi.": "สัญญาณสุดท้ายมาจากที่นี่",
  "KAYDETME": "อย่าบันทึก",
- "Ekin": "เอกิน",
- "Deniz": "เดนิซ",
- "Camille": "กามีย์",
- "Élise": "เอลีซ",
  "Kapının öbür yanı. Paris'ten beri buradasın.": "อีกฟากของประตู คุณอยู่ที่นี่มาตั้งแต่ปารีส",
  "Kapıyı içeriden ben kapattım. Şimdi biri dışarıdan açıyor.": "ฉันปิดประตูจากข้างใน ตอนนี้มีใครบางคนกำลังเปิดมันจากข้างนอก",
  "Geçit açıldı. Halkadan geç.": "ช่องทางเปิดแล้ว เดินผ่านวงแหวนไป",
@@ -288,5 +284,9 @@
  "Kafesin iki yayı var: biri tünelde, biri buzun içinde. Yansıman geç kalıyor; önce onun basacağı yerde dur, sonra öbürüne yürü.": "กรงมีสปริงสองตัว ตัวหนึ่งอยู่ในอุโมงค์ อีกตัวอยู่ในน้ำแข็ง เงาสะท้อนของคุณเคลื่อนไหวช้ากว่า ยืนตรงจุดที่มันต้องเหยียบก่อน แล้วค่อยเดินไปอีกจุด",
  "Buzun içindeki benim.": "คนในน้ำแข็งคือฉัน",
  "ESKİ KAMP": "ค่ายเก่า",
- "YEDİ KİŞİ": "เจ็ดคน"
+ "YEDİ KİŞİ": "เจ็ดคน",
+ "Ekin": "เอกิน",
+ "Deniz": "เดนิซ",
+ "Camille": "กามีย์",
+ "Élise": "เอลีซ"
 }

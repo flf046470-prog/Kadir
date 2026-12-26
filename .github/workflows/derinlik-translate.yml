@@ -3,7 +3,7 @@ name: DERINLIK translate
 on:
   workflow_dispatch:
   push:
-    paths: [".github/workflows/derinlik-translate.yml"]
+    paths: [".github/workflows/derinlik-translate.yml", "DerinlikUcleme/tools/translate.py"]
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        langs: ["sq,fr", "mk,es", "ar,pt-BR", "he,ru", "fa,zh-CN", "hi,zh-TW", "bn,ja", "ta,ko", "ur,it", "ka,pl", "hy,uk", "az,nl", "kk,sv", "ms,cs", "fil,hu", "gl,id", "af,vi", "de,th"]
+        langs: ["el,bn,pl", "ro,ta,uk", "bg,ur,nl", "sr,ka,sv", "hr,hy,cs", "sk,az,hu", "sl,kk,id", "da,ms,vi", "nb,fil,th", "fi,gl", "et,af", "lv,de", "lt,fr", "ca,es", "sq,pt-BR", "mk,ru", "ar,zh-CN", "he,zh-TW", "fa,ko", "hi,it"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,7 +24,7 @@ jobs:
           mkdir model; cd model
           for f in config.json model.bin sentencepiece.model shared_vocabulary.json; do curl -fsSL --retry 4 -o $f https://huggingface.co/santhosh/madlad400-3b-ct2/resolve/main/$f; done
           echo "f3c87256a2c888100c179d7dcd7f41df17c767469546c59d32c7dde86c740a6b  model.bin" | sha256sum -c
-      - run: python DerinlikUcleme/tools/translate.py model --langs ${{ matrix.langs }} --threads 4
+      - run: python DerinlikUcleme/tools/translate.py model --langs ${{ matrix.langs }} --threads 4 --redo DerinlikWeb,DerinlikII,DerinlikIII,DerinlikUcleme
       - run: mkdir out && for l in $(echo ${{ matrix.langs }} | tr , ' '); do for d in DerinlikWeb DerinlikII DerinlikIII DerinlikUcleme; do mkdir -p out/$d/i18n; cp $d/i18n/$l.json out/$d/i18n/; done; done
       - id: n
         run: echo "n=$(echo ${{ matrix.langs }} | tr , _)" >> $GITHUB_OUTPUT

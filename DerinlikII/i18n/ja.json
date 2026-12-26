@@ -235,10 +235,6 @@
  "78° GÜNEY · 03.17": "南緯78° · 03.17",
  "Son sinyal buradan geldi.": "最後の信号は、ここから来た。",
  "KAYDETME": "録るな",
- "Ekin": "エキン",
- "Deniz": "デニズ",
- "Camille": "カミーユ",
- "Élise": "エリーズ",
  "Kapının öbür yanı. Paris'ten beri buradasın.": "扉の向こう側。パリからずっと、ここにいる。",
  "Kapıyı içeriden ben kapattım. Şimdi biri dışarıdan açıyor.": "扉は私が内側から閉じた。今、誰かが外から開けている。",
  "Geçit açıldı. Halkadan geç.": "門が開いた。輪をくぐれ。",
@@ -288,5 +284,9 @@
  "Kafesin iki yayı var: biri tünelde, biri buzun içinde. Yansıman geç kalıyor; önce onun basacağı yerde dur, sonra öbürüne yürü.": "檻のばねは二つ。一つはトンネルに、一つは氷の中にある。あなたの反射は遅れて動く。まず反射に踏ませたい場所に立ち、それからもう一方へ歩け。",
  "Buzun içindeki benim.": "氷の中にいるのは、私だ。",
  "ESKİ KAMP": "古いキャンプ",
- "YEDİ KİŞİ": "七人"
+ "YEDİ KİŞİ": "七人",
+ "Ekin": "エキン",
+ "Deniz": "デニズ",
+ "Camille": "カミーユ",
+ "Élise": "エリーズ"
 }
