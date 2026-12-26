@@ -45,6 +45,7 @@ import http from 'node:http';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { META_CLI, questGradle, questManifest, questRepositories } from './lib/quest.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const clientDir = path.join(root, 'dist', 'client');
@@ -83,7 +84,8 @@ const DOMAIN = value('--domain');
 const PACKAGE_ID = value('--package-id');
 const KEYSTORE = path.resolve(value('--keystore') ?? path.join(outDir, 'android.keystore'));
 const ALIAS = value('--alias') ?? 'android';
-const BUBBLEWRAP = value('--bubblewrap') ?? '@bubblewrap/cli@1.25.0';
+// Only Meta's own knows a headset's app mode: Google's leaves `horizonOSAppMode` out and builds a flat app.
+const BUBBLEWRAP = value('--bubblewrap') ?? (TARGET_NAME === 'quest' ? META_CLI : '@bubblewrap/cli@1.25.0');
 
 const JDK = value('--jdk') ?? process.env.JAVA_HOME;
 const SDK = value('--sdk') ?? process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
@@ -241,6 +243,18 @@ async function main() {
       env: { ...process.env, JAVA_HOME: JDK, ANDROID_HOME: SDK },
       stdio: ['ignore', 'inherit', 'inherit'],
     });
+
+    if (TARGET_NAME === 'quest') {
+      console.log('=> what Meta asks of a manifest');
+      for (const [file, edit] of [
+        ['app/build.gradle', questGradle],
+        ['build.gradle', questRepositories],
+        ['app/src/main/AndroidManifest.xml', questManifest],
+      ]) {
+        const full = path.join(outDir, file);
+        await writeFile(full, edit(await readFile(full, 'utf8')));
+      }
+    }
 
     console.log('=> bubblewrap build');
     await run('npx', ['--yes', BUBBLEWRAP, 'build', '--skipPwaValidation'], {

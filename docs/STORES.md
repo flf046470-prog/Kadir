@@ -74,6 +74,9 @@ then writes `packaging/meta-quest/assetlinks.json` with the signing certificate'
 filled in — serve that at `https://<host>/.well-known/assetlinks.json`. Without it the app
 launches with a browser URL bar, which the store rejects for an immersive title.
 
+The game's package id is `com.fiorematch.kanguru`, passed with `--package-id`; the address it opens can change in a later
+update, the id cannot.
+
 The game server serves it, from `KC_ASSETLINKS`:
 
 ```bash

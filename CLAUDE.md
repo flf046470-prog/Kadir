@@ -4679,3 +4679,12 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - `node scripts/key-art.mjs [wide|hero|square|tall|icon]` photographs three kangaroos in the jungle through `look.html` (`&cast=`), a picture a shape, into `assets/brand/scene-*.jpg`; `renderScene` lays the name
   over it on the game's own sign, and nothing else (Meta's VRC.Quest.Asset.2). `pack:meta:listing -- --art` makes the covers without the screenshots. The Steam and Epic art still uses the old cut-out (`brandGlyph`).
 - The address is `kanguru.fiorematch.com`, so the Android package is `com.fiorematch.kanguru` for ever (owner, 2026-12-26). Its DNS is at GoDaddy, a CNAME to `kangaroo-chase.onrender.com`.
+
+## A Quest package is made with Meta's tool, and starts in VR by itself
+
+- `build:quest` uses `@meta-quest/bubblewrap-cli`: Google's drops `horizonOSAppMode` without a word and builds a flat app. `scripts/lib/quest.mjs` then writes what Meta's own leaves out (target SDK 34,
+  head tracking required, the headsets, `mavenCentral`), and stops on a project it does not recognise. `enableMicrophone` is on, or there is no voice.
+- In an installed immersive app the page is never on show. `platform/vr/launch.ts` tells it by `getDigitalGoodsService`; `main.ts` then names a new player itself and enters VR with nothing pressed (`check:xrsim --launch`).
+- **The package id and the address are two things**: `--domain <host> --package-id com.fiorematch.kanguru`. The host may change in an update; the id and the signing key never. An immersive app whose
+  `assetlinks.json` does not verify does not start at all.
+- Maven Central answers 429 to Gradle's parallel downloads from here: `org.gradle.workers.max=1` in `~/.gradle/gradle.properties`, and run it again; what came is kept.

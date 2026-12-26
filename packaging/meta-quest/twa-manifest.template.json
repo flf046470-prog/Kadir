@@ -50,6 +50,7 @@
   "isMetaQuest": true,
   "horizonOSAppMode": "immersive",
   "fullScopeUrl": "https://__DOMAIN__/",
-  "minSdkVersion": 23,
+  "minSdkVersion": 32,
+  "enableMicrophone": true,
   "isDigitalAssetLinksVerified": false
 }

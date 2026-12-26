@@ -81,8 +81,8 @@ const BIT = { Jump: 1, Sprint: 2, Emote: 64, UseGadget: 512, CycleGadget: 1024, 
 const LEFT = 0;
 const RIGHT = 1;
 
-/** A fresh page, through the name screen and the tutorial to the main menu. */
-async function openGame(label, query, { initScript, settings } = {}) {
+/** A fresh page on the game, and nothing pressed. */
+async function openPage(label, query, { initScript, settings } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await context.addInitScript((seed) => {
     // Lowest graphics: swiftshader draws a frame a second at the default tier.
@@ -110,6 +110,12 @@ async function openGame(label, query, { initScript, settings } = {}) {
   });
   page.on('pageerror', (e) => errors.push(`[${label}] pageerror: ${e.message}`));
   await page.goto(`${base}/${query}`, { waitUntil: 'load' });
+  return { page, context };
+}
+
+/** …through the name screen and the tutorial to the main menu. */
+async function openGame(label, query, options) {
+  const { page, context } = await openPage(label, query, options);
   await page.locator('input[type=text]').first().fill('XrSimTester');
   await page.locator('button', { hasText: 'Start' }).first().click();
   await page.locator('button', { hasText: 'Got it' }).first().click();
@@ -162,6 +168,18 @@ function pointer(page) {
 }
 
 try {
+  // ── The icon on a headset ─────────────────────────────────────────────────────────────────────
+  // Installed from the Horizon Store there is no page to press anything on: a new player's first
+  // launch has to end in VR, with a name, on its own.
+  {
+    const { page, context } = await openPage('launch', '?xrsim', { initScript: () => { window.getDigitalGoodsService = async () => { throw new Error('no store here'); }; } });
+    const inside = await page.waitForFunction(() => window.__kcVr?.()?.menu === true, null, { timeout: 60000 }).then(() => true, () => false);
+    const name = await page.evaluate(() => localStorage.getItem('kc.name.v1') ?? Object.entries(localStorage).find(([k]) => /name/.test(k))?.[1] ?? '');
+    const presenting = /In VR/.test((await page.locator('#kc-xrsim').textContent().catch(() => '')) ?? '');
+    check('started from its icon it goes into VR by itself, with a name', inside && presenting && /Roo\d{4}/.test(name), `menu ${inside}, presenting ${presenting}, name ${name}`);
+    await context.close();
+  }
+  if (process.argv.includes('--launch')) throw null;
   // ── 0. The opal shop ──────────────────────────────────────────────────────────────────────────
   // Before any round: the first panel, the shop, a page of it, a costume, bought and worn. A headset
   // has no other way to it.
@@ -561,7 +579,7 @@ try {
     check('?xrsim beside a real headset stays off and says so', overlay === 0 && notice.includes('can already enter VR'));
   }
 } catch (error) {
-  check('the check ran to the end', false, String(error?.stack ?? error));
+  if (error !== null) check('the check ran to the end', false, String(error?.stack ?? error));
 } finally {
   await browser.close();
   stopServer();

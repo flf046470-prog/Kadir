@@ -8,6 +8,7 @@ import { GameClient } from './game/GameClient.js';
 import { VoiceChat } from './audio/VoiceChat.js';
 import { MobileInput } from './platform/mobile/MobileInput.js';
 import { PCInput } from './platform/pc/PCInput.js';
+import { launchedAsApp, starterName } from './platform/vr/launch.js';
 import { VRInput } from './platform/vr/VRInput.js';
 import { detectDevice, overridePlatform, platformFromQuery, withPlatform } from './platform/detect.js';
 import { showDesktopXrNotice, startDesktopXr, wantsDesktopXr } from './platform/vr/desktopXrRuntime.js';
@@ -709,6 +710,7 @@ async function main(): Promise<void> {
     void startErrorReporting({ platform: device.kind, release: configuredRelease() }, settings.errorReports);
 
     if (device.kind === 'vr') setupVr();
+    if (launchedAsApp(device.kind)) enterVr?.();
     // The way back from `?platform=pc` on a machine that can present VR: the switch is a reload
     // either way, so neither mode carries state the other has to undo.
     if (forced && forced !== 'vr' && detected.hasXr) {
@@ -1554,6 +1556,8 @@ async function main(): Promise<void> {
   // PC player who once fell back to the bundled server has a name and no session there — or, back
   // online, none on the hosted one. They chose their name once; they are not asked again.
   else if (savedName) await createSession(savedName);
+  // Started from its icon on a headset there is no page to type a name on.
+  else if (launchedAsApp(device.kind)) await createSession(starterName());
   else {
     shell.show('name');
     splash.hide();
