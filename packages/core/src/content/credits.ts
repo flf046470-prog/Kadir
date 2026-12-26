@@ -11,7 +11,7 @@
  * regenerates `ASSET_PACK_CREDITS` from it so the two can never disagree.
  */
 
-export type LicenceId = 'CC0-1.0' | 'CC-BY-4.0' | 'CC-BY-3.0' | 'MIT' | 'Apache-2.0' | 'Public domain' | 'proprietary';
+export type LicenceId = 'CC0-1.0' | 'CC-BY-4.0' | 'CC-BY-3.0' | 'MIT' | 'Apache-2.0' | 'OFL-1.1' | 'Public domain' | 'proprietary';
 
 export interface Credit {
   /** What is being credited — a pack name, a library, a single model. */
@@ -115,6 +115,7 @@ export const ASSET_PACK_CREDITS: readonly Credit[] = [
  * unlike the packs above. Each one's licence was read at its source before it went in.
  */
 export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
+  { work: 'Overpass — every word in the game', author: 'The Overpass Project Authors', licence: 'OFL-1.1', sourceUrl: 'https://github.com/RedHatOfficial/Overpass' },
   { work: 'Dead Tree Trunk — fallen logs', author: 'Rob Tuytel (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/dead_tree_trunk' },
   { work: 'Brown Planks 03 (brown_planks_03) — boards', author: 'Rob Tuytel (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/brown_planks_03' },
   { work: 'Wood Planks Grey (wood_planks_grey) — boards', author: 'Rob Tuytel (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/wood_planks_grey' },

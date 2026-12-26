@@ -49,13 +49,13 @@ describe('what a round unlocked', () => {
     const climber = ACHIEVEMENTS.find((a) => a.id === 'master_climber')!;
     const lines = unlockedLines({ coins: 40, xp: 90, achievements: ['master_climber'], challenges: ['spooky_heights'] });
     expect(lines).toEqual([
-      `🏆 Achievement: ${climber.name} · +${climber.rewardCoins} coins`,
-      `⭐ Spooky Jungle: ${EVENTS[1]!.challenges[1]!.name} · +500 coins`,
+      `${climber.name}, achieved: ${climber.rewardCoins} coins`,
+      `Spooky Jungle, ${EVENTS[1]!.challenges[1]!.name}, done: 500 coins`,
     ]);
   });
 
   it('shows an id it does not know rather than dropping it, and nothing when nothing unlocked', () => {
-    expect(unlockedLines({ coins: 0, xp: 0, achievements: ['from_the_future'] })).toEqual(['🏆 Achievement: from_the_future']);
+    expect(unlockedLines({ coins: 0, xp: 0, achievements: ['from_the_future'] })).toEqual(['from_the_future, achieved']);
     expect(unlockedLines({ coins: 10, xp: 10, achievements: [] })).toEqual([]);
     expect(unlockedLines({ coins: 10, xp: 10, achievements: [], crate: true })).toHaveLength(1);
     expect(unlockedLines(undefined)).toEqual([]);

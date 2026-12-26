@@ -26,7 +26,7 @@ const dist = path.join(fileURLToPath(new URL('..', import.meta.url)), 'dist', 'c
 
 /** Everything needed to boot, relative to the site root. Never anything under /models/. */
 const ROOTS = ['index.html', 'manifest.webmanifest'];
-const DIRS = ['assets', 'icons'];
+const DIRS = ['assets', 'icons', 'fonts'];
 
 /**
  * Two things live in `assets/` that must never be installed on a device.

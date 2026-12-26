@@ -202,13 +202,9 @@ export async function enterMatch(page, base, mode, problem, map = null, { held =
   let found = false;
   for (let i = 0; i < (await cards.count()); i++) {
     if ((await cards.nth(i).locator('h3').innerText()).trim() !== mode) continue;
-    const button = cards.nth(i).locator('button').first();
-    // A mode that is not the current one shows "Select" first, then becomes the play button.
-    if ((await button.innerText()).trim() === 'Select') {
-      await button.click();
-      await page.waitForTimeout(600);
-    }
+    // The name picks it, and the way in is beside the list.
     await cards.nth(i).locator('button').first().click();
+    await page.locator('.kc-mode-detail .kc-btn--primary').last().click();
     found = true;
     break;
   }

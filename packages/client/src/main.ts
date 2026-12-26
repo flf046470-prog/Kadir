@@ -41,6 +41,8 @@ import { VRWristHud } from './ui/VRWristHud.js';
 import { buildHudModel, connectionNotice } from './ui/hudModel.js';
 import { button, el, saveFile } from './ui/dom.js';
 import { PhotoOverlay } from './ui/PhotoOverlay.js';
+import { loadSignFont } from './ui/signs.js';
+import { VrLessons, VrSettings } from './ui/vrSettings.js';
 import { injectStyles } from './ui/styles.js';
 import { Splash, painted } from './ui/Splash.js';
 import { StreamerMask } from './ui/streamer.js';
@@ -144,6 +146,7 @@ installCrashSurface(showCrashOverlay);
  */
 async function main(): Promise<void> {
   injectStyles();
+  void loadSignFont();
   const root = document.getElementById('app');
   if (!root) throw new Error('missing #app');
 
@@ -218,6 +221,18 @@ async function main(): Promise<void> {
 
   /** The game's connection, for `connectionNotice` on the wrist and the HUD. */
   let netStatus = 'idle';
+  function settingsChanged(next: Settings): void {
+    store.saveSettings(next);
+    game?.applySettings(next);
+    streamer.enabled = next.streamerMode;
+    hud?.refreshStreamer();
+    showCrosshair(next);
+  }
+  function voiceToggled(enabled: boolean): void {
+    if (!game) return;
+    if (enabled) void game.enableVoice();
+    else game.voice.disable();
+  }
   const shell = new Shell(
     {
       root: shellRoot,
@@ -255,16 +270,11 @@ async function main(): Promise<void> {
           game?.setName(name);
         },
         onCosmeticsChanged: (cosmetics) => game?.setCosmetics(cosmetics),
-        onSettingsChanged: (next) => {
-          store.saveSettings(next);
-          game?.applySettings(next);
-          streamer.enabled = next.streamerMode;
-          hud?.refreshStreamer();
-          showCrosshair(next);
-        },
+        onSettingsChanged: settingsChanged,
         onNameChanged: (name) => void createSession(name),
         onPlayAgain: () => playAgain(),
         onResume: () => closeMenu(),
+        onEnterVr: () => enterVr?.(),
         onPhotoMode: () => {
           closeMenu();
           game?.setPhotoMode(true);
@@ -274,11 +284,7 @@ async function main(): Promise<void> {
           setInMatch(false);
           openMenu();
         },
-        onVoiceToggle: (enabled) => {
-          if (!game) return;
-          if (enabled) void game.enableVoice();
-          else game.voice.disable();
-        },
+        onVoiceToggle: voiceToggled,
         listMicDevices: () => VoiceChat.listInputs(),
         onMicDeviceChanged: (deviceId) => {
           void game?.voice.setInputDevice(deviceId);
@@ -379,6 +385,11 @@ async function main(): Promise<void> {
   let cratesMenu: VRMenu | null = null;
   let shopMenu: VRMenu | null = null;
   let armsMenu: VRMenu | null = null;
+  let settingsMenu: VRMenu | null = null;
+  const vrSettings = new VrSettings();
+  let lessonsMenu: VRMenu | null = null;
+  const vrLessons = new VrLessons();
+  let enterVr: (() => void) | null = null;
   let wardrobeMenu: VRMenu | null = null;
   const wardrobe = new VrWardrobe();
   /** The founder's and the moderators' panel. */
@@ -468,6 +479,7 @@ async function main(): Promise<void> {
       callbacks: {
         // Every screen is a near-opaque `.kc-screen` over the canvas; see `BACKDROP_EVERY`.
         worldCovered: () => shell.currentScreen !== 'none',
+        onTitle: () => !inMatch && (shell.currentScreen === 'menu' || shell.currentScreen === 'name'),
         onPhotoMode: (open) => {
           if (open) photoOverlay.show(!(game?.isSoloPractice ?? false));
           else photoOverlay.hide();
@@ -609,10 +621,12 @@ async function main(): Promise<void> {
         crates: cratesMenu?.isVisible ?? false,
         shop: shopMenu?.isVisible ?? false,
         wardrobe: wardrobeMenu?.isVisible ?? false,
+        settings: settingsMenu?.isVisible ?? false,
+        lessons: lessonsMenu?.isVisible ?? false,
         shopRoom: vrShop !== null,
         snap: snapMenu?.isVisible ?? false,
         crate: vrCrate ? (vrCrate.finished ? 'open' : 'opening') : null,
-        hovered: snapMenu?.hoveredId ?? wardrobeMenu?.hoveredId ?? standingMenu?.hoveredId ?? resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? shopMenu?.hoveredId ?? vrMenu?.hoveredId ?? null,
+        hovered: snapMenu?.hoveredId ?? settingsMenu?.hoveredId ?? lessonsMenu?.hoveredId ?? wardrobeMenu?.hoveredId ?? standingMenu?.hoveredId ?? resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? shopMenu?.hoveredId ?? vrMenu?.hoveredId ?? null,
       });
       hooks.__kcEndRound = () => game?.endSoloRound();
       // An opening shown for `check:headset`: a picture of a draw, and nothing is won by it.
@@ -729,14 +743,13 @@ async function main(): Promise<void> {
   function drawVrMenu(notice = 'Point and pull the trigger'): void {
     const { rank } = shell.standingView;
     vrMenu?.setContent('Kangaroo Chase', notice, [
-      { id: 'play', label: 'Play' },
+      { id: 'play', label: 'Play', sign: 'warn' },
       { id: 'practice', label: 'Practice with bots' },
-      ...(session?.token ? [{ id: 'friends', label: 'Friends & party' }, { id: 'crates', label: 'Crates' }, { id: 'shop', label: 'Opal shop' }, { id: 'wardrobe', label: 'Wardrobe' }] : []),
-      ...(rank === 'player' ? [] : [{ id: 'standing', label: rank === 'founder' ? 'Founder' : 'Moderator' }]),
-      { id: 'arms', label: 'Arm length' },
-      { id: 'tuning', label: 'Movement tuning' },
-      { id: 'recenter', label: 'Recentre view' },
-      { id: 'exit', label: 'Leave VR' },
+      ...(session?.token ? [{ id: 'friends', label: 'Friends & party' }, { id: 'wardrobe', label: 'Wardrobe', sign: 'visit' as const }, { id: 'shop', label: 'Opal shop', sign: 'visit' as const }, { id: 'crates', label: 'Crates', sign: 'visit' as const }] : []),
+      ...(rank === 'player' ? [] : [{ id: 'standing', label: rank === 'founder' ? 'Founder' : 'Moderator', sign: 'rule' as const }]),
+      { id: 'settings', label: 'Settings', sign: 'rule' },
+      { id: 'lessons', label: 'How to play', sign: 'rule' },
+      { id: 'exit', label: 'Leave VR', sign: 'stop' },
     ]);
   }
 
@@ -752,6 +765,16 @@ async function main(): Promise<void> {
     if (!cratesMenu || !shell.account) return;
     const { title, subtitle, buttons } = vrCratesContent(shell.account, busy ? null : vrDrawn, busy);
     cratesMenu.setContent(busy ? 'Opening…' : title, subtitle, buttons);
+  }
+
+  function drawSettings(): void {
+    const { title, subtitle, buttons } = vrSettings.content(settings);
+    settingsMenu?.setContent(title, subtitle, buttons);
+  }
+
+  function drawLessons(): void {
+    const { title, subtitle, buttons, body } = vrLessons.content(input.controlHints);
+    lessonsMenu?.setContent(title, subtitle, buttons, 1, body);
   }
 
   /** Longer or shorter arms, by the rows or by pushing a stick; felt at once, because the hands move with it. */
@@ -965,17 +988,18 @@ async function main(): Promise<void> {
       onSelect: (id) => {
         if (id === 'play') void startMatch({ modeId: 'kangaroo-chase' });
         else if (id === 'practice') void startPractice('kangaroo-chase');
-        else if (id === 'recenter') vrInput.recenter();
         else if (id === 'exit') void vrInput.exitVr();
-        else if (id === 'tuning') {
+        else if (id === 'settings') {
           vrMenu?.hide();
-          drawTuning();
-          tuningMenu?.show();
+          vrSettings.open();
+          drawSettings();
+          settingsMenu?.show();
           return;
-        } else if (id === 'arms') {
+        } else if (id === 'lessons') {
           vrMenu?.hide();
-          drawArms();
-          armsMenu?.show();
+          vrLessons.open();
+          drawLessons();
+          lessonsMenu?.show();
           return;
         } else if (id === 'crates') {
           vrMenu?.hide();
@@ -1106,6 +1130,41 @@ async function main(): Promise<void> {
         }),
     });
 
+    settingsMenu = new VRMenu({
+      renderer,
+      onSelect: (id) => {
+        if (id === 'recenter') return vrInput.recenter();
+        if (id === 'arms' || id === 'tuning') {
+          settingsMenu?.hide();
+          if (id === 'arms') drawArms();
+          else drawTuning();
+          (id === 'arms' ? armsMenu : tuningMenu)?.show();
+          return;
+        }
+        const { voiceEnabled } = settings;
+        const did = vrSettings.choose(id, settings);
+        if (did === 'closed') {
+          settingsMenu?.hide();
+          vrMenu?.show();
+          return;
+        }
+        if (did === 'changed') {
+          settingsChanged(settings);
+          if (settings.voiceEnabled !== voiceEnabled) voiceToggled(settings.voiceEnabled);
+        }
+        drawSettings();
+      },
+    });
+
+    lessonsMenu = new VRMenu({
+      renderer,
+      onSelect: (id) => {
+        if (vrLessons.choose(id, input.controlHints.length)) return drawLessons();
+        lessonsMenu?.hide();
+        vrMenu?.show();
+      },
+    });
+
     armsMenu = new VRMenu({
       renderer,
       onSelect: (id) => {
@@ -1152,7 +1211,7 @@ async function main(): Promise<void> {
         else void startPractice(action.gameId, action.mapId);
       },
     });
-    const panels = [vrMenu, tuningMenu, friendsMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, identityMenu, armsMenu, wardrobeMenu, standingMenu];
+    const panels = [vrMenu, tuningMenu, friendsMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, identityMenu, armsMenu, settingsMenu, lessonsMenu, wardrobeMenu, standingMenu];
     vrInput.pointing = () => panels.some((panel) => typeof panel?.hoveredId === 'string');
     vrInput.onSnap = (hand) => {
       game?.audio.snap();
@@ -1171,9 +1230,7 @@ async function main(): Promise<void> {
       snapMenu?.showAt(vrInput.handPosition(hand, new THREE.Vector3()), eye);
     };
 
-    const enterButton = button(
-      'Enter VR',
-      () => {
+    enterVr = () => {
         /**
          * Start the audio here, on the one unambiguous user gesture in the VR path.
          *
@@ -1196,9 +1253,10 @@ async function main(): Promise<void> {
             showVrFailed(vrInput.lastError);
           }
         });
-      },
-      'primary',
-    );
+    };
+    const enterButton = button('Enter VR', () => enterVr?.(), 'primary');
+    // The first screen has a sign of its own for it.
+    enterButton.classList.add('kc-enter');
     // In the corner, clear of the menus' own column. Centred at the bottom it sat exactly on the
     // tutorial's "Got it" and took its clicks, so a PCVR player in a desktop browser could not get
     // past the first screen to the button that puts the headset on — found by `check:xrsim`.
@@ -1243,6 +1301,8 @@ async function main(): Promise<void> {
         shopMenu?.hide();
         closeVrShop();
         armsMenu?.hide();
+        settingsMenu?.hide();
+        lessonsMenu?.hide();
         wardrobeMenu?.hide();
         standingMenu?.hide();
       }
@@ -1358,7 +1418,7 @@ async function main(): Promise<void> {
         vrInput.updateTracking(dt, settings);
         // Every panel, or the one left out has no hover and its trigger selects nothing: the
         // friends panel was left out, and no row on it could be chosen.
-        for (const menu of [vrMenu, tuningMenu, friendsMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, identityMenu, armsMenu, wardrobeMenu, standingMenu]) menu?.update();
+        for (const menu of [vrMenu, tuningMenu, friendsMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, identityMenu, armsMenu, settingsMenu, lessonsMenu, wardrobeMenu, standingMenu]) menu?.update();
         const push = armsMenu?.isVisible ? vrInput.stickPush() : 0;
         if (push !== 0) setArms(settings.comfort.armLength + push * dt * 0.12);
         vrCrate?.update(dt);

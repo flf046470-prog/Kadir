@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { Renderer } from '../render/Renderer.js';
+import { SIGN, SIGN_FONT, loadSignFont, plate } from './signs.js';
+import type { SignKind } from './signs.js';
 
 export interface VrButton {
   id: string;
@@ -7,6 +9,8 @@ export interface VrButton {
   /** Optional right-aligned value, e.g. a price or the current setting. */
   value?: string;
   disabled?: boolean;
+  /** What it is written on; green, for somewhere to go, where nothing is said. */
+  sign?: SignKind;
   /** A CSS colour to fill it with. */
   swatch?: string;
 }
@@ -23,19 +27,31 @@ const WIDTH = 1.05;
 const HEIGHT = 1.35;
 const CANVAS_W = 512;
 const CANVAS_H = 660;
+/** Drawn at this many pixels to one of the numbers here: at one to one, words 1.25 m away were soft in a headset. */
+const SHARP = 2;
 const BUTTON_H = 68;
 const BUTTON_TOP = 132;
+const BODY_H = 270;
 /** Below this a row is too small to hit reliably with a controller ray at arm's length. */
 const MIN_BUTTON_H = 42;
 /** A panel is not put nearer the eyes than this, m. */
 const NEAREST = 0.45;
 export const MAX_BUTTONS = Math.floor((CANVAS_H - BUTTON_TOP - 16) / MIN_BUTTON_H);
 
+const PLATES: Record<SignKind, { fill: string; text: string }> = {
+  warn: { fill: SIGN.yellow, text: SIGN.ink },
+  go: { fill: SIGN.green, text: SIGN.white },
+  stop: { fill: SIGN.red, text: SIGN.white },
+  visit: { fill: SIGN.brown, text: SIGN.white },
+  rule: { fill: SIGN.white, text: SIGN.ink },
+};
+const OFF = { fill: SIGN.slab, text: '#a19e95' };
+
 /** Sets the type at this size, or smaller where the words would run off the panel. */
 function fitText(ctx: CanvasRenderingContext2D, text: string, width: number, size: number, weight: string): void {
-  ctx.font = `${weight}${size}px system-ui, sans-serif`;
+  ctx.font = `${weight}${size}px ${SIGN_FONT}`;
   const wide = ctx.measureText(text).width;
-  if (wide > width) ctx.font = `${weight}${Math.floor((size * width) / wide)}px system-ui, sans-serif`;
+  if (wide > width) ctx.font = `${weight}${Math.floor((size * width) / wide)}px ${SIGN_FONT}`;
 }
 
 /**
@@ -58,6 +74,9 @@ export class VRMenu {
   private title = '';
   private subtitle = '';
   private columns = 1;
+  /** A few sentences over the rows, and where the rows start under them. */
+  private body = '';
+  private top = BUTTON_TOP;
   /** Beside the panel, a picture of what is on it. */
   private readonly picture: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private pictured = '';
@@ -72,12 +91,15 @@ export class VRMenu {
   constructor(options: VrMenuOptions) {
     this.options = options;
     this.canvas = document.createElement('canvas');
-    this.canvas.width = CANVAS_W;
-    this.canvas.height = CANVAS_H;
+    this.canvas.width = CANVAS_W * SHARP;
+    this.canvas.height = CANVAS_H * SHARP;
     this.ctx = this.canvas.getContext('2d');
 
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
+    this.texture.anisotropy = 8;
+    // A canvas does not wait for a font, so what was drawn before it came is drawn again.
+    void loadSignFont().then(() => this.draw());
 
     this.mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(WIDTH, HEIGHT),
@@ -98,7 +120,7 @@ export class VRMenu {
     const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -3)]);
     for (let i = 0; i < 2; i++) {
       const controller = options.renderer.renderer.xr.getController(i);
-      const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.7 }));
+      const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0xf5b800, transparent: true, opacity: 0.7 }));
       line.visible = false;
       controller.add(line);
       controller.addEventListener('selectstart', () => this.click());
@@ -108,12 +130,14 @@ export class VRMenu {
   }
 
   /** `columns` side by side, for a keyboard; one, for a list. */
-  setContent(title: string, subtitle: string, buttons: VrButton[], columns = 1): void {
+  setContent(title: string, subtitle: string, buttons: VrButton[], columns = 1, body = ''): void {
+    this.body = body;
+    this.top = BUTTON_TOP + (body ? BODY_H : 0);
     this.columns = columns;
     this.title = title;
     this.subtitle = subtitle;
     this.buttons = buttons.slice(0, MAX_BUTTONS * columns);
-    const available = CANVAS_H - BUTTON_TOP - 16;
+    const available = CANVAS_H - this.top - 16;
     this.rowHeight = Math.min(BUTTON_H, Math.max(MIN_BUTTON_H, Math.floor(available / Math.max(1, Math.ceil(this.buttons.length / columns)))));
     this.draw();
   }
@@ -207,7 +231,7 @@ export class VRMenu {
 
   /** The button at a place on the panel, from its bottom left corner (0, 0) to its top right (1, 1). */
   private buttonAt(u: number, v: number): number | null {
-    const row = Math.floor(((1 - v) * CANVAS_H - BUTTON_TOP) / this.rowHeight);
+    const row = Math.floor(((1 - v) * CANVAS_H - this.top) / this.rowHeight);
     const column = Math.floor(((u * CANVAS_W - 24) / (CANVAS_W - 48)) * this.columns);
     if (row < 0 || column < 0 || column >= this.columns) return null;
     const index = row * this.columns + column;
@@ -224,72 +248,94 @@ export class VRMenu {
   /** How much of the canvas a small panel fills, px: it is no longer than what is on it. */
   private get used(): number {
     if (!this.options.scale) return CANVAS_H;
-    return Math.min(CANVAS_H, BUTTON_TOP + Math.ceil(this.buttons.length / this.columns) * this.rowHeight + 16);
+    return Math.min(CANVAS_H, this.top + Math.ceil(this.buttons.length / this.columns) * this.rowHeight + 16);
   }
 
   private draw(): void {
     const ctx = this.ctx;
     if (!ctx) return;
 
+    ctx.setTransform(SHARP, 0, 0, SHARP, 0, 0);
     ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-    ctx.fillStyle = 'rgba(10, 22, 14, 0.94)';
-    roundRect(ctx, 0, 0, CANVAS_W, this.used, 24);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-    ctx.stroke();
+    plate(ctx, 0, 0, CANVAS_W, this.used, SIGN.asphalt, SIGN.line, 18, 6);
 
-    ctx.fillStyle = '#ffd166';
-    ctx.font = 'bold 44px system-ui, sans-serif';
-    ctx.textBaseline = 'top';
-    ctx.fillText(this.title, 32, 34);
+    ctx.fillStyle = SIGN.white;
+    ctx.textBaseline = 'alphabetic';
+    const branded = this.drawDiamond(ctx);
+    fitText(ctx, this.title, CANVAS_W - 60 - (branded ? 92 : 0), 46, '900 ');
+    ctx.fillText(this.title, 30, 68);
+    fitText(ctx, this.subtitle, CANVAS_W - 60 - (branded ? 92 : 0), 21, '600 ');
+    ctx.fillText(this.subtitle, 30, 98);
+    // The line down the middle of the road.
+    ctx.fillStyle = SIGN.yellow;
+    for (let x = 30; x < CANVAS_W - 60; x += 62) ctx.fillRect(x, 113, 36, 5);
 
-    ctx.fillStyle = 'rgba(242,247,240,0.7)';
-    ctx.font = '22px system-ui, sans-serif';
-    fitText(ctx, this.subtitle, CANVAS_W - 64, 22, '');
-    ctx.fillText(this.subtitle, 32, 88);
+    if (this.body) {
+      ctx.fillStyle = SIGN.white;
+      ctx.font = `700 33px ${SIGN_FONT}`;
+      let line = '';
+      let y = BUTTON_TOP + 42;
+      for (const word of this.body.split(' ')) {
+        if (line && ctx.measureText(`${line} ${word}`).width > CANVAS_W - 60) {
+          ctx.fillText(line, 30, y);
+          y += 41;
+          line = word;
+        } else line = line ? `${line} ${word}` : word;
+      }
+      ctx.fillText(line, 30, y);
+    }
 
     this.buttons.forEach((button, index) => {
       const wide = (CANVAS_W - 48) / this.columns;
       const x = 24 + (index % this.columns) * wide;
-      const y = BUTTON_TOP + Math.floor(index / this.columns) * this.rowHeight;
+      const y = this.top + Math.floor(index / this.columns) * this.rowHeight;
+      const w = wide - (this.columns > 1 ? 6 : 0);
+      const h = this.rowHeight - 8;
       const active = index === this.hovered && !button.disabled;
-      ctx.fillStyle = button.disabled
-        ? 'rgba(255,255,255,0.06)'
-        : active
-          ? 'rgba(76,175,80,0.85)'
-          : 'rgba(255,255,255,0.12)';
-      roundRect(ctx, x, y, wide - (this.columns > 1 ? 6 : 0), this.rowHeight - 8, 14);
-      ctx.fill();
-      if (button.swatch) {
-        ctx.fillStyle = button.swatch;
-        roundRect(ctx, x + 6, y + 6, wide - 18, this.rowHeight - 20, 10);
-        ctx.fill();
-      }
+      const face = button.disabled ? OFF : PLATES[button.sign ?? (button.id === 'back' ? 'rule' : 'go')];
+      // Pointed at, a sign lights up as they do in headlights.
+      const { fill, text } = active ? { fill: button.sign === 'warn' ? '#ffe07a' : SIGN.yellow, text: SIGN.ink } : face;
+      plate(ctx, x, y, w, h, button.swatch ?? fill, button.disabled ? null : button.swatch && !active ? null : text, 8, 4);
 
-      ctx.fillStyle = button.disabled ? 'rgba(242,247,240,0.45)' : '#f2f7f0';
-      const fontSize = this.rowHeight >= 60 ? 26 : 21;
-      const textY = y + Math.round((this.rowHeight - 8 - fontSize) / 2);
-      ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
+      ctx.fillStyle = text;
+      const fontSize = this.rowHeight >= 60 ? 27 : 22;
+      const textY = y + h / 2 + fontSize * 0.33;
+      ctx.font = `800 ${fontSize}px ${SIGN_FONT}`;
       if (this.columns > 1) {
         ctx.textAlign = 'center';
-        ctx.fillText(button.label, x + (wide - 6) / 2, textY);
+        ctx.fillText(button.label, x + w / 2, textY);
         ctx.textAlign = 'left';
       } else {
         const beside = button.value ? ctx.measureText(button.value).width + 24 : 0;
-        fitText(ctx, button.label, CANVAS_W - 96 - beside, fontSize, '600 ');
-        ctx.fillText(button.label, 48, textY);
-        ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
+        fitText(ctx, button.label, CANVAS_W - 96 - beside, fontSize, '800 ');
+        ctx.fillText(button.label, 46, textY);
+        ctx.font = `800 ${fontSize}px ${SIGN_FONT}`;
       }
 
       if (button.value) {
         ctx.textAlign = 'right';
-        ctx.fillStyle = 'rgba(242,247,240,0.75)';
-        ctx.fillText(button.value, CANVAS_W - 48, textY);
+        ctx.fillText(button.value, CANVAS_W - 46, textY);
         ctx.textAlign = 'left';
       }
     });
 
     this.texture.needsUpdate = true;
+  }
+
+  /** The kangaroo sign, in the corner of a panel that is not on a hand. False until its picture is here. */
+  private drawDiamond(ctx: CanvasRenderingContext2D): boolean {
+    if (this.options.scale) return false;
+    const roo = silhouette(() => this.draw());
+    if (!roo) return false;
+    ctx.save();
+    ctx.translate(CANVAS_W - 72, 68);
+    ctx.save();
+    ctx.rotate(Math.PI / 4);
+    plate(ctx, -36, -36, 72, 72, SIGN.yellow, SIGN.ink, 8, 5);
+    ctx.restore();
+    ctx.drawImage(roo, -25, -28, 50, 56);
+    ctx.restore();
+    return true;
   }
 
   dispose(): void {
@@ -300,12 +346,31 @@ export class VRMenu {
   }
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+let roo: HTMLCanvasElement | null = null;
+let waiting: (() => void)[] | null = null;
+
+/** Our own kangaroo in black, for the sign; `later` is called once it has arrived. */
+function silhouette(later: () => void): HTMLCanvasElement | null {
+  if (roo || typeof Image === 'undefined') return roo;
+  if (waiting) {
+    waiting.push(later);
+    return null;
+  }
+  waiting = [later];
+  const picture = new Image();
+  picture.onload = () => {
+    roo = document.createElement('canvas');
+    [roo.width, roo.height] = [picture.width, picture.height];
+    const ctx = roo.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(picture, 0, 0);
+      ctx.globalCompositeOperation = 'source-in';
+      ctx.fillStyle = SIGN.ink;
+      ctx.fillRect(0, 0, roo.width, roo.height);
+    }
+    for (const redraw of waiting ?? []) redraw();
+    waiting = [];
+  };
+  picture.src = '/icons/hop.webp';
+  return null;
 }

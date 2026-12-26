@@ -13,12 +13,14 @@
  * and the menu there is a panel in the world rather than a screen over it.
  */
 export const BACKDROP_EVERY = 4;
+/** Behind the first screen the world is not covered but looked at, and stands still: half the frames are enough. */
+export const TITLE_EVERY = 2;
 
 /**
  * Whether this frame draws. `coveredFrames` counts frames since the menu went up, from 0, so the
  * first frame under a new menu is drawn and the world is never left showing a stale picture.
  */
-export function drawsFrame(coveredFrames: number, covered: boolean, presenting: boolean): boolean {
+export function drawsFrame(coveredFrames: number, covered: boolean, presenting: boolean, title = false): boolean {
   if (!covered || presenting) return true;
-  return coveredFrames % BACKDROP_EVERY === 0;
+  return coveredFrames % (title ? TITLE_EVERY : BACKDROP_EVERY) === 0;
 }

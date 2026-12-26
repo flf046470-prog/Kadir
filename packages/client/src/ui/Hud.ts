@@ -139,7 +139,7 @@ export class Hud {
     this.role = el('div', { class: 'kc-role kc-role--other' }, '');
     this.scores = el('div', { class: 'kc-scores' });
     this.status = el('div', { class: 'kc-status' }, '');
-    this.micPill = el('div', { class: 'kc-mic-pill', hidden: true }, '🎙');
+    this.micPill = el('div', { class: 'kc-mic-pill', hidden: true }, 'MIC');
     this.chat = new ChatPanel({
       send: (text, channel) => options.onChat?.(text, channel),
       onFocusChange: (focused) => options.onChatFocus?.(focused),
@@ -263,11 +263,11 @@ export class Hud {
       el(
         'div',
         { class: 'kc-touchbtns kc-touchbtns--gear' },
-        makeButton('🎙', 'talk'),
+        makeButton('TALK', 'talk'),
         // Not a MobileButtonState key: this opens a text field rather than pressing a game
         // button, so it is a plain tap handler.
         (() => {
-          const node = el('div', { class: 'kc-touchbtn', dataset: { ui: 'true' } }, '💬');
+          const node = el('div', { class: 'kc-touchbtn', dataset: { ui: 'true' } }, 'CHAT');
           node.addEventListener('pointerdown', (event) => {
             event.preventDefault();
             this.chat.toggle();
@@ -344,8 +344,8 @@ export class Hud {
     this.gadgetBar.classList.remove('kc-hidden');
     clear(this.gadgetBar);
 
-    if (model.cash > 0) this.gadgetBar.append(el('span', { class: 'kc-pill kc-currency' }, `🪙 ${model.cash}`));
-    if (model.armour > 0) this.gadgetBar.append(el('span', { class: 'kc-pill' }, `🛡 ${Math.ceil(model.armour)}`));
+    if (model.cash > 0) this.gadgetBar.append(el('span', { class: 'kc-pill kc-currency' }, `$${model.cash}`));
+    if (model.armour > 0) this.gadgetBar.append(el('span', { class: 'kc-pill' }, `Vest ${Math.ceil(model.armour)}`));
 
     for (const slot of model.slots) {
       this.gadgetBar.append(
@@ -505,7 +505,7 @@ export class Hud {
         'div',
         { class: 'kc-shop-head' },
         el('span', {}, 'Shop'),
-        el('span', {}, `🪙 ${this.cash}`),
+        el('span', {}, `$${this.cash}`),
         el('button', { class: 'kc-shop-close', dataset: { ui: 'true' }, ariaLabel: 'Close shop', onClick: () => this.toggleShop() }, '✕'),
       ),
     );
@@ -522,7 +522,7 @@ export class Hud {
           onClick: () => this.options.onBuy?.(item.id),
         },
         el('span', {}, item.name),
-        el('b', {}, `🪙 ${item.cost}`),
+        el('b', {}, `$${item.cost}`),
       );
       this.shopPanel.append(row);
     }
@@ -551,7 +551,7 @@ export class Hud {
     if (!enabled) return;
     this.micPill.classList.toggle('is-live', open && !muted);
     this.micPill.classList.toggle('is-muted', muted);
-    this.micPill.textContent = muted ? '🔇' : '🎙';
+    this.micPill.textContent = muted ? 'MUTED' : 'MIC';
     this.micPill.title = muted ? 'Microphone muted' : open ? 'Live — the room can hear you' : 'Microphone idle';
   }
 

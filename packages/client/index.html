@@ -8,13 +8,15 @@
     <title>Kangaroo Chase</title>
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" href="/fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin />
     <style>
+      @font-face { font-family: Overpass; font-weight: 100 900; font-display: swap; src: url(/fonts/overpass-latin.woff2) format('woff2'); }
       :root { color-scheme: dark; }
       * { box-sizing: border-box; }
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1a12; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #1d1c1a; }
       body {
-        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-        color: #f2f7f0;
+        font-family: Overpass, "Highway Gothic", Arial, sans-serif;
+        color: #f4f4ef;
         -webkit-user-select: none; user-select: none; touch-action: none;
         overscroll-behavior: none;
       }
@@ -25,13 +27,13 @@
          browser goes on animating while the page is busy building a world and can draw nothing else. */
       #kc-splash {
         position: fixed; inset: 0; z-index: 900; display: grid; place-content: center; justify-items: center;
-        text-align: center; background: radial-gradient(120% 80% at 50% 0%, #1a331f, #080e0a);
+        text-align: center; background: #1d1c1a;
         transition: opacity .25s, visibility 0s;
       }
       #kc-splash.kc-gone { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .25s, visibility 0s .25s; }
       #kc-splash img { display: block; width: min(30vmin, 190px); height: auto; animation: kc-hop .74s infinite; will-change: transform; }
       #kc-splash i { width: min(22vmin, 140px); height: 12px; margin-top: 6px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.75), transparent); animation: kc-hop-shade .74s infinite; will-change: transform, opacity; }
-      #kc-splash h1 { margin: 22px 0 6px; font-size: clamp(28px, 6vw, 46px); font-weight: 800; letter-spacing: -0.02em; color: #f2bd66; }
+      #kc-splash h1 { margin: 22px 0 6px; font-size: clamp(32px, 6.5vw, 54px); font-weight: 900; line-height: 1; color: #f4f4ef; }
       #kc-splash p { margin: 0; font-size: 15px; opacity: .8; }
       @keyframes kc-hop {
         0%, 100% { transform: translateY(0) rotate(0deg); animation-timing-function: cubic-bezier(.2,.65,.45,1); }

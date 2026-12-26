@@ -235,8 +235,8 @@ class SimOverlay {
     // Above IWER's own container (z-index 999), which holds the canvas while a session runs.
     Object.assign(this.root.style, {
       position: 'fixed',
-      left: '12px',
-      bottom: '12px',
+      right: '12px',
+      top: '12px',
       zIndex: '10000',
       maxWidth: '420px',
       padding: '10px 12px',

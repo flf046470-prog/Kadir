@@ -287,7 +287,11 @@ for (const [label, vp] of [['desktop',{width:1280,height:720}], ['phone-landscap
     console.log('--- server log ---\n' + serverLog.join(''));
     process.exit(1);
   }
-  await page.locator('button', { hasText: 'Practice with bots' }).first().click();
+  // The press builds a map and draws it for the first time before the page answers, and a software
+  // renderer on a busy runner has taken over thirty seconds of that: said, not failed.
+  const pressed = Date.now();
+  await page.locator('button', { hasText: 'Practice with bots' }).first().click({ timeout: 90000 });
+  console.log(`                 practice: the press was answered in ${Date.now() - pressed} ms`);
   await page.waitForTimeout(4000);
   const played = await page.evaluate(() => document.querySelectorAll('canvas').length > 0);
   const inMatch = !((await page.textContent('body')) ?? '').includes('Practice with bots');
@@ -345,7 +349,7 @@ for (const [label, vp] of [['desktop',{width:1280,height:720}], ['phone-landscap
 
   let touchChat = 'n/a';
   if (label !== 'desktop') {
-    const button = page.locator('.kc-touchbtn', { hasText: '💬' }).first();
+    const button = page.locator('.kc-touchbtn', { hasText: 'CHAT' }).first();
     touchChat = (await button.count()) > 0 ? 'present' : 'MISSING';
     if (touchChat === 'present') {
       const box = await button.boundingBox();

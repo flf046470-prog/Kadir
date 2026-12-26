@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SIGN_FONT } from '../ui/signs.js';
 import type { AnimalDef, AnimalVisual, PlayerSnapshot } from '@kc/core';
 import { DEFAULT_COLOUR, DEFAULT_MOVEMENT, EMOTE_CLIPS, SnapFlags, emoteClip, getAnimal, getCosmetic } from '@kc/core';
 import { AssetLibrary } from './AssetLibrary.js';
@@ -1902,7 +1903,7 @@ export class Avatar {
     canvas.height = 64;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.font = 'bold 34px system-ui, sans-serif';
+    ctx.font = `800 35px ${SIGN_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 6;

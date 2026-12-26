@@ -70,12 +70,13 @@ import { EYE_COVER_START, eyeCoverFor } from '../platform/vr/comfort.js';
 import { LevelRenderer } from '../render/LevelRenderer.js';
 import { practiceLevelFor, practiceSeed } from './practice.js';
 import { drawsFrame } from './backdrop.js';
+import { TitleScene } from './titleScene.js';
 import { PhotoCamera, photoFileName, photoPixelRatio } from './photoMode.js';
 import { ViewHands, placedHandClosed } from './firstPerson.js';
 import { easeCameraTo, thirdPersonCameraTarget } from './thirdPersonCamera.js';
 import { captureFocusOf, captureViewOf } from './captureView.js';
 import type { CaptureView } from './captureView.js';
-import { Renderer } from '../render/Renderer.js';
+import { Renderer, sunPositionFor } from '../render/Renderer.js';
 import { worldNeedsRebuild } from '../render/surfaces.js';
 import type { PerformanceProfile, PlatformInput } from '../platform/Platform.js';
 import { joinRefusal } from '../ui/refusals.js';
@@ -114,6 +115,8 @@ export interface GameCallbacks {
   onPhoto?(photo: Blob | null, fileName: string): void;
   /** True while a menu screen covers the world, which is then drawn one frame in `BACKDROP_EVERY`. */
   worldCovered(): boolean;
+  /** The first screen is up, with the player's own kangaroo beside it (`titleCamera.ts`). */
+  onTitle?(): boolean;
   /** The world of a room just joined is built and can be drawn without a wait. */
   onWorldReady?(): void;
   /** The server would not let this player into a room, in words for them. There is no round behind it. */
@@ -398,6 +401,7 @@ export class GameClient {
     this.croc = new CrocView(this.levelRendererProfile.shadows, this.levelRendererProfile.foliageBudget < 160);
     this.renderer.scene.add(this.croc.mesh);
     this.yowie = new YowieView(this.levelRendererProfile.shadows, (avatar) => this.upgradeToModel(avatar));
+    this.title = new TitleScene(this.renderer.scene, this.levelRendererProfile.shadows, (avatar) => this.upgradeToModel(avatar));
     this.renderer.scene.add(this.yowie.group);
     this.renderer.scene.add(this.contactShadows.mesh);
     this.renderer.scene.add(this.modeMarkers.group);
@@ -1487,6 +1491,7 @@ export class GameClient {
 
     // A solo round holds still for its photo, down to the dust in the air.
     const sceneDt = this.photo && this.soloPractice ? 0 : dt;
+    this.setTitle();
     this.updateAvatars(sceneDt);
     this.vines.update(this.vineGrips, sceneDt, time / 1000);
     this.moversView.update(this.sim.world.colliders, this.sim.tick, 1 - this.drawnAlpha);
@@ -1503,11 +1508,11 @@ export class GameClient {
     this.secrets.animate(time / 1000);
 
     const local = this.localPlayer;
-    if (local) this.renderer.updateShadowFocus(local.position.x, local.position.z, local.yaw);
+    if (local && !this.title.showing) this.renderer.updateShadowFocus(local.position.x, local.position.z, local.yaw);
 
     this.stats.players = this.remotes.size + 1;
     const covered = this.callbacks.worldCovered();
-    const draw = drawsFrame(this.coveredFrames, covered, this.renderer.renderer.xr.isPresenting);
+    const draw = drawsFrame(this.coveredFrames, covered, this.renderer.renderer.xr.isPresenting, this.title.showing);
     this.coveredFrames = covered ? this.coveredFrames + 1 : 0;
     if (this.waitingFor !== null) {
       // A flat screen has the loading picture over it. A headset has only what is drawn here.
@@ -1671,6 +1676,15 @@ export class GameClient {
 
   private readonly tmpHammer = new THREE.Vector3();
 
+  private readonly title: TitleScene;
+
+  /** The first screen's picture, put up with the screen and taken down with it. */
+  private setTitle(): void {
+    if (!this.renderer.renderer.xr.isPresenting && (this.callbacks.onTitle?.() ?? false)) {
+      this.title.show(this.level, this.sim.world, this.options.profile.cosmetics, sunPositionFor(0, 0));
+    } else if (this.title.showing) this.title.hide();
+  }
+
   private updateAvatars(dt: number): void {
     // Wrapped, for a shader's floats; every movement in a coat is slower than the seam is seldom.
     COAT_TIME.value = (COAT_TIME.value + dt) % 3600;
@@ -1703,7 +1717,7 @@ export class GameClient {
       this.noteVineGrip(snapshot);
       this.localAvatar.update(snapshot, dt, cameraPosition);
       // Set every frame rather than once, so it survives the avatar being rebuilt (a new animal).
-      this.localAvatar.group.visible = this.selfVisible;
+      this.localAvatar.group.visible = this.selfVisible && !this.title.showing;
       this.localAvatar.setFur(this.furAt(this.localAvatar.group.position, cameraPosition));
       // A headset player's body is not drawn and they are not hopping: no thump under them.
       if (this.localAvatar.takeFootfalls() > 0 && this.input.kind !== 'vr') this.footfall(snapshot, cameraPosition);
@@ -1943,6 +1957,12 @@ export class GameClient {
   }
 
   private updateCamera(dt: number): void {
+    if (this.title.showing) {
+      this.renderer.rig.position.set(0, 0, 0);
+      this.title.update(dt, this.renderer.camera, (at, eye) => this.furAt(at, eye));
+      this.renderer.updateShadowFocus(this.title.at.x, this.title.at.z, 0);
+      return;
+    }
     const local = this.localPlayer;
     if (!local) return;
 
@@ -2160,6 +2180,7 @@ export class GameClient {
     this.bodyView.dispose();
     this.croc.dispose();
     this.yowie.dispose();
+    this.title.hide();
     this.weather.dispose();
     this.contactShadows.dispose();
     this.modeMarkers.dispose();

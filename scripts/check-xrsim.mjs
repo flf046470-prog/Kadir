@@ -142,7 +142,8 @@ function pointer(page) {
       page.evaluate(async (id) => {
         // Straight ahead; and to the right, where the shop's panel goes when its room has arrived.
         for (const yaw of window.__kcVr?.()?.shopRoom ? [-0.8, 0] : [0, -0.8]) {
-          for (let pitch = 0.35; pitch > -0.75; pitch -= 0.025) {
+          // The lowest row there is stands 0.07 rad high, so this misses none.
+          for (let pitch = 0.35; pitch > -0.75; pitch -= 0.05) {
             Object.assign(window.__kcXrSim, { yaw, pitch });
             await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
             if (window.__kcVr?.()?.hovered === id) return true;
@@ -194,6 +195,40 @@ try {
       // Pressed once it is on, and the panel says so by offering to take it off.
       check('…and the wardrobe puts it on', wardrobe.length === 3 && (await aimAt('none')), wardrobe.join(' → '));
     }
+    await context.close();
+  }
+  // The settings, which were on the flat page only; and how to play, read to the end.
+  {
+    const { page, context } = await openGame('settings', '?xrsim');
+    await page.locator('button', { hasText: 'Enter VR' }).first().click();
+    await page.waitForFunction(() => /In VR/.test(document.getElementById('kc-xrsim')?.textContent ?? ''), null, { timeout: 15000 });
+    await wait(1500);
+    await page.locator('canvas').first().click();
+    await wait(500);
+    const { aimAt, pull } = pointer(page);
+    const dark = () => page.evaluate(() => JSON.parse(localStorage['kc.settings.v1'] ?? '{}').comfort?.vignette ?? null);
+    const pressed = [];
+    for (const id of ['settings', 'page:comfort', 'vignette']) {
+      if (!(await aimAt(id))) break;
+      await pull();
+      pressed.push(id);
+    }
+    const first = await dark();
+    if (pressed.length === 3) await pull();
+    const second = await dark();
+    check('a comfort setting is found and changed without taking the headset off', pressed.length === 3 && first !== null && first !== second, `${pressed.join(' → ')}: ${first} → ${second}`);
+    if (process.env.KC_XRSIM_SHOTS) await page.screenshot({ path: path.join(process.env.KC_XRSIM_SHOTS, 'xrsim-settings.png') });
+    for (let i = 0; i < 2; i++) if (await aimAt('back')) await pull();
+    let cards = 0;
+    if (await aimAt('lessons')) {
+      await pull();
+      if (process.env.KC_XRSIM_SHOTS) await page.screenshot({ path: path.join(process.env.KC_XRSIM_SHOTS, 'xrsim-lessons.png') });
+      for (; cards < 30 && (await page.evaluate(() => window.__kcVr?.()?.lessons)); cards++) {
+        if (cards === 0 && !(await aimAt('next'))) break;
+        await pull();
+      }
+    }
+    check('how to play is read a card at a time, to the end', cards > 5 && (await page.evaluate(() => window.__kcVr?.()?.menu)), `${cards} cards`);
     await context.close();
   }
   // ── 1. The simulator ──────────────────────────────────────────────────────────────────────────

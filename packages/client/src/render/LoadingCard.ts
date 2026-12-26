@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SIGN, SIGN_FONT } from '../ui/signs.js';
 
 const WIDTH = 1.5;
 const HEIGHT = 0.42;
@@ -23,7 +24,7 @@ export class LoadingCard {
   private readonly mesh: THREE.Mesh;
 
   constructor() {
-    this.scene.background = new THREE.Color(0x060a07);
+    this.scene.background = new THREE.Color(0x1d1c1a);
     this.canvas.width = CANVAS_W;
     this.canvas.height = CANVAS_H;
     this.texture = new THREE.CanvasTexture(this.canvas);
@@ -42,11 +43,11 @@ export class LoadingCard {
       context.clearRect(0, 0, CANVAS_W, CANVAS_H);
       context.textAlign = 'center';
       context.textBaseline = 'middle';
-      context.fillStyle = '#f2bd66';
-      context.font = '800 92px system-ui, sans-serif';
+      context.fillStyle = SIGN.yellow;
+      context.font = `900 96px ${SIGN_FONT}`;
       context.fillText('Kangaroo Chase', CANVAS_W / 2, 104);
       context.fillStyle = 'rgba(242, 247, 240, 0.85)';
-      context.font = '500 48px system-ui, sans-serif';
+      context.font = `600 48px ${SIGN_FONT}`;
       context.fillText(text, CANVAS_W / 2, 208);
       this.texture.needsUpdate = true;
     }

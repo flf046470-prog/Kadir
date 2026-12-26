@@ -70,6 +70,8 @@ export interface ShellCallbacks {
   onPlayAgain(): void;
   /** Go back into the round this menu is sitting on top of. */
   onResume(): void;
+  /** Put the headset's picture on: a press of a button, which is what a browser asks for. */
+  onEnterVr(): void;
   /** Photo mode, from the pause menu: the way in for a player holding a controller. */
   onPhotoMode(): void;
   onLeaveMatch(): void;
@@ -127,7 +129,7 @@ export interface ShellOptions {
  * `glasses_star` — so they are tidied into something readable rather than shown raw.
  */
 function rewardLabel(reward: Reward): string {
-  if (reward.kind === 'coins') return `🪙 ${reward.amount ?? 0}`;
+  if (reward.kind === 'coins') return `${reward.amount ?? 0} coins`;
   if (reward.kind === 'xp') return `${reward.amount ?? 0} XP`;
   const id = reward.contentId ?? '';
   if (reward.kind === 'animal') return `${id.replace(/[_-]/g, ' ')} (animal)`;
@@ -147,14 +149,14 @@ export function unlockedLines(reward: RoundRewards | undefined): string[] {
   const lines: string[] = [];
   for (const id of reward.achievements) {
     const def = ACHIEVEMENTS.find((a) => a.id === id);
-    lines.push(`🏆 Achievement: ${def?.name ?? id}${def ? ` · +${def.rewardCoins} coins` : ''}`);
+    lines.push(`${def?.name ?? id}, achieved${def ? `: ${def.rewardCoins} coins` : ''}`);
   }
   for (const id of reward.challenges ?? []) {
     const event = EVENTS.find((e) => e.challenges.some((c) => c.id === id));
     const challenge = event?.challenges.find((c) => c.id === id);
-    lines.push(`⭐ ${event ? `${event.name}: ` : ''}${challenge?.name ?? id}${challenge ? ` · +${challenge.rewardCoins} coins` : ''}`);
+    lines.push(`${event ? `${event.name}, ` : ''}${challenge?.name ?? id}, done${challenge ? `: ${challenge.rewardCoins} coins` : ''}`);
   }
-  if (reward.crate) lines.push('📦 A crate, for your last few rounds');
+  if (reward.crate) lines.push('A crate, for your last few rounds');
   return lines;
 }
 
@@ -178,6 +180,7 @@ const REPORT_REASONS: [ReportReason, string][] = [
 ];
 
 export type MenuAction =
+  | 'vr'
   | 'resume'
   | 'photo'
   | 'play'
@@ -222,7 +225,12 @@ const STARTS_A_ROUND: ReadonlySet<MenuAction> = new Set<MenuAction>(['play', 'pr
  * other half of the same bug: pressing Play mid-match reconnected over a live match with no
  * warning. Leaving first, then choosing, costs one tap and can never be an accident.
  */
-export function menuEntries(state: { inMatch: boolean; online: boolean; photo?: boolean; rank?: Rank }): MenuEntry[] {
+export function menuEntries(state: { inMatch: boolean; online: boolean; photo?: boolean; rank?: Rank; vr?: boolean }): MenuEntry[] {
+  // Where there is a headset, putting it on is what this page is for, and the rest comes after.
+  if (state.vr) {
+    const rest = menuEntries({ ...state, vr: false }).map((entry) => (entry.variant === 'primary' ? { ...entry, variant: 'ghost' as const } : entry));
+    return [{ action: 'vr', label: 'Enter VR', variant: 'primary' }, ...rest];
+  }
   // The founder's coat and hammer and a moderator's coats, and what they can do about somebody.
   const standing: MenuEntry[] = state.rank && state.rank !== 'player' ? [{ action: 'standing', label: state.rank === 'founder' ? 'Founder' : 'Moderator', variant: 'ghost' }] : [];
   if (state.inMatch) {
@@ -254,6 +262,22 @@ export function menuEntries(state: { inMatch: boolean; online: boolean; photo?: 
     { action: 'practice', label: 'Practice with bots', variant: state.online ? 'ghost' : 'primary' },
   ];
 }
+
+/** Which sign each is written on (`signs.ts`): where it leads, where a visitor stops, or a rule. The variant wins where there is one. */
+export const SIGN_OF: Record<MenuAction, 'go' | 'visit' | 'rule'> = {
+  vr: 'go', resume: 'go', play: 'go', modes: 'go', room: 'go', friends: 'go', practice: 'go', players: 'go', leave: 'go',
+  customize: 'visit', shop: 'visit', crates: 'visit', store: 'visit',
+  challenges: 'rule', settings: 'rule', tutorial: 'rule', standing: 'rule', photo: 'rule',
+};
+const SIGN_ORDER = ['go', 'visit', 'rule'] as const;
+
+/** The modes by what a round of them is like. One that is in none of these is still listed, last. */
+const MODE_SHELVES: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ['Run and catch', ['kangaroo-chase', 'infection', 'freeze-tag', 'hunt', 'bunyip']],
+  ['Fight', ['boxing', 'cage-fight', 'last-roo', 'duel']],
+  ['Beat the others', ['hill', 'roo-ball', 'parkour', 'cannonball', 'croc-crossing']],
+  ['Together', ['night-haul', 'training']],
+];
 
 export const MENU_STARTS_A_ROUND = STARTS_A_ROUND;
 
@@ -505,6 +529,11 @@ export class Shell {
     return node;
   }
 
+  /** The sign everybody knows, with our own kangaroo on it, and the game's name beside it. */
+  private post(): HTMLElement {
+    return el('div', { class: 'kc-post' }, el('div', { class: 'kc-diamond', ariaHidden: 'true' }, el('i')), el('h1', { class: 'kc-title' }, 'Kangaroo Chase'));
+  }
+
   private nameScreen(): HTMLElement {
     const input = el('input', { type: 'text', value: '', placeholder: 'Your name', maxLength: 16 }) as HTMLInputElement;
     const submit = (): void => {
@@ -517,9 +546,9 @@ export class Shell {
 
     return el(
       'div',
-      { class: 'kc-screen' },
-      this.header('Kangaroo Chase', 'Hop, climb, chase. Pick a name to get started.'),
-      el('div', { class: 'kc-panel' }, el('div', { class: 'kc-field' }, el('span', {}, 'Name'), input), button('Start', submit, 'primary')),
+      { class: 'kc-screen kc-home' },
+      this.post(),
+      el('div', { class: 'kc-panel' }, el('label', { class: 'kc-field kc-field-stack' }, el('span', {}, 'What do they call you?'), input), button('Start', submit, 'primary')),
       this.noticeNode(),
     );
   }
@@ -531,6 +560,9 @@ export class Shell {
 
     const run = (action: MenuAction): void => {
       switch (action) {
+        case 'vr':
+          this.options.callbacks.onEnterVr();
+          return;
         case 'resume':
           this.options.callbacks.onResume();
           return;
@@ -569,66 +601,91 @@ export class Shell {
     };
 
     const menu = el('div', { class: 'kc-menu' });
-    for (const entry of menuEntries({ inMatch: this.inMatch, online: this.online, photo: this.options.platform === 'pc', rank: this.profile?.rank ?? 'player' })) {
-      const label = entry.action === 'crates' && this.crates.unopened > 0 ? `${entry.label} · ${this.crates.unopened} to open` : entry.label;
-      menu.append(button(label, () => run(entry.action), entry.variant));
+    const place = (entry: MenuEntry): number => (entry.variant === 'primary' ? -1 : entry.variant === 'danger' ? 9 : SIGN_ORDER.indexOf(SIGN_OF[entry.action]));
+    const entries = menuEntries({ inMatch: this.inMatch, online: this.online, photo: this.options.platform === 'pc', rank: this.profile?.rank ?? 'player', vr: this.options.platform === 'vr' });
+    for (const entry of [...entries].sort((a, b) => place(a) - place(b))) {
+      const label = entry.action === 'crates' && this.crates.unopened > 0 ? `${entry.label} (${this.crates.unopened})` : entry.label;
+      const sign = button(label, () => run(entry.action), entry.variant);
+      if (entry.variant === 'ghost') sign.classList.add(`kc-btn--${SIGN_OF[entry.action]}`);
+      menu.append(sign);
     }
 
     return el(
       'div',
-      { class: 'kc-screen' },
-      this.inMatch
-        ? this.header('Menu', 'The round is still running — you can still be tagged.')
-        : this.header('Kangaroo Chase'),
+      { class: 'kc-screen kc-home' },
+      this.inMatch ? this.header('Menu', 'The round is still going. You can still be tagged.') : this.post(),
       this.inMatch
         ? null
         : el(
             'div',
-            { class: 'kc-row' },
-            el('span', { class: 'kc-pill kc-currency' }, `🪙 ${coins}`),
-            el('span', { class: 'kc-pill kc-opals' }, `${this.profile?.profile.opals ?? 0} opals`),
-            el('span', { class: 'kc-pill' }, `Lv ${level}`),
+            { class: 'kc-purse' },
+            el('span', {}, 'Level ', el('b', {}, `${level}`)),
+            el('span', {}, el('b', {}, `${coins}`), ' coins'),
+            el('span', {}, el('b', {}, `${this.profile?.profile.opals ?? 0}`), ' opals'),
             claimable ? button('Claim daily reward', () => void this.claimDaily(), 'primary') : null,
           ),
       // Over the buttons and not under them: under a dozen of them it was off the bottom of the window.
       this.noticeNode(),
       menu,
-      el('p', { class: 'kc-note' }, 'Free to play. Opals buy looks and nothing else: everybody moves exactly the same.'),
     );
   }
 
   private modesScreen(): HTMLElement {
     const modes = this.content?.modes ?? [];
-    const grid = el('div', { class: 'kc-grid' });
-    for (const mode of modes) {
-      grid.append(this.modeCard(mode));
+    const shelved = MODE_SHELVES.map(([name, ids]) => [name, ids.flatMap((id) => modes.find((m) => m.id === id) ?? [])] as const);
+    const rest = modes.filter((m) => !MODE_SHELVES.some(([, ids]) => ids.includes(m.id)));
+    const list = el('div', { class: 'kc-modes-list' });
+    for (const [name, of] of [...shelved, ['More', rest] as const]) {
+      if (of.length > 0) list.append(el('section', {}, el('h2', {}, name), el('div', {}, ...of.map((mode) => this.modeCard(mode)))));
     }
+    const chosen = modes.find((m) => m.id === this.currentModeId) ?? modes[0];
     // The map picker sits here as well as on the room screen, and is shown offline too: practice is
     // the only way into a map without a server, and with the picker only on the online room screen
     // two of the three maps could not be reached offline at all.
-    return el('div', { class: 'kc-screen' }, this.header('Game modes'), this.mapPicker(), grid, button('Back', () => this.show('menu')));
+    return el(
+      'div',
+      { class: 'kc-screen' },
+      this.header('Game modes'),
+      el('div', { class: 'kc-modes' }, list, chosen ? this.modeDetail(chosen) : null),
+      button('Back', () => this.show('menu')),
+    );
   }
 
   private modeCard(mode: GameModeDef): HTMLElement {
     const selected = mode.id === this.currentModeId;
+    const pick = button(
+      '',
+      () => {
+        this.currentModeId = mode.id;
+        this.redrawKeepingPlace();
+      },
+      selected ? 'primary' : 'ghost',
+    );
+    pick.append(el('h3', {}, mode.name));
+    pick.ariaPressed = `${selected}`;
+    return el('div', { class: 'kc-card' }, pick);
+  }
+
+  /** The picked mode: what it is, how many and how long, where, and the way in. */
+  private modeDetail(mode: GameModeDef): HTMLElement {
+    const minutes = Math.round(mode.roundSeconds / 60);
     return el(
       'div',
-      { class: `kc-card${selected ? ' kc-card--selected' : ''}` },
-      el('h3', {}, mode.name),
+      { class: 'kc-mode-detail' },
+      el('h2', {}, mode.name),
       el('p', {}, mode.description),
-      el('span', { class: 'kc-tag' }, `${mode.minPlayers}-${mode.maxPlayers} players · ${Math.round(mode.roundSeconds / 60)} min`),
-      button(
-        // Offline there is no online match to start, so a selected card offers the thing that
-        // does work rather than a button that leads to an empty lobby.
-        selected ? (this.online ? 'Play now' : 'Practice this mode') : 'Select',
-        () => {
-          this.currentModeId = mode.id;
-          if (!selected) this.render();
-          else if (this.online) this.options.callbacks.onQuickPlay(mode.id);
-          else this.options.callbacks.onPractice(mode.id, this.levelId);
-        },
-        selected ? 'primary' : 'ghost',
+      el(
+        'div',
+        { class: 'kc-mode-facts' },
+        el('span', {}, el('b', {}, `${mode.minPlayers} to ${mode.maxPlayers}`), 'players'),
+        minutes > 0 ? el('span', {}, el('b', {}, `${minutes} min`), 'a round') : null,
       ),
+      this.mapPicker(),
+      // Offline there is no online match to start, so it offers the thing that does work rather than
+      // a button that leads to an empty lobby.
+      this.online
+        ? button('Play now', () => this.options.callbacks.onQuickPlay(mode.id), 'primary')
+        : button('Practice this mode', () => this.options.callbacks.onPractice(mode.id, this.levelId), 'primary'),
     );
   }
 
@@ -907,7 +964,7 @@ export class Shell {
         ? button('Take it off', () => void this.equipCosmetic(def.slot, null))
         : button(worn ? 'Wearing it' : 'Wear', () => void this.equipCosmetic(def.slot, def.id), worn ? 'ghost' : 'primary')
       : item.coins
-        ? button(`Buy · ${item.coins.price} coins`, () => void this.buyWithCoins(item.coins!.id, def.name))
+        ? button(`Buy for ${item.coins.price} coins`, () => void this.buyWithCoins(item.coins!.id, def.name))
         : def.unlock === 'shop' || def.unlock === 'pass'
           ? button('See it in the shop', () => this.show('shop'))
           : def.unlock === 'crate'
@@ -1299,12 +1356,12 @@ export class Shell {
     const togo = ROUNDS_PER_CRATE - rounds;
     const open = button(unopened > 0 ? `Open a crate · ${unopened} left` : 'No crate to open yet', () => void this.playCrate(), 'primary');
     open.disabled = unopened < 1;
-    const buy = button(`Get one for 🪙 ${CRATE_PRICE_COINS}`, () => void this.getCrate().then(() => this.render()));
+    const buy = button(`Get one for ${CRATE_PRICE_COINS} coins`, () => void this.getCrate().then(() => this.render()));
     buy.disabled = coins < CRATE_PRICE_COINS;
     const table = el('div', { class: 'kc-panel kc-panel--natural' }, el('h3', {}, 'What is in one'));
     for (const rarity of CRATE_RARITIES) {
       const items = crateItems(rarity);
-      const what = items.length ? items.map((c) => `${c.name}${owned.includes(c.id) ? ' ✓' : ''}`).join(', ') : `🪙 ${CRATE_COINS[rarity]}`;
+      const what = items.length ? items.map((c) => `${c.name}${owned.includes(c.id) ? ' ✓' : ''}`).join(', ') : `${CRATE_COINS[rarity]} coins`;
       table.append(el('div', { class: `kc-odds kc-odds--${rarity}` }, el('b', {}, rarity), el('span', {}, what), el('b', {}, crateOddsLabel(rarity))));
     }
     table.append(
@@ -1314,7 +1371,7 @@ export class Shell {
     return el(
       'div',
       { class: 'kc-screen' },
-      this.header('Crates', `🪙 ${coins} · next one free in ${togo} round${togo === 1 ? '' : 's'}`),
+      this.header('Crates', `You have ${coins} coins. The next one is free in ${togo} round${togo === 1 ? '' : 's'}.`),
       el('div', { class: 'kc-row' }, open, buy),
       table,
       el('p', { class: 'kc-note' }, 'Crates come from playing: one every third round, or for coins your rounds paid. Neither they nor coins are sold, for money or for opals, and what is in them is only ever a look.'),
@@ -1357,7 +1414,7 @@ export class Shell {
     const screen = el(
       'div',
       { class: 'kc-screen' },
-      this.header(season?.season?.name ?? 'Season pass', `Level ${level} · 🪙 ${coins}`),
+      this.header(season?.season?.name ?? 'Season pass', `Level ${level}, ${coins} coins`),
     );
 
     if (season) {
@@ -1400,7 +1457,7 @@ export class Shell {
           { class: 'kc-track-head' },
           el('span', { class: 'kc-track-level' }, ''),
           el('span', { class: 'kc-track-free' }, 'Free'),
-          el('span', { class: 'kc-track-premium' }, owned ? 'Premium ✓' : 'Premium 🔒'),
+          el('span', { class: 'kc-track-premium' }, owned ? 'Premium' : 'Premium, locked'),
         ),
         rows,
       );
@@ -1469,7 +1526,7 @@ export class Shell {
             { class: 'kc-row' },
             owned
               ? el('span', { class: 'kc-tag' }, 'Owned')
-              : button(`Buy · 🪙 ${item.priceCoins}`, () => void this.buyWithCoins(item.id, item.name), coins >= item.priceCoins ? 'primary' : 'ghost'),
+              : button(`Buy for ${item.priceCoins} coins`, () => void this.buyWithCoins(item.id, item.name), coins >= item.priceCoins ? 'primary' : 'ghost'),
           ),
         ),
       );
@@ -1771,37 +1828,7 @@ export class Shell {
     };
 
     panel.append(
-      el('h3', {}, 'Graphics'),
-      select('Quality', s.graphics.quality, ['auto', 'low', 'medium', 'high'], (v) => {
-        s.graphics.quality = v as Settings['graphics']['quality'];
-      }),
-      toggle('Shadows', s.graphics.shadows, (v) => {
-        s.graphics.shadows = v;
-      }),
-      slider('Render scale', s.graphics.renderScale, 0.5, 1.5, 0.05, (v) => {
-        s.graphics.renderScale = v;
-      }),
-      slider('Scenery', s.graphics.sceneryDetail, 0.25, 1, 0.05, (v) => {
-        s.graphics.sceneryDetail = v;
-      }),
-
-      el('h3', {}, 'Audio'),
-      slider('Master', s.audio.master, 0, 1, 0.05, (v) => {
-        s.audio.master = v;
-      }),
-      slider('Effects', s.audio.sfx, 0, 1, 0.05, (v) => {
-        s.audio.sfx = v;
-      }),
-      slider('Voice', s.audio.voice, 0, 1, 0.05, (v) => {
-        s.audio.voice = v;
-      }),
-      toggle('Voice chat', s.voiceEnabled, (v) => {
-        s.voiceEnabled = v;
-        this.options.callbacks.onVoiceToggle(v);
-      }),
-      ...this.micSection(s),
-
-      el('h3', {}, 'Comfort (VR)'),
+      el('h3', {}, 'In the headset'),
       // First in the section because it decides what the other comfort options are even for:
       // arms-only has no artificial locomotion to be uncomfortable about.
       select('Locomotion', s.comfort.vrLocomotion, ['arms', 'assisted'], (v) => {
@@ -1842,7 +1869,37 @@ export class Shell {
         s.comfort.grabSensitivity = v;
       }),
 
-      el('h3', {}, 'Controls'),
+      el('h3', {}, 'Graphics'),
+      select('Quality', s.graphics.quality, ['auto', 'low', 'medium', 'high'], (v) => {
+        s.graphics.quality = v as Settings['graphics']['quality'];
+      }),
+      toggle('Shadows', s.graphics.shadows, (v) => {
+        s.graphics.shadows = v;
+      }),
+      slider('Render scale', s.graphics.renderScale, 0.5, 1.5, 0.05, (v) => {
+        s.graphics.renderScale = v;
+      }),
+      slider('Scenery', s.graphics.sceneryDetail, 0.25, 1, 0.05, (v) => {
+        s.graphics.sceneryDetail = v;
+      }),
+
+      el('h3', {}, 'Audio'),
+      slider('Master', s.audio.master, 0, 1, 0.05, (v) => {
+        s.audio.master = v;
+      }),
+      slider('Effects', s.audio.sfx, 0, 1, 0.05, (v) => {
+        s.audio.sfx = v;
+      }),
+      slider('Voice', s.audio.voice, 0, 1, 0.05, (v) => {
+        s.audio.voice = v;
+      }),
+      toggle('Voice chat', s.voiceEnabled, (v) => {
+        s.voiceEnabled = v;
+        this.options.callbacks.onVoiceToggle(v);
+      }),
+      ...this.micSection(s),
+
+      el('h3', {}, 'Without a headset'),
       toggle('First-person camera (P switches in a match; VR is always first person)', s.controls.view === 'first', (v) => {
         s.controls.view = v ? 'first' : 'third';
       }),
@@ -2312,7 +2369,7 @@ export class Shell {
     return el(
       'div',
       { class: 'kc-screen' },
-      this.header('Challenges', `🪙 ${coins} · coins are spent on the season's coin shelf`),
+      this.header('Challenges', `You have ${coins} coins to spend on the season's shelf.`),
       panel,
       this.noticeNode(),
       el('div', { class: 'kc-row' }, button('Season pass', () => this.show('store')), button('Back', () => this.show('menu'), 'primary')),
@@ -2331,7 +2388,7 @@ export class Shell {
         el('i', { style: { width: `${Math.round(line.fraction * 100)}%`, ...(live ? {} : { opacity: '0.35' }) } }),
         el('span', {}, line.text),
       ),
-      el('span', { class: 'kc-tag' }, done ? `Paid 🪙 ${coins}` : `Reward 🪙 ${coins}`),
+      el('span', { class: 'kc-tag' }, done ? `Paid ${coins} coins` : `Pays ${coins} coins`),
     );
   }
 

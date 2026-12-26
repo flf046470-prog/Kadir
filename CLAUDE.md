@@ -4622,3 +4622,14 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - `ui/standing.ts` and `ui/wardrobe.ts` say what is on a panel for a screen and a headset alike. Until them a headset could neither dress
   nor moderate. The wardrobe stands in the shop's room; its pictures are `public/shop/wear-<id>.webp` from `npm run shop:pictures`.
 - `Uint8Array` wraps: a colour brightened past 1 came out another colour (gold eyes were green). Clamp before `* 255`.
+
+## Menus are road signs
+
+- `ui/signs.ts` is the look of every word in the game, page and headset panel alike: Overpass (OFL, `public/fonts`), and a road's own colours with
+  their own meaning. Yellow is play, green leads somewhere, brown is where a visitor stops (shop, wardrobe, crates), white is a rule (settings), red
+  stops. No gradients, glass, pills or emoji: the owner asked for menus that do not look machine-made.
+- Behind the first screen is `game/titleScene.ts`: a body of its own, because nobody is in the world yet, in what the player wears, at the start
+  with the best view (`titleCamera.ts`). It is what is drawn until a round or a headset takes over.
+- Settings and how to play are in the headset too (`ui/vrSettings.ts`): a row is stepped round by the trigger. They were on the flat page only.
+  `VRMenu.setContent` takes a `body` of a few sentences, and draws at twice its own numbers, because one to one was soft at 1.25 m.
+- **Last Roo In** (`modes/lastroo.ts`): two in the cage, another every ten seconds, last one standing; the line turns round for the next one.
