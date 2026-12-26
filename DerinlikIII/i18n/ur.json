@@ -25,7 +25,6 @@
  "Göl sesini duydu. Kayıt bozuldu; baştan al.": "جھیل نے آپ کو سنا. ریکارڈ خراب ہے؛ دوبارہ شروع کریں.",
  "Kaydı başlat ve sus": "ریکارڈ شروع کریں اور خاموش رہو",
  "On iki saniye: kıpırdama, bakışını çevirme.": "بارہ سیکنڈ: ہلنا نہیں، اپنی آنکھیں نہیں پھیرتے.",
- "Ekin. Arkanda duruyorum.": "چلو. میں آپ کے پیچھے کھڑا ہوں.",
  "Altı kişi. Ağızları hiç açılmadı.": "چھ لوگ. ان کے منہ کبھی نہیں کھولا.",
  "Kabloyu kes ya da mikrofonu açık bırak. Sonra asansöre dön.": "کیبل کاٹ یا مائیکرو فون پر چھوڑ. پھر لیفت واپس جاؤ.",
  "MİKROFON": "مائیکرو فون",
@@ -43,8 +42,6 @@
  "Kaynağın sesini yukarı taşıdın, yanında çözülen şefle birlikte. O bahar buz çatladı ve beş yer uyandı.": "تم نے آپ کے ساتھ پگھلنے والے سرپرست کے ساتھ، سورج کی آواز اٹھایا. اس برس میں برف پھٹ گئی اور پانچ جگہوں پر روشنی آئی۔",
  "Kaynağa girdin ve adını söylemedin. Sen çıktın; adın içeride kaldı. Bilette yolcu adı boş.": "تم نے سورج داخل اور اپنے نام نہیں کہا. آپ باہر آئے؛ آپ کا نام اندر رہا. ٹکٹ پر مسافر کا نام خالی ہے.",
  "Kaynağa girdin. Oradan biri çıktı, evine gitti, kameraya el salladı. Bu trene binenin hangisi olduğunu bilmiyorsun.": "تم نے سورج داخل کیا. کوئی باہر آیا، گھر گیا اور کیمرے میں ہلا دیا. تمہیں نہیں معلوم کہ تم میں سے کون اس ٹرین پر سوار ہوا.",
- "Baykal: kabloyu kestin. Göl artık kimseyi duymuyor.": "آپ کیبل کاٹ. جھیل اب کسی کو سنتا نہیں ہے.",
- "Baykal: mikrofonu açık bıraktın. Göl dinlemeyi sürdürüyor.": "آپ نے مائیکرو فون بند کر دیا. جھیل اب بھی سن رہا ہے.",
  "Zımbalanmamış bilet": "نا پرنچڈ ٹکٹ",
  "Beş durak, dönüş yok. Arkasında kendi el yazın: “Aynı gece, 03.17'de, beş yer aynı soruyu sordu: Bizi kim uyandırdı? Biletini zımbalatmadan inemezsin. Biletçi gözle görünmez.”": "پانچ سٹاپ، کوئی واپسی نہیں. پیچھے، آپ کی ہی لکھائی میں: \"اسی رات، 03.17 میں، پانچ مقامات پر ایک ہی سوال پوچھا گیا: ہمیں کس نے جگا دیا؟ آپ کو اپنے ٹکٹ پرچ ہے جب تک نیچے نہیں جا سکتے. ٹکٹ انسپیکٹر کو نابینا نہیں دیکھا جاسکتا۔",
  "Zımbalı bilet": "پرنچڈ ٹکٹ",
@@ -118,11 +115,9 @@
  "Hattı bağla": "لائن کي اتصال",
  "Masadaki telefon çalıyor. Aç.": "ڈیسک پر ٹیلی فون زنگ لگا رہا ہے. اس کا جواب دو.",
  "Yanlış hat. Memur santralin sesini duydu.": "غلط لائن. ٹیلی فون آپریٹر نے ٹیلی فون تبادلہ سنا.",
- "Ekin? Bu numarayı kimse bilmiyor. Ben de bilmiyorum.": "شروع؟ کوئی بھی اس نمبر کو جانتا ہے. مجھے بھی نہیں.",
  "Kapıda biri var. Hayır, senin kapında. Çömel ve sus.": "دروازے پر کوئی ہے. نہیں، آپ کے دروازے پر. کروک اور خاموش رہو.",
  "Beş yer sana soru sormadı. Kelimeleri yanlış sırayla duydun.": "پانچ مقامات نے آپ سے کوئی سوال نہیں کیا. تم نے غلط ترتیب میں لفظ سنیں.",
  "Bir adı var o sorunun. Söylüyorum, sonra hat kesilecek.": "اس سوال میں ایک نام ہے. میں اسے کہوں گا، پھر لائن گر جائے گا.",
- "Ekin.": "اسے لے لو.",
  "Ahize elinden düştü. Telefon yeniden çalacak.": "ٹیلی فون ریسیور آپ کے ہاتھ سے ہٹ گیا. ٹیلی فون دوبارہ زنگ لگے گا.",
  "Soru değildi. Bana sesleniyorlardı.": "یہ ایک سوال نہیں تھا. وہ مجھے بلا رہے تھے.",
  "Telefonu kapat ya da hattı açık bırak. Sonra trene dön.": "ہانگ اپ یا لائن کو کھلا چھوڑ دو. پھر ٹرین میں واپس جاؤ.",
@@ -275,6 +270,5 @@
  "ÜÇ ÇİZGİ": "تین لائين",
  "SON VAGON": "ريل کا آخری کار",
  "BEŞ KELİME": "پانچ لفظ",
- "Bu cevabı söyle": "اس کا جواب دو",
- "Baykal kelimesi: “Bizi”": "بایکل کا لفظ: “ہم”"
+ "Bu cevabı söyle": "اس کا جواب دو"
 }

@@ -1,6 +1,5 @@
 {
  "Dinleme defteri": "Listening log",
- "Baykal-9 dinleme istasyonu, son sayfa. “Kapsülü dokuz bayraktan birinin altına indirdik, hangisi olduğunu bilen gitti. Çınlat, üç mikrofonun kaç saniye sonra yandığını say, dairenin yarıçapını o sayıya getir. Üç daire tek bir bayrakta buluşur. Buzun üstünde koşma. Aşağıdaki görmez, duyar.”": "Station d'écoute Baïkal-9, dernière page. « Nous avons abaissé la capsule sous l’un des neuf drapeaux, et celui qui savait lequel est parti. Sonnez la cloche, comptez le nombre de secondes qui s'écoulent avant que chacun des trois microphones ne s'allume et réglez le rayon de son cercle sur ce nombre. Les trois cercles se rencontrent à un seul drapeau. Ne courez pas sur la glace. Celui ci-dessous ne peut pas voir. Il entend. »",
  "Buzun altındaki kapsül": "La capsule sous la glace",
  "Pirinç bir kapsül, içinde bir anahtar ve boş bir makara. Makaranın etiketinde yarının tarihi var ve şu yazıyor: “Ekin için. On iki saniye sus.”": "Une capsule en laiton avec une clé et un rouleau vide à l'intérieur. L'étiquette de la bobine porte la date de demain et dit: «Pour Ekin. Restez silencieux pendant douze secondes. »",
  "Vardiya notu": "Journal des changements",
@@ -25,7 +24,6 @@
  "Göl sesini duydu. Kayıt bozuldu; baştan al.": "Le lac t'a entendu. L'enregistrement est ruiné; recommencez.",
  "Kaydı başlat ve sus": "Commencez à enregistrer et restez silencieux",
  "On iki saniye: kıpırdama, bakışını çevirme.": "Douze secondes: ne bougez pas, ne tournez pas les yeux.",
- "Ekin. Arkanda duruyorum.": "Faites-le. Je suis derrière vous.",
  "Altı kişi. Ağızları hiç açılmadı.": "Six personnes. Leurs bouches ne s'ouvraient jamais.",
  "Kabloyu kes ya da mikrofonu açık bırak. Sonra asansöre dön.": "Coupez le câble ou laissez le microphone allumé. Retournez ensuite à l'ascenseur.",
  "MİKROFON": "MICROPHONE",
@@ -35,7 +33,6 @@
  "Trene dön": "Retour au train",
  "Rüzgâr seni yere yatırdı. Dinleme evinde uyandın.": "Le vent vous a fait tomber. Vous vous êtes réveillé dans la maison d'écoute.",
  "Buz o kadar temiz ki altımdaki karanlığı görüyorum. Biri orada yüzüyor.": "La glace est si claire que je peux voir l’obscurité en dessous de moi. Quelqu'un nage là-bas.",
- "Baykal-9 dinleme evi. Masadaki deftere bak.": "Baïkal-9 maison d'écoute. Regardez le journal sur le bureau.",
  "DİNLE": "ÉCOUTEZ.",
  "Kaynağı mühürledin ve başına bir nöbetçi bıraktın. Mühür tuttu. Ama kapanırken çıkardığı sesi beş yer birden duydu.": "Vous avez scellé la Source et laissé quelqu'un pour veiller dessus. Le sceau tenu. Mais cinq endroits ont entendu le bruit qu'il a fait en se fermant.",
  "Beşinci mührü içeriden kapattın. Seni buzdan kimin çıkardığını hatırlamıyorsun. Cebinde bu bilet vardı.": "Vous avez fermé le cinquième sceau de l'intérieur. Vous ne vous souvenez pas qui vous a sorti de la glace. Ce billet était dans votre poche.",
@@ -43,7 +40,6 @@
  "Kaynağın sesini yukarı taşıdın, yanında çözülen şefle birlikte. O bahar buz çatladı ve beş yer uyandı.": "Vous avez porté la voix de la Source, avec le chef qui a décongelé à vos côtés. Ce printemps-là, la glace se fissura et cinq endroits se réveillèrent.",
  "Kaynağa girdin ve adını söylemedin. Sen çıktın; adın içeride kaldı. Bilette yolcu adı boş.": "Vous êtes entrés dans la Source et vous n’avez pas dit votre nom. Vous êtes sortis, votre nom est resté à l'intérieur. Sur le billet, le nom du passager est vide.",
  "Kaynağa girdin. Oradan biri çıktı, evine gitti, kameraya el salladı. Bu trene binenin hangisi olduğunu bilmiyorsun.": "Vous êtes entré dans la Source. Quelqu'un est sorti, est rentré chez lui et a fait signe à la caméra. Vous ne savez pas qui d'entre vous est monté dans ce train.",
- "Baykal: kabloyu kestin. Göl artık kimseyi duymuyor.": "Baïkal: vous coupez le câble. Le lac n’entend plus personne.",
  "Baykal: mikrofonu açık bıraktın. Göl dinlemeyi sürdürüyor.": "Baikal: vous avez laissé le micro allumé. Le lac est toujours à l’écoute.",
  "Zımbalanmamış bilet": "Unpunched ticket",
  "Beş durak, dönüş yok. Arkasında kendi el yazın: “Aynı gece, 03.17'de, beş yer aynı soruyu sordu: Bizi kim uyandırdı? Biletini zımbalatmadan inemezsin. Biletçi gözle görünmez.”": "Cinq arrêts, pas de retour. Au dos, de votre propre écriture : « La même nuit, à 03h17, cinq endroits ont posé la même question : Qui nous a réveillés ? Vous ne pouvez pas descendre tant que votre billet n'est pas perforé. L’inspecteur de billets ne peut pas être vu à l’œil nu. »",
@@ -119,11 +115,9 @@
  "Hattı bağla": "Connectez la ligne",
  "Masadaki telefon çalıyor. Aç.": "Le téléphone sur le bureau sonne. Répondez-y.",
  "Yanlış hat. Memur santralin sesini duydu.": "Mauvaise ligne. L'opérateur téléphonique a entendu le central téléphonique.",
- "Ekin? Bu numarayı kimse bilmiyor. Ben de bilmiyorum.": "Avec ? Personne ne connaît ce numéro. Moi non plus.",
  "Kapıda biri var. Hayır, senin kapında. Çömel ve sus.": "Il y a quelqu'un à la porte. Non, à votre porte. Accroupi et soyez silencieux.",
  "Beş yer sana soru sormadı. Kelimeleri yanlış sırayla duydun.": "Les cinq endroits ne vous ont pas posé de question. Vous avez entendu les mots dans le mauvais ordre.",
  "Bir adı var o sorunun. Söylüyorum, sonra hat kesilecek.": "Cette question a un nom. Je le dirai, puis la ligne va tomber.",
- "Ekin.": "Allez-y.",
  "Ahize elinden düştü. Telefon yeniden çalacak.": "Le combiné téléphonique vous a glissé de la main. Le téléphone sonnera à nouveau.",
  "Soru değildi. Bana sesleniyorlardı.": "Ce n'était pas une question. Ils m'appelaient.",
  "Telefonu kapat ya da hattı açık bırak. Sonra trene dön.": "Raccrochez ou laissez la ligne ouverte. Retournez ensuite dans le train.",
@@ -275,6 +269,5 @@
  "ÜÇ ÇİZGİ": "TROIS LIGNES",
  "SON VAGON": "DERNIÈRE VOITURE DU TRAIN",
  "BEŞ KELİME": "CINQ MOTS",
- "Bu cevabı söyle": "Donner cette réponse",
- "Baykal kelimesi: “Bizi”": "Le mot de Baïkal: «Nous»"
+ "Bu cevabı söyle": "Donner cette réponse"
 }
