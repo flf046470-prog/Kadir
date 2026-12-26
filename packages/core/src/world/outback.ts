@@ -60,6 +60,9 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
   // The twin cage, on the bare flat towards the gorge.
   b.twinCage(-37, 0, 18, 'flat');
   b.crossing(33, 3, false, 0, 'flat');
+  // Somewhere to climb when you are chased, where there was nothing within 15 m (measured over the
+  // whole leash: 32 % of the ground, 7 % with these). See `LevelBuilder.lookout`.
+  for (const [x, z, turn] of [[36, 40, 3], [-38, 42, 1], [-42, -38, 3], [44, -26, 2], [50, 20, 1]] as const) b.lookout(x, z, (turn * Math.PI) / 4, 'flat');
   // The station's stock tank, south of the road, with boards to jump off: the one deep water out here.
   const tank = b.tank(12, -46, 5, 0, 3, 'corrugatedIron', 'flat');
   for (const [x, height] of [[8.6, 3], [12, 6], [15.4, 9]] as const) b.board(x, -53.2, 0, tank.surfaceY, height, 0, 5, 'flat');
@@ -100,7 +103,8 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
     // 12: a hoist up the windmill and a rope bridge over the gorge.
     // 15: drums, crates and a generator at the station and by the cage.
     // 16: a twin cage (Mob Brawl).
-    version: 16,
+    // 17: lookouts to climb when chased.
+    version: 17,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every

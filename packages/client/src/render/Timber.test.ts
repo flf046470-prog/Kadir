@@ -27,7 +27,7 @@ describe('timber', () => {
       // All but the odd ray that goes down a gap.
       expect(hits, `box at ${box.center.x.toFixed(1)}, ${box.center.z.toFixed(1)}`).toBeGreaterThan(29);
     }
-    expect(timberGeometry(boxes, 1).getAttribute('position').count / 3).toBeLessThan(40_000);
+    expect(timberGeometry(boxes, 1).getAttribute('position').count / 3).toBeLessThan(45_000);
   });
 
   it('hews every bare post out of the cylinder that stops you', () => {

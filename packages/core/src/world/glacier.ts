@@ -46,6 +46,9 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
   // The twin cage, across the ice in front of the doors: the one place it fits between the ridges, the spring and the crossing.
   b.twinCage(2, 0, 19, 'shelf');
   b.crossing(-18, 30, true, 0, 'shelf');
+  // Somewhere to climb when you are chased, where there was nothing within 15 m (measured over the
+  // whole leash: 13 % of the ground, 4 % with these). See `LevelBuilder.lookout`.
+  for (const [x, z, turn] of [[-20, -24, 3], [-20, 2, 1]] as const) b.lookout(x, z, (turn * Math.PI) / 4, 'shelf', false);
   // A hot spring walled with stone, and boards to jump into it off.
   const spring = b.tank(20, 20, 5, 0, 3, 'rock', 'shelf');
   for (const [x, height] of [[16.6, 3], [20, 6], [23.4, 9]] as const) b.board(x, 27.2, 0, spring.surfaceY, height, Math.PI, 5, 'shelf');
@@ -87,7 +90,8 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
     // 11: a hoist to the top of the tallest serac.
     // 14: a camp's stores against the fight floor and on the docks.
     // 15: a twin cage (Mob Brawl).
-    version: 15,
+    // 16: lookouts to climb when chased.
+    version: 16,
     seed,
     killPlaneY,
     // Scales with the map: 54 puts the turn-back at 40.5 m, which is this rink's far rim, and

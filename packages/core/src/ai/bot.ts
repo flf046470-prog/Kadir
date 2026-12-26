@@ -81,8 +81,28 @@ const GUARD_RANGE = 2.5;
 /** How far from under an overhead objective a bot looks for something to climb up to it. */
 const CLIMB_FOOT_SEARCH = 10;
 
+/** How far under its quarry's feet the top of what a chaser climbs may be: a post it can step off, not a deck's leg. */
+const CHASE_FOOT_SLACK = 0.4;
+/** Quarry this far overhead, and within this far along the ground, has gone up something and is followed. */
+const CHASE_UP = 1.5;
+const CHASE_UP_REACH = 12;
+/** Off the ground it goes on climbing until its feet are this far over its quarry's: over the lip, not under it. */
+const CHASE_OVER = -0.6;
+
 /** Within this many metres of its objective a bot slows down rather than sprinting past. */
 const ARRIVE_RADIUS = 4;
+
+/**
+ * Whether what a chaser is after is up something, and not only in the air over it. Bots never climbed
+ * after anybody, so a player on any branch, boulder or deck sat out the round in full view of the chaser.
+ */
+function isUp(self: PlayerState, target: PlayerState): boolean {
+  return (
+    (target.grounded || target.climbing) &&
+    target.position.y - self.position.y > (self.grounded ? CHASE_UP : CHASE_OVER) &&
+    Math.hypot(target.position.x - self.position.x, target.position.z - self.position.z) < CHASE_UP_REACH
+  );
+}
 
 export class Bot {
   private rand: Rand;
@@ -184,11 +204,17 @@ export class Bot {
     let braking = false;
     // The point a chase steers by: what a chaser is heading for, or what prey is running from.
     let chasePoint: Vec3 | null = null;
+    // Where a chaser is climbing to, when what it is after has gone up something.
+    let up: Vec3 | null = null;
     if (target) {
       // A chaser down in a pit with its quarry up out of it heads for the way out first, exactly as
       // a racer does: straight at the quarry is straight into the pit's wall. `routeOut` used to
       // run only for bots with an objective and no target, and in Kangaroo Chase every bot has one.
-      const goal = chasing ? this.routeOut(self, level, target.position) : target.position;
+      let goal = chasing ? this.routeOut(self, level, target.position) : target.position;
+      if (chasing && !this.exitLeg && isUp(self, target)) {
+        up = target.position;
+        goal = this.climbFoot(self, level, up, CHASE_FOOT_SLACK);
+      }
       chasePoint = goal;
       const dx = goal.x - self.position.x;
       const dz = goal.z - self.position.z;
@@ -258,7 +284,8 @@ export class Bot {
 
     // Running into a wall goes along it: prey away from what it is fleeing, a chaser towards what it
     // is after. See `slideAlongWall`.
-    desiredYaw = this.slideAlongWall(self, desiredYaw, chasePoint, chasing ? 1 : -1, dt);
+    // Not when the wall is what it means to climb.
+    if (!up) desiredYaw = this.slideAlongWall(self, desiredYaw, chasePoint, chasing ? 1 : -1, dt);
 
     // After the leash: the leash points at the middle of the map, which from the gorge floor is
     // through the gorge wall, and it was what pinned the prey there in the first place.
@@ -326,10 +353,11 @@ export class Bot {
      * arrived, and had no idea the route went up. Climbing is this game's core verb, so a bot that
      * cannot do it deliberately cannot play half the map.
      */
-    if (objective) {
-      const rise = objective.y - self.position.y;
-      const flat = Math.hypot(objective.x - self.position.x, objective.z - self.position.z);
-      if (rise > 1.5 && flat < 10) {
+    const overhead = up ?? objective;
+    if (overhead) {
+      const rise = overhead.y - self.position.y;
+      const flat = Math.hypot(overhead.x - self.position.x, overhead.z - self.position.z);
+      if (rise > (up ? CHASE_OVER : 1.5) && flat < (up ? CHASE_UP_REACH : 10)) {
         // Climb the way a player does: hold grab and push up the wall. It used to hold jump as
         // well, which launched it off the wall every tick and re-gripped the next — a rocket up
         // any wall at 15 launches a second, and the only way a bot ever climbed. Launching is a
@@ -390,7 +418,7 @@ export class Bot {
    * a press, it got up by launching off the ground fifteen times a second, and once that was gone
    * the jungle's second and third checkpoints, each on a platform up a tree, could not be reached.
    */
-  private climbFoot(self: PlayerState, level: LevelDef, objective: Vec3): Vec3 {
+  private climbFoot(self: PlayerState, level: LevelDef, objective: Vec3, slack = 4): Vec3 {
     if (self.climbing || objective.y - self.position.y <= 1.5) return objective;
     if (Math.hypot(objective.x - self.position.x, objective.z - self.position.z) > 12) return objective;
     let best: Vec3 | null = null;
@@ -399,7 +427,7 @@ export class Bot {
       if ((collider.kind !== 'box' && collider.kind !== 'cylinder') || !isGrabbable(collider.surface)) continue;
       const halfY = collider.kind === 'box' ? collider.half.y : collider.halfHeight;
       // Standing on the ground the bot is on, and rising to somewhere near the objective's height.
-      if (collider.center.y - halfY > self.position.y + 1.5 || collider.center.y + halfY < objective.y - 4) continue;
+      if (collider.center.y - halfY > self.position.y + 1.5 || collider.center.y + halfY < objective.y - slack) continue;
       const d = Math.hypot(collider.center.x - objective.x, collider.center.z - objective.z);
       if (d < bestDistance) {
         bestDistance = d;

@@ -124,6 +124,13 @@ const DIRECTIONS: readonly (readonly [number, number])[] = [
   [0, -1],
 ];
 
+/** How high a lookout's decks stand: over a player's reach from the ground, under a fall that staggers one. */
+const LOOKOUT_HEIGHT = 4.2;
+/** A deck's side, how far from the middle each post stands, and a post's radius. */
+const LOOKOUT_DECK = 3.2;
+const LOOKOUT_POST = 7.2;
+const LOOKOUT_RADIUS = 0.42;
+
 /** Named surface presets keep level authoring readable and consistent. */
 export const SURFACES = {
   dirt: { friction: 1, bounciness: 0, flags: SurfaceFlags.Climbable, material: 'dirt' },
@@ -940,6 +947,50 @@ export class LevelBuilder {
     };
     this.crossings.push(def);
     return def;
+  }
+
+  /**
+   * Somewhere to go when you are being chased: two climbing posts, a deck at the head of each, and a
+   * walk between them. The two ways up are the point. Up a lone tree a runner is caught by whoever
+   * follows; here, whoever comes up one end can be left by the other, or over the side.
+   *
+   * It runs along `yaw` through (x, z). Each post stands on the outer edge of its deck and a metre
+   * proud of it, as in the jungle's tree village, so the climb ends in a mantle onto the boards. The
+   * decks let a body through from below. `round` posts are cut trunks; square ones are for a map with no trees.
+   *
+   * It stands on the ground as it finds it, so on terrain call it after `sculpt`: before, the floor
+   * was laid flat round every post, and five of them took a sixth of the jungle's relief.
+   */
+  lookout(x: number, z: number, yaw: number, zone: string, round = true): void {
+    const s = Math.sin(yaw);
+    const c = Math.cos(yaw);
+    const ray = makeRaycastResult();
+    const ground = (along: number): number => {
+      this.probeWorld().raycast(ray, vec3(x + s * along, 3, z + c * along), vec3(0, -1, 0), 8);
+      return ray.hit ? ray.point.y : 0;
+    };
+    const feet = [ground(-LOOKOUT_POST), ground(LOOKOUT_POST)] as const;
+    const groundY = Math.max(...feet);
+    const top = groundY + LOOKOUT_HEIGHT;
+    const at = (along: number, y: number, across = 0): Vec3 => vec3(x + s * along + c * across, y, z + c * along - s * across);
+    for (const side of [-1, 1]) for (const along of [2.4, 7.2]) {
+      const p = at(side * along, 0);
+      this.clearLoose(p.x, p.z, 2.4, top, top);
+    }
+    const half = LOOKOUT_DECK / 2;
+    const inner = LOOKOUT_POST - LOOKOUT_RADIUS - LOOKOUT_DECK;
+    for (const side of [-1, 1]) {
+      const post = at(side * LOOKOUT_POST, 0);
+      if (round) this.trunk(post.x, post.z, LOOKOUT_RADIUS, top + 1, zone, side < 0 ? feet[0] : feet[1]);
+      else this.box(vec3(post.x, (top + 1 + groundY - 0.5) / 2, post.z), vec3(LOOKOUT_RADIUS * 0.8, (top + 1.5 - groundY) / 2, LOOKOUT_RADIUS), 'wood', yaw, zone);
+      const deck = at(side * (inner + half), top - 0.22);
+      this.platform(deck.x, deck.y, deck.z, LOOKOUT_DECK, LOOKOUT_DECK, zone, yaw);
+      // Its two inner legs, under the corners where the walk comes in.
+      for (const across of [-1, 1]) {
+        this.box(at(side * (inner + 0.16), (top - 0.44 + groundY - 2) / 2, across * (half - 0.16)), vec3(0.12, (top + 1.56 - groundY) / 2, 0.12), 'wood', yaw, zone);
+      }
+    }
+    this.box(at(0, top - 0.11), vec3(0.6, 0.11, inner), 'platform', yaw, zone);
   }
 
   /**

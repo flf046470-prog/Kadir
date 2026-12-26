@@ -4640,3 +4640,9 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
   hits nothing and says so of every place, which is how a site on top of the old cage measured as clear.
 - The simulator's own box covered the map and Practice buttons of the game modes screen, and `check:headset` read as four slow clicks. Out of VR it is a line at the
   foot that a press goes through. A click that times out names what was in its way a few lines into the error: print those.
+
+## Lookouts, and bots that climb after you
+
+- `LevelBuilder.lookout` is two posts, two decks and a walk between: two ways up, so whoever follows one can be left by the other. Twelve of them, put where nothing
+  climbable was within 15 m (28 / 13 / 32 % of the ground, now 5 / 4 / 7). On terrain call it after `sculpt`: before, the floor is laid flat round every post.
+- **No bot had ever climbed after anybody**, so a player on any branch or deck was safe for the round. `isUp` + `climbFoot` in `Bot`: 36 of 36 reached, 2.6-8.3 s.

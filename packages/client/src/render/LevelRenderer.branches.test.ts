@@ -219,7 +219,7 @@ describe('the trees as a whole', () => {
       return triangles(wood) + triangles(leaves);
     };
     expect(count('full', 0)).toBeLessThan(140_000);
-    expect(count('full', 320)).toBeLessThan(150_000);
+    expect(count('full', 320)).toBeLessThan(155_000);
     expect(count('lite', 60)).toBeLessThan(48_000);
     expect(treeDetailFor(profileFor('vr', 'medium', DEFAULT_SETTINGS).foliageBudget)).toBe('lite');
     expect(treeDetailFor(profileFor('pc', 'medium', DEFAULT_SETTINGS).foliageBudget)).toBe('full');

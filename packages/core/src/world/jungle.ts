@@ -54,6 +54,9 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
   // Everything that stands on the floor exists now, so the floor can take its shape round it; the
   // undergrowth is scattered after, onto the ground as it finally is.
   b.sculpt(ground, (x, z, free) => jungleFloorHeight(x, z, free, seed));
+  // Somewhere to climb when you are chased, where there was nothing within 15 m (measured over the
+  // whole leash: 28 % of the ground, 5 % with these). See `LevelBuilder.lookout`.
+  for (const [x, z, turn] of [[-6, 54, 2], [54, -14, 0], [24, -52, 2], [-34, -46, 3], [-40, 46, 1]] as const) b.lookout(x, z, (turn * Math.PI) / 4, 'jungle');
   dressWorld(b, rand);
   // The river's southern reach is deep enough to swim in, behind a bar of ground; north of it, where
   // the way to the canyon crosses, it is the wade it always was. Dug last of all: see
@@ -100,7 +103,8 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
     // 15: a raft on the pool and a rope bridge across the canyon.
     // 18: barrels, crates and lanterns left by the cage, on the docks and on two platforms.
     // 19: a twin cage (Mob Brawl).
-    version: 19,
+    // 20: lookouts round the edge, to climb when chased.
+    version: 20,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every
