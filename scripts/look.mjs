@@ -8,6 +8,7 @@
  *   PORT=<port> node scripts/look.mjs crate <out prefix> '<openings>' [full|lite] [width]x[height]x[ratio]
  *   PORT=<port> node scripts/look.mjs shop <out prefix> '[{"wear":{"hat":"hat_crown"},"turn":0,"eye":…}]' [full|lite] [size]
  *
+ * `SIZE=2560x1440x1` changes the size of a map's pictures, and `&cast=[…]` puts kangaroos in them (look.html).
  * Openings are `{"rarity","id","coins","t","reduced","eye":[[camera],[look-at]]}` (look-crate.html). Shots are `[[camera xyz],[look-at xyz],seconds,darkness 0-1]`. What a headset sees is
  * `medium '&plat=vr'` with the camera 0.6-0.8 m over the ground. Writes <prefix>-0.png, -1.png …
  */
@@ -38,7 +39,7 @@ if (first === 'serve') {
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
   });
   try {
-    const [width, height, ratio] = (crate && extra ? extra : '1280x720x1').split('x').map(Number);
+    const [width, height, ratio] = (crate && extra ? extra : (process.env.SIZE ?? '1280x720x1')).split('x').map(Number);
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: ratio });
     page.setDefaultTimeout(110_000);
     page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));

@@ -24,6 +24,8 @@ export const BACKGROUND = '#1d3a24';
  * out (`keyOut`), which only works on a flat shape: on the lit model, 12.5 % of the kangaroo's
  * pixels — shaded fur, the eyes — sit within keyOut's reach of that green.
  */
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const BRAND = path.join(ROOT, 'assets', 'brand');
 export const BRAND_GLYPH = fileURLToPath(new URL('../../assets/brand/kangaroo.png', import.meta.url));
 
 /** `BRAND_GLYPH`, decoded. */
@@ -726,6 +728,34 @@ export async function renderCover(page, glyph, { veryWide, tagline = null, backd
     <img class="roo" src="${glyph}" alt="">
   </body></html>`);
   await page.waitForTimeout(300);
+}
+
+/** A scene of `scripts/key-art.mjs`, as a data URI: `wide` 16:9, `hero` 10:3, `square`, `tall` 7:10. */
+export async function keyScene(name) {
+  return `data:image/jpeg;base64,${(await readFile(path.join(BRAND, `scene-${name}.jpg`))).toString('base64')}`;
+}
+
+/**
+ * A cover: one of the scenes, with the game's name on the sign it has in the game (`ui/signs.ts`) and
+ * nothing else on it, which is all Meta and Steam allow. Beside the kangaroos where the shape is a strip,
+ * over their heads everywhere else, on one line where there is room (`wide`).
+ */
+export async function renderScene(page, scene, { strip = false, wide = false } = {}) {
+  const font = (await readFile(path.join(ROOT, 'packages/client/public/fonts/overpass-latin.woff2'))).toString('base64');
+  await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
+    @font-face { font-family: Overpass; src: url(data:font/woff2;base64,${font}) format('woff2'); font-weight: 100 900; }
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    body { background: url("${scene}") center / cover no-repeat; container-type: size; }
+    /* A plate on a road: green, a white line inside its edge, bolted on. */
+    .sign {
+      position: absolute; box-sizing: border-box; background: #0b5d3b; color: #fff; text-align: center;
+      font: 900 1em/0.98 Overpass, sans-serif; letter-spacing: .005em; white-space: nowrap;
+      padding: .3em .42em .16em; border-radius: .16em; border: .035em solid #0b5d3b;
+      box-shadow: inset 0 0 0 .045em #fff, 0 .05em .3em rgba(0,0,0,.45);
+      ${strip ? 'left: 3.2cqw; top: 50%; transform: translateY(-50%); font-size: 21cqh;' : 'left: 50%; top: 4.5cqh; transform: translateX(-50%); font-size: min(15.5cqw, 12.5cqh);'}
+    }
+  </style></head><body><div class="sign">Kangaroo${wide ? " " : "<br>"}Chase</div></body></html>`);
+  await page.evaluate(() => document.fonts.ready);
 }
 
 /** The ground key art stands on: the game's own greens, or under a gameplay frame, their darkest. */

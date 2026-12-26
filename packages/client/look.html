@@ -3,11 +3,11 @@
   A map through the game's real Renderer from fixed cameras, for judging how it looks. A tool: the build
   takes only index.html, so this never ships. Driven by scripts/look.mjs.
   ?av=1&ax=&ay=&az=&ayaw= stands a kangaroo there, its model on; &light=0 leaves the baked light off
-  ?level=&tier=low|medium|high&plat=pc|vr&sky=day|sunset|night|rain|snow&pack=0&wait=ms&shower=0..1&gust=0..1&fight=cage-fight|last-roo|mob-brawl&won=red|blue
+  ?level=&tier=low|medium|high&plat=pc|vr&sky=day|sunset|night|rain|snow&pack=0&wait=ms&shower=0..1&gust=0..1&fight=cage-fight|last-roo|mob-brawl&won=red|blue&fov=
 -->
 <body style="margin:0;background:#000"><div id="c" style="position:fixed;inset:0"></div>
 <script type="module">
-import { buildLevel, createPlayerState, DEFAULT_SETTINGS, getAnimal, SnapFlags, snapshotPlayer } from '@kc/core';
+import { buildLevel, createPlayerState, DEFAULT_SETTINGS, getAnimal, LAUNCH_COSMETICS, registerCosmetics, SnapFlags, snapshotPlayer } from '@kc/core';
 import * as THREE from 'three';
 import { profileFor } from '/src/platform/Platform.ts';
 import { AssetLibrary } from '/src/render/AssetLibrary.ts';
@@ -16,6 +16,8 @@ import { Avatar } from '/src/render/Avatar.ts';
 import { Renderer } from '/src/render/Renderer.ts';
 import { WeatherView } from '/src/render/Weather.ts';
 import { WorldEffects } from '/src/render/Effects.ts';
+import { furLayers, PELT } from '/src/render/dressModel.ts';
+import { loadScan } from '/src/render/scan.ts';
 import { WIND } from '/src/render/wind.ts';
 
 const q = new URLSearchParams(location.search);
@@ -48,12 +50,23 @@ if (q.get('av')) {
   r.scene.add(kangaroo.group);
   kangaroo.attachModel(await new AssetLibrary().load(getAnimal('kangaroo').model), vr ? 'lite' : 'full');
 }
+// `cast` is who is in the picture: [{ x, z, yaw, y?, speed?, vy?, t?, wear?, grounded? }], each run up to where it is shown.
+const cast = JSON.parse(q.get('cast') ?? '[]');
+for (const one of cast) {
+  registerCosmetics(LAUNCH_COSMETICS);
+  one.avatar = new Avatar('kangaroo', profile.shadows);
+  one.avatar.setName('', '#ffffff', false);
+  if (one.wear) one.avatar.setCosmetics(one.wear);
+  one.avatar.attachModel(await new AssetLibrary().load(getAnimal('kangaroo').model), vr ? 'lite' : 'full');
+  if (one.legs) one.avatar.setLegless(false);
+  r.scene.add(one.avatar.group);
+}
 await new Promise((f) => setTimeout(f, Number(q.get('wait') ?? 4000)));
 window.scene = r.scene;
 if (q.get('light') === '0') { r.places.enabled = false; r.setDarkness(0); }
-window.shoot = ([cx, cy, cz], [tx, ty, tz], t = 1, dark = 0) => {
+window.shoot = ([cx, cy, cz], [tx, ty, tz], t = 1, dark = 0, fov = null) => {
   r.camera.position.set(cx, cy, cz);
-  r.camera.fov = vr ? 90 : 70;
+  r.camera.fov = Number(fov ?? q.get('fov') ?? (vr ? 90 : 70));
   r.camera.updateProjectionMatrix();
   r.camera.lookAt(new THREE.Vector3(tx, ty, tz));
   r.camera.updateMatrixWorld();
@@ -62,6 +75,17 @@ window.shoot = ([cx, cy, cz], [tx, ty, tz], t = 1, dark = 0) => {
     const s = snapshotPlayer(createPlayerState({ id: 'look', animalId: 'kangaroo' }));
     Object.assign(s, { x: Number(q.get('ax')), y: Number(q.get('ay') ?? 0), z: Number(q.get('az')), yaw: Number(q.get('ayaw') ?? 0), flags: SnapFlags.Grounded | SnapFlags.Alive });
     kangaroo.update(s, 1 / 60, r.camera.position);
+  }
+  for (const { avatar, x, z, y = 0, yaw = 0, speed = 0, vy = 0, t: at = 1, grounded = true, pitch = 0, hands = null } of cast) {
+    const s = snapshotPlayer(createPlayerState({ id: 'look', animalId: 'kangaroo' }));
+    Object.assign(s, { y, yaw, vy, pitch, vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed, flags: (grounded ? SnapFlags.Grounded : 0) | SnapFlags.Alive, hands });
+    const steps = Math.round(at * 60);
+    for (let i = 1; i <= steps; i++) {
+      const back = ((i - steps) / 60) * speed;
+      avatar.update(Object.assign(s, { x: x + Math.sin(yaw) * back, z: z + Math.cos(yaw) * back }), 1 / 60, r.camera.position);
+    }
+    avatar.setMarks(false);
+    avatar.setFur(furLayers(Math.hypot(cx - x, cy - y, cz - z), !vr));
   }
   // The clouds go by the page's clock: `t` is the time of day it is a picture of.
   performance.now = () => t * 1000;

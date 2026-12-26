@@ -4673,3 +4673,9 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - Erasing closes the id first (`AccountService.close`): whoever leaves a room is saved, and the file came back. A running ban stays, with nothing beside it; payment numbers stay so a receipt
   is spent once. Meta requires the way to it (VRC.Quest.Privacy.4). `erase.test.ts`, and the end of `check:shop`.
 - `KC_DIST=<copy of dist/client>` lets `pack:meta:listing` photograph one build while another is made.
+
+## The covers are the game
+
+- `node scripts/key-art.mjs [wide|hero|square|tall|icon]` photographs three kangaroos in the jungle through `look.html` (`&cast=`), a picture a shape, into `assets/brand/scene-*.jpg`; `renderScene` lays the name
+  over it on the game's own sign, and nothing else (Meta's VRC.Quest.Asset.2). `pack:meta:listing -- --art` makes the covers without the screenshots. The Steam and Epic art still uses the old cut-out (`brandGlyph`).
+- The address is `kanguru.fiorematch.com`, so the Android package is `com.fiorematch.kanguru` for ever (owner, 2026-12-26). Its DNS is at GoDaddy, a CNAME to `kangaroo-chase.onrender.com`.

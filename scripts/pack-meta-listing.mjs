@@ -49,9 +49,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { BACKGROUND, brandGlyph, captureBestHeldFrame, enterMatch, imageDataUri, pinStoreQuality, releaseKeys, renderCover, rollPastCountdown, serveDist } from './lib/listing.mjs';
+import { captureBestHeldFrame, enterMatch, keyScene, pinStoreQuality, releaseKeys, renderScene, rollPastCountdown, serveDist } from './lib/listing.mjs';
 import { timeControlSource } from './lib/trailer.mjs';
-import { compose, decodePng, encodePngRGB } from './lib/png.mjs';
+import { decodePng, encodePngRGB } from './lib/png.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 /** `KC_DIST` is another copy of the built client, so that building again does not change what is being photographed. */
@@ -60,6 +60,8 @@ const outDir = path.join(root, 'packaging', 'meta-quest', 'listing');
 
 const CHECK_ONLY = process.argv.includes('--check');
 /** `--only 01`: re-shoot the screenshots whose file name starts so, and leave the rest as they are. */
+/** `--art`: the covers and the icon, and leave the screenshots. */
+const ART = process.argv.includes('--art');
 const ONLY = process.argv.includes('--only') ? (process.argv[process.argv.indexOf('--only') + 1] ?? '') : null;
 
 /** Meta's own limit is per-asset and generous (50 MB for screenshots); this catches a runaway
@@ -78,12 +80,12 @@ const written = [];
  * rather than four crops of a screenshot plus one drawing.
  */
 const KEY_ART = [
-  { file: 'HeroCover-3000x900.png', width: 3000, height: 900, note: '10:3 hero cover art' },
-  { file: 'CoverLandscape-2560x1440.png', width: 2560, height: 1440, note: '16:9 cover art' },
-  { file: 'CoverSquare-1440x1440.png', width: 1440, height: 1440, note: '1:1 cover art' },
-  { file: 'CoverPortrait-1008x1440.png', width: 1008, height: 1440, note: '7:10 cover art' },
-  { file: 'CoverMini-1080x360.png', width: 1080, height: 360, note: '3:1 mini cover art' },
-  { file: 'TrailerCover-2560x1440.png', width: 2560, height: 1440, note: 'trailer cover image (the trailer video itself is not built here — see the file header)' },
+  { file: 'HeroCover-3000x900.png', scene: 'hero', strip: true, width: 3000, height: 900, note: '10:3 hero cover art' },
+  { file: 'CoverLandscape-2560x1440.png', scene: 'wide', width: 2560, height: 1440, note: '16:9 cover art' },
+  { file: 'CoverSquare-1440x1440.png', scene: 'square', width: 1440, height: 1440, note: '1:1 cover art' },
+  { file: 'CoverPortrait-1008x1440.png', scene: 'tall', width: 1008, height: 1440, note: '7:10 cover art' },
+  { file: 'CoverMini-1080x360.png', scene: 'hero', strip: true, width: 1080, height: 360, note: '3:1 mini cover art' },
+  { file: 'TrailerCover-2560x1440.png', scene: 'wide', width: 2560, height: 1440, note: 'trailer cover image (the trailer video itself is not built here — see the file header)' },
 ];
 
 /**
@@ -114,26 +116,16 @@ const SHOT_SIZE = { width: 2560, height: 1440 };
 
 let icon;
 try {
-  icon = await brandGlyph();
+  icon = decodePng(await readFile(path.join(root, 'assets', 'brand', 'icon-512.png')));
 } catch (error) {
-  problem(`could not read assets/brand/kangaroo.png (npm run icons): ${error?.message ?? error}`);
+  problem(`could not read assets/brand/icon-512.png (node scripts/key-art.mjs icon): ${error?.message ?? error}`);
 }
 
-/**
- * The 512x512 app icon needs no browser, so it is produced whether or not one is available.
- *
- * Composed from the kangaroo cut out on its own (`brandGlyph`), not from `icon-1024.png`. That
- * file carries its own rounded corners and safe-zone padding, drawn to survive an OS cropping it
- * to a rounded square or a circle, so composing it pads a glyph that is already padded. Meta's
- * guidance calls the icon a "solid filled asset" that "must maintain legibility" and never crops
- * it, so the kangaroo is set at a padding chosen for this canvas rather than inherited from one
- * built for a different shape.
- */
+/** The 512x512 app icon: the kangaroo's face, filling the square to its corners as Meta asks. Needs no browser. */
 async function writeIcon() {
   await mkdir(outDir, { recursive: true });
-  const image = compose(icon, { width: 512, height: 512, background: BACKGROUND, padding: 0.14 });
   const file = path.join(outDir, 'AppIcon-512x512.png');
-  await writeFile(file, encodePngRGB(image));
+  await writeFile(file, encodePngRGB(icon));
   return file;
 }
 
@@ -185,25 +177,13 @@ const base = server.base;
 const launch = process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {};
 const browser = await chromium.launch(launch);
 
-/** The kangaroo alone, as a data URI — the same cut-out the app icon is built from. */
-const glyph = imageDataUri(icon);
-
-/**
- * No tagline. The covers used to carry one ("Tag, parkour and traps — hands-first in VR"), and
- * Meta lists exactly that as a common certification failure: VRC.Quest.Asset.2, "Store cover art
- * images must have clear branding without extraneous text, taglines, or banners" (read from
- * Meta's common-VRC-failures page, 2026-11-20). The name and the kangaroo, as on Steam.
- */
-const TAGLINE = null;
-
-// Key art: one capture per size, so each is framed for its own aspect rather than cropped.
+// Key art: a scene framed for each shape, with the game's name on it and no tagline: Meta lists one as a
+// common certification failure, VRC.Quest.Asset.2, "without extraneous text, taglines, or banners".
 for (const spec of ONLY === null ? KEY_ART : []) {
   const context = await browser.newContext({ viewport: { width: spec.width, height: spec.height }, deviceScaleFactor: 1 });
   const page = await context.newPage();
   try {
-    // Only the two extreme aspect ratios (10:3 hero, 3:1 mini) get the side-by-side layout; a
-    // 16:9 cover is wide but not so wide that a full-height column reads as a wall of text.
-    await renderCover(page, glyph, { veryWide: spec.width / spec.height >= 2.5, tagline: TAGLINE });
+    await renderScene(page, await keyScene(spec.scene), { strip: spec.strip, wide: spec.scene === 'wide' });
     const frame = await page.screenshot({ animations: 'disabled' });
 
     await mkdir(outDir, { recursive: true });
@@ -221,7 +201,7 @@ for (const spec of ONLY === null ? KEY_ART : []) {
 
 // Screenshots: the HUD stays on — it is what the player actually sees, not marketing material —
 // and nothing is drawn over the frame.
-for (const shot of SHOTS.filter((s) => ONLY === null || s.file.startsWith(ONLY))) {
+for (const shot of SHOTS.filter((s) => !ART && (ONLY === null || s.file.startsWith(ONLY)))) {
   // Held clock, menus at 1280x720, the window grown only for the frame kept (as the Steam capture):
   // with the clock running a 2560x1440 frame took longer than Playwright's timeout to draw, and the
   // old blind sprint photographed walls.
