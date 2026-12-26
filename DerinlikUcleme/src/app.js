@@ -1,3 +1,16 @@
+/* The Quest site is only the installed app's content: opened as a web page it shows where to get the app and loads nothing else.
+   DL_HOME is set by the Quest game pages, menu.html is the Quest menu; the iPhone and iPad pages have neither. */
+(() => {
+  if (!window.DL_HOME && !/\/menu(\.html)?$/.test(location.pathname)) return;
+  if ('getDigitalGoodsService' in window && /OculusBrowser|Quest/i.test(navigator.userAgent)) return;   // Meta's store is there: the installed app
+  window.stop();   // the rest of the page, the game included, is not read
+  const tr = /^tr/i.test(navigator.language), root = document.documentElement; root.lang = tr ? 'tr' : 'en';
+  root.innerHTML = `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DERİNLİK</title></head>
+<body style="margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:1rem;padding:2rem;box-sizing:border-box;background:#050506;color:#e4ded2;font:18px/1.55 system-ui,sans-serif;text-align:center">
+<h1 style="margin:0;font-weight:300;letter-spacing:.2em">DERİNLİK</h1>
+<p style="margin:0;max-width:32rem">${tr ? "Bu oyun tarayıcıda oynanmaz. Meta Quest başlığında, Meta Horizon Store'dan kurulan uygulamayla oynanır." : 'This game is not played in a browser. Play it on a Meta Quest headset with the app from the Meta Horizon Store.'}</p>
+<a style="color:#ffb03a" href="privacy.html">${tr ? 'Gizlilik' : 'Privacy'}</a></body>`;
+})();
 /* DERİNLİK: Üçleme — runs before everything else on every page of the app: the list of packs and, on an iPhone or iPad, the
    native side (ios/App/App/DerinlikPlugin.swift): StoreKit behind the same two browser APIs the Meta store uses, a copy of the
    saves outside the web view, and the share sheet for pictures. On a headset or in a browser it only holds the list. */
