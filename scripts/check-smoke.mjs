@@ -133,7 +133,9 @@ for (const [label, vp] of [['desktop',{width:1280,height:720}], ['phone-landscap
   // The credits screen is generated from the credit registry, so this also proves a CC-BY
   // asset in the manifest actually reaches the player-visible attribution.
   let sawCredits = false;
+  const asked = Date.now();
   await page.locator('button', { hasText: 'Settings' }).first().click();
+  console.log(`                 the menu answers a press in ${Date.now() - asked} ms`);
   await page.waitForTimeout(500);
   await page.locator('button', { hasText: 'Credits & licences' }).first().click();
   await page.waitForTimeout(500);

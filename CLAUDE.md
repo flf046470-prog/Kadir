@@ -4633,3 +4633,5 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - Settings and how to play are in the headset too (`ui/vrSettings.ts`): a row is stepped round by the trigger. They were on the flat page only.
   `VRMenu.setContent` takes a `body` of a few sentences, and draws at twice its own numbers, because one to one was soft at 1.25 m.
 - **Last Roo In** (`modes/lastroo.ts`): two in the cage, another every ten seconds, last one standing; the line turns round for the next one.
+- What is drawn behind a menu is paced by time and not by frames (`BackdropPace`): on a machine with no graphics card every other frame of the
+  first screen left a press of a button unanswered for thirty seconds (red `check:smoke`). A slow frame is followed by eight times as long without one.

@@ -16,11 +16,43 @@ export const BACKDROP_EVERY = 4;
 /** Behind the first screen the world is not covered but looked at, and stands still: half the frames are enough. */
 export const TITLE_EVERY = 2;
 
+/** A frame slower than this was slow because of what was drawn in it, ms. */
+const SLOW_MS = 60;
+/** After a slow one, this many times as long is left to the page before the next, ms at most. */
+const REST = 8;
+const LONGEST_REST = 5000;
+
 /**
- * Whether this frame draws. `coveredFrames` counts frames since the menu went up, from 0, so the
- * first frame under a new menu is drawn and the world is never left showing a stale picture.
+ * Whether each frame draws the world behind a menu.
+ *
+ * Every other frame, or one in four, where drawing is cheap. Where it is not, a count of frames is no limit:
+ * on a machine with no graphics card a drawn frame of the first screen takes seconds, every other one of them
+ * left no time for anything else, and a press of a button there was not answered in thirty. So a slow frame
+ * is paid back in time, during which the page is only a page.
  */
-export function drawsFrame(coveredFrames: number, covered: boolean, presenting: boolean, title = false): boolean {
-  if (!covered || presenting) return true;
-  return coveredFrames % (title ? TITLE_EVERY : BACKDROP_EVERY) === 0;
+export class BackdropPace {
+  private frames = 0;
+  private last: number | null = null;
+  private restUntil = 0;
+
+  /** `now` is the frame's own time, ms. The first frame under a new menu is always drawn: no stale picture. */
+  draws(now: number, covered: boolean, presenting: boolean, title = false): boolean {
+    if (!covered || presenting) {
+      this.frames = 0;
+      this.last = null;
+      this.restUntil = 0;
+      return true;
+    }
+    // Any long frame, and not only the one after a drawn one: a browser hands the drawing on, and it is as
+    // often the frame after next that waits for it.
+    const took = this.last === null ? 0 : now - this.last;
+    this.last = now;
+    if (took > SLOW_MS) {
+      this.restUntil = now + Math.min(LONGEST_REST, took * REST);
+      // The first after the rest is one that draws.
+      this.frames = 0;
+    }
+    if (now < this.restUntil) return false;
+    return this.frames++ % (title ? TITLE_EVERY : BACKDROP_EVERY) === 0;
+  }
 }

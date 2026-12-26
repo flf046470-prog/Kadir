@@ -69,7 +69,7 @@ import { Vignette } from '../render/Vignette.js';
 import { EYE_COVER_START, eyeCoverFor } from '../platform/vr/comfort.js';
 import { LevelRenderer } from '../render/LevelRenderer.js';
 import { practiceLevelFor, practiceSeed } from './practice.js';
-import { drawsFrame } from './backdrop.js';
+import { BackdropPace } from './backdrop.js';
 import { TitleScene } from './titleScene.js';
 import { PhotoCamera, photoFileName, photoPixelRatio } from './photoMode.js';
 import { ViewHands, placedHandClosed } from './firstPerson.js';
@@ -319,8 +319,8 @@ export class GameClient {
   private accumulator = 0;
   /** Headset poses read at each tick's own time rather than the frame's (`tickResample.ts`). */
   private readonly tickPoses = new TickResampler();
-  /** Frames since a menu covered the world; see `drawsFrame`. */
-  private coveredFrames = 0;
+  /** How often the world is drawn behind a menu. */
+  private readonly backdrop = new BackdropPace();
   /** What is being waited for between two worlds, which is then drawn instead of either; null in one. */
   private waitingFor: string | null = null;
   private loadingCard: LoadingCard | null = null;
@@ -1511,9 +1511,7 @@ export class GameClient {
     if (local && !this.title.showing) this.renderer.updateShadowFocus(local.position.x, local.position.z, local.yaw);
 
     this.stats.players = this.remotes.size + 1;
-    const covered = this.callbacks.worldCovered();
-    const draw = drawsFrame(this.coveredFrames, covered, this.renderer.renderer.xr.isPresenting, this.title.showing);
-    this.coveredFrames = covered ? this.coveredFrames + 1 : 0;
+    const draw = this.backdrop.draws(time, this.callbacks.worldCovered(), this.renderer.renderer.xr.isPresenting, this.title.showing);
     if (this.waitingFor !== null) {
       // A flat screen has the loading picture over it. A headset has only what is drawn here.
       if (this.loadingCard && this.renderer.renderer.xr.isPresenting) this.renderer.renderer.render(this.loadingCard.scene, this.renderer.camera);
