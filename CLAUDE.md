@@ -4660,3 +4660,9 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
   Its legs are colliders (`drawAs: 'tower'`). Its lamps are `uLightRigs` in `lightVolume`'s chunk, so everything under them is lit, players too, with no light added.
 - A map has two cages: from cageside of one, a lit rig 57 m off is the other, and not a player put in the wrong place. `look.html?fight=cage-fight&won=red` shows it.
 - The crowd is filtered noise (`setCrowd`, `cheer`); nobody is drawn.
+
+## Effects and trails, and a shop that shows them
+
+- `render/wearEffects.ts` is what goes about with a player and what is left behind one: `motes` (one draw call of points, size in metres) and `ribbon`. One draw call or two each.
+- A trail is only drawn behind somebody moving, so seven trails in the shop had one and the same picture, and trying one on showed nothing. `ShopRoom` lays it: the avatar is moved to where
+  its run would be for `update`, and put back on the stand to be drawn. Only while the trail itself is looked at (`behind`).

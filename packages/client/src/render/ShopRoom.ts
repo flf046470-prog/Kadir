@@ -23,6 +23,9 @@ const EXPOSURE = 0.75;
 const LAMPS = [new THREE.Vector3(-0.95, 1.72, 0.95), new THREE.Vector3(0.95, 1.72, 0.95)];
 /** Seconds to go once round. */
 const ROUND = 16;
+/** A trail is only drawn behind somebody going somewhere, so to show one it runs where it stands, this fast (m/s). */
+const PACE = 1.9;
+const SIDE_ON = 1.35;
 
 export interface ShopSet {
   pieces: { name: string; geometry: THREE.BufferGeometry; map: THREE.Texture }[];
@@ -100,6 +103,9 @@ export class ShopRoom {
   /** Left alone this long, it goes round again. */
   private held = 0;
   private gone = false;
+  private running = false;
+  /** How far it would have gone from the stand by now, in the room. */
+  private readonly run = new THREE.Vector3();
 
   constructor(private readonly options: ShopRoomOptions) {
     const { set } = options;
@@ -145,7 +151,9 @@ export class ShopRoom {
     this.worn = key;
     this.wearing = { ...cosmetics };
     this.avatar.setCosmetics({ ...cosmetics });
-    if (!first) this.face(behind ? Math.PI - 0.6 : 0.35);
+    this.running = behind && Boolean(cosmetics['trail']);
+    if (this.running) this.face(SIDE_ON);
+    else if (!first) this.face(behind ? Math.PI - 0.6 : 0.35);
   }
 
   /** Turned by hand. */
@@ -158,8 +166,23 @@ export class ShopRoom {
     this.held = Math.max(0, this.held - dt);
     if (this.held === 0 && !this.options.reduced) this.yaw += (dt * Math.PI * 2) / ROUND;
     this.turning.rotation.y = this.yaw;
-    this.avatar.update(standing(this.options.reduced ? 0 : this.time), dt, FAR);
+    const pose = standing(this.options.reduced ? 0 : this.time);
+    if (this.running) {
+      // It is where its run has taken it while the trail is laid, and back on the stand to be drawn: the
+      // trail is made in its own frame, so it comes back with it.
+      const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+      this.run.x += sin * PACE * dt;
+      this.run.z += cos * PACE * dt;
+      Object.assign(pose, { x: this.run.x * cos - this.run.z * sin, z: this.run.x * sin + this.run.z * cos, vz: PACE });
+    }
+    this.avatar.update(pose, dt, FAR);
+    this.avatar.group.position.set(0, 0, 0);
     this.avatar.setMarks(false);
+  }
+
+  /** Whether something is over its head or behind it, and has to be stood back from. */
+  get wide(): boolean {
+    return this.running || Boolean(this.wearing['effect']);
   }
 
   get facing(): number {

@@ -8,12 +8,16 @@ import { el } from './dom.js';
 const RADIANS_PER_PIXEL = 0.009;
 
 /** From across the floor, near enough on a tall phone that the kangaroo and not the ceiling fills it. */
-export function lookAtShop(camera: THREE.PerspectiveCamera, width: number, height: number): void {
+export function lookAtShop(camera: THREE.PerspectiveCamera, width: number, height: number, stoodBack = false): void {
   const wide = width / height;
   camera.aspect = wide;
   camera.fov = wide < 1 ? 48 : 36;
   camera.position.set(0.3, 1.4, wide < 1 ? 3.1 : 3.0);
   camera.lookAt(0, 1.08, 0);
+  if (stoodBack) {
+    camera.fov += 10;
+    camera.lookAt(0, 1.22, 0);
+  }
   camera.updateProjectionMatrix();
 }
 
@@ -26,6 +30,7 @@ export class ShopStage {
   private wanted: [Record<string, string>, boolean] = [{}, false];
   private frame = 0;
   private last = 0;
+  private stoodBack = false;
   private gone = false;
 
   constructor(options: Omit<ShopRoomOptions, 'set'>) {
@@ -79,10 +84,11 @@ export class ShopStage {
     if (width === 0 || height === 0) return;
     const ratio = Math.min(2, devicePixelRatio);
     const canvas = this.renderer.domElement;
-    if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
+    if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio) || room.wide !== this.stoodBack) {
+      this.stoodBack = room.wide;
       this.renderer.setPixelRatio(ratio);
       this.renderer.setSize(width, height, false);
-      lookAtShop(stage.camera, width, height);
+      lookAtShop(stage.camera, width, height, room.wide);
     }
     room.update(dt);
     this.renderer.render(stage.scene, stage.camera);

@@ -4,13 +4,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hammerGeometry, hammerWord } from './hammer.js';
 import { GLOVES } from './wearGloves.js';
 import { PACKS } from './wearPacks.js';
+import { EFFECTS, toLocal, TrailHistory } from './wearEffects.js';
 import { TAILS } from './wearTails.js';
 import { plainForm, type BodyForm } from './wearForm.js';
 import { HATS } from './wearHats.js';
 import { FACES } from './wearFaces.js';
 import { Kit, shade, type Colors, type Fitted } from './wearKit.js';
 
-export { shade };
+export { shade, TrailHistory };
 
 /**
  * Meshes for equipped cosmetics, one recipe per `visual.shape`.
@@ -72,14 +73,6 @@ function star(outer: number, inner: number, points = 5): THREE.Shape {
   return shape;
 }
 
-function leafShape(length: number, width: number): THREE.Shape {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
-  shape.quadraticCurveTo(width, length * 0.5, 0, length);
-  shape.quadraticCurveTo(-width, length * 0.5, 0, 0);
-  return shape;
-}
-
 /** Parts of one material as one mesh. */
 function join(kit: Kit, parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const whole = kit.geo(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p))));
@@ -95,37 +88,6 @@ function softPoints(kit: Kit, size: number): THREE.PointsMaterial {
   };
   kit.materials.push(material);
   return material;
-}
-
-// ---------------------------------------------------------------------------------------------
-// Trails: world-space history, drawn in the node's own frame every tick.
-// ---------------------------------------------------------------------------------------------
-
-/** Recent positions of the wearer's feet, oldest first, each with its age in seconds. */
-export class TrailHistory {
-  readonly points: { position: THREE.Vector3; age: number }[] = [];
-
-  constructor(
-    private readonly capacity: number,
-    private readonly spacing: number,
-    private readonly lifetime: number,
-  ) {}
-
-  /** Age every point, drop the expired, and record `origin` if it has moved far enough. */
-  step(origin: THREE.Vector3, dt: number, emitting: boolean): void {
-    for (const point of this.points) point.age += dt;
-    while (this.points.length > 0 && (this.points[0] as { age: number }).age > this.lifetime) this.points.shift();
-    if (!emitting) return;
-    const newest = this.points[this.points.length - 1];
-    if (newest && newest.position.distanceTo(origin) < this.spacing) return;
-    this.points.push({ position: origin.clone(), age: 0 });
-    if (this.points.length > this.capacity) this.points.shift();
-  }
-}
-
-/** Put a world-space point into `node`'s local frame. */
-function toLocal(node: THREE.Object3D, world: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
-  return node.worldToLocal(out.copy(world));
 }
 
 /** One wing, flat, hinged along its x = 0 edge; `dark` is how much of its colour the outline keeps. */
@@ -187,203 +149,14 @@ function flock(kit: Kit, colours: readonly number[], count: number, half: THREE.
   };
 }
 
-const RAINBOW = [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x3b82f6, 0x8b5cf6];
-
 // ---------------------------------------------------------------------------------------------
 // Recipes
 // ---------------------------------------------------------------------------------------------
 
 const RECIPES: Record<string, Recipe> = {
   ...GLOVES,
-  // --- effects: hung on the back socket, centred on the body a little in front of it ---
-  sparkle: (kit, c) => {
-    const node = new THREE.Group();
-    // Big enough to read at play distance: at 0.035 m they were specks in a render from six metres.
-    const spark = kit.geo(new THREE.OctahedronGeometry(0.065));
-    const light = kit.basic({ color: c.main });
-    const sparks: THREE.Mesh[] = [];
-    for (let i = 0; i < 14; i++) {
-      const s = kit.mesh(spark, light);
-      sparks.push(s);
-      node.add(s);
-    }
-    return {
-      node,
-      handNodes: [],
-      animate: ({ time }) => {
-        for (let i = 0; i < sparks.length; i++) {
-          const s = sparks[i] as THREE.Mesh;
-          const a = time * 1.1 + (i / sparks.length) * Math.PI * 2;
-          const y = -0.55 + ((i * 0.37 + time * 0.35) % 1) * 1.1;
-          s.position.set(Math.sin(a) * 0.5, y, 0.18 + Math.cos(a) * 0.5);
-          const twinkle = Math.max(0.05, Math.sin(time * 7 + i * 1.7));
-          s.scale.setScalar(twinkle);
-          s.rotation.y = time * 3 + i;
-        }
-      },
-    };
-  },
-  leaves: (kit, c) => {
-    const node = new THREE.Group();
-    const shape = kit.geo(new THREE.ShapeGeometry(leafShape(0.19, 0.075)));
-    const greens = [kit.mat(c.main, { side: THREE.DoubleSide }), kit.mat(shade(c.main, -0.15), { side: THREE.DoubleSide })];
-    const leaves: THREE.Mesh[] = [];
-    for (let i = 0; i < 8; i++) {
-      const l = kit.mesh(shape, greens[i % 2] as THREE.Material);
-      leaves.push(l);
-      node.add(l);
-    }
-    return {
-      node,
-      handNodes: [],
-      // A swirl rising round the body and falling back, each leaf tumbling on its own axis.
-      animate: ({ time }) => {
-        for (let i = 0; i < leaves.length; i++) {
-          const l = leaves[i] as THREE.Mesh;
-          const a = -time * 1.6 + (i / leaves.length) * Math.PI * 2;
-          const r = 0.48 + 0.08 * Math.sin(time * 2 + i);
-          l.position.set(Math.sin(a) * r, -0.4 + 0.45 * (0.5 + 0.5 * Math.sin(time * 1.3 + i * 0.8)), 0.18 + Math.cos(a) * r);
-          l.rotation.set(time * 2.3 + i, a, time * 1.7 + i * 0.5);
-        }
-      },
-    };
-  },
-
-  // --- trails: drawn where the wearer has been, and only while they are moving ---
-  dust: (kit, c) => {
-    const node = new THREE.Group();
-    const history = new TrailHistory(14, 0.35, 0.7);
-    const puff = kit.geo(new THREE.IcosahedronGeometry(0.12, 0));
-    const puffs: THREE.Mesh[] = [];
-    const materials: THREE.MeshBasicMaterial[] = [];
-    for (let i = 0; i < 14; i++) {
-      const m = kit.basic({ color: c.main, transparent: true, opacity: 0.6, depthWrite: false });
-      const p = kit.mesh(puff, m);
-      p.visible = false;
-      p.frustumCulled = false;
-      puffs.push(p);
-      materials.push(m);
-      node.add(p);
-    }
-    const local = new THREE.Vector3();
-    return {
-      node,
-      handNodes: [],
-      // Kicked up from the ground: nothing while airborne or standing still.
-      animate: ({ origin, dt, speed, grounded }) => {
-        history.step(origin, dt, grounded && speed > 1.5);
-        node.updateWorldMatrix(true, false);
-        for (let i = 0; i < puffs.length; i++) {
-          const p = puffs[i] as THREE.Mesh;
-          const point = history.points[i];
-          if (!point) {
-            p.visible = false;
-            continue;
-          }
-          const life = point.age / 0.7;
-          p.visible = true;
-          toLocal(node, point.position, local);
-          p.position.set(local.x, local.y + 0.06 + life * 0.18, local.z);
-          p.scale.setScalar(0.5 + life * 1.1);
-          (materials[i] as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - life);
-        }
-      },
-    };
-  },
-  rainbow: (kit) => {
-    const capacity = 24;
-    const history = new TrailHistory(capacity, 0.18, 0.9);
-    const geometry = kit.geo(new THREE.BufferGeometry());
-    const positions = new Float32Array(capacity * 2 * 3);
-    const colors = new Float32Array(capacity * 2 * 3);
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const index: number[] = [];
-    for (let i = 0; i < capacity - 1; i++) {
-      const a = i * 2;
-      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-    geometry.setIndex(index);
-    geometry.setDrawRange(0, 0);
-    const ribbon = new THREE.Mesh(
-      geometry,
-      kit.basic({ vertexColors: true, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }),
-    );
-    // The vertices move every frame, so a bounding sphere computed once would cull it wrongly.
-    ribbon.frustumCulled = false;
-    const node = new THREE.Group();
-    node.add(ribbon);
-    const local = new THREE.Vector3();
-    const color = new THREE.Color();
-    return {
-      node,
-      handNodes: [],
-      // A vertical ribbon at body height, banded through the spectrum from the newest point back,
-      // tapering to nothing at the oldest. Runs in the air too — it is a rainbow, not dust.
-      animate: ({ origin, dt, speed }) => {
-        history.step(origin, dt, speed > 1.2);
-        node.updateWorldMatrix(true, false);
-        const count = history.points.length;
-        for (let i = 0; i < count; i++) {
-          const point = history.points[i] as { position: THREE.Vector3; age: number };
-          toLocal(node, point.position, local);
-          const fromNewest = count - 1 - i;
-          const taper = Math.max(0, 1 - point.age / 0.9);
-          const half = 0.2 * taper;
-          const mid = 0.55;
-          positions.set([local.x, local.y + mid - half, local.z, local.x, local.y + mid + half, local.z], i * 6);
-          color.setHex(RAINBOW[fromNewest % RAINBOW.length] as number);
-          colors.set([color.r, color.g, color.b, color.r, color.g, color.b], i * 6);
-        }
-        geometry.setDrawRange(0, Math.max(0, count - 1) * 6);
-        (geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-        (geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
-        ribbon.visible = count > 1;
-      },
-    };
-  },
-
+  ...EFFECTS,
   // --- Out of a crate (`content/crates.ts`) ---
-
-  // Embers where the wearer ran: they leave the ground bright, rise, and go out.
-  ember: (kit, c) => {
-    const node = new THREE.Group();
-    const lifetime = 1.1;
-    const history = new TrailHistory(30, 0.14, lifetime);
-    const spark = kit.geo(new THREE.OctahedronGeometry(0.03));
-    const hot = new THREE.Color(0xfff0b0);
-    const warm = new THREE.Color(c.main);
-    const sparks = Array.from({ length: 30 }, () => {
-      const m = kit.basic({ color: c.main, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-      const mesh = kit.mesh(spark, m);
-      mesh.visible = false;
-      mesh.frustumCulled = false;
-      node.add(mesh);
-      return { mesh, m };
-    });
-    const local = new THREE.Vector3();
-    return {
-      node,
-      handNodes: [],
-      animate: ({ origin, dt, speed }) => {
-        history.step(origin, dt, speed > 1.2);
-        node.updateWorldMatrix(true, false);
-        for (const [i, { mesh, m }] of sparks.entries()) {
-          const point = history.points[i];
-          mesh.visible = point !== undefined;
-          if (!point) continue;
-          const life = point.age / lifetime;
-          // Scattered by where it was dropped, so each keeps its own path while it rises.
-          const at = point.position.x * 12.9 + point.position.z * 78.2;
-          toLocal(node, point.position, local);
-          mesh.position.set(local.x + Math.sin(at + life * 4) * 0.12, local.y + 0.08 + life * (0.4 + 0.35 * Math.abs(Math.sin(at * 3))), local.z + Math.cos(at * 1.7 + life * 3) * 0.12);
-          mesh.scale.setScalar((1 - life) * (0.7 + 0.6 * Math.abs(Math.sin(at * 5))));
-          m.color.copy(hot).lerp(warm, Math.min(1, life * 2.2)).multiplyScalar(1.6);
-          m.opacity = 1 - life * life;
-        }
-      },
-    };
-  },
 
   // The Southern Cross, turning slowly over the head on a thread of light.
   cross: (kit, c) => {
@@ -463,124 +236,7 @@ const RECIPES: Record<string, Recipe> = {
     };
   },
 
-  // A comet's tail: a bright thread with dust falling out of it.
-  comet: (kit, c) => {
-    const node = new THREE.Group();
-    const [COUNT, LIFE] = [90, 1.2];
-    const history = new TrailHistory(COUNT / 3, 0.11, LIFE);
-    const geometry = kit.geo(new THREE.BufferGeometry());
-    const [position, colour] = [new Float32Array(COUNT * 3), new Float32Array(COUNT * 3)];
-    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(colour, 3));
-    geometry.setDrawRange(0, 0);
-    const points = new THREE.Points(geometry, softPoints(kit, 0.16));
-    points.frustumCulled = false;
-    node.add(points);
-    const [cool, hot, hue, local] = [new THREE.Color(c.main), new THREE.Color(c.accent), new THREE.Color(), new THREE.Vector3()];
-    return {
-      node,
-      handNodes: [],
-      animate: ({ origin, dt, speed }) => {
-        history.step(origin, dt, speed > 1.2);
-        node.updateWorldMatrix(true, false);
-        for (const [i, point] of history.points.entries()) {
-          const life = point.age / LIFE;
-          toLocal(node, point.position, local);
-          for (let k = 0; k < 3; k++) {
-            const s = point.position.x * 31.7 + point.position.z * 17.3 + k * 2.1;
-            const spread = k === 0 ? 0.015 : 0.05 + life * 0.22;
-            position.set([local.x + Math.sin(s * 7) * spread, local.y + 0.62 + Math.cos(s * 5) * spread - life * life * 0.35 * k, local.z + Math.sin(s * 3) * spread], (i * 3 + k) * 3);
-            hue.copy(hot).lerp(cool, Math.min(1, life * 2.5 + k * 0.2)).multiplyScalar((1 - life) ** 1.6 * (k === 0 ? 1 : 0.55));
-            colour.set([hue.r, hue.g, hue.b], (i * 3 + k) * 3);
-          }
-        }
-        geometry.setDrawRange(0, history.points.length * 3);
-        geometry.getAttribute('position').needsUpdate = true;
-        geometry.getAttribute('color').needsUpdate = true;
-      },
-    };
-  },
-
   // --- Passes ---
-
-  // A cloud that follows one kangaroo about and rains on it.
-  raincloud: (kit, c) => {
-    const node = new THREE.Group();
-    const cloud = new THREE.Group();
-    cloud.position.set(0, 1.0, 0.2);
-    const vapour = kit.mat(0xffffff, { flatShading: false, roughness: 1, vertexColors: true });
-    const puffs = [[0, 0, 0, 0.16], [0.15, -0.02, 0.03, 0.12], [-0.16, -0.015, -0.01, 0.13], [0.06, 0.08, -0.05, 0.12], [-0.07, 0.07, 0.05, 0.115], [0.25, -0.045, -0.02, 0.075], [-0.27, -0.04, 0.03, 0.08], [0.02, -0.02, 0.13, 0.1], [0.0, -0.02, -0.13, 0.1]] as const;
-    const body = join(kit, puffs.map(([x, y, z, r]) => new THREE.SphereGeometry(r, 14, 10).scale(1, 0.82, 1).translate(x, y, z)));
-    const position = body.getAttribute('position');
-    const [dark, light] = [new THREE.Color(shade(c.main, -0.32)), new THREE.Color(shade(c.main, 0.12))];
-    const hue = new THREE.Color();
-    body.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: position.count }, (_, i) => hue.copy(dark).lerp(light, THREE.MathUtils.smoothstep(position.getY(i), -0.13, 0.14)).toArray()).flat(), 3));
-    cloud.add(kit.mesh(body, vapour));
-    node.add(cloud);
-    const COUNT = 26;
-    const drop = kit.geo(new THREE.CylinderGeometry(0.0035, 0.006, 0.085, 5));
-    const rain = new THREE.InstancedMesh(drop, kit.basic({ color: c.accent, transparent: true, opacity: 0.8, depthWrite: false }), COUNT);
-    rain.frustumCulled = false;
-    node.add(rain);
-    const at = new THREE.Matrix4();
-    return {
-      node,
-      handNodes: [],
-      animate: ({ time, speed }) => {
-        cloud.position.set(Math.sin(time * 0.6) * 0.04, 1.0 + Math.sin(time * 1.1) * 0.02, 0.2 - Math.min(0.2, speed * 0.02));
-        for (let i = 0; i < COUNT; i++) {
-          const fall = (time * 1.6 + i * 0.618) % 1;
-          const a = i * 2.399;
-          const r = 0.25 * Math.sqrt((i + 0.5) / COUNT);
-          rain.setMatrixAt(i, at.makeTranslation(cloud.position.x + Math.sin(a) * r, 0.88 - fall * 1.35, cloud.position.z + Math.cos(a) * r * 0.75));
-        }
-        rain.instanceMatrix.needsUpdate = true;
-      },
-    };
-  },
-
-  // Rings of ice crystals left on the ground, melting.
-  frostprints: (kit, c) => {
-    const node = new THREE.Group();
-    const [COUNT, LIFE] = [16, 1.8];
-    const history = new TrailHistory(COUNT, 0.42, LIFE);
-    const arms: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const arm = [new THREE.BoxGeometry(0.012, 0.004, 0.17).translate(0, 0, 0.085)];
-      for (const [z, l] of [[0.07, 0.05], [0.115, 0.036]] as const) for (const side of [-1, 1]) arm.push(new THREE.BoxGeometry(0.008, 0.004, l).translate(0, 0, l / 2).rotateY(side * 0.95).translate(0, 0, z));
-      for (const g of arm) arms.push(g.rotateY(a));
-    }
-    const flake = join(kit, arms);
-    const flakes = Array.from({ length: COUNT }, () => {
-      const m = kit.basic({ color: c.main, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-      const mesh = kit.mesh(flake, m);
-      mesh.visible = false;
-      mesh.frustumCulled = false;
-      node.add(mesh);
-      return { mesh, m };
-    });
-    const local = new THREE.Vector3();
-    return {
-      node,
-      handNodes: [],
-      animate: ({ origin, dt, speed, grounded }) => {
-        history.step(origin, dt, grounded && speed > 1.2);
-        node.updateWorldMatrix(true, false);
-        for (const [i, { mesh, m }] of flakes.entries()) {
-          const point = history.points[i];
-          mesh.visible = point !== undefined;
-          if (!point) continue;
-          const life = point.age / LIFE;
-          toLocal(node, point.position, local);
-          mesh.position.set(local.x, local.y + 0.02, local.z);
-          mesh.rotation.y = point.position.x * 7 + point.position.z * 3;
-          mesh.scale.setScalar(Math.min(1, life * 9) * 1.5);
-          m.opacity = 0.75 * (1 - life) ** 0.8;
-        }
-      },
-    };
-  },
 
   confetti: (kit, c) => {
     const node = new THREE.Group();
@@ -607,71 +263,6 @@ const RECIPES: Record<string, Recipe> = {
           shower.setMatrixAt(i, at.compose(place, turn, one.setScalar(Math.min(1, t * 8, (1 - t) * 6))));
         }
         shower.instanceMatrix.needsUpdate = true;
-      },
-    };
-  },
-
-  petals: (kit, c) => {
-    const node = new THREE.Group();
-    const [COUNT, LIFE] = [36, 1.9];
-    const history = new TrailHistory(COUNT, 0.16, LIFE);
-    const petal = kit.geo(new THREE.SphereGeometry(0.034, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.42).scale(0.72, 0.5, 1));
-    const silk = kit.mat(0xffffff, { flatShading: false, side: THREE.DoubleSide, roughness: 0.7 });
-    const fall = new THREE.InstancedMesh(petal, silk, COUNT);
-    fall.frustumCulled = false;
-    const [pink, pale, hue] = [new THREE.Color(c.main), new THREE.Color(c.accent), new THREE.Color()];
-    for (let i = 0; i < COUNT; i++) fall.setColorAt(i, hue.copy(pink).lerp(pale, (i * 0.37) % 1));
-    node.add(fall);
-    const [place, turn, spin, at, one, local] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Euler(), new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3()];
-    return {
-      node,
-      handNodes: [],
-      animate: ({ origin, dt, speed }) => {
-        history.step(origin, dt, speed > 1.2);
-        node.updateWorldMatrix(true, false);
-        fall.count = history.points.length;
-        for (const [i, point] of history.points.entries()) {
-          const life = point.age / LIFE;
-          const s = point.position.x * 23.1 + point.position.z * 41.7;
-          toLocal(node, point.position, local);
-          const sway = Math.sin(s + life * 7) * 0.16;
-          place.set(local.x + sway, Math.max(local.y + 0.02, local.y + (0.6 + 0.5 * Math.abs(Math.sin(s * 3))) * (1 - life * 1.15)), local.z + Math.cos(s * 1.3 + life * 5) * 0.14);
-          turn.setFromEuler(spin.set(Math.sin(s + life * 9) * 1.1, s, sway * 5));
-          fall.setMatrixAt(i, at.compose(place, turn, one.setScalar(Math.min(1, life * 12, (1 - life) * 5))));
-        }
-        fall.instanceMatrix.needsUpdate = true;
-      },
-    };
-  },
-
-  bubbles: (kit, c) => {
-    const node = new THREE.Group();
-    const COUNT = 20;
-    const skin = kit.mat(c.main, { flatShading: false, roughness: 0.02, metalness: 0.2, transparent: true, opacity: 0.38, depthWrite: false });
-    const swarm = new THREE.InstancedMesh(kit.geo(new THREE.SphereGeometry(0.05, 14, 10)), skin, COUNT);
-    const glint = new THREE.InstancedMesh(kit.geo(new THREE.SphereGeometry(0.009, 6, 5).translate(-0.02, 0.026, 0.03)), kit.basic({ color: c.accent }), COUNT);
-    swarm.frustumCulled = glint.frustumCulled = false;
-    node.add(swarm, glint);
-    const at = new THREE.Matrix4();
-    const size = new THREE.Vector3();
-    const place = new THREE.Vector3();
-    const still = new THREE.Quaternion();
-    return {
-      node,
-      handNodes: [],
-      animate: ({ time }) => {
-        for (let i = 0; i < COUNT; i++) {
-          const t = (time * (0.2 + (i % 4) * 0.035) + i * 0.618) % 1;
-          const a = i * 2.399;
-          const r = 0.34 + 0.16 * ((i * 0.37) % 1);
-          place.set(Math.sin(a) * r + Math.sin(time * 2.6 + i) * 0.035, -0.6 + t * 1.6, 0.18 + Math.cos(a) * r + Math.cos(time * 2.1 + i * 2) * 0.035);
-          const s = (0.4 + ((i * 0.73) % 1)) * Math.min(1, t * 7) * (t > 0.96 ? 0 : 1);
-          const wobble = 1 + Math.sin(time * 9 + i * 3) * 0.05;
-          at.compose(place, still, size.set(s * wobble, s / wobble, s * wobble));
-          swarm.setMatrixAt(i, at);
-          glint.setMatrixAt(i, at);
-        }
-        swarm.instanceMatrix.needsUpdate = glint.instanceMatrix.needsUpdate = true;
       },
     };
   },

@@ -22,12 +22,12 @@ const stage = stageScene(renderer, set);
 stage.scene.environmentIntensity = 0.9;
 window.shoot = async ({ wear = {}, turn = 0, t = 1.2, eye, fov }) => {
   const room = new ShopRoom({ set, model: library.load(getAnimal('kangaroo').model), detail, reduced: true });
-  room.wear(wear);
+  room.wear(wear, 'trail' in wear);
   stage.scene.add(room.group);
   await new Promise((f) => setTimeout(f, 400));
   room.turn(turn);
   for (let s = 0; s < t; s += 1 / 30) room.update(1 / 30);
-  lookAtShop(stage.camera, innerWidth, innerHeight);
+  lookAtShop(stage.camera, innerWidth, innerHeight, room.wide);
   if (eye) { stage.camera.position.set(...eye[0]); stage.camera.lookAt(...eye[1]); }
   if (fov) { stage.camera.fov = fov; stage.camera.updateProjectionMatrix(); }
   renderer.render(stage.scene, stage.camera);

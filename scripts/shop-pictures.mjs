@@ -25,8 +25,8 @@ const VIEWS = {
   pouch: { eye: [[0.25, 1.25, 1.75], [0, 0.98, 0.1]], fov: 38, turn: 0 },
   hands: { eye: [[0.1, 1.5, 2.2], [0.12, 1.02, 0.1]], fov: 42, turn: 0 },
   tail: { eye: [[0.5, 1.1, 2.3], [0, 0.55, 0.1]], fov: 44, turn: 2.6 },
-  effect: BODY,
-  trail: { ...BODY, turn: 1.1, t: 2.4 },
+  effect: { eye: [[0.35, 1.5, 3.1], [0, 1.28, 0.05]], fov: 47, turn: 0 },
+  trail: { eye: [[-0.2, 1.45, 3.2], [-0.2, 1.0, 0]], fov: 46, turn: 0, t: 2.4 },
   emote: BODY,
 };
 /** What to wear for a pass that is more than its own pieces. */

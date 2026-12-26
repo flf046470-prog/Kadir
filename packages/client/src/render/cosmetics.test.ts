@@ -31,7 +31,7 @@ function signature(build: CosmeticBuild): string {
   const visit = (object: THREE.Object3D) =>
     object.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh) parts.push(`${mesh.geometry.type}:${mesh.geometry.getAttribute('position')?.count ?? 0}`);
+      if (mesh.isMesh || (o as THREE.Points).isPoints) parts.push(`${o.type}:${mesh.geometry.type}:${mesh.geometry.getAttribute('position')?.count ?? 0}`);
     });
   visit(build.node);
   build.handNodes.forEach(visit);
@@ -184,11 +184,14 @@ describe('cosmetics that move', () => {
     avatar.attachModel({ scene, clips: [idle] });
     expect((avatar as unknown as { mixer: unknown }).mixer).not.toBeNull();
     avatar.setCosmetics({ effect: 'effect_sparkle' });
-    const spark = (internals(avatar).cosmetics[0] as CosmeticBuild).node.children[0] as THREE.Object3D;
+    const spark = (internals(avatar).cosmetics[0] as CosmeticBuild).node.children[0] as THREE.Points;
+    // Every spark is a point of one cloud, so it is the cloud's points that move and not the cloud.
+    const first = (): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(spark.geometry.getAttribute('position'), 0);
     run(avatar, 0.1, 0);
-    const before = spark.position.clone();
+    const before = first();
     run(avatar, 0.5, 0);
-    expect(spark.position.distanceTo(before)).toBeGreaterThan(0.05);
+    expect(spark.geometry.drawRange.count).toBeGreaterThan(0);
+    expect(first().distanceTo(before)).toBeGreaterThan(0.05);
     avatar.dispose();
   });
 });
