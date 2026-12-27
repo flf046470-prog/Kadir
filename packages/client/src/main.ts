@@ -521,6 +521,8 @@ async function main(): Promise<void> {
           }
         },
         onResults: (result, rewards) => {
+          // Held, the mouse sends every press to the canvas under the results, and neither button answers.
+          if (input instanceof PCInput) input.releasePointerLock();
           hud?.setVisible(false);
           wristHud?.setVisible(false);
           // The round is over, so the menu is a title screen again rather than a pause menu —

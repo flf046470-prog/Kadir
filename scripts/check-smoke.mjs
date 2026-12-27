@@ -418,7 +418,24 @@ for (const [label, vp] of [['desktop',{width:1280,height:720}], ['phone-landscap
     if (!backInRound) errors.push(`[${label}] Resume did not return to the round`);
   }
 
-  console.log(`${label.padEnd(16)} tutorial=${sawTutorial} menu=${sawMenu} credits=${sawCredits} canvas=${played} inMatch=${inMatch} pause=${pause}`);
+  // The round ends under a held mouse, which is how it ends for everybody on a computer. Its two buttons
+  // were drawn and could not be pressed: every click still went to the canvas behind them.
+  let results = 'n/a';
+  if (pause === 'resumes') {
+    const held = await page.evaluate(() => document.pointerLockElement !== null);
+    await page.evaluate(() => window.__kcEndRound());
+    const menu = page.locator('.kc-root button', { hasText: /^Menu$/ }).first();
+    await menu.waitFor();
+    results = await menu.click({ timeout: 20_000 }).then(
+      () => 'pressable',
+      () => 'NOT-PRESSABLE',
+    );
+    if (results !== 'pressable') errors.push(`[${label}] the results screen's Menu button could not be pressed`);
+    results += held ? ' from a held mouse' : '';
+    if (label === 'desktop' && !held) errors.push(`[${label}] the mouse was not held in the round, so its release was not tested`);
+  }
+
+  console.log(`${label.padEnd(16)} tutorial=${sawTutorial} menu=${sawMenu} credits=${sawCredits} canvas=${played} inMatch=${inMatch} pause=${pause} results=${results}`);
   console.log(`${''.padEnd(16)} chat: open=${chatOpen} keysCaptured=${keysWentToChat} esc=${chatClosed} stillInMatch=${stillInMatch} closedAfterSend=${closedAfterSend} touch=${touchChat}`);
   console.log(`${''.padEnd(16)} HUD controls: ${hudHit}`);
   if (!chatOpen || !keysWentToChat || !chatClosed || !stillInMatch || !closedAfterSend) {

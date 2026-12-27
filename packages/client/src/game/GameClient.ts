@@ -71,6 +71,7 @@ import { LoadingCard } from '../render/LoadingCard.js';
 import { Vignette } from '../render/Vignette.js';
 import { EYE_COVER_START, eyeCoverFor } from '../platform/vr/comfort.js';
 import { LevelRenderer } from '../render/LevelRenderer.js';
+import { simulationFor } from './onlineRound.js';
 import { practiceLevelFor, practiceSeed } from './practice.js';
 import { BackdropPace } from './backdrop.js';
 import { TitleScene } from './titleScene.js';
@@ -461,6 +462,10 @@ export class GameClient {
         this.setSky(asSkyMoment(state.sky));
         this.showerFrom = state.shower ?? null;
         this.roomCode = state.roomCode;
+        if (state.modeId && state.modeId !== this.modeId) {
+          this.modeId = state.modeId;
+          this.sim = simulationFor(state.modeId, this.level, this.sim, this.localId);
+        }
         // `?? []` because the wire is not a type system. A server older than the lobby list sends
         // this message without `players`, and the client reading `.length` off it threw a page
         // error that killed the frame loop — the whole game, for a field that is only decoration.
@@ -581,6 +586,8 @@ export class GameClient {
     /** The screen's right in the world: the drawn camera's own x axis, flattened. */
     screenRight: { x: number; z: number };
     buttons: number;
+    /** The game this client is playing by the rules of. */
+    mode: string;
     /** The simulation's tick, and whether a lost headset focus has paused a solo round. */
     tick: number;
     paused: boolean;
@@ -610,6 +617,7 @@ export class GameClient {
       position: { ...self.position },
       screenRight: { x: right.x / flat, z: right.z / flat },
       buttons: this.intent.buttons,
+      mode: this.sim.mode.def.id,
       tick: this.sim.tick,
       paused: this.focusPaused,
       handsDrawn: this.localAvatar?.hands.some((h) => h.visible) ?? false,

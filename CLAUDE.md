@@ -4713,3 +4713,11 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
   (`render/order.ts`). At one height for everybody, "Menu" was under the grass at the end of every round.
 - Names are hidden by walls now. They were drawn over everything, and pointed at whoever was hiding.
 - A picture with two flat squares for a floor is swiftshader with the eye exactly over a vertex and level: turn the head by a thousandth and it is gone.
+
+## Several players in one room, over a round's end
+
+- Eight sockets on the live site and sixteen here, each predicting itself and moved by a bot's arms, told each other's places without one difference in 131,000 comparisons;
+  one joins late, one is cut off and comes back as themself, one leaves. Private rooms seat no bots, so they are where to test.
+- **A client stayed in the game it had joined.** A room plays what was voted for when a round ends and says so in `room`; `simulationFor` (`game/onlineRound.ts`) takes the player and the clock into a
+  simulation of that game. Until then the coats of the two sides, the bunyip's and the menu on the hand were the last game's.
+- **A round that ended kept the mouse**, so on a computer neither button on the results could be pressed. Whatever puts a screen up over play must `releasePointerLock`. `check:smoke` ends a round and presses one.

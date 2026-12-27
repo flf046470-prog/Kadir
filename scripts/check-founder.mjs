@@ -23,7 +23,7 @@ try {
   process.exit(0);
 }
 
-const PORT = 8898;
+const PORT = 8893;
 const DATA = '/tmp/kc-founder';
 const base = `http://127.0.0.1:${PORT}`;
 rmSync(DATA, { recursive: true, force: true });
