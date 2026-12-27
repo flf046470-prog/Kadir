@@ -6,6 +6,7 @@ import { questGradle, questManifest, questRepositories } from './quest.mjs';
 import { versionCodeAt } from './twa.mjs';
 
 const manifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="a.b">
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <uses-feature
         android:name="android.hardware.vr.headtracking"
         android:required="false"
@@ -25,17 +26,25 @@ describe('the Quest package', () => {
     expect(out).toMatch(/<application[^>]*>\s*<meta-data android:name="com.oculus.supportedDevices"/);
     expect(out).toMatch(/LauncherActivity"\s+android:excludeFromRecents="true"/);
     expect(out).toContain('android:installLocation="auto"');
+    // Asked for by the tool, used by nothing in the game.
+    expect(out).not.toContain('POST_NOTIFICATIONS');
   });
 
   it('is built for the Android the headsets run', () => {
-    const out = questGradle('compileSdkVersion 32\ntargetSdkVersion 32\nminSdkVersion 32');
+    const out = questGradle('compileSdkVersion 32\ndefaultConfig {\ntargetSdkVersion 32\nminSdkVersion 32\n}');
     expect(out).toContain('targetSdkVersion 34');
     expect(out).toContain('minSdkVersion 32');
+    expect(out).toContain("abiFilters 'arm64-v8a'");
     expect(questRepositories('google()\njcenter()')).toBe('google()\nmavenCentral()');
     const template = JSON.parse(readFileSync(new URL('../../packaging/meta-quest/twa-manifest.template.json', import.meta.url), 'utf8'));
     expect(template.minSdkVersion).toBeGreaterThanOrEqual(29);
     // Without it there is no voice chat, and nothing says why.
     expect(template.enableMicrophone).toBe(true);
+    // Meta's tool leaves purchases out, with a line in its log, unless all four are so.
+    expect(template.applicationId).toMatch(/^[1-9][0-9]{9,}$/);
+    expect(template.features.horizonBilling).toEqual({ enabled: true, horizonOSAppMode: 'immersive' });
+    expect(template.alphaDependencies.enabled).toBe(true);
+    expect(template.enableNotifications).toBe(true);
   });
 
   it('has a higher number every time, over a new year as well', () => {

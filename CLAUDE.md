@@ -4695,6 +4695,9 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
   The next build goes to the same link with `npx metavr --format json store share <apk> --org-id <id> --app-id 1573471485849215`, once the owner has signed in with the code `metavr auth login` prints.
   Never without `--app-id`: that opens a second app, and the first call answered `APP_CREATE_INDETERMINATE` although it had made one (look with `store dist apps`). The store page and the review are done by hand, on the site.
 
+- **`enableNotifications` is what lets the page reach the store.** Off, as it was in the first 0.1.0, Android's delegation service is disabled: no purchases, and perhaps no
+  `getDigitalGoodsService`, which is how `launch.ts` knows it was started as an app. The purchase library brings four processors' code and a notification permission; `quest.mjs` takes both out again.
+
 ## Promo videos, and what Meta takes besides
 
 - `find-moments.ts` plays a round without a picture and says when things happen; `pack-shorts.mjs` films those moments (`assets/trailer/shots.json`) in the built game with a free

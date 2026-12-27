@@ -11,8 +11,13 @@
     "  packageId                    - permanent. Reusing it is how the store recognises an",
     "                                 update; changing it publishes a different app.",
     "  signingKey                   - the store binds the package to this key forever. Losing it",
-    "                                 means never shipping an update to this listing again."
+    "                                 means never shipping an update to this listing again.",
+    "  applicationId                - the app's own number at Meta (not secret). Purchases are asked for with it.",
+    "  enableNotifications          - what switches the service on that the page reaches the store through.",
+    "                                 Off, the page finds no store: no purchases, and no way to tell it was",
+    "                                 started as an app. The game itself sends no notifications."
   ],
+  "applicationId": "1573471485849215",
   "packageId": "__PACKAGE_ID__",
   "host": "__DOMAIN__",
   "name": "Kangaroo Chase",
@@ -26,7 +31,7 @@
   "navigationDividerColor": "#0f1a12",
   "navigationDividerColorDark": "#0f1a12",
   "backgroundColor": "#0f1a12",
-  "enableNotifications": false,
+  "enableNotifications": true,
   "startUrl": "/",
   "iconUrl": "https://__DOMAIN__/icons/icon-512.png",
   "maskableIconUrl": "https://__DOMAIN__/icons/icon-maskable-512.png",
@@ -41,9 +46,11 @@
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://__DOMAIN__/manifest.webmanifest",
   "fallbackType": "customtabs",
-  "features": {},
+  "features": {
+    "horizonBilling": { "enabled": true, "horizonOSAppMode": "immersive" }
+  },
   "alphaDependencies": {
-    "enabled": false
+    "enabled": true
   },
   "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
