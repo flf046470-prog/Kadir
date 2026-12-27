@@ -4691,6 +4691,10 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - The permanent key was made on 2026-12-26 and given to the owner: SHA-256 `34:B3:16:A9…0F:F5:0E`. It is in no repository and does not outlive a container, so ask the owner for it before building an update.
   `KC_ASSETLINKS` must carry the statement of whichever key a package is signed with; several may be in the list. The version code is the hour of the build (`versionCodeAt`).
 
+- **It is on Meta's side now** (2026-12-27): App ID `1573471485849215` (not secret), unpublished, owned by the owner's one organisation, and 0.1.0 is in its `shared-link` channel.
+  The next build goes to the same link with `npx metavr --format json store share <apk> --org-id <id> --app-id 1573471485849215`, once the owner has signed in with the code `metavr auth login` prints.
+  Never without `--app-id`: that opens a second app, and the first call answered `APP_CREATE_INDETERMINATE` although it had made one (look with `store dist apps`). The store page and the review are done by hand, on the site.
+
 ## Promo videos, and what Meta takes besides
 
 - `find-moments.ts` plays a round without a picture and says when things happen; `pack-shorts.mjs` films those moments (`assets/trailer/shots.json`) in the built game with a free
