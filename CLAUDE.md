@@ -4702,3 +4702,14 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
   a see-through picture where Meta wants 24-bit, a text over its limit and a film that is not 30 to 120 s of H.264 and AAC. Answers for the rating, data use and add-ons are `assets/store/meta/`: change them with the game.
 - `/support` shows an address only when `KC_SUPPORT_EMAIL` is set on the server; never put the owner's own there unasked. `sw.js` kept whatever page was opened last as the game to
   open offline: a new page beside the game goes in its `PAGES` as well as in the server's.
+
+## Every mode, played to its end
+
+- 17 modes × 3 maps with six bots on their arms, then the 16 that end, in the emulated headset, from the menu to the results the round itself reaches.
+  Every check had passed for weeks over what it found: no race had ever had a finisher, because its last places could not be reached on the arms
+  (`buildRaceClimbs`, the glacier's post, the outback's pole; `whole-round.test.ts`). **A checkpoint needs something to climb under it, and a bot that gets there.**
+- `Bot.think` reads `others` once: callers pass `players.values()`, and an iterator is empty the second time.
+- A headset's panels stand clear of the ground (`panelHeight`, `Renderer.groundInRoom`) and are drawn over the world, with the player's own hands over them
+  (`render/order.ts`). At one height for everybody, "Menu" was under the grass at the end of every round.
+- Names are hidden by walls now. They were drawn over everything, and pointed at whoever was hiding.
+- A picture with two flat squares for a floor is swiftshader with the eye exactly over a vertex and level: turn the head by a thousandth and it is gone.

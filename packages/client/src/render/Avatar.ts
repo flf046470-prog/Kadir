@@ -14,6 +14,7 @@ import { plainForm, type BodyForm } from './wearForm.js';
 import { trunkOf } from './wearTrunk.js';
 import { dressModel, type DressDetail, type Dressing } from './dressModel.js';
 import { HAMMER_REACH } from './hammer.js';
+import { HAND_ORDER } from './order.js';
 import { HandRig, handQuaternion, reachQuaternion } from './HandRig.js';
 import type { ArmPose } from './HandRig.js';
 import type { HandPose } from '../platform/handPose.js';
@@ -730,6 +731,9 @@ const PLANS: Record<AnimalVisual['build'], BodyPlan> = {
 /** A Boomer Club member's name over their head. */
 export const CLUB_GOLD = '#ffcf5c';
 
+const inFront = (part: THREE.Object3D): void => void (part.renderOrder = HAND_ORDER);
+const inPlace = (part: THREE.Object3D): void => void (part.renderOrder = 0);
+
 /**
  * How far `AnimalVisual.scale` may stretch an avatar, either way.
  *
@@ -1166,6 +1170,8 @@ export class Avatar {
    */
   setFirstPerson(firstPerson: boolean): void {
     this.body.visible = !firstPerson;
+    // Your own hands go in front of a menu (`order.ts`). Every frame, because a coat or a glove makes new ones.
+    for (const hand of this.hands) hand.traverse(firstPerson ? inFront : inPlace);
   }
 
   setLegless(legless: boolean): void {
@@ -1916,7 +1922,8 @@ export class Avatar {
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+    // Behind a tree with whoever it belongs to: drawn over everything, a name pointed at everybody hiding.
+    const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
     this.materials.push(material);
     const sprite = new THREE.Sprite(material);
     sprite.scale.set(1.1, 0.28, 1);

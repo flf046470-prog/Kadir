@@ -329,6 +329,7 @@ export class VRInput implements PlatformInput {
     // Less how far the floor of the room is under the ground (`Stance`).
     this.stance.track(xrCamera.position, dt, settings.comfort.seated, settings.comfort.heightCalibration);
     this.headHeight = xrCamera.position.y - this.stance.drop;
+    this.renderer.groundInRoom = this.stance.drop;
 
     const orientation = new THREE.Euler().setFromQuaternion(xrCamera.quaternion, 'YXZ');
     this.headYaw = orientation.y;

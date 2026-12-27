@@ -213,6 +213,8 @@ export class Renderer {
   readonly camera: THREE.PerspectiveCamera;
   /** Player origin. Position this at the simulated feet position every frame. */
   readonly rig = new THREE.Group();
+  /** In a headset, how far up the room the ground is, m: the room's own floor is under the grass (`Stance`). */
+  groundInRoom = 0;
   readonly sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight | null = null;
   private readonly skyFill = new THREE.Color();

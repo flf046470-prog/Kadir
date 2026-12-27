@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Renderer } from '../render/Renderer.js';
+import { PANEL_ORDER } from '../render/order.js';
 import { SIGN, SIGN_FONT, loadSignFont, plate } from './signs.js';
 import type { SignKind } from './signs.js';
 
@@ -25,6 +26,9 @@ export interface VrMenuOptions {
 const POINT = new THREE.Vector3();
 const WIDTH = 1.05;
 const HEIGHT = 1.35;
+/** Where a panel's middle is over the floor of the room, m, if the ground is no higher than leaves it clear of. */
+const STANDS = 1.35;
+const CLEAR = 0.05;
 const CANVAS_W = 512;
 const CANVAS_H = 660;
 /** Drawn at this many pixels to one of the numbers here: at one to one, words 1.25 m away were soft in a headset. */
@@ -37,6 +41,15 @@ const MIN_BUTTON_H = 42;
 /** A panel is not put nearer the eyes than this, m. */
 const NEAREST = 0.45;
 export const MAX_BUTTONS = Math.floor((CANVAS_H - BUTTON_TOP - 16) / MIN_BUTTON_H);
+
+/**
+ * How high in the room a panel's middle is, with the ground `ground` metres up it. The ground is brought
+ * up to the player's arms, and a panel hung at one height had its lowest rows under the grass: at the end
+ * of a round there was no way to the menu, and on the cage's steps none to another round.
+ */
+export function panelHeight(ground: number): number {
+  return Math.max(STANDS, ground + HEIGHT / 2 + CLEAR);
+}
 
 const PLATES: Record<SignKind, { fill: string; text: string }> = {
   warn: { fill: SIGN.yellow, text: SIGN.ink },
@@ -103,15 +116,19 @@ export class VRMenu {
 
     this.mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(WIDTH, HEIGHT),
-      new THREE.MeshBasicMaterial({ map: this.texture, transparent: true }),
+      // Over whatever is in the way of it: a kangaroo that stopped in front of the results hid them, and so
+      // did a slope. It is drawn after the world whatever the depth, and leaves its own for the hands.
+      new THREE.MeshBasicMaterial({ map: this.texture, alphaTest: 0.5, depthFunc: THREE.AlwaysDepth }),
     );
+    this.mesh.renderOrder = PANEL_ORDER;
     if (options.scale) this.mesh.scale.setScalar(options.scale);
-    else this.mesh.position.set(0, 1.35, -1.25);
+    else this.mesh.position.set(0, STANDS, -1.25);
     this.group.add(this.mesh);
-    this.picture = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial());
+    this.picture = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ depthFunc: THREE.AlwaysDepth }));
+    this.picture.renderOrder = PANEL_ORDER;
     this.picture.visible = false;
     // Turned in a little, so it is faced and not looked along.
-    this.picture.position.set(-0.86, 1.42, -1.08);
+    this.picture.position.set(-0.86, STANDS + 0.07, -1.08);
     this.picture.rotation.y = 0.55;
     this.group.add(this.picture);
     this.group.visible = false;
@@ -200,6 +217,10 @@ export class VRMenu {
   /** Called every XR frame: updates hover from whichever controller is pointing at the panel. */
   update(): void {
     if (!this.visible) return;
+    if (!this.options.scale) {
+      this.mesh.position.y = panelHeight(this.options.renderer.groundInRoom);
+      this.picture.position.y = this.mesh.position.y + 0.07;
+    }
     let hovered = -1;
     for (const controller of this.controllers) {
       this.raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);

@@ -1,5 +1,6 @@
+import { HAND_ORDER } from './order.js';
 import * as THREE from 'three';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { LAUNCH_ANIMALS, SnapFlags, listAnimals, registerAnimals } from '@kc/core';
 import type { AnimalDef, PlayerSnapshot } from '@kc/core';
@@ -200,6 +201,29 @@ describe('what a VR player sees of themselves', () => {
     );
     expect(ring, 'the role ring should still be in the group').toBeDefined();
     expect(ring?.visible).toBe(true);
+    avatar.dispose();
+  });
+
+  it('has a name that a wall hides, with whoever is behind it', () => {
+    // Drawn over everything, it pointed at every player hiding on the map. (There is no canvas in node.)
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => undefined, set: () => true }) }) });
+    const avatar = build('kangaroo');
+    avatar.setName('Skippy');
+    vi.unstubAllGlobals();
+    const plates = avatar.group.children.filter((child): child is THREE.Sprite => (child as THREE.Sprite).isSprite);
+    expect(plates).toHaveLength(1);
+    expect(plates[0]!.material.depthTest).toBe(true);
+    avatar.dispose();
+  });
+
+  it('sees its own hands in front of a menu, and nobody else’s', () => {
+    const avatar = build('kangaroo');
+    const orders = (): number[] => avatar.hands.flatMap((hand) => { const all: number[] = []; hand.traverse((part) => void all.push(part.renderOrder)); return all; });
+    expect(Math.max(...orders())).toBe(0);
+    avatar.setFirstPerson(true);
+    expect(Math.min(...orders())).toBe(HAND_ORDER);
+    avatar.setFirstPerson(false);
+    expect(Math.max(...orders())).toBe(0);
     avatar.dispose();
   });
 
