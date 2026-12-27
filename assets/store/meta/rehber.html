@@ -15,11 +15,11 @@
 <div class="dikkat"><p><strong>Herkese açmadan önce tamamlanması gerekenler</strong></p><ul>
 <li>Paketi gerçek bir Quest'te denemek. Bu paket başlıkta hiç denenmedi.</li>
 <li>Ücretli sunucu ve veritabanı. Şimdiki sunucu yeniden başlayınca oyuncuların adları, paraları ve satın aldıkları silinir.</li>
-<li>Satın alma. Uygulama Kimliğini (App ID) verince pakete eklenecek. O zamana kadar oyunda opal satın alınamaz.</li>
-</ul><p>Kapalı denemeye (4. adım) şimdiden yükleyebilirsin.</p></div>
+<li>Satın alma. Paket hazır; oyunda opal satılabilmesi için 6. adımdaki dört ürünün açılması ve App Secret'ın oyun sunucusuna girilmesi gerekiyor. Gerçek bir satın alma henüz denenmedi.</li>
+</ul></div>
 
-<h2>1. Uygulamayı oluştur</h2>
-<p>Meta geliştirici panelinde <em>My Apps</em> → yeni uygulama. Adı: <code>Kangaroo Chase</code>. Çıkan <strong>App ID</strong> numarasını not et; gizli değildir. <strong>App Secret</strong> gizlidir, kimseye yazma.</p>
+<h2>1. Uygulama (hazır)</h2>
+<p>Uygulama açıldı: <code>Kangaroo Chase</code>, App ID <code>1573471485849215</code>. Yeniden uygulama açma. <strong>App Secret</strong> gizlidir, kimseye yazma.</p>
 
 <h2>2. Yazılar (App Metadata)</h2>
 <table>
@@ -47,7 +47,7 @@
 </table>
 
 <h2>4. Paket (Build)</h2>
-<p><code>1-paket/kangaroo-chase-meta-0.1.0.apk</code> dosyasını yükle; önce <em>Release Channels</em> altında kapalı bir kanala (ALPHA). Orada yalnızca davet ettiklerin görür. Sürüm notu: <code>1-paket/surum-notu.txt</code>.</p>
+<p><code>1-paket/kangaroo-chase-meta-0.1.0.apk</code> Meta'ya yüklendi ve yalnızca bağlantıyı bilenler kurabiliyor: <code>https://www.meta.com/s/8unpfaUDw</code>. Aynı dosya ikinci kez yüklenirse Meta "aynı sürüm" diye geri çevirebilir. Mağazaya göndermek için paketin <em>Release Channels</em> altında mağaza kanalına alınması gerekir. Sürüm notu: <code>1-paket/surum-notu.txt</code>.</p>
 <p>İmza dosyası (<code>kangaroo-chase-IMZA-YEDEGI-gizli.zip</code>) bu zip'te bilerek yok. Onu güvenli bir yerde sakla: kaybolursa oyun bir daha güncellenemez.</p>
 
 <h2>5. Formlar</h2>
