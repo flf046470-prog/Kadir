@@ -4707,6 +4707,9 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - **Filming found a bug players saw**: `setDetailed` turned the hands back on after `update` had put them away, so whoever stood up left a pair of arms on the ground.
 - `npm run pack:meta:kit` puts everything Meta's form asks for, optional parts too, into one zip in the form's order, with a Turkish guide. It refuses a missing file, a wrong size,
   a see-through picture where Meta wants 24-bit, a text over its limit and a film that is not 30 to 120 s of H.264 and AAC. Answers for the rating, data use and add-ons are `assets/store/meta/`: change them with the game.
+- The store film is the cut `cinema`: `tools/film/opening.py` lays the owner's own clips and a real kangaroo fight in front of `cage-ko`, crops both pairs until they lie on
+  each other and lets the game out of the blow; `edit-shorts.mjs --only cinema` cuts the rest on. The clips are not committed (`assets/trailer/footage.json`). Mixkit's kangaroos are
+  under its *Restricted* licence, not for selling anything. Meta wants a trailer to look like the app: the opening stays under ten seconds and says that it is not game footage.
 - `/support` shows an address only when `KC_SUPPORT_EMAIL` is set on the server; never put the owner's own there unasked. `sw.js` kept whatever page was opened last as the game to
   open offline: a new page beside the game goes in its `PAGES` as well as in the server's.
 

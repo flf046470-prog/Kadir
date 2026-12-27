@@ -54,8 +54,8 @@ async function picture(file, wide, html, transparent) {
 const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 /** A yellow plate, as a warning on a road is, where neither a phone's buttons nor a player's bar cover it. */
-const caption = (text, wide) => `<div style="position: absolute; ${wide ? 'left: 90px; bottom: 90px; max-width: 1500px;' : 'left: 50%; top: 250px; transform: translateX(-50%); width: max-content; max-width: 900px;'}">
-  <div style="${SIGN} font-size: ${wide ? 66 : 84}px; background: #ffcd00; color: #16130a; padding: .34em .5em .2em; box-shadow: inset 0 0 0 .05em #ffcd00, inset 0 0 0 .1em #16130a, 0 .06em .4em rgba(0,0,0,.5); text-wrap: balance;">${escape(text)}</div></div>`;
+const caption = (text, wide, note) => `${note ? `<div style="position: absolute; right: 60px; bottom: 60px; font: 600 30px Overpass, OverpassExt, sans-serif; color: #fff; text-shadow: 0 1px 6px #000, 0 0 2px #000;">${escape(note)}</div>` : ''}${text ? `<div style="position: absolute; ${wide ? 'left: 90px; bottom: 90px; max-width: 1500px;' : 'left: 50%; top: 250px; transform: translateX(-50%); width: max-content; max-width: 900px;'}">
+  <div style="${SIGN} font-size: ${wide ? 66 : 84}px; background: #ffcd00; color: #16130a; padding: .34em .5em .2em; box-shadow: inset 0 0 0 .05em #ffcd00, inset 0 0 0 .1em #16130a, 0 .06em .4em rgba(0,0,0,.5); text-wrap: balance;">${escape(text)}</div></div>` : ''}`;
 
 /** `plain` leaves out that it is coming soon: on the store's own page it will have come. */
 const ending = async (wide, plain) => {
@@ -72,7 +72,7 @@ async function music(file, cut, seconds) {
   const page = await browser.newPage();
   await page.addScriptTag({ content: bundle });
   const end = seconds - END;
-  const plan = { moods: [{ mood: cut.mood, until: end - 0.6 }, { mood: 'victory', until: seconds }], scoreFrom: 0.02, ...(cut.hit ? { transform: { start: Math.max(0.05, cut.hit - 0.9), at: cut.hit } } : {}) };
+  const plan = { moods: [{ mood: cut.mood, until: end - 0.6 }, { mood: 'victory', until: seconds }], scoreFrom: 0.02, ...(cut.real ? { scoreFrom: cut.hit, outdoors: { until: cut.hit - 0.1, fade: 0.25, level: 0.2 }, blows: cut.real.blows, drums: cut.real.cuts } : {}), ...(cut.hit ? { transform: { start: Math.max(0.05, cut.hit - (cut.real ? 1.5 : 0.9)), at: cut.hit } } : {}) };
   const pcm = Buffer.from(await page.evaluate(([p, s]) => window.__renderSoundtrack(p, s, 48000), [plan, seconds]), 'base64');
   await page.close();
   await writeFile(file, pcm);
@@ -88,15 +88,15 @@ async function edit(cut) {
   let seconds = 0;
   for (const [i, part] of cut.parts.entries()) {
     const from = part.from ?? 0;
-    const long = Math.min(part.for ?? Infinity, lengths[part.shot] - from);
+    const long = Math.min(part.for ?? Infinity, (lengths[part.shot] ?? part.seconds) - from);
     inputs.push('-i', path.join(SHOTS, `${part.shot}-${shape}.mp4`));
     const n = inputs.filter((x) => x === '-i').length - 1;
     // The night is as dark in the game, on a screen in a dark room; on a phone in daylight it would be black.
     let chain = `[${n}:v]trim=start=${from}:duration=${long},setpts=PTS-STARTPTS,setsar=1${part.shot === 'haul' ? ',eq=gamma=1.35:saturation=1.1' : ''}[p${i}]`;
-    if (part[lang]) {
-      await picture(at(`${i}.png`), wide, caption(part[lang], wide), true);
+    if (part[lang] || part.note) {
+      await picture(at(`${i}.png`), wide, caption(part[lang] ?? '', wide, part.note?.[lang]), true);
       inputs.push('-loop', '1', '-framerate', String(FPS), '-t', String(long), '-i', at(`${i}.png`));
-      const off = Math.min(long - 0.1, 2.6);
+      const off = Math.min(long - 0.1, part[lang] ? 2.6 : long);
       chain += `;[${n + 1}:v]format=rgba,fade=t=in:st=0.05:d=0.12:alpha=1,fade=t=out:st=${off - 0.15}:d=0.15:alpha=1[c${i}];[p${i}][c${i}]overlay=0:0:eof_action=pass,format=yuv420p[v${i}]`;
     } else chain += `;[p${i}]format=yuv420p[v${i}]`;
     filters.push(chain);
@@ -111,8 +111,14 @@ async function edit(cut) {
   filters.push(`[${last}:v]scale=${w}:${h},setsar=1,fps=${FPS},settb=1/${FPS},format=yuv420p[end]`, `[film]setsar=1[a];[a][end]xfade=transition=fade:duration=${FADE}:offset=${(seconds - FADE).toFixed(3)}[v]`);
   const total = seconds + END;
   await music(at('score.pcm'), cut, total);
+  // Levelled as it goes, a quiet opening comes up as loud as the blow it leads to: that one is turned up as a whole.
+  let level = 'loudnorm=I=-15:TP=-1.5';
+  if (cut.real) {
+    const heard = (await run(ffmpeg, ['-hide_banner', '-f', 's16le', '-ar', '48000', '-ac', '1', '-i', at('score.pcm'), '-af', 'ebur128', '-f', 'null', '-'])).stderr;
+    level = `volume=${(-15.5 - Number(heard.match(/Summary:[\s\S]*?I:\s*(-[\d.]+)/)[1])).toFixed(2)}dB,alimiter=limit=0.84:level=false`;
+  }
   const out = path.join(OUT, `kangaroo-chase-${cut.id}-${lang}.mp4`);
-  await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...inputs, '-f', 's16le', '-ar', '48000', '-ac', '1', '-i', at('score.pcm'), '-filter_complex', `${filters.join(';')};[${last + 1}:a]loudnorm=I=-15:TP=-1.5,afade=t=out:st=${(total - 0.7).toFixed(2)}:d=0.7,aresample=48000[s]`, '-map', '[v]', '-map', '[s]', '-t', total.toFixed(3), '-c:v', 'libx264', '-preset', 'medium', '-crf', wide ? '17' : '19', '-maxrate', wide ? '13M' : '22M', '-bufsize', wide ? '26M' : '44M', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', out], { maxBuffer: 1 << 26 });
+  await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...inputs, '-f', 's16le', '-ar', '48000', '-ac', '1', '-i', at('score.pcm'), '-filter_complex', `${filters.join(';')};[${last + 1}:a]${level},afade=t=out:st=${(total - 0.7).toFixed(2)}:d=0.7,aresample=48000[s]`, '-map', '[v]', '-map', '[s]', '-t', total.toFixed(3), '-c:v', 'libx264', '-preset', 'medium', '-crf', wide ? '17' : '19', '-maxrate', wide ? '13M' : '22M', '-bufsize', wide ? '26M' : '44M', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', out], { maxBuffer: 1 << 26 });
   console.log(`${path.basename(out)}  ${total.toFixed(1)} s`);
 }
 

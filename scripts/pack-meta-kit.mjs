@@ -81,7 +81,7 @@ const round = 'Preview360-7680x3840.jpg';
 if (((await stat(path.join(ART, round)).catch(() => null))?.size ?? Infinity) > 2_300_000) problems.push(`${round} is over 2.3 MB or missing`);
 await place(path.join(ART, round), `6-360-onizleme/${round}`);
 
-const film = path.join(root, 'dist/videos/kangaroo-chase-film-en.mp4');
+const film = path.join(root, 'dist/videos/kangaroo-chase-cinema-en.mp4');
 const probe = spawnSync(findFfmpeg(), ['-hide_banner', '-i', film], { encoding: 'utf8' }).stderr ?? '';
 const [, h = 0, m = 0, s = 0] = probe.match(/Duration: (\d+):(\d+):([\d.]+)/) ?? [];
 const long = Number(h) * 3600 + Number(m) * 60 + Number(s);

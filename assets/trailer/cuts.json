@@ -41,5 +41,19 @@
     { "shot": "mob", "en": "Bring your whole team", "tr": "Takımını topla gel" },
     { "shot": "last-roo", "from": 0.5, "for": 3.8 },
     { "shot": "haul", "for": 3.3, "en": "Carry the gold home at night", "tr": "Gece altını kampa taşı" },
+    { "shot": "crate", "from": 1.6, "en": "Win new looks by playing", "tr": "Oynayarak yeni görünümler kazan" } ] },
+  { "id": "cinema", "wide": true, "plainEnd": true, "mood": "match", "hit": 9.833, "real": { "blows": [8.233, 9.3], "cuts": [2.2, 2.667, 4, 5.467, 6.467, 7.067] }, "parts": [
+    { "shot": "real-cage", "seconds": 15.067, "for": 2.6, "en": "Australia", "tr": "Avustralya", "note": { "en": "Not game footage", "tr": "Oyun görüntüsü değildir" } },
+    { "shot": "real-cage", "seconds": 15.067, "from": 2.6, "for": 7.2, "note": { "en": "Not game footage", "tr": "Oyun görüntüsü değildir" } },
+    { "shot": "real-cage", "seconds": 15.067, "from": 9.8, "for": 1.2 },
+    { "shot": "real-cage", "seconds": 15.067, "from": 11, "for": 3.2, "en": "Fight in the cage", "tr": "Kafeste dövüş" },
+    { "shot": "ice-turn", "en": "You run on your arms", "tr": "Kollarınla koşarsın" },
+    { "shot": "chase-turn", "for": 3.2, "en": "Caught? Now you chase", "tr": "Yakalandın mı? Şimdi sen kovala" },
+    { "shot": "goal", "en": "Play football with a ball bigger than you", "tr": "Senden büyük bir topla futbol" },
+    { "shot": "cannonball", "en": "Dive for the biggest splash", "tr": "En büyük sıçrama için atla" },
+    { "shot": "croc", "en": "Cross before it hears you", "tr": "Timsah duymadan karşıya geç" },
+    { "shot": "hunt", "en": "Hide from the hunter", "tr": "Avcıdan kaç" },
+    { "shot": "mob", "en": "Bring your whole team", "tr": "Takımını topla gel" },
+    { "shot": "haul", "for": 3.3, "en": "Carry the gold home at night", "tr": "Gece altını kampa taşı" },
     { "shot": "crate", "from": 1.6, "en": "Win new looks by playing", "tr": "Oynayarak yeni görünümler kazan" } ] }
 ]

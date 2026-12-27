@@ -28,9 +28,13 @@ export interface SoundtrackPlan {
   /** Seconds into the video the score starts. */
   scoreFrom: number;
   /** The real footage: wind and birds until `until`, faded out over `fade` seconds after it. */
-  outdoors?: { until: number; fade: number };
+  outdoors?: { until: number; fade: number; level?: number };
   /** The footage turning into the game: a rising sweep from `start`, a hit at `at`. */
   transform?: { start: number; at: number };
+  /** Blows that land before it: a low thud each. */
+  blows?: number[];
+  /** A drum far off under a cut from one place to the next, each a little louder than the last. */
+  drums?: number[];
 }
 
 /** A small seeded generator (mulberry32): the same birds in the same places on every render. */
@@ -214,6 +218,31 @@ function crusher(ctx: BaseAudioContext, levels: number): WaveShaperNode {
   return shaper;
 }
 
+/** A blow landing. */
+function blow(ctx: BaseAudioContext, out: AudioNode, rand: () => number, at: number, level: number): void {
+  // A sub that drops in pitch, and a short burst of low noise on top of it.
+  const sub = ctx.createOscillator();
+  sub.frequency.setValueAtTime(82, at);
+  sub.frequency.exponentialRampToValueAtTime(38, at + 0.6);
+  const subGain = ctx.createGain();
+  subGain.gain.setValueAtTime(0.5 * level, at);
+  subGain.gain.exponentialRampToValueAtTime(0.001, at + 1.3);
+  sub.connect(subGain).connect(out);
+  sub.start(at);
+  sub.stop(at + 1.35);
+  const thud = ctx.createBufferSource();
+  thud.buffer = noiseBuffer(ctx, 0.3, rand, false);
+  const thudTone = ctx.createBiquadFilter();
+  thudTone.type = 'lowpass';
+  thudTone.frequency.value = 900;
+  const thudGain = ctx.createGain();
+  thudGain.gain.setValueAtTime(0.28 * level, at);
+  thudGain.gain.exponentialRampToValueAtTime(0.001, at + 0.25);
+  thud.connect(thudTone).connect(thudGain).connect(out);
+  thud.start(at);
+  thud.stop(at + 0.3);
+}
+
 /**
  * The world turning into the game: a sweep that rises and coarsens into `at` — the middle of the
  * pixelation, where the picture is most broken up — then a low hit and a bright two-note chime as
@@ -257,27 +286,7 @@ function transform(ctx: BaseAudioContext, out: AudioNode, rand: () => number, st
   air.start(start);
   air.stop(at);
 
-  // The hit: a sub that drops in pitch, and a short burst of low noise on top of it.
-  const sub = ctx.createOscillator();
-  sub.frequency.setValueAtTime(82, at);
-  sub.frequency.exponentialRampToValueAtTime(38, at + 0.6);
-  const subGain = ctx.createGain();
-  subGain.gain.setValueAtTime(0.5, at);
-  subGain.gain.exponentialRampToValueAtTime(0.001, at + 1.3);
-  sub.connect(subGain).connect(out);
-  sub.start(at);
-  sub.stop(at + 1.35);
-  const thud = ctx.createBufferSource();
-  thud.buffer = noiseBuffer(ctx, 0.3, rand, false);
-  const thudTone = ctx.createBiquadFilter();
-  thudTone.type = 'lowpass';
-  thudTone.frequency.value = 900;
-  const thudGain = ctx.createGain();
-  thudGain.gain.setValueAtTime(0.28, at);
-  thudGain.gain.exponentialRampToValueAtTime(0.001, at + 0.25);
-  thud.connect(thudTone).connect(thudGain).connect(out);
-  thud.start(at);
-  thud.stop(at + 0.3);
+  blow(ctx, out, rand, at, 1.7);
 
   // The chime: E and the B above it, the root and fifth of the chase music that starts here
   // (`score.ts`: concert A less five semitones, minor pentatonic), so it lands in key.
@@ -302,11 +311,13 @@ async function renderSoundtrack(plan: SoundtrackPlan, seconds: number, sampleRat
 
   if (plan.outdoors) {
     const outdoors = ctx.createGain();
-    outdoors.gain.value = 0.45;
+    outdoors.gain.value = plan.outdoors.level ?? 0.45;
     outdoors.connect(ctx.destination);
     wind(ctx, outdoors, rand, plan.outdoors.until, plan.outdoors.fade);
     birds(ctx, outdoors, rand, plan.outdoors.until);
   }
+  for (const [i, at] of (plan.drums ?? []).entries()) blow(ctx, ctx.destination, rand, at, 0.45 + 0.05 * i);
+  for (const at of plan.blows ?? []) blow(ctx, ctx.destination, rand, at, 0.8);
   if (plan.transform) transform(ctx, ctx.destination, rand, plan.transform.start, plan.transform.at);
 
   const score = ctx.createGain();
