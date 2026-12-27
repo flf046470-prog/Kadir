@@ -105,7 +105,8 @@ export function buildOutbackWorld(seed = OUTBACK_SEED): LevelDef {
     // 16: a twin cage (Mob Brawl).
     // 17: lookouts to climb when chased.
     // 18: the lighting rigs over the cages have legs.
-    version: 18,
+    // 19: a pole up to the shearing shed's roof, which the race goes over.
+    version: 19,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every
@@ -466,6 +467,9 @@ function buildStation(b: LevelBuilder, rand: Rand): void {
   b.box(vec3(75, SHED_Y + 0.9, 0), vec3(5.5, 0.35, 12), 'corrugatedIron', 0, 'station');
   b.grip(vec3(70.5, SHED_Y + 1.25, 0), vec3(0, 1, 0), 'ledge');
   b.prop('banner', vec3(70, SHED_Y + 1.6, 0), 0, 1.4, 0);
+  // A pole at the eave, taller than it: the shed's own posts all end under the roof, so the race went
+  // over a roof that nobody could get up to.
+  b.cylinder(vec3(60.1, 4.3, -4), 0.3, 4.3, 'wood', 'station');
 
   // Water tank: a cylinder tall enough to be the yard's high ground, with a ladder of ledges.
   b.cylinder(vec3(92, 4, -14), 4.5, 4, 'corrugatedIron', 'station');
@@ -593,7 +597,7 @@ function buildOutbackRoute(b: LevelBuilder): void {
   b.checkpoint(vec3(-86, -4, 0), 5);
   b.checkpoint(vec3(-20, 0.5, -34), 5);
   b.checkpoint(vec3(34, 0.5, -34), 5);
-  b.checkpoint(vec3(70, 8, 0), 5);
+  b.checkpoint(vec3(64.5, 8.2, -4), 4.5);
   b.checkpoint(vec3(90, 14, 16), 6, true);
 }
 

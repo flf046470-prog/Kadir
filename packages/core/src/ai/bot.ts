@@ -71,6 +71,8 @@ const FIRE_RANGE = 34;
 const PUNCH_RANGE = 1.15;
 /** Closer than this a fighter steps back: two capsules touch at 0.7 m. */
 const PUNCH_STANDOFF = 0.75;
+/** Metres from its opponent at which a boxer stops looking for a way to them and starts boxing. */
+const SEEK_RANGE = 5;
 /** Roughly where an opponent's head sits relative to the puncher, for the 1.6x head multiplier. */
 const HEAD_AIM_PITCH = 0.5;
 /** The share of stretches a fighter holds its guard: this, plus `GUARD_SKILL` times its skill. */
@@ -193,12 +195,17 @@ export class Bot {
 
     // Inside the ring nothing else applies: a fighter has one opponent, cannot leave, and the
     // only thing that resolves the bout is damage.
-    if (self.role === 'fighter') return this.fight(self, others, dt, false);
+    // Boxing is fought wherever its fighters come down, and that is all over the map: far from its
+    // opponent a boxer finds its way there like any chaser. Walked straight at one through a wall,
+    // six of them on the outback stood against six walls for the last two minutes of a round.
+    const foe = self.role === 'fighter' ? this.nearestFoe(self, others, false) : null;
+    const seeking = foe !== null && v3distance(self.position, foe.position) > SEEK_RANGE;
+    if (self.role === 'fighter' && !seeking) return this.fight(self, foe, dt);
     // A team fight (Cage Fight): the same boxing, against the other corner.
-    if (objective?.brawl) return this.fight(self, others, dt, true);
+    if (objective?.brawl) return this.fight(self, this.nearestFoe(self, others, true), dt);
 
-    const chasing = THREAT_ROLES.has(self.role);
-    const target = this.pickTarget(self, others, chasing);
+    const chasing = seeking || THREAT_ROLES.has(self.role);
+    const target = seeking ? foe : this.pickTarget(self, others, chasing);
 
     let desiredYaw = this.wanderYaw;
     let braking = false;
@@ -285,7 +292,8 @@ export class Bot {
     // Running into a wall goes along it: prey away from what it is fleeing, a chaser towards what it
     // is after. See `slideAlongWall`.
     // Not when the wall is what it means to climb.
-    if (!up) desiredYaw = this.slideAlongWall(self, desiredYaw, chasePoint, chasing ? 1 : -1, dt);
+    // Nor a pit's way out, which is a stair on one map: a step is no wall to go round.
+    if (!up && !this.exitLeg?.climbing) desiredYaw = this.slideAlongWall(self, desiredYaw, chasePoint, chasing ? 1 : -1, dt);
 
     // After the leash: the leash points at the middle of the map, which from the gorge floor is
     // through the gorge wall, and it was what pinned the prey there in the first place.
@@ -297,7 +305,8 @@ export class Bot {
     desiredYaw = this.bankYaw ?? desiredYaw;
 
     intent.lookYaw = approachAngle(self.yaw, desiredYaw, dt * (2.5 + this.options.skill * 4));
-    intent.lookPitch = 0;
+    // A boxer on the way to its opponent keeps its aim: a punch may still be out.
+    intent.lookPitch = seeking && this.aimHigh ? HEAD_AIM_PITCH : 0;
     intent.moveX = 0;
     intent.moveZ = 1;
 
@@ -331,7 +340,7 @@ export class Bot {
     // never pressed the button: `think` produced jump, sprint and grab and nothing else. Measured
     // over three 180-second rounds before this, survivors downed by a bot hunter: zero, every
     // round, with the hunter standing 0.0 m away. The mode could not be lost.
-    if (chasing && target) this.aimAndFire(self, target, intent, dt);
+    if (chasing && target && !seeking) this.aimAndFire(self, target, intent, dt);
 
     // Hop rhythmically; charge a bigger hop when chasing something far away.
     const distance = target ? v3distance(self.position, target.position) : 99;
@@ -353,7 +362,10 @@ export class Bot {
      * arrived, and had no idea the route went up. Climbing is this game's core verb, so a bot that
      * cannot do it deliberately cannot play half the map.
      */
-    const overhead = up ?? objective;
+    // Not at a step on the way out of a pit: waist high is too low to hold and is hopped. Held at the
+    // foot of one, a racer stood on the outback's stair till its race was over.
+    const atStep = this.exitLeg?.climbing === true && self.grounded && self.touchingWall;
+    const overhead = atStep ? null : (up ?? objective);
     if (overhead) {
       const rise = overhead.y - self.position.y;
       const flat = Math.hypot(overhead.x - self.position.x, overhead.z - self.position.z);
@@ -695,21 +707,8 @@ export class Bot {
    * wide margin; matching on the mode's bout list instead would mean handing the AI a view of
    * mode internals that no player has.
    */
-  private fight(self: PlayerState, others: Iterable<PlayerState>, dt: number, teams: boolean): InputIntent {
+  private fight(self: PlayerState, opponent: PlayerState | null, dt: number): InputIntent {
     const intent = this.intent;
-    let opponent: PlayerState | null = null;
-    let best = Infinity;
-    for (const other of others) {
-      if (other.id === self.id || !other.active || !other.alive) continue;
-      // In a team fight the other corner is the opponent, and a team-mate is not; everyone else
-      // (`spectator`, cageside) is not in the fight at all.
-      if (teams ? (other.role !== 'red' && other.role !== 'blue') || other.role === self.role : other.role !== 'fighter') continue;
-      const distance = v3distance(self.position, other.position);
-      if (distance < best) {
-        best = distance;
-        opponent = other;
-      }
-    }
 
     if (!opponent) {
       // A fighter with nobody to fight is a bout the mode is about to clean up. Stand still rather
@@ -718,6 +717,7 @@ export class Bot {
       intent.tick = 0;
       return intent;
     }
+    const best = v3distance(self.position, opponent.position);
 
     const dx = opponent.position.x - self.position.x;
     const dz = opponent.position.z - self.position.z;
@@ -759,6 +759,24 @@ export class Bot {
     if ((this.guardUp || winded) && best <= GUARD_RANGE) intent.buttons |= Buttons.Guard;
     intent.tick = 0;
     return intent;
+  }
+
+  /** Whoever this fighter is to box: the nearest one still in it. Reads `others` to the end, and an iterator gives that once. */
+  private nearestFoe(self: PlayerState, others: Iterable<PlayerState>, teams: boolean): PlayerState | null {
+    let foe: PlayerState | null = null;
+    let best = Infinity;
+    for (const other of others) {
+      if (other.id === self.id || !other.active || !other.alive) continue;
+      // In a team fight the other corner is the opponent, and a team-mate is not; everyone else
+      // (`spectator`, cageside) is not in the fight at all.
+      if (teams ? (other.role !== 'red' && other.role !== 'blue') || other.role === self.role : other.role !== 'fighter') continue;
+      const distance = v3distance(self.position, other.position);
+      if (distance < best) {
+        best = distance;
+        foe = other;
+      }
+    }
+    return foe;
   }
 
   private pickTarget(self: PlayerState, others: Iterable<PlayerState>, chasing: boolean): PlayerState | null {

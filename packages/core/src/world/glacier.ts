@@ -92,7 +92,8 @@ export function buildGlacierWorld(seed = GLACIER_SEED): LevelDef {
     // 15: a twin cage (Mob Brawl).
     // 16: lookouts to climb when chased.
     // 17: the lighting rigs over the cages have legs.
-    version: 17,
+    // 18: a post to climb to the bridge the race ends on.
+    version: 18,
     seed,
     killPlaneY,
     // Scales with the map: 54 puts the turn-back at 40.5 m, which is this rink's far rim, and
@@ -307,6 +308,10 @@ function buildSeracField(b: LevelBuilder, rand: Rand): void {
     if (room > best.room) best = { x, z, room, yaw };
   }
   b.hoist(best.x, best.z, 0, tallest.height + 0.05, best.yaw, 16, 'seracs');
+
+  // The bridge the race ends on is carried by a post, and the post is the way up to it: the ice round it
+  // holds no hand, and a race to the hoist was a race to stand and wait.
+  b.cylinder(vec3(54.2, 5.8, 3), 0.3, 5.8, 'wood', 'seracs');
 
   b.spawn(vec3(SERAC_SPAWN.x, 0.4, SERAC_SPAWN.z), -Math.PI / 2, 'seracs', 'runner');
 }

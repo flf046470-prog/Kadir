@@ -80,6 +80,7 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
   b.ropeBridge(vec3(77.6, 22.35, 24), vec3(92.4, 24.75, 29.2), 0.6, 'canyon');
 
   buildLeftBehind(b);
+  buildRaceClimbs(b);
 
   return b.build({
     id: 'jungle-world',
@@ -105,7 +106,9 @@ export function buildJungleWorld(seed = JUNGLE_SEED): LevelDef {
     // 19: a twin cage (Mob Brawl).
     // 20: lookouts round the edge, to climb when chased.
     // 21: the lighting rigs over the cages have legs.
-    version: 21,
+    // 22: two rock stacks to climb, and the race ends on the cave's top ledge: its last leg but one hung
+    //    between smooth walls, its finish in open air, and neither could be reached on the arms.
+    version: 22,
     seed,
     killPlaneY,
     // 90 is the largest radius that abandons the empty margin and the smallest that keeps every
@@ -440,6 +443,25 @@ function buildCaveDistrict(b: LevelBuilder, rand: Rand): void {
   b.spawn(vec3(cx - 12, -3.5, -10), Math.PI / 2, 'cave', 'runner');
 }
 
+/** The highest of the cave's crystal ledges, its middle. */
+const CAVE_TOP = vec3(-62, 9, Math.sin(5.5) * 16);
+/** Where the race goes up in the canyon. */
+const CANYON_STACK = vec3(84, 12, 12);
+
+/**
+ * Something to climb under the two places the race goes up to. Both were made for legs that leapt from
+ * ledge to ledge: the canyon's walls hold nobody, and the gaps are further than a pair of arms throws a
+ * kangaroo.
+ */
+function buildRaceClimbs(b: LevelBuilder): void {
+  const stack = (x: number, z: number, from: number, to: number, radius: number, zone: string): void => {
+    b.cylinder(vec3(x, (from + to) / 2, z), radius, (to - from) / 2, 'rock', zone);
+  };
+  stack(CANYON_STACK.x, CANYON_STACK.z, -5, 10.5, 1.5, 'canyon');
+  // Beside the ledge and as high as it is, so that whoever gets up one steps across to the other.
+  stack(CAVE_TOP.x - 3.4, CAVE_TOP.z - 1, -5, CAVE_TOP.y + 0.4, 1.3, 'cave');
+}
+
 function buildCanyonDistrict(b: LevelBuilder, rand: Rand): void {
   const cx = 84;
   // Two tall canyon walls with a gap between: the wall-bounce corridor.
@@ -528,9 +550,9 @@ function buildParkourRoute(b: LevelBuilder): void {
   b.checkpoint(vec3(0, 13, 4.5), 4); // central tree platforms
   b.checkpoint(vec3(-30, 12.6, 26), 4.5); // tree village
   b.checkpoint(vec3(62, 2, 6), 5); // canyon ramp
-  b.checkpoint(vec3(84, 12, 12), 5); // canyon ledges
+  b.checkpoint(CANYON_STACK, 5); // canyon ledges
   b.checkpoint(vec3(-51, -3, 0), 5); // cave entrance
-  b.checkpoint(vec3(-96, 8, 0), 5, true); // cave summit — finish
+  b.checkpoint(vec3(CAVE_TOP.x, CAVE_TOP.y + 0.4, CAVE_TOP.z), 4, true); // the cave's top ledge — finish
 }
 
 /**
