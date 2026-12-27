@@ -4731,3 +4731,8 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 - **A client stayed in the game it had joined.** A room plays what was voted for when a round ends and says so in `room`; `simulationFor` (`game/onlineRound.ts`) takes the player and the clock into a
   simulation of that game. Until then the coats of the two sides, the bunyip's and the menu on the hand were the last game's.
 - **A round that ended kept the mouse**, so on a computer neither button on the results could be pressed. Whatever puts a screen up over play must `releasePointerLock`. `check:smoke` ends a round and presses one.
+
+## A permanent server
+
+- **A database that closed one idle connection ended the server**, and every room in it: `pg`'s pool says so with an `error` event nobody heard. `createSqlClient` listens now (`storage.pg.test.ts`). Hosted databases that sleep (Neon) do it every few minutes.
+- One instance needs no database: a paid Render service with a disk on `/data` keeps the same files. Render's Hobby plan includes 5 GB out a month, then $0.15 a GB; without a card on file the service is stopped instead.

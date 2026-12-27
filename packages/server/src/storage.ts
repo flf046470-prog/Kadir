@@ -24,7 +24,7 @@ export async function createSqlClient(databaseUrl: string): Promise<SqlClient> {
   // "pg" at build time: it is an optional runtime dependency of the deployment, not of this
   // package, and the file-storage path must build and run without it present.
   const specifier = 'pg';
-  let pg: { Pool: new (config: { connectionString: string }) => SqlClient };
+  let pg: { Pool: new (config: { connectionString: string }) => SqlPool };
   try {
     pg = (await import(/* @vite-ignore */ specifier)) as unknown as typeof pg;
   } catch {
@@ -33,7 +33,19 @@ export async function createSqlClient(databaseUrl: string): Promise<SqlClient> {
         'deployment, or unset KC_DATABASE_URL to use file storage (single instance only).',
     );
   }
-  return new pg.Pool({ connectionString: databaseUrl });
+  const pool = new pg.Pool({ connectionString: databaseUrl });
+  // A hosted database closes idle connections: when it sleeps, restarts or fails over. The pool
+  // reports that as an `error` event, and one nobody listens to ends the process, with every room
+  // in it. The pool has already dropped the connection and opens another for the next query.
+  pool.on('error', (error) => {
+    console.warn(`[storage] database connection lost: ${redact(error.message, databaseUrl)}`);
+  });
+  return pool;
+}
+
+/** What is used of `pg`'s pool. */
+interface SqlPool extends SqlClient {
+  on(event: 'error', listener: (error: Error) => void): unknown;
 }
 
 /**

@@ -47,6 +47,19 @@ describe.skipIf(!url)('SQL storage against a real Postgres', () => {
     await board.migrate();
   });
 
+  it('outlives the database closing its connections', async () => {
+    // What a hosted database does when it sleeps or restarts. Unheard, the pool's `error` event
+    // ended the server, and this test run with it.
+    await sql.query('SELECT 1');
+    const admin = await createSqlClient(url);
+    await admin.query(
+      'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect((await sql.query('SELECT 1 AS one')).rows).toEqual([{ one: 1 }]);
+    await (admin as unknown as { end?: () => Promise<void> }).end?.();
+  });
+
   describe('profiles', () => {
     it('round-trips a profile through the database', async () => {
       const id = `player-a-${run}`;
