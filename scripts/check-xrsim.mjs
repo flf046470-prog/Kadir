@@ -149,7 +149,7 @@ function pointer(page) {
         // Straight ahead; and to the right, where the shop's panel goes when its room has arrived.
         for (const yaw of window.__kcVr?.()?.shopRoom ? [-0.8, 0] : [0, -0.8]) {
           // The lowest row there is stands 0.07 rad high, so this misses none.
-          for (let pitch = 0.35; pitch > -0.75; pitch -= 0.05) {
+          for (let pitch = 0.6; pitch > -0.6; pitch -= 0.05) {
             Object.assign(window.__kcXrSim, { yaw, pitch });
             await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
             if (window.__kcVr?.()?.hovered === id) return true;
