@@ -9,14 +9,18 @@ import { USDZExporter } from 'three/addons/exporters/USDZExporter.js';
 import { createCanvas, loadImage, ImageData, Canvas, Image } from '@napi-rs/canvas';
 
 const root=path.resolve('public/immersive');const low=process.argv.includes('--low');
+// --shell <file>: export the un-merged house without its living room; scripts/build-tour-model.py furnishes and lights it.
+const shellAt=process.argv.indexOf('--shell'),shellFile=shellAt>0?process.argv[shellAt+1]:null;
 globalThis.ImageData=ImageData; globalThis.HTMLCanvasElement=Canvas; globalThis.HTMLImageElement=Image;
-globalThis.document={createElement:()=>{const c=createCanvas(1,1);c.toBlob=(fn,mime='image/png')=>fn(new Blob([c.toBuffer(mime)]));return c;}};
+// @napi-rs/canvas exposes a data() method; GLTFExporter treats any image.data as raw pixels and would write solid black.
+const newCanvas=size=>Object.defineProperty(createCanvas(size,size),'data',{value:undefined});
+globalThis.document={createElement:()=>{const c=newCanvas(1);c.toBlob=(fn,mime='image/png')=>fn(new Blob([c.toBuffer(mime)]));return c;}};
 globalThis.FileReader=class {readAsArrayBuffer(b){b.arrayBuffer().then(v=>{this.result=v;this.onloadend?.();});}readAsDataURL(b){b.arrayBuffer().then(v=>{this.result=`data:${b.type};base64,${Buffer.from(v).toString('base64')}`;this.onloadend?.();});}};
 const group=new T.Group();group.name='SkySphere — Architectural Concept';group.userData={status:'Unbuilt architectural visualization',dimensions:'Concept assumptions, not survey or construction dimensions',unit:'metre'};
 const mats={};
 async function textured(name,slug,color,repeat=1,roughness=.8){
  const images=await Promise.all(['Diffuse','nor_gl','arm'].map(async kind=>{
-  const image=await loadImage(path.join(root,'materials',`${slug}-${kind}.jpg`));const c=createCanvas(512,512);c.getContext('2d').drawImage(image,0,0,512,512);
+  const image=await loadImage(path.join(root,'materials',`${slug}-${kind}.jpg`));const c=newCanvas(512);c.getContext('2d').drawImage(image,0,0,512,512);
   const tex=new T.CanvasTexture(c);tex.flipY=false;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(repeat,repeat);tex.userData.mimeType='image/jpeg';if(kind==='Diffuse')tex.colorSpace=T.SRGBColorSpace;return tex;
  }));
  const m=new T.MeshStandardMaterial({name,color,map:images[0],normalMap:images[1],normalScale:new T.Vector2(.45,.45),roughnessMap:images[2],roughness,metalness:0});mats[name]=m;return m;
@@ -59,12 +63,17 @@ terrace.name='Timber terrace';
 wall(2.8,-5.8,.18,5.8);wall(2.8,-.85,.18,1.1);wall(-3.3,-6.35,.18,4.4);wall(-6.3,-3.95,3.4,.18);
 box('Bedroom doorway lintel',2.8,2.88,-2.35,.2,.55,1.45,wood,.02);
 
-// Living space: linen sectional, rug, oak tables, books and lamp.
+// Living space: linen sectional, rug, oak tables, books and lamp. (AR model only; the tour uses build-tour-model.py.)
+if(!shellFile){
 const carpet=mesh('Living rug',new T.CircleGeometry(2.6,64),rug,4.3,.213,3.9);carpet.rotation.x=-Math.PI/2;
-box('Sofa base',5.6,.46,3.4,3.25,.47,1.03,wood,.08,true);box('Sofa back',5.6,.96,3,3.25,.67,.24,fabric,.12);
+box('Sofa base',5.6,.46,3.4,3.25,.47,1.03,wood,.08);box('Sofa back',5.6,.96,3,3.25,.67,.24,fabric,.12);
 for(let i=0;i<3;i++){box('Sofa cushion',4.58+i*1.03,.76,3.48,.98,.3,.85,fabric,.14);box('Loose cushion',4.65+i*1.02,1.05,3.22,.73,.6,.19,fabric,.12);}
-box('Chaise',6.72,.62,4.4,1.0,.65,1.8,fabric,.14,true);cyl('Coffee table',4.4,.57,4.85,.9,.12,wood);cyl('Coffee table base',4.4,.35,4.85,.29,.43,dark);box('Art book',4.18,.67,4.7,.42,.07,.32,cream,.008);cyl('Ceramic vase',4.65,.83,4.92,.12,.38,white);
+box('Chaise',6.72,.62,4.4,1.0,.65,1.8,fabric,.14);cyl('Coffee table',4.4,.57,4.85,.9,.12,wood);cyl('Coffee table base',4.4,.35,4.85,.29,.43,dark);box('Art book',4.18,.67,4.7,.42,.07,.32,cream,.008);cyl('Ceramic vase',4.65,.83,4.92,.12,.38,white);
 beam('Floor lamp stem',[7.1,.2,2.4],[7.1,1.8,2.4],.018,brass);cyl('Lamp base',7.1,.23,2.4,.23,.05,dark);mesh('Lamp shade',new T.ConeGeometry(.32,.38,28,1,true),fabric,7.1,1.72,2.4);ball('Lamp glow',7.1,1.62,2.4,.07,.06,.07,light);
+}
+// Tour layout: curved sofa around a round table, opening towards the fireplace. Mirrors build-tour-model.py.
+for(let a=59;a<=229;a+=10)collision.push({circle:true,x:+(5.2+2.08*Math.cos(a*Math.PI/180)).toFixed(3),z:+(3.3+2.08*Math.sin(a*Math.PI/180)).toFixed(3),r:.55});
+collision.push({circle:true,x:5.2,z:3.3,r:.75},{circle:true,x:7.05,z:3.05,r:.5},{x:8.5,z:.9,w:1.25,d:2.7},{circle:true,x:7.6,z:4.3,r:.3},{circle:true,x:5.75,z:6.35,r:.22});
 
 // Kitchen cabinetry and an island with stools.
 box('Kitchen cabinet run',-6.9,.65,-1.4,1.0,1.04,4.2,wood,.025,true);box('Stone countertop',-6.86,1.21,-1.4,1.12,.09,4.35,black,.025);
@@ -93,18 +102,26 @@ ball('Toilet bowl',-7.65,.53,-4.8,.28,.28,.37,white);box('Toilet cistern',-7.65,
 // Central courtyard planting under the dome.
 cyl('Courtyard planter',0,.35,0,1.27,.31,stone,64);cyl('Courtyard soil',0,.51,0,1.18,.02,rug,64);collision.push({circle:true,x:0,z:0,r:2.0});
 beam('Olive trunk',[0,.52,0],[.13,2.36,.07],.085,wood);for(let i=0;i<14;i++){const a=i*2.399,r=.55+(i%4)*.13,h=1.35+(i%5)*.23;beam('Olive branch',[.08,1.25,0],[Math.sin(a)*r,h,Math.cos(a)*r],.018,wood);for(let j=0;j<5;j++){const b=a+j*.55;const leaf=ball('Olive leaves',Math.sin(a)*r+Math.sin(b)*.22,h+j*.07,Math.cos(a)*r+Math.cos(b)*.22,.18,.04,.075,green);leaf.rotation.z=b;}}
-for(let i=0;i<8;i++){const a=i*Math.PI/4;const o=box('Courtyard bench',Math.sin(a)*1.8,.47,Math.cos(a)*1.8,.9,.11,.37,wood,.045);o.rotation.y=a;}
+for(let i=0;i<8;i++){const a=i*Math.PI/4;const o=box('Courtyard bench',Math.sin(a)*1.8,.47,Math.cos(a)*1.8,.9,.11,.37,wood,.045);o.rotation.y=a;for(const s of [-.3,.3]){const foot=box('Bench foot',Math.sin(a)*1.8+Math.cos(a)*s,.31,Math.cos(a)*1.8-Math.sin(a)*s,.09,.22,.3,stone,.015);foot.rotation.y=a;}}
 
 // Outdoor furniture and low garden wall.
 box('Terrace sofa',4,.52,10.3,2.3,.65,.88,fabric,.12,true);box('Terrace back',4,.95,10.03,2.3,.55,.18,fabric,.08);cyl('Terrace table',2.25,.56,10.7,.52,.12,wood);cyl('Terrace table foot',2.25,.32,10.7,.2,.4,dark);
 for(const x of [-5.8,6.9]){cyl('Terrace planter',x,.53,9.85,.38,.8,stone);for(let i=0;i<9;i++)beam('Garden grasses',[x,.93,9.85],[x+Math.sin(i*2.4)*.25,1.25+(i%3)*.12,9.85+Math.cos(i*2.4)*.25],.014,green);}
 
 group.updateMatrixWorld(true);
+if(shellFile){
+ // Materials are matched by name in Blender, so textures are left out here.
+ group.traverse(o=>{if(o.isMesh)o.material=new T.MeshStandardMaterial({name:o.material.name});});
+ await fs.writeFile(shellFile,Buffer.from(await new GLTFExporter().parseAsync(group,{binary:true})));
+ process.exit(0);
+}
 // Merge static geometry per material: fewer mobile draw calls, same PBR surfaces.
 const merged=new T.Group();merged.name=group.name;merged.userData=group.userData;const buckets=new Map();group.traverse(o=>{if(!o.isMesh)return;const m=o.material;const g=o.geometry.clone().applyMatrix4(o.matrixWorld);g.deleteAttribute('uv1');g.deleteAttribute('uv2');if(!g.getAttribute('uv'))g.setAttribute('uv',new T.BufferAttribute(new Float32Array(g.getAttribute('position').count*2),2));const key=m.uuid;const item=buckets.get(key)??{m,geo:[]};item.geo.push(g.index?g.toNonIndexed():g);buckets.set(key,item);});
 for(const {m,geo} of buckets.values()){const g=mergeGeometries(geo,false);const o=new T.Mesh(g,m);o.name=m.name;o.castShadow=m!==glass;o.receiveShadow=true;merged.add(o);}
 merged.updateMatrixWorld(true);
 const glb=await new GLTFExporter().parseAsync(merged,{binary:true,maxTextureSize:low?256:512,onlyVisible:true});await fs.writeFile(path.join(root,low?'skysphere-residence-mobile.glb':'skysphere-residence.glb'),Buffer.from(glb));
 const usdz=low?new Uint8Array():await new USDZExporter().parseAsync(merged,{maxTextureSize:512,quickLookCompatible:true,includeAnchoringProperties:true,ar:{anchoring:{type:'plane'},planeAnchoring:{alignment:'horizontal'}}});if(!low)await fs.writeFile(path.join(root,'skysphere-residence.usdz'),Buffer.from(usdz));
-const manifest={concept:true,verifiedDimensions:false,radius:9.35,floor:.21,eyeHeight:1.65,collision,rooms:[{id:'entry',position:[0,1.86,8.35],look:[0,1.6,0]},{id:'living',position:[3.2,1.86,4.1],look:[5.5,1.1,3.1]},{id:'kitchen',position:[-4.5,1.86,-1.8],look:[-6.8,1.2,-1.4]},{id:'bedroom',position:[4.2,1.86,-2.7],look:[5.5,.9,-5.7]},{id:'bathroom',position:[-4.75,1.86,-5.1],look:[-6.5,1.4,-6.6]},{id:'dome',position:[0,1.86,2.3],look:[0,4.6,0]},{id:'terrace',position:[0,1.86,11.7],look:[0,1.3,30]}]};await fs.writeFile(path.join(root,'tour-manifest.json'),JSON.stringify(manifest,null,2)+'\n');
+// "lighting" (lightmap intensities) comes from build-tour-model.py; keep it when only the AR model is rebuilt.
+const previous=await fs.readFile(path.join(root,'tour-manifest.json'),'utf8').then(JSON.parse,()=>({}));
+const manifest={concept:true,verifiedDimensions:false,radius:9.35,floor:.21,eyeHeight:1.65,fire:[8.62,.62,.9],lighting:previous.lighting??{living:1,house:1},collision,rooms:[{id:'entry',position:[0,1.86,8.35],look:[0,1.6,0]},{id:'living',position:[3.0,1.86,.9],look:[7.3,1.05,2.5]},{id:'kitchen',position:[-4.5,1.86,-1.8],look:[-6.8,1.2,-1.4]},{id:'bedroom',position:[4.2,1.86,-2.7],look:[5.5,.9,-5.7]},{id:'bathroom',position:[-4.75,1.86,-5.1],look:[-6.5,1.4,-6.6]},{id:'dome',position:[0,1.86,2.3],look:[0,4.6,0]},{id:'terrace',position:[0,1.86,11.7],look:[0,1.3,30]}]};await fs.writeFile(path.join(root,'tour-manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 const triangles=merged.children.reduce((n,o)=>n+o.geometry.attributes.position.count/3,0);console.log(JSON.stringify({drawCalls:merged.children.length,triangles,glb:glb.byteLength,usdz:usdz.byteLength}));

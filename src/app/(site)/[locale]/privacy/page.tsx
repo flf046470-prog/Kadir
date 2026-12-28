@@ -47,6 +47,13 @@ const SECTIONS = [
     ],
   },
   {
+    title: "The SkySphere app for Meta Quest",
+    body: [
+      "The app opens the 3D tour from this site. Headset and controller positions are used on the device to draw the view and move you around; they are not stored or sent to us.",
+      "The app has no account, no purchases and no advertising. Meta may collect its own data under its own privacy policy when you install or use apps.",
+    ],
+  },
+  {
     title: "Removing your data",
     body: [
       "Every email carries an unsubscribe link. You can also ask for your record to be deleted outright and it will be, along with any idea you sent.",

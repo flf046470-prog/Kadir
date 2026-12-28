@@ -195,3 +195,38 @@ implemented or implied on the public site.
 6. Airbnb / OTA integration
 7. Guest accounts
 8. Experiences
+
+## 3D walkthrough (`/immersive`)
+
+| File | Made by |
+| --- | --- |
+| `public/immersive/skysphere-residence{,-mobile}.glb`, `.usdz` (AR) | `node scripts/build-architectural-model.mjs [--low]` |
+| `public/immersive/tour/residence{,-mobile}.glb`, `light-*.webp` (walkthrough, VR) | `scripts/build-tour-model.py` |
+| `public/immersive/tour-manifest.json` (collision, viewpoints) | `build-architectural-model.mjs`; `lighting` comes from `tour-lighting.json` |
+
+To rebuild the walkthrough:
+
+```bash
+pip install bpy numpy pillow pyoidn          # Python 3.13
+mkdir -p .cache
+node scripts/build-architectural-model.mjs --shell .cache/shell.glb
+python scripts/build-tour-model.py --shell .cache/shell.glb --assets .cache/assets --out .cache/tour --preview a,b   # quick stills
+python scripts/build-tour-model.py --shell .cache/shell.glb --assets .cache/assets --out .cache/tour --spp 32        # bake + export
+# For each size (1024 → residence.glb, 512 → residence-mobile.glb):
+npx @gltf-transform/cli resize .cache/tour/tour.glb .cache/a.glb --width 1024 --height 1024
+npx @gltf-transform/cli webp .cache/a.glb .cache/b.glb --quality 80
+npx @gltf-transform/cli meshopt .cache/b.glb public/immersive/tour/residence.glb --level medium
+cp .cache/tour/light-*.webp public/immersive/tour/   # and copy tour-lighting.json into tour-manifest.json "lighting"
+npm run test:immersive
+```
+
+Sky, lamp and bounced light are baked into the lightmaps; direct sun, reflections and the fire are real-time.
+The living-room layout is described twice, as geometry in the Python script and as collision shapes in the Node script: change both together.
+
+## Meta Quest app (`quest-app/`)
+
+The store app is this site's `/en/immersive?app=quest` page wrapped with Meta's Bubblewrap; it enters VR on launch.
+Site changes reach the app without a new package. Rebuild it only for a new name, icon, version or package setting: see `quest-app/build.py`.
+
+- The package will not launch until `/manifest.webmanifest`, `/icons/*` and `/.well-known/assetlinks.json` are live on `www.skysphere.net`.
+- `assetlinks.json` holds the fingerprint of the release key. The key itself is not in this repository, and every update must be signed with the same one.

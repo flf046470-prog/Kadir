@@ -1,0 +1,17 @@
+{
+  "id": "/en/immersive?app=quest",
+  "name": "SkySphere",
+  "short_name": "SkySphere",
+  "description": "Walk through SkySphere, an unbuilt concept for an earth-sheltered house in Trevelin, Patagonia.",
+  "start_url": "/en/immersive?app=quest",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0e1311",
+  "theme_color": "#0e1311",
+  "icons": [
+    { "src": "/icons/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "/icons/icon-512-maskable.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}
