@@ -14,7 +14,7 @@ describe('the morning mist', () => {
 
   it('is in the fog of everything three.js fogs, once', () => {
     installMist();
-    expect(THREE.ShaderChunk.fog_fragment.split('uMist.x > 0.0').length).toBe(2);
+    expect(THREE.ShaderChunk.fog_fragment.split('if ( uMist.x > 0.0 )').length).toBe(2);
     expect(THREE.ShaderChunk.fog_vertex).toContain('vMistWay');
     for (const name of ['standard', 'basic', 'sprite', 'points'] as const) {
       const own = THREE.UniformsUtils.clone(THREE.ShaderLib[name].uniforms) as typeof MIST_UNIFORMS;
@@ -39,7 +39,10 @@ describe('the morning mist', () => {
   it('is blue with distance, and leaves what is in reach clear', () => {
     const look = mistLook('jungle-world');
     expect(look?.tint[2]).toBeGreaterThan((look?.tint[0] ?? 9) * 1.2);
-    expect(look?.from).toBeGreaterThan(4);
+    expect(look?.from).toBeGreaterThanOrEqual(15);
+    // The map's own fog as well: neither has a share of anything nearer.
+    expect(THREE.ShaderChunk.fog_fragment).toContain('misty ? 0.7 * max( 0.0, vFogDepth - uMist.z ) : vFogDepth');
+    expect(THREE.ShaderChunk.fog_fragment).toContain('max( 0.0, mistFar - uMist.z )');
   });
 });
 

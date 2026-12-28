@@ -31,7 +31,7 @@ export interface MistLook {
 }
 
 const MISTS: Readonly<Record<string, MistLook>> = {
-  'jungle-world': { thick: 0.0125, height: 11, from: 7, tint: [0.74, 0.89, 1.05], glow: 0.55, land: 1.9 },
+  'jungle-world': { thick: 0.00625, height: 11, from: 15, tint: [0.64, 0.82, 1.06], glow: 0.55, land: 1.25 },
 };
 export const mistLook = (levelId: string): MistLook | null => MISTS[levelId] ?? null;
 
@@ -86,6 +86,12 @@ export function installMist(): void {
   put('fog_vertex', 'vFogDepth = - mvPosition.z;', 'vMistWay = mvPosition.xyz * mat3( viewMatrix );');
   put('fog_pars_fragment', 'varying float vFogDepth;', VARY + FRAGMENT);
   put('fog_fragment', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', MIST);
+  // The map's own fog starts where the mist does, thinner by as much, and takes its colour.
+  chunk.fog_fragment = chunk.fog_fragment
+    .replace('- fogDensity * fogDensity * vFogDepth * vFogDepth', '- fogDensity * fogDensity * fogFar_ * fogFar_')
+    .replace('#ifdef FOG_EXP2', 'bool misty = uMist.x > 0.0;\n\tfloat fogFar_ = misty ? 0.7 * max( 0.0, vFogDepth - uMist.z ) : vFogDepth;\n\t#ifdef FOG_EXP2')
+    .replace('gl_FragColor.rgb, fogColor, fogFactor )', 'gl_FragColor.rgb, misty ? fogColor * uMistTint : fogColor, fogFactor )');
+  if (!chunk.fog_fragment.includes('fogFar_ * fogFar_')) throw new Error("three.js's fog_fragment has changed");
   for (const name of ['physical', 'standard', 'lambert', 'phong', 'toon', 'basic', 'matcap', 'points', 'sprite', 'dashed'] as const) Object.assign(THREE.ShaderLib[name].uniforms, MIST_UNIFORMS);
 }
 

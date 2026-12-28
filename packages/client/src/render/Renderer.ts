@@ -584,7 +584,11 @@ export class Renderer {
     if (this.post) this.post.bloom.enabled = mistLook(this.skyLevelId) === null;
     HORIZON_LIGHT.haze.value = this.baseFogDensity > 0 ? (fog.density / this.baseFogDensity) * HORIZON_AIR : 1;
     const mist = mistLook(this.skyLevelId);
-    if (mist) HORIZON_LIGHT.haze.value *= mist.land;
+    if (mist) {
+      HORIZON_LIGHT.haze.value *= mist.land;
+      const { r, g, b } = HORIZON_LIGHT.air.value;
+      HORIZON_LIGHT.air.value.setRGB(r * mist.tint[0] ** 0.5, g * mist.tint[1] ** 0.5, b * mist.tint[2] ** 0.5, THREE.LinearSRGBColorSpace);
+    }
   }
 
   /**
