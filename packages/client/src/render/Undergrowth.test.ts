@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS, PhysicsWorld, SurfaceFlags, buildLevel, makeRaycastRe
 import { profileFor } from '../platform/Platform.js';
 import { packStill, trianglesSeen } from './pack.js';
 import { UNDERGROWTH_TALLEST, bareSpots, biomeFor, growUndergrowth, plantUndergrowth, undergrowthShare } from './Undergrowth.js';
+import type { CylinderCollider } from '@kc/core';
 import type { Biome, Undergrowth } from './Undergrowth.js';
 import { UNDERGROWTH_ATLAS } from './undergrowthAtlas.js';
 
@@ -84,6 +85,21 @@ describe.each(MAPS)('what grows on %s', (id) => {
     const again = growUndergrowth(buildLevel(id), biomeFor(id) as Biome, 1);
     expect(triangles(again)).toBe(triangles(grown(id)));
     expect(again.at(-1)?.geometry.getAttribute('position').array).toEqual(grown(id).at(-1)?.geometry.getAttribute('position').array);
+  });
+
+  it('has leaves heaped against the foot of every tree that stands on the forest floor', () => {
+    if (biomeFor(level.id) !== 'jungle') return;
+    const low = growUndergrowth(level, 'jungle', 0.6).filter((g) => g.layer === 'low');
+    const trunks = level.colliders.filter((c): c is CylinderCollider => c.kind === 'cylinder' && c.drawAs === 'trunk' && Math.abs(c.center.y - c.halfHeight) < 0.1 && Math.hypot(c.center.x, c.center.z) < 20);
+    expect(trunks.length).toBeGreaterThan(5);
+    for (const { center, radius } of trunks) {
+      let near = 0;
+      for (const { geometry, position } of low) {
+        const at = geometry.getAttribute('position');
+        for (let i = 0; i < at.count; i++) if (Math.hypot(at.getX(i) + position.x - center.x, at.getZ(i) + position.z - center.z) < radius + 0.9) near++;
+      }
+      expect(near, `${center.x}, ${center.z}`).toBeGreaterThan(40);
+    }
   });
 
   it('is within its share of a headset frame from every spawn', () => {

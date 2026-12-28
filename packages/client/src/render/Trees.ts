@@ -330,8 +330,9 @@ export interface TreeGeometry {
   leaves: THREE.BufferGeometry | null;
 }
 
-/** How far a root stands out of the ground it runs along, at the most: a hand feels the ground, not the root. */
-export const ROOT_PROUD = 0.055;
+/** How far a root stands out of the ground beside the tree, at the most, and further out: a hand feels the ground, not the root. */
+export const ROOT_PROUD = 0.17;
+const ROOT_LOW = 0.05;
 
 /** Height of the ground at a place, where it is terrain; null anywhere else. */
 type GroundAt = (x: number, z: number) => number | null;
@@ -358,33 +359,42 @@ function buildRoots(wood: WoodMesh, trunk: CylinderCollider, spec: DetailSpec, r
   const here = ground(x, z);
   // A post on a deck, or one standing in a pool, has none.
   if (here === null || Math.abs(here - base) > 0.6 || trunk.radius < 0.3) return;
-  const count = spec.creepers ? rand.int(4, 7) : rand.int(3, 5);
-  const steps = 5;
+  const count = spec.creepers ? rand.int(6, 9) : rand.int(5, 7);
   const turn = rand.range(0, Math.PI * 2);
-  for (let k = 0; k < count; k++) {
-    let heading = turn + ((k + rand.range(-0.3, 0.3)) / count) * Math.PI * 2;
-    const long = rand.range(1.3, 2.9) * Math.min(1.3, trunk.radius / 0.55);
-    const thick = rand.range(0.07, 0.13);
-    let [px, pz] = [x + Math.cos(heading) * trunk.radius * 0.8, z + Math.sin(heading) * trunk.radius * 0.8];
+  const grown = Math.min(1.35, trunk.radius / 0.55);
+  /** One root from a place on the ground, `long` metres, and where it was half way. */
+  const run = (from: { x: number; z: number }, heading: number, long: number, thick: number, wave: number, rise: number, steps: number, sides: number): { x: number; z: number; heading: number } | null => {
+    let [px, pz, last] = [from.x, from.z, ground(from.x, from.z) ?? here];
+    let half: { x: number; z: number; heading: number } | null = null;
     const bend = rand.range(-0.5, 0.5);
     const points: THREE.Vector3[] = [];
     const radii: number[] = [];
-    let last = here;
     for (let s = 0; s <= steps; s++) {
       const t = s / steps;
       const y = ground(px, pz);
       if (y === null || Math.abs(y - last) > 0.22) break;
       last = y;
-      const r = thick * (1 - 0.72 * t);
-      // Highest at the tree, rising and sinking on the way, and gone at the end.
-      const proud = Math.min(ROOT_PROUD, r) * (t > 0.99 ? -1 : 0.55 + 0.45 * Math.cos(t * 9 + k)) + (s === 0 ? 0.05 : 0);
+      const r = thick * (1 - 0.74 * t);
+      // Highest at the tree, where it comes out of the foot, rising and sinking on the way, and gone at the end.
+      const proud = Math.min(ROOT_LOW + (ROOT_PROUD - ROOT_LOW) * (1 - t) ** 1.6 * (rise > 0 ? 1 : 0.4), r * 1.35) * (t > 0.99 ? -1 : 0.74 + 0.26 * Math.cos(t * 9 + wave)) + (s === 0 ? rise : 0);
       points.push(new THREE.Vector3(px, y + proud - r, pz));
       radii.push(r);
-      heading += (bend * 1.4 + rand.range(-0.45, 0.45)) / steps * 2;
+      if (s === Math.floor(steps / 2)) half = { x: px, z: pz, heading };
+      heading += ((bend * 1.4 + rand.range(-0.5, 0.5)) / steps) * 2;
       px += (Math.cos(heading) * long) / steps;
       pz += (Math.sin(heading) * long) / steps;
     }
-    if (points.length > 2) wood.tube(points, radii, 5, [0.7, 0.68, 0.6]);
+    if (points.length > 2) wood.tube(points, radii, sides, [0.78, 0.76, 0.66]);
+    return points.length > steps / 2 + 1 ? half : null;
+  };
+  for (let k = 0; k < count; k++) {
+    const heading = turn + ((k + rand.range(-0.3, 0.3)) / count) * Math.PI * 2;
+    const thick = rand.range(0.13, 0.22) * grown;
+    // From inside the trunk, so that no cut end shows.
+    const from = { x: x + Math.cos(heading) * trunk.radius * 0.5, z: z + Math.sin(heading) * trunk.radius * 0.5 };
+    const half = run(from, heading, rand.range(2, 3.8) * grown, thick, k, 0.24, 6, spec.creepers ? 6 : 5);
+    // Every other one parts in two on the way.
+    if (half && k % 2 === 0) run(half, half.heading + rand.range(0.5, 0.9) * (rand.bool() ? 1 : -1), rand.range(0.7, 1.4), thick * 0.55, k + 2, 0, 3, 4);
   }
 }
 

@@ -112,6 +112,9 @@ export function bareSpots(level: LevelDef): BareSpot[] {
   return spots;
 }
 
+/** How high fallen leaves are heaped against the foot of a tree. */
+const HEAP = 0.24;
+
 /** Cells of the maps below, in metres. */
 const GRID = 0.5;
 /** Cells of the noise that decides what grows where, in metres: its smallest feature is three of them. */
@@ -801,6 +804,42 @@ export function growUndergrowth(level: LevelDef, biome: Biome, share: number): U
       }
     }
   });
+  if (biome === 'jungle') {
+    // What comes down stays where the roots catch it: leaves heaped against the foot of every tree, and
+    // cushions of moss on the side the sun never reaches.
+    const [leaves, cushions] = [kinds.filter((k) => k.layer === 'low' && k.lies)[0] as Kind, kinds.filter((k) => k.layer === 'low' && k.lies)[1] as Kind];
+    const field = floors.filter((f) => f.collider.kind === 'heightfield');
+    for (const trunk of level.colliders) {
+      if (trunk.kind !== 'cylinder' || trunk.drawAs !== 'trunk') continue;
+      const { x: tx, z: tz } = trunk.center;
+      const floor = field.find((f) => tx > f.minX + 2 && tx < f.maxX - 2 && tz > f.minZ + 2 && tz < f.maxZ - 2);
+      if (!floor || Math.abs(floor.height(tx, tz) - (trunk.center.y - trunk.halfHeight)) > 0.6) continue;
+      const rand = new Rand((level.seed ^ Math.imul(trunk.id + 1, 0x27d4eb2f)) >>> 0);
+      // Deeper on one side than the other, as the wind left it.
+      const lee = rand.range(0, TAU);
+      const heap = (x: number, z: number): number => {
+        const [dx, dz] = [x - tx, z - tz];
+        const out = Math.max(0, 1 - Math.max(0, Math.hypot(dx, dz) - trunk.radius) / 0.85);
+        return floor.height(Math.min(floor.maxX, Math.max(floor.minX, x)), Math.min(floor.maxZ, Math.max(floor.minZ, z))) + HEAP * out * out * (0.6 + 0.4 * Math.cos(Math.atan2(dz, dx) - lee));
+      };
+      const count = Math.round(5 + 5 * share);
+      for (let i = 0; i < count; i++) {
+        const a = lee + ((i + rand.range(-0.3, 0.3)) / count) * TAU;
+        const out = trunk.radius + rand.range(0.25, 0.75);
+        const [x, z] = [tx + Math.cos(a) * out, tz + Math.sin(a) * out];
+        const y = floor.height(x, z);
+        if (overEdge(floor, floors, x, z, y) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < s.radius && Math.abs(s.y - y) < 2.5) || (level.pools ?? []).some((p) => x > p.minX - 0.6 && x < p.maxX + 0.6 && z > p.minZ - 0.6 && z < p.maxZ + 0.6)) continue;
+        const { square } = LAYERS.low;
+        const key = `low:${Math.floor(x / square)}:${Math.floor(z / square)}:${Math.round(y / 4)}`;
+        let there = squares.get(key);
+        if (!there) squares.set(key, (there = { layer: 'low', bed: new Patchwork(Math.floor(x / square) * square - 2, y, Math.floor(z / square) * square - 2) }));
+        const kind = i % 4 === 3 ? cushions : leaves;
+        const t = tints[rand.int(0, tints.length)] as Tint;
+        const l = rand.range(0.8, 1.05);
+        there.bed.stamp(patternsOf(kind)[rand.int(0, VARIANTS)] as Pattern, { x, y, z, turn: rand.range(0, TAU), size: rand.range(0.85, 1.25), up: [0, 1, 0], ground: heap, tint: [t[0] * l, t[1] * l, t[2] * l] });
+      }
+    }
+  }
   return [...squares.values()].map(({ layer, bed }) => ({ layer, geometry: bed.geometry(), position: new THREE.Vector3(bed.x, bed.y, bed.z) }));
 }
 

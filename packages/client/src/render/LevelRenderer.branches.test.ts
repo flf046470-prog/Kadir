@@ -255,9 +255,9 @@ describe('the trees as a whole', () => {
       const { wood, leaves } = buildTrees(jungle, 'broadleaf', detail, bushes);
       return triangles(wood) + triangles(leaves);
     };
-    expect(count('full', 0)).toBeLessThan(155_000);
-    expect(count('full', 320)).toBeLessThan(170_000);
-    expect(count('lite', 60)).toBeLessThan(58_000);
+    expect(count('full', 0)).toBeLessThan(168_000);
+    expect(count('full', 320)).toBeLessThan(183_000);
+    expect(count('lite', 60)).toBeLessThan(66_000);
     expect(treeDetailFor(profileFor('vr', 'medium', DEFAULT_SETTINGS).foliageBudget)).toBe('lite');
     expect(treeDetailFor(profileFor('pc', 'medium', DEFAULT_SETTINGS).foliageBudget)).toBe('full');
   });
