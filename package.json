@@ -2,7 +2,7 @@
   "name": "patagonia-underground",
   "version": "0.1.0",
   "private": true,
-  "description": "Patagonia Underground \u2014 community-first project site (Trevelin, Chubut, Argentina)",
+  "description": "Patagonia Underground — community-first project site (Trevelin, Chubut, Argentina)",
   "scripts": {
     "dev": "node scripts/next-dev.mjs",
     "build": "next build",
@@ -10,7 +10,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "admin:password": "node scripts/hash-password.mjs",
-    "test:seasons": "node --experimental-strip-types --test tests/seasons.test.mjs"
+    "test:seasons": "node --experimental-strip-types --test tests/seasons.test.mjs",
+    "test:immersive": "node --experimental-strip-types --test tests/navigation.test.mjs tests/immersive-assets.test.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",

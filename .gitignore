@@ -17,3 +17,11 @@ public/uploads/*
 
 .DS_Store
 *.log
+
+# 3D model build intermediates
+.cache/
+__pycache__/
+
+# signing keys never belong in this repository
+*.keystore
+*.jks

@@ -1,0 +1,32 @@
+{
+  "packageId": "net.skysphere.residence",
+  "applicationId": "0",
+  "host": "www.skysphere.net",
+  "name": "SkySphere",
+  "launcherName": "SkySphere",
+  "display": "standalone",
+  "orientation": "landscape",
+  "themeColor": "#0e1311",
+  "themeColorDark": "#0e1311",
+  "navigationColor": "#0e1311",
+  "backgroundColor": "#0e1311",
+  "enableNotifications": false,
+  "startUrl": "/en/immersive?app=quest",
+  "iconUrl": "https://www.skysphere.net/icons/icon-512.png",
+  "maskableIconUrl": "https://www.skysphere.net/icons/icon-512-maskable.png",
+  "webManifestUrl": "https://www.skysphere.net/manifest.webmanifest",
+  "fullScopeUrl": "https://www.skysphere.net/",
+  "signingKey": {
+    "path": "set by build.py",
+    "alias": "skysphere"
+  },
+  "appVersion": "1.0.0",
+  "appVersionCode": 1,
+  "fallbackType": "customtabs",
+  "features": {},
+  "isMetaQuest": true,
+  "horizonOSAppMode": "immersive",
+  "fingerprints": [],
+  "minSdkVersion": 29,
+  "splashScreenFadeOutDuration": 300
+}

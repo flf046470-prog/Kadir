@@ -82,5 +82,62 @@
     "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_arm_1k.jpg",
     "license": "CC0",
     "authorSource": "https://polyhaven.com/a/grass_ground"
+  },
+  {
+    "asset": "laminate_floor_02",
+    "usedIn": "tour/residence.glb",
+    "license": "CC0",
+    "authorSource": "https://polyhaven.com/a/laminate_floor_02"
+  },
+  {
+    "asset": "wood_planks",
+    "usedIn": "tour/residence.glb",
+    "license": "CC0",
+    "authorSource": "https://polyhaven.com/a/wood_planks"
+  },
+  {
+    "asset": "oak_veneer_01",
+    "usedIn": "tour/residence.glb",
+    "license": "CC0",
+    "authorSource": "https://polyhaven.com/a/oak_veneer_01"
+  },
+  {
+    "asset": "rustic_stone_wall",
+    "usedIn": "tour/residence.glb",
+    "license": "CC0",
+    "authorSource": "https://polyhaven.com/a/rustic_stone_wall"
+  },
+  {
+    "asset": "beige_wall_001",
+    "usedIn": "tour/residence.glb",
+    "license": "CC0",
+    "authorSource": "https://polyhaven.com/a/beige_wall_001"
+  },
+  {
+    "asset": "curly_teddy_natural",
+    "usedIn": "tour/residence.glb",
+    "license": "CC0",
+    "authorSource": "https://polyhaven.com/a/curly_teddy_natural"
+  },
+  {
+    "asset": "mid_century_lounge_chair",
+    "kind": "model",
+    "usedIn": "tour/residence.glb",
+    "license": "CC0",
+    "authorSource": "https://polyhaven.com/a/mid_century_lounge_chair"
+  },
+  {
+    "asset": "pachira_aquatica_01",
+    "kind": "model",
+    "usedIn": "tour/residence.glb",
+    "license": "CC0",
+    "authorSource": "https://polyhaven.com/a/pachira_aquatica_01"
+  },
+  {
+    "asset": "calathea_orbifolia_01",
+    "kind": "model",
+    "usedIn": "tour/residence.glb",
+    "license": "CC0",
+    "authorSource": "https://polyhaven.com/a/calathea_orbifolia_01"
   }
 ]
