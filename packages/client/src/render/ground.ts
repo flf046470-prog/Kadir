@@ -207,6 +207,8 @@ export const NOISE_GLSL = /* glsl */ `
  * moss, and either the grain (near) or the far look (away), never both. Most pixels make three.
  */
 export const GROUND_READS = 6;
+/** One more within ten metres on a machine at the top tier: how high the ground stands, to see round it. */
+export const GROUND_DEEP_READS = 1;
 
 /** Where the grain under the hands is gone, and where the far look begins, metres. */
 export const GRAIN_UNTIL = 4;
@@ -220,6 +222,7 @@ const GROUND_COMMON = /* glsl */ `
   uniform sampler2D uMossCh;
   uniform vec3 uMoss; // tiles to the metre, how much of the ground, and how damp the ground is
   uniform vec2 uGroundScale;
+  uniform float uGroundDeep; // how thick the layer of leaves is, in metres; 0 for flat
   uniform float uGroundShare;
   uniform vec3 uGroundTint;
   uniform vec3 uGroundMean;
@@ -263,6 +266,14 @@ const GROUND_COLOUR = /* glsl */ `
     // Worn where it is steep, and in patches with ragged edges.
     float want = uGroundShare + ( broad - 0.5 ) * 0.9 + ( patchy - 0.5 ) * 0.7 + ( small - 0.5 ) * 0.25
       + smoothstep( 0.03, 0.3, 1.0 - n.y ) * 0.6;
+
+    if ( uGroundDeep > 0.0 && away < 10.0 && side.y >= side.x && side.y >= side.z ) {
+      // Looked at from low down, a leaf that stands up is seen further back than the ground under it: without
+      // this the picture lay flat, drawn out along the way it was looked at.
+      vec3 look = normalize( vTriWorld - cameraPosition );
+      float stands = textureGrad( uOverCh, at * uGroundScale.x, atX * uGroundScale.x, atY * uGroundScale.x ).a - 0.55;
+      at -= look.xz / max( 0.3, - dot( look, n ) ) * stands * uGroundDeep * ( 1.0 - smoothstep( 6.0, 10.0, away ) );
+    }
 
     // The second ground lies turned, so the two tiles never keep step.
     mat2 turn = mat2( 0.788, 0.616, -0.616, 0.788 );
@@ -362,7 +373,8 @@ export function createGroundMaterial(
 ): THREE.MeshStandardMaterial | null {
   const recipe = groundRecipe(surface);
   if (!recipe) return null;
-  const anisotropy = full ? 8 : 4;
+  // Seen edge on from eyes at a kangaroo's height, which is what the sharper pictures are for.
+  const anisotropy = full ? 16 : 8;
   const over = layer(recipe.over, anisotropy);
   const under = layer(recipe.under, anisotropy);
   // The chip wants a picture there whether it is read or not.
@@ -382,6 +394,7 @@ export function createGroundMaterial(
       uGroundMean: { value: new THREE.Color().setRGB(...(GROUND_SCANS[recipe.over].mean.map((v) => v / 255) as [number, number, number]), THREE.SRGBColorSpace) },
       uGroundTint: { value: new THREE.Vector3(...recipe.tint) },
       uWet: wet,
+      uGroundDeep: { value: full ? 0.035 : 0 },
     });
     placed(shader);
     shader.fragmentShader = shader.fragmentShader

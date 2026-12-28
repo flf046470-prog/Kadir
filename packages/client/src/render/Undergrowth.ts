@@ -276,6 +276,31 @@ class FloorMap {
   }
 }
 
+/** What the ground is like for grass at a place: its height, its slope, and how likely any is there (0–1). */
+export type GrassGround = (x: number, z: number) => { y: number; up: Vec; grows: number } | null;
+
+/** The forest floor as grass finds it: thick where the ground is rich, thin where it is trodden, none in the way of anything. */
+export function grassGround(level: LevelDef): GrassGround {
+  const spots = bareSpots(level);
+  const floors = floorsOf(level);
+  const maps = floors.filter((f) => f.collider.kind === 'heightfield').map((floor) => ({ floor, map: new FloorMap(floor, level, spots) }));
+  const up = vec3(0, 1, 0);
+  return (x, z) => {
+    for (const { floor, map } of maps) {
+      if (x < floor.minX + 0.1 || x > floor.maxX - 0.1 || z < floor.minZ + 0.1 || z > floor.maxZ - 0.1) continue;
+      const away = map.distance(x, z);
+      if (away < 0.12) return null;
+      const y = floor.height(x, z);
+      if (overEdge(floor, floors, x, z, y)) return null;
+      heightfieldNormal(up, floor.collider as HeightfieldCollider, x, z);
+      if (up.y < 0.75) return null;
+      const rich = Math.min(1, Math.max(0, map.drift(0, x, z) * 2.4 + 0.5 + map.drift(2, x, z) * 1.2));
+      return { y, up: [up.x, up.y, up.z], grows: (0.26 + 0.6 * rich) * Math.min(1, 0.25 + away * 0.75) * (1 - map.worn(x, z)) ** 1.4 };
+    }
+    return null;
+  };
+}
+
 // --- the plants -----------------------------------------------------------------------------------
 
 /** One plant, standing at the origin on level ground, to be stamped wherever it grows. */

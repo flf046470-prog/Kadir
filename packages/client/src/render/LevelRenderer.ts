@@ -37,6 +37,7 @@ import { candleFlames, thingMaterial, thingMeshes } from './Things.js';
 import type { FarShape, Pack } from './pack.js';
 import { worldOf } from './solids.js';
 import { findShafts, shaftMesh } from './mist.js';
+import { plantGrass, type Grass } from './Grass.js';
 import { biomeFor, plantUndergrowth } from './Undergrowth.js';
 
 /**
@@ -175,9 +176,16 @@ export class LevelRenderer {
     this.buildCheckpoints();
     this.buildThings();
     this.disposables.push(...plantUndergrowth(this.group, this.level, this.profile));
+    this.grass = plantGrass(this.level, this.profile);
+    if (this.grass) {
+      this.group.add(this.grass.mesh);
+      this.disposables.push(this.grass);
+    }
     this.letLightIn();
     if (this.assets) this.arriving = Promise.all([this.upgradeProps(this.assets), this.upgradeRockSpheres(this.assets), this.upgradeLogs(this.assets), this.upgradeSeracs(this.assets), this.upgradeThings(this.assets)]);
   }
+
+  private grass: Grass | null = null;
 
   /** The shafts of sun between the crowns (`mist.ts`), where a map's morning has them. */
   private letLightIn(): void {
@@ -224,6 +232,7 @@ export class LevelRenderer {
   /** Where the eyes are this frame: what is far off is drawn plainer, and small things not at all. */
   see(eye: THREE.Vector3): void {
     for (const pack of this.packs ?? []) pack.see(eye);
+    this.grass?.see(eye);
   }
 
   /**

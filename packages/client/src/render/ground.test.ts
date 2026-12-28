@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUNDLED_ASSET_CREDITS, buildLevel } from '@kc/core';
 import type { SurfaceMaterial } from '@kc/core';
-import { GROUND_READS, GROUND_SCANS, groundPictures, groundRecipe, groundSettled, groundUrls, layGround, setGroundLoader, snowOnIce, standInPixels } from './ground.js';
+import { GROUND_DEEP_READS, GROUND_READS, GROUND_SCANS, groundPictures, groundRecipe, groundSettled, groundUrls, layGround, setGroundLoader, snowOnIce, standInPixels } from './ground.js';
 import type { GroundRecipe, GroundScan } from './ground.js';
 import { withGroundOcclusion } from './groundOcclusion.js';
 import { createSurfaceMaterial, disposeSurfaceTextures } from './surfaces.js';
@@ -133,7 +133,9 @@ describe('photographed ground', () => {
     const calls = fragment.split('textureGrad(').length - 1;
     // The grain and the far look are two arms of one branch.
     expect(fragment).toMatch(/away < 4\.0[\s\S]*textureGrad[\s\S]*\} else if \( away > 12\.0/);
-    expect(calls - 1).toBe(GROUND_READS);
+    expect(calls - 1).toBe(GROUND_READS + GROUND_DEEP_READS);
+    expect(patched(ground(HEADSET)).uniforms.uGroundDeep?.value).toBe(0);
+    expect(fragment).toMatch(/if \( uGroundDeep > 0\.0 [^)]*away < 10\.0/);
     expect(GROUND_READS).toBeLessThanOrEqual(6);
     expect(fragment).not.toContain('textureLod(');
     expect(patched(ground(HIGH)).fragmentShader).toBe(fragment);
