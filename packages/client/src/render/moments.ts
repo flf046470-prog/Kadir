@@ -38,6 +38,20 @@ export const SKY_LOOKS: Readonly<Record<SkyMoment, SkyLook>> = {
   snow: { photo: { file: '/sky/overcast_soil_puresky.hdr', exposure: 0.5 }, light: { x: 40, y: 62, z: 21 }, colour: 0xe6ecf2, sky: 0xc4d0da, sun: 0.35, hemi: 0.8, fog: 1.7, dim: 0.2, tint: [0.8, 0.84, 0.88], wet: 0 },
 };
 
+/**
+ * Maps whose day is another hour. The jungle's is a little after sunrise: a sun 29° up, warm and strong,
+ * comes in under the crowns, and what it misses is lit by a cool sky. It stands where the walls are lowest:
+ * from the old day's side the same sun reached 56 % of the floor (solids only, a 6 m grid), from here 79 %.
+ */
+const BY_MAP: Readonly<Record<string, Partial<Record<SkyMoment, SkyLook>>>> = {
+  'jungle-world': {
+    day: { photo: null, light: { x: 22, y: 38, z: 65 }, colour: 0xffd6a0, sky: 0xaccdf0, sun: 1.3, hemi: 1.05, fog: 1, dim: 0, tint: [1, 1, 1], wet: 0 },
+  },
+};
+
+/** How a sky lights this map. */
+export const skyLook = (levelId: string, moment: SkyMoment): SkyLook => BY_MAP[levelId]?.[moment] ?? SKY_LOOKS[moment];
+
 const mixHex = (a: number, b: number, t: number): number => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 
 /**

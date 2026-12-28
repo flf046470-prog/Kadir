@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { buildLevel, DEFAULT_SETTINGS } from '@kc/core';
-import type { BoxCollider, CylinderCollider } from '@kc/core';
+import type { BoxCollider, Collider, CylinderCollider, HeightfieldCollider } from '@kc/core';
 import { LevelRenderer } from './LevelRenderer.js';
 import type { AssetLibrary } from './AssetLibrary.js';
-import { BARK_CARVE, BARK_PROUD, BOUGH_DIP, FLARE_REACH, FLARE_TOP, SWAY_ATTRIBUTE, barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSites } from './Trees.js';
+import { BARK_CARVE, BARK_PROUD, BOUGH_DIP, FLARE_REACH, FLARE_TOP, ROOT_PROUD, SWAY_ATTRIBUTE, barkMaterial, buildTrees, isBough, isTrunk, leafMaterial, treeDetailFor, treeSites } from './Trees.js';
 import type { TreeDetail } from './Trees.js';
 import { leafCoverage, leafPixels } from './leafTexture.js';
 import { profileFor } from '../platform/Platform.js';
@@ -211,6 +211,43 @@ describe('tree leaves', () => {
   });
 });
 
+describe('roots', () => {
+  const field = (slope: number): HeightfieldCollider => {
+    const hf = buildLevel('jungle-world').colliders.find((c): c is HeightfieldCollider => c.kind === 'heightfield') as HeightfieldCollider;
+    const heights = Array.from({ length: 17 * 17 }, (_, i) => (i % 17 > 9 ? -slope : 0));
+    return { ...hf, minX: -8, minZ: -8, cellSize: 1, cols: 17, rows: 17, heights, bottom: -9 };
+  };
+  const trunk = buildLevel('jungle-world').colliders.find(isTrunk) as CylinderCollider;
+  const tree = { ...trunk, center: { x: 0, y: trunk.halfHeight, z: 0 } };
+  const wood = (colliders: Collider[], species: 'broadleaf' | 'eucalypt' = 'broadleaf') => buildTrees({ colliders, props: [], seed: 3 }, species, 'lite');
+  const reach = (g: THREE.BufferGeometry): { far: number; high: number } => {
+    const at = g.getAttribute('position');
+    let [far, high] = [0, -Infinity];
+    for (let i = 0; i < at.count; i++) {
+      const out = Math.hypot(at.getX(i), at.getZ(i));
+      far = Math.max(far, out);
+      if (out > tree.radius + FLARE_REACH + 0.05 && at.getY(i) < 2) high = Math.max(high, at.getY(i));
+    }
+    return { far, high };
+  };
+
+  it('run out over the ground, hardly higher than it, from a tree that stands on ground', () => {
+    const grown = reach(wood([tree, field(0)]).wood);
+    expect(grown.far).toBeGreaterThan(tree.radius + 1);
+    expect(grown.high).toBeGreaterThan(0.01);
+    expect(grown.high).toBeLessThanOrEqual(ROOT_PROUD + 1e-6);
+    expect(reach(wood([tree]).wood).far).toBeLessThan(tree.radius + 1);
+    expect(reach(wood([tree, field(0)], 'eucalypt').wood).far).toBeLessThan(tree.radius + 1);
+  });
+
+  it('stop where the ground falls away, and move no leaf', () => {
+    const at = wood([tree, field(3)]).wood.getAttribute('position');
+    for (let i = 0; i < at.count; i++) if (at.getY(i) < 1) expect(at.getX(i)).toBeLessThan(2.6);
+    const leaves = (all: Collider[]) => wood(all).leaves?.getAttribute('position').array;
+    expect(leaves([tree, field(0)])).toEqual(leaves([tree]));
+  });
+});
+
 describe('the trees as a whole', () => {
   it('stay inside the triangle budget of each tier', () => {
     const jungle = buildLevel('jungle-world');
@@ -218,9 +255,9 @@ describe('the trees as a whole', () => {
       const { wood, leaves } = buildTrees(jungle, 'broadleaf', detail, bushes);
       return triangles(wood) + triangles(leaves);
     };
-    expect(count('full', 0)).toBeLessThan(140_000);
-    expect(count('full', 320)).toBeLessThan(155_000);
-    expect(count('lite', 60)).toBeLessThan(48_000);
+    expect(count('full', 0)).toBeLessThan(155_000);
+    expect(count('full', 320)).toBeLessThan(170_000);
+    expect(count('lite', 60)).toBeLessThan(58_000);
     expect(treeDetailFor(profileFor('vr', 'medium', DEFAULT_SETTINGS).foliageBudget)).toBe('lite');
     expect(treeDetailFor(profileFor('pc', 'medium', DEFAULT_SETTINGS).foliageBudget)).toBe('full');
   });

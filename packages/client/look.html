@@ -13,6 +13,8 @@ import { profileFor } from '/src/platform/Platform.ts';
 import { AssetLibrary } from '/src/render/AssetLibrary.ts';
 import { LevelRenderer } from '/src/render/LevelRenderer.ts';
 import { Avatar } from '/src/render/Avatar.ts';
+import { ContactShadows, measureFootprint } from '/src/render/ContactShadows.ts';
+import { worldOf } from '/src/render/solids.ts';
 import { Renderer } from '/src/render/Renderer.ts';
 import { WeatherView } from '/src/render/Weather.ts';
 import { WorldEffects } from '/src/render/Effects.ts';
@@ -50,6 +52,9 @@ if (q.get('av')) {
   r.scene.add(kangaroo.group);
   kangaroo.attachModel(await new AssetLibrary().load(getAnimal('kangaroo').model), vr ? 'lite' : 'full');
 }
+const under = new ContactShadows();
+const solid = worldOf(level);
+r.scene.add(under.mesh);
 // `cast` is who is in the picture: [{ x, z, yaw, y?, speed?, vy?, t?, wear?, grounded? }], each run up to where it is shown.
 const cast = JSON.parse(q.get('cast') ?? '[]');
 for (const one of cast) {
@@ -63,6 +68,7 @@ for (const one of cast) {
 }
 await new Promise((f) => setTimeout(f, Number(q.get('wait') ?? 4000)));
 window.scene = r.scene;
+window.renderer = r.renderer;
 if (q.get('light') === '0') { r.places.enabled = false; r.setDarkness(0); }
 window.shoot = ([cx, cy, cz], [tx, ty, tz], t = 1, dark = 0, fov = null) => {
   r.camera.position.set(cx, cy, cz);
@@ -90,6 +96,7 @@ window.shoot = ([cx, cy, cz], [tx, ty, tz], t = 1, dark = 0, fov = null) => {
     avatar.setMarks(false);
     avatar.setFur(furLayers(Math.hypot(cx - x, cy - y, cz - z), !vr));
   }
+  under.update(cast.map(({ avatar, x, y = 0, z, yaw = 0 }) => ({ x, y, z, yaw, footprint: measureFootprint(avatar.body ?? avatar.group, avatar.body ?? avatar.group) })), solid, !profile.shadows);
   // The clouds go by the page's clock: `t` is the time of day it is a picture of.
   performance.now = () => t * 1000;
   lr.animate(t, shower);

@@ -7,7 +7,7 @@ import { isDemotion, nextTier } from './governor.js';
 import { buildPostChain, disposePostChain, resizePostChain, type PostChain } from './postChain.js';
 import { buildSkyEnvironment } from './sky.js';
 import { HORIZON_LIGHT } from './Horizon.js';
-import { CLOUD_SHADE, DAY_LIGHT, SKY_LOOKS, showeryLook } from './moments.js';
+import { CLOUD_SHADE, DAY_LIGHT, SKY_LOOKS, showeryLook, skyLook } from './moments.js';
 import type { SkyLook } from './moments.js';
 import { SkyDome } from './SkyDome.js';
 import { WIND_WAY } from './wind.js';
@@ -17,6 +17,7 @@ import { underwaterLook } from './underwater.js';
 import { SKY_PHOTOS, loadSkyPhoto, skyRotation } from './hdriSky.js';
 import { untilReady } from './ready.js';
 import { LightVolume, installLight } from './lightVolume.js';
+import { installMist, mistLook, setMist } from './mist.js';
 
 export interface RendererOptions {
   container: HTMLElement;
@@ -26,6 +27,7 @@ export interface RendererOptions {
 }
 
 installLight();
+installMist();
 
 /** Base light intensities, so darkness scales *these* rather than whatever was set last frame. */
 const HEMI_BASE = 1.15;
@@ -490,13 +492,13 @@ export class Renderer {
   }
 
   private light(): void {
-    this.look = showeryLook(SKY_LOOKS[this.moment], SKY_LOOKS[this.showerMoment], this.shower);
+    this.look = showeryLook(skyLook(this.skyLevelId, this.moment), SKY_LOOKS[this.showerMoment], this.shower);
     const { look } = this;
     this.sun.color.setHex(look.colour);
     this.hemi?.color.setHex(look.sky);
     const at = sunPositionFor(this.sun.target.position.x, this.sun.target.position.z, look.light);
     this.sun.position.set(at.x, at.y, at.z);
-    this.places.setMoment(this.moment, look, this.shower);
+    this.places.setMoment(this.moment, look, this.shower, skyLook(this.skyLevelId, 'day'));
     this.places.setStrength(BAKED_LIGHT.bounce, BAKED_LIGHT.least, BAKED_LIGHT.body);
     WETNESS.value = look.wet;
     RAIN_ON_WATER.value = look.wet;
@@ -576,7 +578,13 @@ export class Renderer {
     HORIZON_LIGHT.sky.value.copy(fog.color).multiplyScalar(this.scene.environmentIntensity);
     if (this.hemi) HORIZON_LIGHT.sky.value.add(this.skyFill.copy(this.hemi.color).multiplyScalar(this.hemi.intensity / Math.PI));
     HORIZON_LIGHT.air.value.copy(fog.color);
+    const beams = this.moment === 'day' && this.shower < 0.2 && this.places.lit;
+    setMist(mistLook(this.skyLevelId), this.sun.color, Math.min(1, this.look.sun / 1.3) * (1 - this.shower), this.look.light, (1 - this.darkness) ** 2, beams, this.post === null);
+    // No light spills in this air but what the mist itself throws on.
+    if (this.post) this.post.bloom.enabled = mistLook(this.skyLevelId) === null;
     HORIZON_LIGHT.haze.value = this.baseFogDensity > 0 ? (fog.density / this.baseFogDensity) * HORIZON_AIR : 1;
+    const mist = mistLook(this.skyLevelId);
+    if (mist) HORIZON_LIGHT.haze.value *= mist.land;
   }
 
   /**
@@ -614,6 +622,7 @@ export class Renderer {
     this.scene.backgroundIntensity = 1;
     HORIZON_LIGHT.air.value.copy(fog.color);
     HORIZON_LIGHT.haze.value = 1 + look.amount * 11;
+    setMist(null, this.sun.color, 0, this.look.light, 0, false);
   }
 
   /**
@@ -815,7 +824,7 @@ export class Renderer {
    */
   private async applySkyPhoto(levelId: string): Promise<void> {
     const moment = this.moment;
-    const look = SKY_LOOKS[moment];
+    const look = skyLook(levelId, moment);
     const photo = look.photo ?? SKY_PHOTOS[levelId];
     if (!photo || this.profile.textureDetail === 'none') return;
     const loaded = await loadSkyPhoto(photo);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SkyMoment } from '@kc/core';
 import { BOUNCE_RANGE, SUN_MAP_HEIGHT, SUN_MAP_WIDTH, readLight } from './lightFile.js';
 import type { LightFile, SunFrame, SunName } from './lightFile.js';
-import { DAY_LIGHT, SKY_LOOKS } from './moments.js';
+import { SKY_LOOKS } from './moments.js';
 import type { SkyLook } from './moments.js';
 
 /**
@@ -11,8 +11,8 @@ import type { SkyLook } from './moments.js';
  *
  * Without it every surface gets the whole sky wherever it stands: a cave roofed on all sides is as
  * bright as the clearing outside, nothing is dark under a ledge, and a headset, which draws no shadow
- * map, has no shadow of anything. The reads are three a pixel: two from a coarse grid through the air,
- * and one that asks whether the sun gets this far, which the chip answers already smoothed.
+ * map, has no shadow of anything. The reads are five a pixel: two from a coarse grid through the air,
+ * and three that ask whether the sun gets this far, which the chip answers already smoothed.
  *
  * It is put into three.js's own lighting code, once, before anything is compiled, so a material needs
  * to do nothing to have it: the ground, the leaves, a kangaroo walking into the cave. Only a scene
@@ -32,6 +32,9 @@ export const SUN_SLACK = 0.38;
  * hundreds of times darker than the clearing outside it, an eye takes both in and a screen does not.
  */
 export const SHADE_LIFT = 0.7;
+
+/** How far off its place the sun's map is read for a soft edge, in texels of about 15 cm. */
+const SUN_SOFT = 1.1;
 
 /** Radians of the clouds' pattern to a metre of ground. */
 const CLOUD_SCALE = 0.052;
@@ -91,6 +94,8 @@ const VERTEX = /* glsl */ `
 
 const PARS = /* glsl */ `
 varying float vLightBody;
+// Said to materials that light something themselves: in main there is a place, and placed.
+#define PLACE_LIT
 uniform highp sampler3D uLightSky;
 uniform highp sampler3D uLightBounce;
 uniform highp sampler2DShadow uLightSun;
@@ -103,6 +108,7 @@ uniform vec3 uLightCloud;
 uniform vec4 uLightRigAt[ 2 ];
 uniform vec3 uLightRigs;
 
+#define SUN_SOFT vec2( ${(SUN_SOFT / SUN_MAP_WIDTH).toFixed(6)}, ${(SUN_SOFT / SUN_MAP_HEIGHT).toFixed(6)} )
 #define PLACE_LIFT ${(2 * SHADE_LIFT).toFixed(2)}
 
 struct PlaceLight {
@@ -136,7 +142,13 @@ PlaceLight placeLight( vec3 world, vec3 face, vec3 n ) {
   // A face the sun only grazes is a flight of steps to the sun's map, and stands off by a step so as not to shade itself.
   float slant = 1.0 + dot( face, normalize( vec3( uLightSunAt[ 0 ].z, uLightSunAt[ 1 ].z, uLightSunAt[ 2 ].z ) ) );
   vec3 sunAt = ( uLightSunAt * vec4( world + face * ( 0.04 + 0.35 * clamp( slant, 0.0, 1.0 ) ), 1.0 ) ).xyz;
-  here.sun = textureLod( uLightSun, sunAt, 0.0 );
+  // Three readings round the place, each smoothed by the chip over a texel of its own: a shadow's edge as
+  // wide as the low sun leaves it a few metres behind a trunk.
+  here.sun = (
+    textureLod( uLightSun, sunAt + vec3( SUN_SOFT.x, 0.0, 0.0 ), 0.0 )
+    + textureLod( uLightSun, sunAt + vec3( -0.5 * SUN_SOFT.x, 0.87 * SUN_SOFT.y, 0.0 ), 0.0 )
+    + textureLod( uLightSun, sunAt + vec3( -0.5 * SUN_SOFT.x, -0.87 * SUN_SOFT.y, 0.0 ), 0.0 )
+  ) / 3.0;
   vec2 off = abs( sunAt.xy - 0.5 );
   if ( max( off.x, off.y ) > 0.5 ) here.sun = 1.0;
   here.sun = mix( here.overhead, here.sun, uLight.y );
@@ -246,9 +258,9 @@ export const sunSharpness = (moment: SkyMoment): number => (moment === 'rain' ||
 
 /**
  * What the light off the walls is multiplied by under this sky: it was worked out for a day, about
- * half of it from the sun and half from the sky.
+ * half of it from the sun and half from the sky. `baked` is this map's own day, whose sun it was worked out for.
  */
-export function bounceTint(moment: SkyMoment, out = new THREE.Color(), look: SkyLook = SKY_LOOKS[moment]): THREE.Color {
+export function bounceTint(moment: SkyMoment, out = new THREE.Color(), look: SkyLook = SKY_LOOKS[moment], baked: SkyLook = SKY_LOOKS.day): THREE.Color {
   const day = SKY_LOOKS.day;
   const now = new THREE.Color();
   const then = new THREE.Color();
@@ -257,7 +269,8 @@ export function bounceTint(moment: SkyMoment, out = new THREE.Color(), look: Sky
     then.setHex(dayHex);
     return new THREE.Color((now.r / then.r) * strength * weight, (now.g / then.g) * strength * weight, (now.b / then.b) * strength * weight);
   };
-  const height = look.light.y / Math.hypot(look.light.x, look.light.y, look.light.z) / (DAY_LIGHT.y / Math.hypot(DAY_LIGHT.x, DAY_LIGHT.y, DAY_LIGHT.z));
+  const up = ({ light }: SkyLook): number => light.y / Math.hypot(light.x, light.y, light.z);
+  const height = up(look) / up(baked);
   return out.copy(share(look.colour, day.colour, look.sun * height, 0.65)).add(share(look.sky, day.sky, look.hemi, 0.35));
 }
 
@@ -364,9 +377,9 @@ export class LightVolume {
   }
 
   /** `look` and `cover`: the sky as a shower has made it, and how much of one there is. */
-  setMoment(moment: SkyMoment, look: SkyLook = SKY_LOOKS[moment], cover = 0): void {
+  setMoment(moment: SkyMoment, look: SkyLook = SKY_LOOKS[moment], cover = 0, baked: SkyLook = SKY_LOOKS.day): void {
     LIGHT_UNIFORMS.uLight.value.y = sunSharpness(moment) * (1 - cover);
-    bounceTint(moment, LIGHT_UNIFORMS.uLightTint.value, look);
+    bounceTint(moment, LIGHT_UNIFORMS.uLightTint.value, look, baked);
     if (!this.file || this.sun === sunFor(moment)) return;
     this.sun = sunFor(moment);
     LIGHT_UNIFORMS.uLightSunAt.value.copy(sunMatrix(this.file.header.suns[this.sun]));

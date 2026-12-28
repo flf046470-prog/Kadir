@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WIND } from './wind.js';
-import { Rand, SurfaceFlags, fractalNoise2, hashString } from '@kc/core';
-import type { BoxCollider, Collider, CylinderCollider, LevelDef, PropInstance } from '@kc/core';
+import { Rand, SurfaceFlags, fractalNoise2, hashString, heightfieldHeight, heightfieldMaxX, heightfieldMaxZ } from '@kc/core';
+import type { BoxCollider, Collider, CylinderCollider, HeightfieldCollider, LevelDef, PropInstance } from '@kc/core';
 import { Corners, Floats } from './grow.js';
 import { LEAF_ALPHA_TEST, leafTexture } from './leafTexture.js';
 import type { TreeSpecies } from './leafTexture.js';
@@ -100,7 +100,7 @@ const DETAIL: Record<TreeDetail, DetailSpec> = {
     cards: 13,
     cardSize: 2.1,
     folded: false,
-    bushCards: 12,
+    bushCards: 16,
     texture: 512,
   },
 };
@@ -330,6 +330,64 @@ export interface TreeGeometry {
   leaves: THREE.BufferGeometry | null;
 }
 
+/** How far a root stands out of the ground it runs along, at the most: a hand feels the ground, not the root. */
+export const ROOT_PROUD = 0.055;
+
+/** Height of the ground at a place, where it is terrain; null anywhere else. */
+type GroundAt = (x: number, z: number) => number | null;
+
+function groundOf(colliders: readonly Collider[]): GroundAt {
+  const fields = colliders.filter((c): c is HeightfieldCollider => c.kind === 'heightfield');
+  return (x, z) => {
+    let top: number | null = null;
+    for (const hf of fields) {
+      if (x < hf.minX || z < hf.minZ || x > heightfieldMaxX(hf) || z > heightfieldMaxZ(hf)) continue;
+      top = Math.max(top ?? -Infinity, heightfieldHeight(hf, x, z));
+    }
+    return top;
+  };
+}
+
+/**
+ * The roots of a jungle tree, running out from its foot over the ground and into it. Mostly buried, so
+ * that nothing solid is missing where they are drawn; they stop where the ground falls away.
+ */
+function buildRoots(wood: WoodMesh, trunk: CylinderCollider, spec: DetailSpec, rand: Rand, ground: GroundAt): void {
+  const base = trunk.center.y - trunk.halfHeight;
+  const { x, z } = trunk.center;
+  const here = ground(x, z);
+  // A post on a deck, or one standing in a pool, has none.
+  if (here === null || Math.abs(here - base) > 0.6 || trunk.radius < 0.3) return;
+  const count = spec.creepers ? rand.int(4, 7) : rand.int(3, 5);
+  const steps = 5;
+  const turn = rand.range(0, Math.PI * 2);
+  for (let k = 0; k < count; k++) {
+    let heading = turn + ((k + rand.range(-0.3, 0.3)) / count) * Math.PI * 2;
+    const long = rand.range(1.3, 2.9) * Math.min(1.3, trunk.radius / 0.55);
+    const thick = rand.range(0.07, 0.13);
+    let [px, pz] = [x + Math.cos(heading) * trunk.radius * 0.8, z + Math.sin(heading) * trunk.radius * 0.8];
+    const bend = rand.range(-0.5, 0.5);
+    const points: THREE.Vector3[] = [];
+    const radii: number[] = [];
+    let last = here;
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const y = ground(px, pz);
+      if (y === null || Math.abs(y - last) > 0.22) break;
+      last = y;
+      const r = thick * (1 - 0.72 * t);
+      // Highest at the tree, rising and sinking on the way, and gone at the end.
+      const proud = Math.min(ROOT_PROUD, r) * (t > 0.99 ? -1 : 0.55 + 0.45 * Math.cos(t * 9 + k)) + (s === 0 ? 0.05 : 0);
+      points.push(new THREE.Vector3(px, y + proud - r, pz));
+      radii.push(r);
+      heading += (bend * 1.4 + rand.range(-0.45, 0.45)) / steps * 2;
+      px += (Math.cos(heading) * long) / steps;
+      pz += (Math.sin(heading) * long) / steps;
+    }
+    if (points.length > 2) wood.tube(points, radii, 5, [0.7, 0.68, 0.6]);
+  }
+}
+
 /**
  * Every tree on the map, as one mesh of wood and one of leaves, in world coordinates; and up to
  * `bushes` of its bushes, which are the same leaves growing out of the ground and cost no draw call.
@@ -341,12 +399,15 @@ export function buildTrees(level: Pick<LevelDef, 'colliders' | 'props' | 'seed'>
   const spaces = keepClear(level.colliders);
   // A bough's leaves are past its own end, but may hang over a neighbour's trunk, and players stand there.
   const trunkTops = keepClear(level.colliders.filter(isTrunk));
+  const ground = groundOf(level.colliders);
   treeSites(level).forEach((site, i) => {
     // Its own stream, from the trunk's id: a tree does not change because another one was moved.
     const rand = new Rand((level.seed ^ Math.imul(site.trunk.id + 1, 0x9e3779b1)) >>> 0);
     const tint = new THREE.Color(LEAF_TINTS[species][(site.crown?.tint ?? i) % 3] as number);
     tint.multiplyScalar(rand.range(0.85, 1.15));
     buildTrunk(wood, leaves, site.trunk, species, spec, rand, tint);
+    // A stream of their own: the leaves, and the light baked through them, stay where they are.
+    if (species === 'broadleaf') buildRoots(wood, site.trunk, spec, new Rand((level.seed ^ Math.imul(site.trunk.id + 1, 0x85ebca6b)) >>> 0), ground);
     for (const bough of site.boughs) buildBough(wood, leaves, bough, species, spec, rand, tint, trunkTops, spaces);
     if (site.crown) buildCrown(wood, leaves, site, species, spec, rand, tint, spaces);
   });
@@ -366,7 +427,7 @@ function barkTint(species: TreeSpecies, height: number, furrow: number, x: numbe
   // Old wet bark is grey and greened over, paler where lichen has it.
   const lichen = Math.max(0, fractalNoise2(x * 0.9 + 9, z * 0.9 + height * 0.35, 31, 2)) * 0.7;
   const pale = k * (1 + lichen * 0.5);
-  return [pale * 0.8 * (1 - moss * 0.5), pale * 0.98 * (1 + moss * 0.2), pale * 1.12 * (1 - moss * 0.45)];
+  return [pale * (1 - moss * 0.45), pale * 1.02 * (1 + moss * 0.1), pale * 0.98 * (1 - moss * 0.4)];
 }
 
 function buildTrunk(wood: WoodMesh, leaves: LeafMesh, trunk: CylinderCollider, species: TreeSpecies, spec: DetailSpec, rand: Rand, tint: THREE.Color): void {
@@ -702,11 +763,58 @@ function barkByHand(material: THREE.MeshStandardMaterial): void {
   material.customProgramCacheKey = () => `${key}:hand`;
 }
 
-/** Wood: the level's own bark, tinted by the vertex colours, and paled into patches on a gum. */
-export function barkMaterial(material: THREE.MeshStandardMaterial, species: TreeSpecies): THREE.MeshStandardMaterial {
+/** Which way moss grows thickest: the side the morning sun does not reach. */
+const MOSS_SIDE = new THREE.Vector3(-0.32, 0, -0.95);
+
+/**
+ * An old oak's bark with moss on it, in the place of the plain one every map has: it climbs from the wet
+ * ground on the side away from the sun, and lies along the top of whatever is level.
+ */
+function mossOnBark(material: THREE.MeshStandardMaterial): void {
+  const from = '/textures/bark/oak';
+  void Promise.all([loadScan(`${from}_color.ktx2`, 'color'), loadScan(`${from}_orm.ktx2`, 'data'), material.normalMap ? loadScan(`${from}_normal.ktx2`, 'normal') : null]).then(([color, orm, normal]) => {
+    if (!color || !orm || (material.normalMap && !normal)) return;
+    material.map = color;
+    material.roughnessMap = material.metalnessMap = material.aoMap = orm;
+    if (normal) material.normalMap = normal;
+  });
+  const previous = material.onBeforeCompile.bind(material);
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    previous(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader
+      // The second reading that hides the tile is laid turned, and bark runs one way: up.
+      .replace('mat2( 0.788, 0.616, -0.616, 0.788 )', 'mat2( 1.0, 0.0, 0.0, 1.0 )')
+      .replace('mat2( 0.423, -0.906, 0.906, 0.423 ) * 0.29', 'mat2( 0.29, 0.0, 0.0, 0.29 )')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         float barkMoss = 0.0;
+         {
+           float bark = dot( diffuseColor.rgb, vec3( 0.3333 ) );
+           float away = dot( vTriNormal, vec3( ${MOSS_SIDE.x.toFixed(2)}, 0.0, ${MOSS_SIDE.z.toFixed(2)} ) );
+           vec2 at = vec2( vTriWorld.x * 0.8 + vTriWorld.z * 0.6, vTriWorld.y * 0.55 );
+           float patches = triNoise( at * 1.7 + 4.0 ) * 0.65 + triNoise( at * 6.1 ) * 0.35;
+           float low = 1.0 - smoothstep( 0.2, 5.5, vTriWorld.y );
+           barkMoss = smoothstep( 0.62, 0.86, patches * 0.62 + away * 0.16 + low * 0.3 + max( vTriNormal.y, 0.0 ) * 0.42 );
+           // Thick in the cracks first, and lit by its own soft pile.
+           barkMoss *= 1.0 - 0.55 * smoothstep( 0.1, 0.3, bark );
+           diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.075, 0.105, 0.018 ) * ( 0.55 + 7.0 * bark ), barkMoss );
+         }`,
+      )
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n roughnessFactor = mix( roughnessFactor, 0.95, barkMoss );');
+  };
+  material.customProgramCacheKey = () => `${key}:moss`;
+}
+
+/** Wood: the level's own bark, tinted by the vertex colours, paled into patches on a gum, and an old oak's under moss where it is `mossy`. */
+export function barkMaterial(material: THREE.MeshStandardMaterial, species: TreeSpecies, mossy = false): THREE.MeshStandardMaterial {
   const byHand = material.map !== null;
   if (byHand) barkByHand(material);
-  if (species !== 'eucalypt') return material;
+  if (species !== 'eucalypt') {
+    if (byHand && mossy) mossOnBark(material);
+    return material;
+  }
   const previous = material.onBeforeCompile.bind(material);
   const previousKey = material.customProgramCacheKey.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
@@ -816,13 +924,17 @@ export function leafMaterial(species: TreeSpecies, detail: TreeDetail, antialias
          // The sky's reflection is taken from the crown's normal, not the leaf's, so most of it is false:
          // left whole it laid a pale blue film over every tree.
          reflectedLight.indirectSpecular *= 0.2;
-         reflectedLight.directSpecular *= 0.5;
+         reflectedLight.directSpecular *= 0.12;
          #if NUM_DIR_LIGHTS > 0
          {
            vec3 toSun = directionalLights[ 0 ].direction;
            float behind = max( 0.0, -dot( normal, toSun ) );
            float into = pow( max( 0.0, dot( normalize( vViewPosition ), -toSun ) ), 3.0 );
-           reflectedLight.directDiffuse += directionalLights[ 0 ].color * diffuseColor.rgb * vec3( 1.1, 1.15, 0.5 ) * ( behind * 0.1 + into * 0.12 );
+           float through = behind * 0.14 + into * 0.16;
+           #ifdef PLACE_LIT
+             if ( placed ) through *= ( 0.15 + 0.85 * place.sun ) * place.clear;
+           #endif
+           reflectedLight.directDiffuse += directionalLights[ 0 ].color * diffuseColor.rgb * vec3( 0.95, 1.2, 0.3 ) * through;
          }
          #endif`,
       );

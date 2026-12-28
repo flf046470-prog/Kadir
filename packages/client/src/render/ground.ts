@@ -29,6 +29,8 @@ interface Scan {
 export const GROUND_SCANS = {
   litter: { metres: 2.3, mean: [78, 67, 46], standIn: 'dirt' },
   mud: { metres: 2.35, mean: [70, 54, 38], standIn: 'dirt' },
+  /** Its colour and height alone: moss is soft, and what relief it has is its height's. */
+  moss: { metres: 2.6, mean: [70, 82, 36], standIn: 'foliage' },
   beach: { metres: 2, mean: [158, 136, 102], standIn: 'sand' },
   redsoil: { metres: 2.2, mean: [150, 84, 51], standIn: 'redEarth' },
   gravel: { metres: 1.7, mean: [142, 84, 56], standIn: 'redEarth' },
@@ -48,6 +50,10 @@ export interface GroundRecipe {
    * bright a floor has to be under a map's sky and exposure for a player to read what is on it.
    */
   tint: readonly [number, number, number];
+  /** About how much of it lies under moss, 0..1; more against trunks and walls. */
+  moss?: number;
+  /** How wet it is on a dry day, 0..1: water standing in the low places, and mud that shines. */
+  damp?: number;
 }
 
 type Recipes = Partial<Record<SurfaceMaterial, GroundRecipe>>;
@@ -59,6 +65,8 @@ const EVERYWHERE: Recipes = {
 };
 /** Maps where a surface is another ground than usual. */
 const BY_MAP: Record<string, Recipes> = {
+  // Under trees that never let it dry: dark wet earth, moss creeping over it from every trunk.
+  'jungle-world': { dirt: { over: 'litter', under: 'mud', share: 0.36, tint: [1.4, 1.34, 1.2], moss: 0.42, damp: 0.5 } },
   // The station yard: the same red country driven over and swept, stony and duller.
   'outback-station': { dirt: { over: 'gravel', under: 'redsoil', share: 0.3, tint: [1.08, 1.18, 1.2] } },
 };
@@ -82,6 +90,12 @@ export function snowOnIce(levelId = map): number {
 
 export function groundUrls(scan: GroundScan): { ch: string; nr: string } {
   return { ch: `/textures/ground/${scan}_ch.ktx2`, nr: `/textures/ground/${scan}_nr.ktx2` };
+}
+
+/** Which of a scan's two pictures are drawn from: of moss, one. */
+export function groundPictures(scan: GroundScan): string[] {
+  const { ch, nr } = groundUrls(scan);
+  return scan === 'moss' ? [ch] : [ch, nr];
 }
 
 /** The two pictures of a scan as uniforms: every material holds these same objects, so one swap is seen by all. */
@@ -157,11 +171,11 @@ function layer(scan: GroundScan, anisotropy: number): Layer {
   const urls = groundUrls(scan);
   arriving.push(
     // Both or neither: a photograph's colour over a generated relief is neither ground.
-    Promise.all([fetchScan(urls.ch, 'color', { anisotropy }), fetchScan(urls.nr, 'data', { anisotropy })])
+    Promise.all([fetchScan(urls.ch, 'color', { anisotropy }), scan === 'moss' ? made.nr.value : fetchScan(urls.nr, 'data', { anisotropy })])
       .then(([ch, nr]) => {
         if (!ch || !nr || layers.get(scan) !== made) return;
         made.ch.value.dispose();
-        made.nr.value.dispose();
+        if (nr !== made.nr.value) made.nr.value.dispose();
         made.ch.value = ch;
         made.nr.value = nr;
       })
@@ -189,10 +203,10 @@ export const NOISE_GLSL = /* glsl */ `
   }`;
 
 /**
- * The most texture reads one pixel of ground makes, whatever the tier: two grounds of two pictures, and
- * either the grain (near) or the far look (away), never both. Most pixels make three.
+ * The most texture reads one pixel of ground makes, whatever the tier: two grounds of two pictures,
+ * moss, and either the grain (near) or the far look (away), never both. Most pixels make three.
  */
-export const GROUND_READS = 5;
+export const GROUND_READS = 6;
 
 /** Where the grain under the hands is gone, and where the far look begins, metres. */
 export const GRAIN_UNTIL = 4;
@@ -203,6 +217,8 @@ const GROUND_COMMON = /* glsl */ `
   uniform sampler2D uOverNr;
   uniform sampler2D uUnderCh;
   uniform sampler2D uUnderNr;
+  uniform sampler2D uMossCh;
+  uniform vec3 uMoss; // tiles to the metre, how much of the ground, and how damp the ground is
   uniform vec2 uGroundScale;
   uniform float uGroundShare;
   uniform vec3 uGroundTint;
@@ -275,6 +291,25 @@ const GROUND_COLOUR = /* glsl */ `
       nr += w * lower;
     }
 
+    float mossy = 0.0;
+    if ( uMoss.y > 0.0 && away < 60.0 ) {
+      // In rounded patches that run into one another, and closing up round whatever keeps the sun off.
+      float shade = 0.0;
+      #ifdef GROUND_AO_HERE
+        shade = 1.0 - vGroundAo;
+      #endif
+      float grows = uMoss.y - 0.5 + ( triNoise( at / 5.3 + 21.0 ) - 0.5 ) * 1.1 + ( small - 0.5 ) * 0.5 + shade * 1.3 - w * 0.25 - smoothstep( 40.0, 60.0, away );
+      if ( grows > -0.12 ) {
+        vec4 moss = textureGrad( uMossCh, turn * at * uMoss.x, turn * atX * uMoss.x, turn * atY * uMoss.x );
+        // Leaves lie on it as well: what stands high of the ground below stays out.
+        mossy = smoothstep( -0.1, 0.12, grows + ( moss.a - height ) * 0.3 );
+        colour = mix( colour, moss.rgb * ( 0.62 + 0.6 * moss.a ), mossy );
+        nr.xy *= 1.0 - 0.55 * mossy;
+        nr.ba = mix( nr.ba, vec2( 0.93, 0.55 + 0.45 * moss.a ), mossy );
+        height = mix( height, 0.7 + 0.3 * moss.a, mossy );
+      }
+    }
+
     if ( away < ${GRAIN_UNTIL.toFixed(1)} ) {
       // The same ground again, five times finer: sand between the stones, crumbs between the leaves.
       float grain = 1.0 - smoothstep( ${(GRAIN_UNTIL * 0.45).toFixed(1)}, ${GRAIN_UNTIL.toFixed(1)}, away );
@@ -305,8 +340,12 @@ const GROUND_COLOUR = /* glsl */ `
     diffuseColor.rgb *= colour * uGroundTint;
     // Water fills the pores that scattered the light: wet ground is darker before it is shinier. It
     // stands in the low places and leaves the high ones damp.
-    float wet = triWet();
-    float pool = wet * smoothstep( 0.44, 0.62, patchy * 0.7 + broad * 0.3 + ( 0.5 - height ) * 0.35 ) * smoothstep( 0.93, 0.985, n.y );
+    // Moss drinks it, and a tree keeps the rain off its own foot.
+    float damp = uMoss.z * ( 1.0 - 0.75 * mossy ) * ( 0.35 + 0.65 * w ) * smoothstep( 0.8, 0.98, n.y );
+    float wet = max( triWet(), damp );
+    // After a night's dew it stands only in the lowest of them; the rest is mud that shines a little.
+    float dry = 1.0 - smoothstep( 0.0, 0.5, triWet() );
+    float pool = wet * smoothstep( 0.44 + 0.15 * dry, 0.62 + 0.1 * dry, patchy * 0.7 + broad * 0.3 + ( 0.5 - height ) * 0.35 ) * smoothstep( 0.93, 0.985, n.y );
     diffuseColor.rgb *= 1.0 - 0.4 * wet - 0.16 * pool;
     gRough = mix( gRough * ( 1.0 - 0.42 * wet ), 0.06, pool );
     gNormal = normalize( mix( gNormal, n, pool * 0.92 ) );
@@ -326,6 +365,8 @@ export function createGroundMaterial(
   const anisotropy = full ? 8 : 4;
   const over = layer(recipe.over, anisotropy);
   const under = layer(recipe.under, anisotropy);
+  // The chip wants a picture there whether it is read or not.
+  const moss = recipe.moss ? layer('moss', anisotropy) : over;
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, vertexColors });
   material.userData.ground = recipe;
   material.onBeforeCompile = (shader) => {
@@ -334,6 +375,8 @@ export function createGroundMaterial(
       uOverNr: over.nr,
       uUnderCh: under.ch,
       uUnderNr: under.nr,
+      uMossCh: moss.ch,
+      uMoss: { value: new THREE.Vector3(1 / GROUND_SCANS.moss.metres, recipe.moss ?? 0, recipe.damp ?? 0) },
       uGroundScale: { value: new THREE.Vector2(1 / GROUND_SCANS[recipe.over].metres, 1 / GROUND_SCANS[recipe.under].metres) },
       uGroundShare: { value: recipe.share },
       uGroundMean: { value: new THREE.Color().setRGB(...(GROUND_SCANS[recipe.over].mean.map((v) => v / 255) as [number, number, number]), THREE.SRGBColorSpace) },

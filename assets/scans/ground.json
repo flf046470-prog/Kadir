@@ -3,6 +3,7 @@
   {"file": "packages/client/public/textures/ground/litter_nr.ktx2", "from": "Forest Leaves 03", "author": "Dimitrios Savva, Rob Tuytel (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/forest_leaves_03"},
   {"file": "packages/client/public/textures/ground/mud_ch.ktx2", "from": "Mud Forest", "author": "eye-candy.xyz (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/mud_forest"},
   {"file": "packages/client/public/textures/ground/mud_nr.ktx2", "from": "Mud Forest", "author": "eye-candy.xyz (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/mud_forest"},
+  {"file": "packages/client/public/textures/ground/moss_ch.ktx2", "from": "Forest Leaves 02", "author": "Rob Tuytel (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/forest_leaves_02"},
   {"file": "packages/client/public/textures/ground/beach_ch.ktx2", "from": "Gravelly Sand", "author": "Dario Barresi (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/gravelly_sand"},
   {"file": "packages/client/public/textures/ground/beach_nr.ktx2", "from": "Gravelly Sand", "author": "Dario Barresi (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/gravelly_sand"},
   {"file": "packages/client/public/textures/ground/redsoil_ch.ktx2", "from": "Red Mud Stones", "author": "Rob Tuytel (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/red_mud_stones"},

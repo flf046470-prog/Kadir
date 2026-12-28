@@ -17,7 +17,7 @@ import { buildLevel, closestPointOnCollider, colliderAabb, makeAabb, rayCollider
 import type { Collider, LevelDef } from '../packages/core/src/index.js';
 import { buildTrees, treeSpeciesFor } from '../packages/client/src/render/Trees.js';
 import { LEAF_ALPHA_TEST, leafPixels } from '../packages/client/src/render/leafTexture.js';
-import { SKY_LOOKS } from '../packages/client/src/render/moments.js';
+import { skyLook } from '../packages/client/src/render/moments.js';
 import {
   BOUNCE_RANGE,
   LIGHT_FORMAT,
@@ -89,8 +89,8 @@ function leavesOf(level: LevelDef): Leaves | null {
 }
 
 /** A sun's view of the box, a depth to every texel: rays against the solids, then the leaf cards drawn over. */
-function bakeSun(name: SunName, colliders: readonly Collider[], leaves: Leaves | null, pixels: Uint8Array | null, lo: V3, hi: V3): { frame: SunFrame; depth: Uint16Array<ArrayBuffer> } {
-  const at = SKY_LOOKS[name].light;
+function bakeSun(id: string, name: SunName, colliders: readonly Collider[], leaves: Leaves | null, pixels: Uint8Array | null, lo: V3, hi: V3): { frame: SunFrame; depth: Uint16Array<ArrayBuffer> } {
+  const at = skyLook(id, name).light;
   const along = unit([-at.x, -at.y, -at.z]);
   const across = unit(cross(along, [0, 1, 0]));
   const up = cross(across, along);
@@ -271,7 +271,7 @@ async function bake(id: string): Promise<void> {
 
   const suns = {} as Record<SunName, ReturnType<typeof bakeSun>>;
   for (const name of SUNS) {
-    suns[name] = bakeSun(name, colliders, leaves, pixels, lo, hi);
+    suns[name] = bakeSun(id, name, colliders, leaves, pixels, lo, hi);
     say(`${name} sun, ${((suns[name].frame.size[0] / SUN_MAP_WIDTH) * 100).toFixed(0)} × ${((suns[name].frame.size[1] / SUN_MAP_HEIGHT) * 100).toFixed(0)} cm`);
   }
 

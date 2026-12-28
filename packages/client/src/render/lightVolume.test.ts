@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { buildLevel } from '@kc/core';
+import { skyLook } from './moments.js';
 import { SUN_DEPTH_STEPS, SUN_MAP_HEIGHT, SUN_MAP_WIDTH, lightFingerprint, readLight, stopsLight, writeLight } from './lightFile.js';
 import type { LightFile } from './lightFile.js';
 import { LIGHT_UNIFORMS, SUN_SLACK, bounceTint, installLight, overheadAt, sunFor, sunMatrix, sunSharpness } from './lightVolume.js';
@@ -22,6 +23,15 @@ describe.each(LEVELS)('the light of %s', (id) => {
       header.fingerprint,
       `${id} has changed since its light was worked out. Run: node_modules/.bin/tsx scripts/bake-light.ts ${id}`,
     ).toBe(lightFingerprint(level));
+  });
+
+  it('has the shadows of the sun this map is under', async () => {
+    const { header } = await readLight(bytes);
+    for (const sun of ['day', 'sunset'] as const) {
+      const { x, y, z } = skyLook(id, sun).light;
+      const [ax, ay, az] = header.suns[sun].along;
+      expect((x * ax + y * ay + z * az) / Math.hypot(x, y, z), `${id}, ${sun}: bake its light again`).toBeCloseTo(-1, 4);
+    }
   });
 
   it('is under 1.2 MB', () => expect(bytes.length).toBeLessThan(1_200_000));
@@ -83,9 +93,10 @@ describe('the lighting code', () => {
     expect(before.split('uniform vec4 uLight;').length).toBe(2);
   });
 
-  it('reads three textures and no more', () => {
+  it('reads the air twice and the sun three times, round a soft edge, and no more', () => {
     const all = THREE.ShaderChunk.lights_pars_begin + THREE.ShaderChunk.lights_fragment_begin + THREE.ShaderChunk.lights_fragment_maps;
-    expect(all.match(/uLight\w+, /g)?.length).toBe(3);
+    expect(all.match(/uLight\w+, /g)?.length).toBe(5);
+    expect(all.match(/textureLod\( uLightSun, /g)?.length).toBe(3);
   });
 
   it('gives every material the same textures and numbers, which three.js would copy', () => {

@@ -173,10 +173,10 @@ export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
   { work: 'Weathered Brown Planks — the hut a crate is opened in', author: 'Dimitrios Savva, Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/weathered_brown_planks' },
   { work: 'RPG Sounds — the chest: knocks, hasp, lid, coins and lantern', author: 'Kenney (www.kenney.nl)', licence: 'CC0-1.0', sourceUrl: 'https://opengameart.org/content/50-rpg-sound-effects' },
   {
-    work: 'Kloofendal 48d Partly Cloudy (Pure Sky) — jungle sky',
-    author: 'Greg Zaal; sky edits by Jarod Guest (Poly Haven)',
+    work: 'Qwantani Morning (Pure Sky) — jungle sky',
+    author: 'Jarod Guest (Poly Haven)',
     licence: 'CC0-1.0',
-    sourceUrl: 'https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky',
+    sourceUrl: 'https://polyhaven.com/a/qwantani_morning_puresky',
   },
   {
     work: 'Autumn Field (Pure Sky) — outback sky',
@@ -211,6 +211,8 @@ export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
   ...(
     [
       ['Forest Leaves 03', 'jungle leaf litter', 'Dimitrios Savva, Rob Tuytel (Poly Haven)', 'https://polyhaven.com/a/forest_leaves_03'],
+      ['Forest Leaves 02', 'jungle moss', 'Rob Tuytel (Poly Haven)', 'https://polyhaven.com/a/forest_leaves_02'],
+      ['Jolcham Oak Bark 01', 'jungle bark', 'Charlotte Baglioni (Poly Haven)', 'https://polyhaven.com/a/jolcham_oak_bark_01'],
       ['Mud Forest', 'jungle mud', 'eye-candy.xyz (Poly Haven)', 'https://polyhaven.com/a/mud_forest'],
       ['Gravelly Sand', 'sand', 'Dario Barresi (Poly Haven)', 'https://polyhaven.com/a/gravelly_sand'],
       ['Red Mud Stones', 'red earth', 'Rob Tuytel (Poly Haven)', 'https://polyhaven.com/a/red_mud_stones'],

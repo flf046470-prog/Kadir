@@ -125,6 +125,7 @@ export function withGroundOcclusion(material: THREE.MeshStandardMaterial): THREE
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <common>',
       `#include <common>
+       #define GROUND_AO_HERE
        varying float vGroundAo;`,
     ).replace(
       '#include <lights_fragment_end>',

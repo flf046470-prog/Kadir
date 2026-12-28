@@ -567,7 +567,7 @@ function eyeMaterial(iris: number): THREE.MeshStandardMaterial {
     const angle = (1 - (y + 0.5) / height) * Math.PI;
     if (y < 2) c.set(0xffffff);
     else if (angle < 0.42) c.set(0x050403);
-    else if (angle < 0.95) c.set(iris).multiplyScalar(1.7 - 1.3 * ((angle - 0.42) / 0.53) ** 2);
+    else if (angle < 0.95) c.set(iris).multiplyScalar(2.2 - 1.7 * ((angle - 0.42) / 0.53) ** 2);
     else c.set(0x120d0a);
     c.convertLinearToSRGB();
     dry.fill(y < 2 ? 210 : 24, y * width * 4, (y + 1) * width * 4);
@@ -583,7 +583,17 @@ function eyeMaterial(iris: number): THREE.MeshStandardMaterial {
   // Brow, lashes and lid stand between an eye and most of the sky: without their shade it mirrored a
   // bright band of horizon and read as glass. The sun's own glint is left alone.
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 0.3;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      reflectedLight.indirectSpecular *= 0.45;
+      {
+        // The piece of open sky that stands in any wet eye, high up and to one side: what makes it look back.
+        vec3 mirror = inverseTransformDirection( reflect( - normalize( vViewPosition ), normal ), viewMatrix );
+        float sky = smoothstep( 0.9, 0.96, dot( mirror, vec3( 0.36, 0.86, 0.36 ) ) ) * ( 1.0 - smoothstep( 0.2, 0.6, roughnessFactor ) );
+        #ifdef PLACE_LIT
+          if ( placed ) sky *= 0.12 + 0.88 * place.overhead;
+        #endif
+        reflectedLight.directSpecular += sky * vec3( 0.9, 0.97, 1.05 );
+      }`);
   };
   material.customProgramCacheKey = () => 'eye';
   irises.set(iris, material);

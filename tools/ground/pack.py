@@ -2,7 +2,7 @@
 """
 Ground scans as the ground shader reads them (`packages/client/src/render/ground.ts`).
 
-    python3 tools/ground/pack.py <folder of downloads> <folder for the pictures>
+    python3 tools/ground/pack.py <folder of downloads> <folder for the pictures> [name ...]
 
 Two pictures a scan, so a layer of ground is two texture reads:
   <name>_ch.png  colour, and how high the surface stands in alpha
@@ -19,8 +19,9 @@ from PIL import Image
 
 # name: (files, mean colour, how much of the photograph's own contrast to keep, mean roughness)
 SCANS = {
-    "litter": ("forest_leaves_03", (78, 67, 46), 1.0, 0.86),
+    "litter": ("forest_leaves_03", (78, 67, 46), 0.8, 0.86),
     "mud": ("mud_forest", (70, 54, 38), 1.0, 0.8),
+    "moss": ("forest_leaves_02", (70, 82, 36), 1.0, 0.95),
     "beach": ("gravelly_sand", (158, 136, 102), 0.9, 0.9),
     "redsoil": ("red_mud_stones", (150, 84, 51), 1.0, 0.9),
     "gravel": ("red_dirt_mud_01", (142, 84, 56), 1.0, 0.88),
@@ -45,7 +46,10 @@ def read(folder: Path, name: str, poly: str, acg: str, mode: str, fallback=None)
 def main() -> None:
     source, out = Path(sys.argv[1]), Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
+    only = sys.argv[3:]  # names to make; all of them without any
     for name, (scan, mean, contrast, rough) in SCANS.items():
+        if only and name not in only:
+            continue
         colour = read(source, scan, "diff", "Color", "RGB")
         before = colour.mean((0, 1))
         colour = ((colour / before - 1) * contrast + 1) * np.array(mean, np.float32)

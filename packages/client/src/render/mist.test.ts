@@ -1,0 +1,86 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { BUNDLED_ASSET_CREDITS, PhysicsWorld, buildLevel, makeRaycastResult } from '@kc/core';
+import { MIST_UNIFORMS, SHAFT_LIGHT, findShafts, installMist, mistLook, setMist, shaftMesh } from './mist.js';
+import { skyLook } from './moments.js';
+
+const WHITE = new THREE.Color(1, 1, 1);
+const UP = { x: 0, y: 1, z: 0 };
+
+describe('the morning mist', () => {
+  installMist();
+
+  it('is in the fog of everything three.js fogs, once', () => {
+    installMist();
+    expect(THREE.ShaderChunk.fog_fragment.split('uMist.x > 0.0').length).toBe(2);
+    expect(THREE.ShaderChunk.fog_vertex).toContain('vMistWay');
+    for (const name of ['standard', 'basic', 'sprite', 'points'] as const) {
+      const own = THREE.UniformsUtils.clone(THREE.ShaderLib[name].uniforms) as typeof MIST_UNIFORMS;
+      expect(own.uMist.value, name).toBe(MIST_UNIFORMS.uMist.value);
+    }
+  });
+
+  it('lies in the jungle, thins out in a cave and is gone under water or on another map', () => {
+    const jungle = mistLook('jungle-world');
+    expect(jungle).not.toBeNull();
+    expect(mistLook('glacier-world')).toBeNull();
+    const thick = (share: number): number => {
+      setMist(jungle, WHITE, 1, UP, share, true);
+      return MIST_UNIFORMS.uMist.value.x;
+    };
+    expect(thick(1)).toBeGreaterThan(thick(0.3));
+    expect(thick(0)).toBe(0);
+    setMist(null, WHITE, 1, UP, 1, false);
+    expect(MIST_UNIFORMS.uMist.value.x).toBe(0);
+  });
+
+  it('is blue with distance, and leaves what is in reach clear', () => {
+    const look = mistLook('jungle-world');
+    expect(look?.tint[2]).toBeGreaterThan((look?.tint[0] ?? 9) * 1.2);
+    expect(look?.from).toBeGreaterThan(4);
+  });
+});
+
+describe('the shafts of sun', () => {
+  const level = buildLevel('jungle-world');
+  const world = new PhysicsWorld(level.colliders);
+  const shafts = findShafts(level, world, 30);
+
+  it('stand where the sun really gets through, apart from one another, the same for everybody', () => {
+    expect(shafts.length).toBeGreaterThan(12);
+    expect(findShafts(level, world, 30)).toEqual(shafts);
+    const { x, y, z } = skyLook(level.id, 'day').light;
+    const size = Math.hypot(x, y, z);
+    const hit = makeRaycastResult();
+    shafts.forEach((s, i) => {
+      world.raycast(hit, { x: s.x, y: s.y + 0.2, z: s.z }, { x: x / size, y: y / size, z: z / size }, s.long);
+      expect(hit.hit, `shaft ${i}`).toBe(false);
+      for (const o of shafts.slice(i + 1)) expect(Math.hypot(o.x - s.x, o.z - s.z)).toBeGreaterThan(3);
+    });
+  });
+
+  it('are one draw of two triangles each, and dark when the sun is not where they were laid', () => {
+    const mesh = shaftMesh(level, shafts) as THREE.Mesh;
+    expect((mesh.geometry.getIndex() as THREE.BufferAttribute).count).toBe(shafts.length * 6);
+    expect((mesh.material as THREE.ShaderMaterial).depthWrite).toBe(false);
+    setMist(mistLook(level.id), WHITE, 1, UP, 1, true);
+    expect(SHAFT_LIGHT.value.r).toBeGreaterThan(0);
+    setMist(mistLook(level.id), WHITE, 1, UP, 1, false);
+    expect(SHAFT_LIGHT.value.r).toBe(0);
+    expect(shaftMesh(level, [])).toBeNull();
+    expect(findShafts(buildLevel('glacier-world'), world, 30)).toEqual([]);
+  });
+});
+
+it('ships every new picture of the jungle, CC0 and credited', () => {
+  const root = fileURLToPath(new URL('../../../../', import.meta.url));
+  const listed = JSON.parse(readFileSync(`${root}assets/scans/jungle.json`, 'utf8')) as { file: string; url: string; licence: string }[];
+  expect(listed).toHaveLength(4);
+  for (const { file, url, licence } of listed) {
+    expect(existsSync(root + file), file).toBe(true);
+    expect(licence).toBe('CC0');
+    expect(BUNDLED_ASSET_CREDITS.some((c) => c.sourceUrl === url), url).toBe(true);
+  }
+});

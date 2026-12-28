@@ -33,7 +33,7 @@ export interface SkyPhoto {
 }
 
 export const SKY_PHOTOS: Readonly<Record<string, SkyPhoto>> = {
-  'jungle-world': { file: '/sky/kloofendal_48d_partly_cloudy_puresky.hdr', exposure: 1 },
+  'jungle-world': { file: '/sky/qwantani_morning_puresky.hdr', exposure: 1 },
   'outback-station': { file: '/sky/autumn_field_puresky.hdr', exposure: 1 },
   'glacier-world': { file: '/sky/sunflowers_puresky.hdr', exposure: 1 },
 };

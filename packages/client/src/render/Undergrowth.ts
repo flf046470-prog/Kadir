@@ -52,7 +52,7 @@ const LAYERS: Readonly<Record<LayerName, LayerSpec>> = {
 /** How much of it there is: a headset and the low tiers have the least. 0 is none. */
 export function undergrowthShare(profile: Pick<PerformanceProfile, 'foliageBudget' | 'textureDetail'>): number {
   if (profile.textureDetail === 'none') return 0;
-  return Math.min(1, 0.38 + profile.foliageBudget / 400);
+  return Math.min(1, 0.42 + profile.foliageBudget / 400);
 }
 
 // --- the ground -----------------------------------------------------------------------------------
@@ -894,11 +894,14 @@ function undergrowthMaterial(layer: LayerName, profile: Pick<PerformanceProfile,
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
          reflectedLight.indirectSpecular *= 0.25;
-         reflectedLight.directSpecular *= 0.5;
+         reflectedLight.directSpecular *= 0.08;
          #if NUM_DIR_LIGHTS > 0
          {
            float into = pow( max( 0.0, dot( normalize( vViewPosition ), -directionalLights[ 0 ].direction ) ), 3.0 );
-           reflectedLight.directDiffuse += directionalLights[ 0 ].color * diffuseColor.rgb * vec3( 1.1, 1.15, 0.5 ) * into * 0.2;
+           #ifdef PLACE_LIT
+             if ( placed ) into *= place.sun * place.clear;
+           #endif
+           reflectedLight.directDiffuse += directionalLights[ 0 ].color * diffuseColor.rgb * vec3( 0.75, 1.15, 0.3 ) * into * 0.12;
          }
          #endif`,
       );

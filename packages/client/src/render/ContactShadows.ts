@@ -24,7 +24,7 @@ import type { PhysicsWorld, RaycastResult } from '@kc/core';
 /** Most casters drawn at once: every player a room holds (`KC_MAX_PLAYERS`) and every ball. */
 export const MAX_CONTACT_SHADOWS = 64;
 /** Darkness at the centre of the patch under something standing on the ground: 0 is none, 1 black. */
-export const CONTACT_SHADOW_STRENGTH = 0.5;
+export const CONTACT_SHADOW_STRENGTH = 0.66;
 /** Height above the ground at which the patch has faded out entirely. */
 export const CONTACT_SHADOW_FADE = 5;
 /** How far the patch spreads as its caster rises: a penumbra widens with distance from the caster. */
@@ -166,7 +166,9 @@ const FRAGMENT = /* glsl */ `
   void main() {
     // Elliptical by construction (the instance is scaled to the footprint); radial here.
     float r = length( vUv * 2.0 - 1.0 );
-    float a = vStrength * ( 1.0 - smoothstep( 0.0, 1.0, r ) );
+    // Wide and faint, and dark where it stands.
+    float soft = 1.0 - smoothstep( 0.0, 1.0, r );
+    float a = vStrength * ( 0.55 * soft + 0.45 * soft * soft * soft );
     // Fog hides the ground the patch darkens, so it hides the patch too: a dark spot drawn at full
     // strength into a white-out reads as a hole.
     #ifdef USE_FOG

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUNDLED_ASSET_CREDITS, buildLevel } from '@kc/core';
 import type { SurfaceMaterial } from '@kc/core';
-import { GROUND_READS, GROUND_SCANS, groundRecipe, groundSettled, groundUrls, layGround, setGroundLoader, snowOnIce, standInPixels } from './ground.js';
+import { GROUND_READS, GROUND_SCANS, groundPictures, groundRecipe, groundSettled, groundUrls, layGround, setGroundLoader, snowOnIce, standInPixels } from './ground.js';
 import type { GroundRecipe, GroundScan } from './ground.js';
 import { withGroundOcclusion } from './groundOcclusion.js';
 import { createSurfaceMaterial, disposeSurfaceTextures } from './surfaces.js';
@@ -38,6 +38,7 @@ function scansOf(levelId: string): Set<GroundScan> {
   for (const { surface: { material } } of buildLevel(levelId).colliders) {
     const recipe = groundRecipe(material, levelId);
     if (recipe) used.add(recipe.over).add(recipe.under);
+    if (recipe?.moss) used.add('moss');
     if (material === 'ice' && snowOnIce(levelId) > 0) used.add('snow');
   }
   return used;
@@ -52,7 +53,7 @@ afterEach(() => {
 describe('photographed ground', () => {
   it('ships both pictures of every ground, each listed with where it came from and credited', () => {
     const listed = JSON.parse(readFileSync(LISTED, 'utf8')) as { file: string; url: string; licence: string }[];
-    const wanted = SCANS.flatMap((scan) => Object.values(groundUrls(scan)));
+    const wanted = SCANS.flatMap(groundPictures);
     for (const url of wanted) {
       expect(existsSync(PUBLIC + url), url).toBe(true);
       expect(readFileSync(PUBLIC + url).subarray(1, 7).toString('latin1'), url).toBe('KTX 20');
@@ -66,7 +67,7 @@ describe('photographed ground', () => {
 
   it('asks a player to download under 3 MB of ground on any map', () => {
     for (const map of MAPS) {
-      const bytes = [...scansOf(map)].flatMap((scan) => Object.values(groundUrls(scan))).reduce((sum, url) => sum + statSync(PUBLIC + url).size, 0);
+      const bytes = [...scansOf(map)].flatMap(groundPictures).reduce((sum, url) => sum + statSync(PUBLIC + url).size, 0);
       expect(bytes, map).toBeGreaterThan(1e6);
       expect(bytes / 2 ** 20, map).toBeLessThan(3);
     }
@@ -137,6 +138,21 @@ describe('photographed ground', () => {
     expect(fragment).not.toContain('textureLod(');
     expect(patched(ground(HIGH)).fragmentShader).toBe(fragment);
     expect(ground(HIGH).customProgramCacheKey()).toBe(ground(HEADSET, 'redEarth').customProgramCacheKey());
+  });
+
+  it('lays moss in the jungle and nowhere else, in the one program', () => {
+    layGround('jungle-world');
+    const jungle = ground(HEADSET);
+    const mossy = patched(jungle).uniforms;
+    layGround('outback-station');
+    const other = ground(HEADSET);
+    const bare = patched(other).uniforms;
+    expect(mossy.uMoss?.value.y).toBeGreaterThan(0.2);
+    expect(mossy.uMossCh).not.toBe(mossy.uOverCh);
+    expect(bare.uMoss?.value.y).toBe(0);
+    expect(bare.uMoss?.value.z).toBe(0);
+    expect(bare.uMossCh).toBe(bare.uOverCh);
+    expect(jungle.customProgramCacheKey()).toBe(other.customProgramCacheKey());
   });
 
   it('shares each pixel between its two grounds with nothing left over', () => {

@@ -35,7 +35,8 @@ import { loadScan } from './scan.js';
 import { candleFlames, thingMaterial, thingMeshes } from './Things.js';
 import type { FarShape, Pack } from './pack.js';
 import { worldOf } from './solids.js';
-import { plantUndergrowth } from './Undergrowth.js';
+import { findShafts, shaftMesh } from './mist.js';
+import { biomeFor, plantUndergrowth } from './Undergrowth.js';
 
 /**
  * Tones laid over the sculpted plants' own paint, which is a cartoon's green: beside bark and leaves
@@ -170,7 +171,18 @@ export class LevelRenderer {
     this.buildCheckpoints();
     this.buildThings();
     this.disposables.push(...plantUndergrowth(this.group, this.level, this.profile));
+    this.letLightIn();
     if (this.assets) this.arriving = Promise.all([this.upgradeProps(this.assets), this.upgradeRockSpheres(this.assets), this.upgradeLogs(this.assets), this.upgradeSeracs(this.assets), this.upgradeThings(this.assets)]);
+  }
+
+  /** The shafts of sun between the crowns (`mist.ts`), where a map's morning has them. */
+  private letLightIn(): void {
+    if (this.profile.textureDetail === 'none' || !this.level.colliders.some((c) => c.kind === 'heightfield')) return;
+    this.occlusionWorld ??= worldOf(this.level);
+    const mesh = shaftMesh(this.level, findShafts(this.level, this.occlusionWorld, treeDetailFor(this.profile.foliageBudget) === 'lite' ? 30 : 46));
+    if (!mesh) return;
+    this.disposables.push(mesh.geometry, mesh.material as THREE.Material);
+    this.group.add(mesh);
   }
 
   private arriving: Promise<unknown> = Promise.resolve();
@@ -677,7 +689,7 @@ export class LevelRenderer {
       vertexColors: true,
       flatShading: false,
     });
-    this.addTreeMesh('wood', wood, barkMaterial(bark, species));
+    this.addTreeMesh('wood', wood, barkMaterial(bark, species, biomeFor(this.level.id) === 'jungle'));
     if (!leaves) return;
     const hanging = species === 'broadleaf' ? cliffs.map(({ walls, rock }) => buildCreepers(this.level, rock, cliffCrest(walls, this.level.seed, crestRise(this.level.id)), detail === 'lite' ? 0.62 : 1, detail === 'lite' ? 1.35 : 1)) : [];
     // The canyon's walls stand as high as the map's own, and are looked at from the forest as much.

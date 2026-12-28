@@ -18,7 +18,7 @@ export type Coat = 'fur' | 'scales';
 
 /** How each coat is laid: metres a tile covers, how deep its shading and relief are, and its fuzz. */
 const LAY: Readonly<Record<Coat, { tile: number; shade: number; relief: number; fuzz: number; roughness: number }>> = {
-  fur: { tile: 0.3, shade: 0.4, relief: 0.0016, fuzz: 0.55, roughness: 0.92 },
+  fur: { tile: 0.3, shade: 0.4, relief: 0.0024, fuzz: 0.7, roughness: 0.92 },
   scales: { tile: 0.2, shade: 0.2, relief: 0.0014, fuzz: 0.08, roughness: 0.55 },
 };
 
@@ -362,7 +362,7 @@ ${pelt ? PELT_FRAGMENT : TILE_FRAGMENT(hide)}
         }`,
       )
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? GLOW[glow] : ''}`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${hide ? '\nroughnessFactor = mix( roughnessFactor, 0.36, vHide.y );' : ''}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${hide ? '\nroughnessFactor = mix( roughnessFactor, mix( 0.36, 0.13, smoothstep( 0.58, 0.63, vCoatPos.z ) ), vHide.y ); // a nose is wet, a paw is not' : ''}`)
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
@@ -383,6 +383,11 @@ ${pelt ? PELT_FRAGMENT : TILE_FRAGMENT(hide)}
           // Light caught in the hair along the outline. Taken from the light already falling here, so
           // it is not a glow: in a dark cave there is none.
           float rim = pow( 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 3.0 );
+          #if defined( PLACE_LIT ) && NUM_DIR_LIGHTS > 0
+            // And the sun behind it: each hair on the outline is lit through.
+            float behind = max( 0.0, dot( normalize( vViewPosition ), - directionalLights[ 0 ].direction ) );
+            outgoingLight += diffuseColor.rgb * directionalLights[ 0 ].color * ( placed ? place.sun * place.clear : 1.0 ) * rim * behind * behind * uCoatLay.w * 0.9${hide ? ' * ( 1.0 - vHide.y )' : ''};
+          #endif
           outgoingLight += ( reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.5 ) * rim * uCoatLay.w * ( 0.5 + coatHeight )${hide ? ' * ( 1.0 - vHide.y )' : ''};
         }
         #include <opaque_fragment>`,
