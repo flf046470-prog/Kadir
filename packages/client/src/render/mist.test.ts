@@ -2,9 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BUNDLED_ASSET_CREDITS, PhysicsWorld, buildLevel, makeRaycastResult } from '@kc/core';
+import { BUNDLED_ASSET_CREDITS, DEFAULT_SETTINGS, PhysicsWorld, buildLevel, makeRaycastResult } from '@kc/core';
 import { MIST_UNIFORMS, SHAFT_LIGHT, findShafts, installMist, mistLook, setMist, shaftMesh } from './mist.js';
 import { skyLook } from './moments.js';
+import { BEHIND_SHAFTS, SHAFT_ORDER } from './order.js';
+import { LevelRenderer } from './LevelRenderer.js';
+import { profileFor } from '../platform/Platform.js';
 
 const WHITE = new THREE.Color(1, 1, 1);
 const UP = { x: 0, y: 1, z: 0 };
@@ -47,6 +50,17 @@ describe('the morning mist', () => {
 });
 
 describe('the shafts of sun', () => {
+  it('stay behind trees and players: only the ground and the rock are drawn before them', () => {
+    const renderer = new LevelRenderer(buildLevel('jungle-world'), profileFor('vr', 'medium', DEFAULT_SETTINGS));
+    const before = new Set<string>();
+    renderer.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.renderOrder < SHAFT_ORDER) before.add(mesh.userData.kind as string);
+    });
+    expect([...before].sort()).toEqual(['bedrock', 'cliff', 'terrain']);
+    renderer.dispose();
+  }, 60_000);
+
   const level = buildLevel('jungle-world');
   const world = new PhysicsWorld(level.colliders);
   const shafts = findShafts(level, world, 30);
@@ -68,6 +82,11 @@ describe('the shafts of sun', () => {
     const mesh = shaftMesh(level, shafts) as THREE.Mesh;
     expect((mesh.geometry.getIndex() as THREE.BufferAttribute).count).toBe(shafts.length * 6);
     expect((mesh.material as THREE.ShaderMaterial).depthWrite).toBe(false);
+    // Over the ground and the rock, under everything else solid, the sky too: so no player, tree or
+    // piece of sky has it in front. A transparent one would be drawn after them all.
+    expect((mesh.material as THREE.ShaderMaterial).transparent).toBe(false);
+    expect(mesh.renderOrder).toBeGreaterThan(BEHIND_SHAFTS);
+    expect(mesh.renderOrder).toBeLessThan(0);
     setMist(mistLook(level.id), WHITE, 1, UP, 1, true);
     expect(SHAFT_LIGHT.value.r).toBeGreaterThan(0);
     setMist(mistLook(level.id), WHITE, 1, UP, 1, false);

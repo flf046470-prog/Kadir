@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SHAFT_ORDER } from './order.js';
 import { makeRaycastResult } from '@kc/core';
 import type { LevelDef, PhysicsWorld } from '@kc/core';
 import { WIND } from './wind.js';
@@ -66,7 +67,7 @@ const MIST = /* glsl */ `
 		float mist = 1.0 - exp( - uMist.x * mean * max( 0.0, mistFar - uMist.z ) );
 		float towards = max( 0.0, dot( mistWay, uMistSun ) );
 		towards *= towards;
-		gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * uMistTint + uMistGold * uMist.w * towards * towards, min( mist, 0.92 ) );
+		gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * uMistTint + uMistGold * uMist.w * towards * towards * smoothstep( 40.0, 90.0, mistFar ), min( mist, 0.92 ) );
 	}
 `;
 
@@ -244,7 +245,8 @@ export function shaftMesh(level: Pick<LevelDef, 'id'>, shafts: readonly Shaft[])
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-    transparent: true,
+    // Light added, but among the solid things: the see-through ones are all drawn after the last of those.
+    transparent: false,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -254,6 +256,6 @@ export function shaftMesh(level: Pick<LevelDef, 'id'>, shafts: readonly Shaft[])
   mesh.name = 'shafts';
   mesh.frustumCulled = false;
   mesh.userData.loose = true;
-  mesh.renderOrder = 5;
+  mesh.renderOrder = SHAFT_ORDER;
   return mesh;
 }

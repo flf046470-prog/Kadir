@@ -144,7 +144,7 @@ export function packStill(group: THREE.Object3D): Pack {
     if (!mesh.isMesh || !isStill(mesh)) return;
     const material = mesh.material as THREE.Material;
     const tinted = (mesh as THREE.InstancedMesh).instanceColor ? 'tinted' : '';
-    const key = [material.uuid, mesh.castShadow, mesh.receiveShadow, tinted, layout(mesh.geometry)].join('/');
+    const key = [material.uuid, mesh.renderOrder, mesh.castShadow, mesh.receiveShadow, tinted, layout(mesh.geometry)].join('/');
     const bucket = buckets.get(key) ?? { material, castShadow: mesh.castShadow, receiveShadow: mesh.receiveShadow, meshes: [] };
     bucket.meshes.push(mesh);
     buckets.set(key, bucket);
@@ -205,6 +205,7 @@ export function packStill(group: THREE.Object3D): Pack {
     }
     batch.castShadow = castShadow;
     batch.receiveShadow = receiveShadow;
+    batch.renderOrder = (meshes[0] as THREE.Mesh).renderOrder;
     batch.frustumCulled = false; // Each piece is tested by itself.
     batch.userData.kind = `packed-${[...new Set(meshes.map((m) => (m.userData.kind as string | undefined) ?? 'plain'))].join('+')}`;
     batch.name = batch.userData.kind as string;

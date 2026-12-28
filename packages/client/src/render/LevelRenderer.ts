@@ -11,6 +11,7 @@ import { applyGroundOcclusion, bakeGroundOcclusion, withGroundOcclusion } from '
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRockColumn } from './Bedrock.js';
 import { boulderMaterial, boulderMeshes, boulderPlace, boulderShapes, isBoulder } from './Boulders.js';
+import { BEHIND_SHAFTS } from './order.js';
 import { cliffCrest, cliffGeometry, crestRise } from './Cliffs.js';
 import { buildCreepers } from './Creepers.js';
 import { rockFaceMaterial } from './rockFace.js';
@@ -42,6 +43,9 @@ import { biomeFor, plantUndergrowth } from './Undergrowth.js';
  * Tones laid over the sculpted plants' own paint, which is a cartoon's green: beside bark and leaves
  * made of real ones, a hanging vine looked like neon tubing.
  */
+/** What the sun's shafts are seen against. */
+const BEHIND_LIGHT: ReadonlySet<unknown> = new Set(['terrain', 'bedrock', 'cliff']);
+
 const PROP_TONES: Readonly<Record<string, number>> = { vine: 0xa89a6c, fern: 0xb3a676, bush: 0xb3a676 };
 
 /** How see-through water is on the tier that draws it without a texture. */
@@ -182,6 +186,9 @@ export class LevelRenderer {
     const mesh = shaftMesh(this.level, findShafts(this.level, this.occlusionWorld, treeDetailFor(this.profile.foliageBudget) === 'lite' ? 30 : 46));
     if (!mesh) return;
     this.disposables.push(mesh.geometry, mesh.material as THREE.Material);
+    this.group.traverse((o) => {
+      if (BEHIND_LIGHT.has(o.userData.kind)) o.renderOrder = BEHIND_SHAFTS;
+    });
     this.group.add(mesh);
   }
 
@@ -891,6 +898,7 @@ export class LevelRenderer {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = this.profile.shadows;
     mesh.receiveShadow = true;
+    mesh.userData.kind = 'terrain';
     this.group.add(mesh);
   }
 
