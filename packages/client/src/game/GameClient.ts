@@ -1896,7 +1896,7 @@ export class GameClient {
       casters[n++] = caster;
       return caster;
     };
-    if (enabled) {
+    if (this.contactShadowsShown) {
       const addAvatar = (avatar: Avatar | null | undefined): void => {
         if (!avatar?.bodyDrawn) return;
         const caster = next();
@@ -1905,11 +1905,13 @@ export class GameClient {
         caster.z = avatar.group.position.z;
         caster.yaw = avatar.yaw;
         caster.footprint = avatar.shadowFootprint;
+        caster.feet = true;
       };
       addAvatar(this.localAvatar);
       for (const remote of this.remotes.values()) addAvatar(remote.avatar);
-      for (const ball of this.bodyView.drawn()) {
+      for (const ball of enabled ? this.bodyView.drawn() : []) {
         const caster = next();
+        caster.feet = false;
         caster.x = ball.x;
         caster.y = ball.y - ball.radius;
         caster.z = ball.z;

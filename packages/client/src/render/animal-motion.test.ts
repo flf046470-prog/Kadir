@@ -135,6 +135,29 @@ describe('every generated animal', () => {
 });
 
 describe('the kangaroo', () => {
+  it('has a tail as thick as a thigh where it starts, and a good metre of it', () => {
+    const { scene } = models.find((m) => m.id === 'kangaroo') as Loaded;
+    scene.updateMatrixWorld(true);
+    const at = (name: string): THREE.Vector3 => (scene.getObjectByName(name) as THREE.Object3D).getWorldPosition(new THREE.Vector3());
+    const joints = ['tail1', 'tail2', 'tail3', 'tail4'].map(at);
+    let tip = 0;
+    let thick = 0;
+    scene.traverse((node) => {
+      const mesh = node as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const [p, bone, weight] = ['position', 'skinIndex', 'skinWeight'].map((name) => mesh.geometry.getAttribute(name)) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute];
+      for (let i = 0; i < p.count; i++) {
+        if (!mesh.skeleton.bones[bone.getX(i)]!.name.startsWith('tail') || weight.getX(i) < 0.9) continue;
+        const v = new THREE.Vector3().fromBufferAttribute(p, i);
+        tip = Math.min(tip, v.z);
+        if (v.distanceTo(joints[1]!) < 0.13) thick = Math.max(thick, Math.abs(v.x));
+      }
+    });
+    const long = joints.slice(1).reduce((sum, j, i) => sum + j.distanceTo(joints[i]!), 0) + Math.abs(tip - joints[3]!.z);
+    expect(long).toBeGreaterThan(1.1);
+    expect(thick).toBeGreaterThan(0.09);
+  });
+
   it('stands on a tripod: its tail reaches the ground behind it', () => {
     const kangaroo = models.find((m) => m.id === 'kangaroo')!;
     kangaroo.scene.updateWorldMatrix(true, true);

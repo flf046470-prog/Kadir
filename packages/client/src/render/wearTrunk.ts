@@ -15,6 +15,8 @@ const ROUND = 96;
 const STEP = 0.01;
 
 export class Column {
+  private readonly into: THREE.Matrix4;
+  private readonly out: THREE.Matrix4;
   private readonly rows: number;
   private readonly radii: Float32Array;
   private readonly met: Int32Array;
@@ -27,11 +29,16 @@ export class Column {
     /** Where the middle line is at a height. */
     readonly axis: (y: number) => { x: number; z: number },
     keep: (triangle: readonly [number, number, number]) => boolean = () => true,
+    /** From the body's metres into its own, for one that does not stand upright. */
+    into = new THREE.Matrix4(),
   ) {
+    this.into = into;
+    this.out = into.clone().invert();
     this.rows = Math.round((high - low) / STEP) + 1;
     this.radii = new Float32Array(this.rows * ROUND);
     this.met = new Int32Array(this.rows * ROUND).fill(-1);
-    const { points, triangles } = form.surface;
+    const { triangles } = form.surface;
+    const points = form.surface.points.map((p) => p.clone().applyMatrix4(into));
     const middles = Array.from({ length: this.rows }, (_, v) => axis(low + v * STEP));
     const cross: number[] = [];
     triangles.forEach((corners, t) => {
@@ -105,31 +112,32 @@ export class Column {
     const up = this.place(angle, Math.min(this.high, y + dy)).sub(this.place(angle, Math.max(this.low, y - dy)));
     const n = round.cross(up).normalize().negate();
     if (n.dot(new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle))) < 0) n.negate();
-    return { p: this.place(angle, y).addScaledVector(n, off), n };
+    return { p: this.place(angle, y).addScaledVector(n, off).applyMatrix4(this.out), n: n.transformDirection(this.out) };
   }
 
   /** The angle a place is at round the middle line. */
   angle(p: THREE.Vector3): number {
-    const m = this.axis(p.y);
-    return Math.atan2(p.x - m.x, p.z - m.z);
+    const q = p.clone().applyMatrix4(this.into);
+    const m = this.axis(q.y);
+    return Math.atan2(q.x - m.x, q.z - m.z);
   }
 
   /** The skin beside a place. */
   beneath(p: THREE.Vector3, off = 0): Lie {
-    return this.at(this.angle(p), p.y, off);
+    return this.at(this.angle(p), p.clone().applyMatrix4(this.into).y, off);
   }
 
   /** The bones that carry the skin beside a place, and how much each does. */
   skin(p: THREE.Vector3): Skin {
     const u = Math.round(((this.angle(p) / (Math.PI * 2)) * ROUND + ROUND)) % ROUND;
-    const v = THREE.MathUtils.clamp(Math.round((p.y - this.low) / STEP), 0, this.rows - 1);
+    const v = THREE.MathUtils.clamp(Math.round((p.clone().applyMatrix4(this.into).y - this.low) / STEP), 0, this.rows - 1);
     const at = v * ROUND + u;
     let skin = this.skins.get(at);
     if (!skin) {
       const corners = this.form.surface.triangles[Math.max(0, this.met[at]!)]!;
       const { points } = this.form.surface;
       const m = this.axis(this.low + v * STEP);
-      const place = new THREE.Vector3(m.x + Math.sin((u / ROUND) * Math.PI * 2) * this.radii[at]!, this.low + v * STEP, m.z + Math.cos((u / ROUND) * Math.PI * 2) * this.radii[at]!);
+      const place = new THREE.Vector3(m.x + Math.sin((u / ROUND) * Math.PI * 2) * this.radii[at]!, this.low + v * STEP, m.z + Math.cos((u / ROUND) * Math.PI * 2) * this.radii[at]!).applyMatrix4(this.out);
       const near = corners.map((c) => 1 / (points[c]!.distanceTo(place) + 1e-4));
       const sum = near[0]! + near[1]! + near[2]!;
       skin = this.form.bonesAt({ point: place, normal: place, corners, near: [near[0]! / sum, near[1]! / sum, near[2]! / sum] });
@@ -182,9 +190,16 @@ function weightOn(form: BodyForm, i: number, part: string): number {
 
 const TAIL_TOP = 0.53;
 const TAIL_LOW = 0.1;
+/** It leaves the rump backwards: a height on it is measured back along that, from where it starts. */
+const TAIL_ROOT = new THREE.Vector3(0, 0.56, -0.17);
+const TAIL_WAY = new THREE.Vector3(0, 0.405, 0.43).normalize();
 
 function tailOf(form: BodyForm): Column {
-  const { points } = form.surface;
+  const into = new THREE.Matrix4()
+    .makeTranslation(TAIL_ROOT)
+    .multiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(TAIL_WAY, new THREE.Vector3(0, 1, 0))))
+    .multiply(new THREE.Matrix4().makeTranslation(TAIL_ROOT.clone().negate()));
+  const points = form.surface.points.map((p) => p.clone().applyMatrix4(into));
   const isTail = points.map((_, i) => weightOn(form, i, 'tail') > 0.45);
   const slices = Array.from({ length: 10 }, (_, k) => {
     const y = TAIL_LOW + ((TAIL_TOP - TAIL_LOW) * k) / 9;
@@ -197,7 +212,7 @@ function tailOf(form: BodyForm): Column {
     const [a, b, k] = [slices[Math.floor(at)]!, slices[Math.floor(at) + 1]!, at % 1];
     return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
   };
-  return new Column(form, TAIL_LOW, TAIL_TOP, axis, ([a, b, c]) => isTail[a]! || isTail[b]! || isTail[c]!);
+  return new Column(form, TAIL_LOW, TAIL_TOP, axis, ([a, b, c]) => isTail[a]! || isTail[b]! || isTail[c]!, into);
 }
 
 const [ACROSS, UP, GRID] = [0.24, 0.26, 0.01];

@@ -8,7 +8,7 @@ import { trunkOf } from './wearTrunk.js';
 
 const TURN = Math.PI * 2;
 const v3 = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
-/** The tail is clear of the hips below this, and turns along the ground under the other. */
+/** Back along the tail (`tailOf`): it is clear of the hips below the first, and comes down to the ground past the other. */
 const [HIGH, LOW] = [0.425, 0.155];
 
 /** A knitted sock with a ribbed welt at each end. */

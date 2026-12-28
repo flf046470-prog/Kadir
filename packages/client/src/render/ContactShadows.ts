@@ -22,7 +22,14 @@ import type { PhysicsWorld, RaycastResult } from '@kc/core';
  */
 
 /** Most casters drawn at once: every player a room holds (`KC_MAX_PLAYERS`) and every ball. */
-export const MAX_CONTACT_SHADOWS = 64;
+export const MAX_CONTACT_SHADOWS = 96;
+/**
+ * The dark under the feet themselves, on every tier: no sky and no sun gets in between a foot and the
+ * ground, and it is gone as soon as they part.
+ */
+export const FEET: Footprint = { across: 0.2, along: 0.24, centre: 0.05 };
+export const FEET_STRENGTH = 0.72;
+export const FEET_FADE = 0.6;
 /** Darkness at the centre of the patch under something standing on the ground: 0 is none, 1 black. */
 export const CONTACT_SHADOW_STRENGTH = 0.66;
 /** Height above the ground at which the patch has faded out entirely. */
@@ -61,6 +68,8 @@ export interface ShadowCaster {
   /** Which way the body faces, as `locomotion.ts` measures it: forward is (sin yaw, 0, cos yaw). */
   yaw: number;
   footprint: Footprint;
+  /** It stands on feet, and is as dark under them as `FEET` is. */
+  feet?: boolean;
 }
 
 const _normal = new THREE.Vector3();
@@ -72,12 +81,12 @@ const _side = new THREE.Vector3();
  * nothing to draw — no ground in reach, or a caster so high its shadow has faded out. Pure: the class
  * below only casts the ray and copies this into an instance.
  */
-export function placeContactShadow(caster: ShadowCaster, hit: RaycastResult, out: THREE.Matrix4): number | null {
+export function placeContactShadow(caster: ShadowCaster, hit: RaycastResult, out: THREE.Matrix4, footprint = caster.footprint, strength = CONTACT_SHADOW_STRENGTH, under = CONTACT_SHADOW_FADE): number | null {
   if (!hit.hit) return null;
   // A ray straight down that lands on a near-vertical face has grazed a wall, not found a floor.
   if (hit.normal.y < MIN_GROUND_NORMAL_Y) return null;
   const height = Math.max(0, caster.y - hit.point.y);
-  const fade = 1 - height / CONTACT_SHADOW_FADE;
+  const fade = 1 - height / under;
   if (fade <= 0) return null;
   const spread = CONTACT_SHADOW_REACH * (1 + height * SPREAD_PER_METRE);
 
@@ -94,7 +103,7 @@ export function placeContactShadow(caster: ShadowCaster, hit: RaycastResult, out
   // |x| is the same on both sides, and the right would mirror it and turn its face to the ground.
   const side = _side.crossVectors(normal, forward).normalize();
 
-  const { across, along, centre } = caster.footprint;
+  const { across, along, centre } = footprint;
   const cx = hit.point.x + forward.x * centre + normal.x * LIFT;
   const cy = hit.point.y + forward.y * centre + normal.y * LIFT;
   const cz = hit.point.z + forward.z * centre + normal.z * LIFT;
@@ -105,7 +114,7 @@ export function placeContactShadow(caster: ShadowCaster, hit: RaycastResult, out
     side.z * across * spread, normal.z, forward.z * along * spread, cz,
     0, 0, 0, 1,
   );
-  return CONTACT_SHADOW_STRENGTH * fade;
+  return strength * fade;
 }
 
 /**
@@ -223,25 +232,26 @@ export class ContactShadows {
 
   /**
    * Place a patch under each caster. `enabled` is false whenever the shadow map is on — see the
-   * header — and then nothing is drawn at all.
+   * header — and then only the dark under anybody's feet is drawn.
    */
   update(casters: Iterable<ShadowCaster>, world: PhysicsWorld, enabled: boolean): void {
     let count = 0;
-    if (enabled) {
-      for (const caster of casters) {
-        if (count >= MAX_CONTACT_SHADOWS) break;
-        world.raycast(
-          this.hit,
-          { x: caster.x, y: caster.y + RAY_START, z: caster.z },
-          DOWN,
-          RAY_START + CONTACT_SHADOW_FADE,
-        );
-        const strength = placeContactShadow(caster, this.hit, this.matrix);
-        if (strength === null) continue;
-        this.mesh.setMatrixAt(count, this.matrix);
-        this.strength.setX(count, strength);
-        count++;
-      }
+    const lay = (strength: number | null): void => {
+      if (strength === null || count >= MAX_CONTACT_SHADOWS) return;
+      this.mesh.setMatrixAt(count, this.matrix);
+      this.strength.setX(count, strength);
+      count++;
+    };
+    for (const caster of casters) {
+      if (!enabled && !caster.feet) continue;
+      world.raycast(
+        this.hit,
+        { x: caster.x, y: caster.y + RAY_START, z: caster.z },
+        DOWN,
+        RAY_START + CONTACT_SHADOW_FADE,
+      );
+      if (enabled) lay(placeContactShadow(caster, this.hit, this.matrix));
+      if (caster.feet) lay(placeContactShadow(caster, this.hit, this.matrix, FEET, FEET_STRENGTH, FEET_FADE));
     }
     this.mesh.count = count;
     if (count > 0) {

@@ -15,7 +15,8 @@ import { BodyForm } from './wearForm.js';
  * wet, round, lidded, set into the head.
  */
 
-const DARK_IRIS = 0x1c0f07;
+/** A kangaroo's own: a warm brown, seen as brown from a few metres off. */
+const DARK_IRIS = 0x4e2b12;
 
 interface Triangle {
   part: number;
@@ -566,8 +567,8 @@ function eyeMaterial(iris: number): THREE.MeshStandardMaterial {
     // V is 1 at the front of the eye; the visible cap is the first third.
     const angle = (1 - (y + 0.5) / height) * Math.PI;
     if (y < 2) c.set(0xffffff);
-    else if (angle < 0.42) c.set(0x050403);
-    else if (angle < 0.95) c.set(iris).multiplyScalar(2.2 - 1.7 * ((angle - 0.42) / 0.53) ** 2);
+    else if (angle < 0.48) c.set(0x050403);
+    else if (angle < 0.98) c.set(iris).multiplyScalar(1.9 - 1.6 * ((angle - 0.48) / 0.5) ** 2);
     else c.set(0x120d0a);
     c.convertLinearToSRGB();
     dry.fill(y < 2 ? 210 : 24, y * width * 4, (y + 1) * width * 4);
@@ -586,13 +587,16 @@ function eyeMaterial(iris: number): THREE.MeshStandardMaterial {
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       reflectedLight.indirectSpecular *= 0.45;
       {
-        // The piece of open sky that stands in any wet eye, high up and to one side: what makes it look back.
-        vec3 mirror = inverseTransformDirection( reflect( - normalize( vViewPosition ), normal ), viewMatrix );
-        float sky = smoothstep( 0.9, 0.96, dot( mirror, vec3( 0.36, 0.86, 0.36 ) ) ) * ( 1.0 - smoothstep( 0.2, 0.6, roughnessFactor ) );
+        // The open sky that stands in any wet eye: a small bright window high to one side, whichever way
+        // it is looked at, and the ground's own light low on the other. What makes it look back.
+        vec3 mirror = reflect( - normalize( vViewPosition ), normal );
+        float wet = 1.0 - smoothstep( 0.2, 0.6, roughnessFactor );
+        float sky = smoothstep( 0.93, 0.965, dot( mirror, vec3( 0.40, 0.66, 0.636 ) ) );
+        float low = smoothstep( 0.90, 0.99, dot( mirror, vec3( -0.42, -0.5, 0.757 ) ) );
         #ifdef PLACE_LIT
-          if ( placed ) sky *= 0.12 + 0.88 * place.overhead;
+          if ( placed ) sky *= 0.45 + 0.55 * place.overhead;
         #endif
-        reflectedLight.directSpecular += sky * vec3( 0.9, 0.97, 1.05 );
+        reflectedLight.directSpecular += wet * ( sky * vec3( 1.5, 1.6, 1.7 ) + low * vec3( 0.05, 0.045, 0.035 ) );
       }`);
   };
   material.customProgramCacheKey = () => 'eye';

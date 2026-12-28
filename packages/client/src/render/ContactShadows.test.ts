@@ -8,6 +8,7 @@ import {
   CONTACT_SHADOW_REACH,
   CONTACT_SHADOW_STRENGTH,
   ContactShadows,
+  FEET_FADE,
   createContactShadowMaterial,
   measureFootprint,
   placeContactShadow,
@@ -112,6 +113,14 @@ describe('a contact shadow', () => {
     shadows.update(casters, world, false);
     expect(shadows.mesh.count).toBe(0);
     expect(shadows.mesh.visible).toBe(false);
+    // Under somebody's feet it is dark either way, until they leave the ground.
+    const stands = { ...caster(0, 0, 0), feet: true };
+    shadows.update([stands], world, false);
+    expect(shadows.mesh.count).toBe(1);
+    shadows.update([stands], world, true);
+    expect(shadows.mesh.count).toBe(2);
+    shadows.update([{ ...stands, y: FEET_FADE + 0.05 }], world, false);
+    expect(shadows.mesh.count).toBe(0);
     shadows.dispose();
   });
 

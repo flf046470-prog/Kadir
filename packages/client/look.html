@@ -96,7 +96,7 @@ window.shoot = ([cx, cy, cz], [tx, ty, tz], t = 1, dark = 0, fov = null) => {
     avatar.setMarks(false);
     avatar.setFur(furLayers(Math.hypot(cx - x, cy - y, cz - z), !vr));
   }
-  under.update(cast.map(({ avatar, x, y = 0, z, yaw = 0 }) => ({ x, y, z, yaw, footprint: measureFootprint(avatar.body ?? avatar.group, avatar.body ?? avatar.group) })), solid, !profile.shadows);
+  under.update(cast.map(({ avatar, x, y = 0, z, yaw = 0 }) => ({ feet: true, x, y, z, yaw, footprint: measureFootprint(avatar.body ?? avatar.group, avatar.body ?? avatar.group) })), solid, !profile.shadows);
   // The clouds go by the page's clock: `t` is the time of day it is a picture of.
   performance.now = () => t * 1000;
   lr.animate(t, shower);

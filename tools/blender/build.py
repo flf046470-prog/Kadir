@@ -37,6 +37,7 @@ for stale in (os.path.join(HERE, "__pycache__"),):
         shutil.rmtree(stale)
 
 import characters  # noqa: E402  (path set above)
+import tail
 
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 DEFAULT_OUT = os.path.join(REPO, "packages", "client", "public", "models")
@@ -68,6 +69,8 @@ def main() -> int:
         path = os.path.join(args.out, os.path.basename(animal["modelUrl"]))
         try:
             row = characters.build_animal(animal, path, spec["capsule"])
+            if animal["id"] == "kangaroo":
+                tail.lengthen(path)
         except Exception as err:  # noqa: BLE001 — one bad animal must not hide the rest
             failures.append(f"{animal['id']}: {err}")
             print(f"FAIL {animal['id']:10s} {err}")
