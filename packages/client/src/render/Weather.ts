@@ -307,9 +307,8 @@ const BLOWN: Readonly<Record<string, { shape: [number, number, number, number]; 
   'glacier-world': { shape: [0.35, 1.6, 0.9, 0], first: 0xe8f1f8, second: 0xffffff, solid: 0, thick: 0.2, count: 80 },
 };
 
-/** Cockatoos over the forest, terns over the ice, and a pair of eagles that hardly beat a wing over the flat. */
+/** Terns over the ice, and a pair of eagles that hardly beat a wing over the flat. None over the jungle: its white cockatoos were dots in a blue sky. */
 const BIRDS: Readonly<Record<string, { shape: [number, number, number, number]; first: number; second: number; count: number }>> = {
-  'jungle-world': { shape: [0.55, 34, 58, 2.4], first: 0xf2efe6, second: 0xe9e2c0, count: 9 },
   'outback-station': { shape: [1.15, 46, 44, 0], first: 0x2b2019, second: 0x15100d, count: 2 },
   'glacier-world': { shape: [0.5, 26, 46, 2.9], first: 0xdfe5ea, second: 0x30363c, count: 7 },
 };

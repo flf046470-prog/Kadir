@@ -55,8 +55,8 @@ describe('weather', () => {
     expect(falls()).toBe(2);
     view.set('day');
     expect(falls()).toBe(0);
-    // Leaves on the wind, and birds.
-    expect(view.group.children).toHaveLength(2);
+    // Leaves on the wind, and nothing white in the sky over the jungle.
+    expect(view.group.children).toHaveLength(1);
     view.set('night');
     const flies = view.group.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry>;
     expect(flies.geometry.instanceCount).toBe(FIREFLIES);
