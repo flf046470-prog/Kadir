@@ -250,7 +250,11 @@ export class Bot {
     if (target) this.cover = null;
     else if (!objective && !seeking) {
       // Nobody in sight. Whoever hunts goes where it last heard somebody; whoever is hunted gets behind something.
-      if (chasing) objective = this.listen(self, others, dt);
+      if (chasing) {
+        // A pack finds people by being many. With every one of them listening, a glacier's Infection was over in 47 s of its 180.
+        const pack = self.role === 'infected' && others.some((o) => o !== self && o.role === 'infected');
+        if (!pack) objective = this.listen(self, others, dt);
+      }
       else if (PREY_ROLES.has(self.role)) {
         const spot = this.hide(self, others, level, dt);
         if (spot && Math.hypot(spot.x - self.position.x, spot.z - self.position.z) < COVER_THERE) {

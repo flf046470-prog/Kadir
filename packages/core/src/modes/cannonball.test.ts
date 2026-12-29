@@ -72,8 +72,9 @@ describe('Cannonball', () => {
   });
 
   it.each(LEVELS)('%s: bots climb the boards and make a round of it', (id) => {
-    const { dives, falls, sim } = round(id, 6, 100);
-    expect(dives.length, `${id}: ${dives.length} dives`).toBeGreaterThan(8);
+    const { dives, falls, sim } = round(id, 6, 150);
+    // All of its time: two of the glacier's places to begin are 30 m from the pool.
+    expect(dives.length, `${id}: ${dives.length} dives`).toBeGreaterThan(12);
     expect(new Set(dives.map((d) => d.id)).size).toBeGreaterThan(3);
     expect(Math.max(...dives.map((d) => d.points))).toBeGreaterThan(45);
     expect(falls).toBe(0);

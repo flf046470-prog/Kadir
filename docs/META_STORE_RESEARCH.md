@@ -187,6 +187,29 @@ Quest* player sees when every room is full or the server is down has not been ch
 - **Constant, small updates** (UG, Yeeps, Gorilla Tag every two weeks) — and the backlash when an
   update changes the core (§6).
 
+## Gorilla Tag, looked at again (29 December 2026)
+
+Wider and shallower than the 55 above: a machine's summary of about 13,755 Steam reviews (its weights are its own, and say
+what is often said, not how many people think it), and what the studio itself says. The Quest reviews are the ones above.
+
+| What is said | Weight there | Here |
+|---|---|---|
+| Toxic players, slurs in voice chat | 0.25, the first complaint | Mute, block and report two presses away. **New: voice from friends and party only**, both ways |
+| It is going stale | 0.16 | 17 modes, 3 maps, a daily and a season. Updates every two weeks are the studio's own answer |
+| Cheats in every lobby | 0.14 | The server decides movement and catches |
+| Banned for being good, or on a false report | 0.11 and 0.08 | Nothing bans by itself; a party counts as one reporter |
+| Hard to learn, dull at first; fun after about three hours | "clicks after" | "Try it: walk, climb, catch", and **new: easy bots** to practise against |
+| "Cash grab", paid advantage, a subscription | "predatory" | No power is sold, and crates are not sold |
+| Loved: arms alone, tag itself, playing with friends, getting better | 0.05 to 0.10 | The same promise |
+| Loved: mods, long arms, odd gravity | 0.06, and the studio calls gravity one of its most requested | House rules in a private room change time, chasers and gadgets; not gravity or speed |
+
+Not done, and worth deciding: bots in a private room, so two friends have a full round; gravity and speed among the house
+rules, in private rooms only and never for rewards or records; maps people build.
+
+Sources: https://vaporlens.app/app/1533390/gorilla_tag · https://unity.com/blog/another-axiom-gorilla-tag ·
+https://www.androidcentral.com/gaming/virtual-reality/gorilla-tag-creator-talks-new-game-orion-drift ·
+https://arxiv.org/html/2406.03994v1 (the same complaints, in Rec Room's reviews)
+
 ## Backlog these reviews produced
 
 Added to `ROADMAP.md` Track A, each with the measurement that would close it:

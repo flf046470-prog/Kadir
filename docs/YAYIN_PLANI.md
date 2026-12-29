@@ -63,16 +63,16 @@ bozulmasın, oyun Meta incelemesinden geçsin.
 >>> BURADA DUR. Rapor ver, Quest'te denememi bekle.
 
 ## AŞAMA 6: GÖRSEL
-- [~] Sis ilk 15 metrede olmasın. Güneş parlaması karakterlerin önüne geçmesin.
-- [~] Kanguru: canlı göz, kalın kuyruk, koyu temas gölgesi.
-- [ ] Ağaç dibinde kök ve yaprak, yakında gerçek çim, düzensiz duvar kenarı.
-- [ ] Jungle bitince aynısını buzul ve kızıl kanyona uygula. Işık önceden hesaplı.
+- [x] Sis ilk 15 metrede olmasın. Güneş parlaması karakterlerin önüne geçmesin.
+- [x] Kanguru: canlı göz, kalın kuyruk, koyu temas gölgesi.
+- [x] Ağaç dibinde kök ve yaprak, yakında gerçek çim, düzensiz duvar kenarı.
+- [x] Jungle bitince aynısını buzul ve kızıl kanyona uygula. Işık önceden hesaplı.
 
 ## AŞAMA 7: MODLAR, BOTLAR, SES
-- [ ] 17 modu 6 botla oynat; süre, yakalama ve takılma oranını tabloya dök.
-- [ ] Buzulda az olan yakalamayı düzelt. En zayıf 3 modu iyileştir.
-- [ ] Botlar kolay, orta, zor olsun; tereddüt etsin, saklansın, hata yapsın.
-- [ ] Zemine göre ayrı sesler. Kovalayan yaklaşınca müzik gerilsin.
+- [x] 17 modu 6 botla oynat; süre, yakalama ve takılma oranını tabloya dök.
+- [x] Buzulda az olan yakalamayı düzelt. En zayıf 3 modu iyileştir.
+- [x] Botlar kolay, orta, zor olsun; tereddüt etsin, saklansın, hata yapsın.
+- [x] Zemine göre ayrı sesler. Kovalayan yaklaşınca müzik gerilsin.
 
 ## AŞAMA 8: STEAMVR
 - [ ] Şu an oyun VR için Chrome/Edge'e geçiyor. Doğrudan SteamVR'da açılması için
@@ -86,4 +86,5 @@ testler, Quest'te elle denemem gereken 5 şey, benden gerekenler.
 - Aşama 1, 2, 4 ve 5'in kodu `06e5c09` ile gitti (işlem mesajı yalnızca 1'i anlatıyor).
 - Aşama 3: `measure:crowd`, 12 oyuncu. Orman 681 → 600 bin üçgen, 286 → 242 çizim; ayrıntı `docs/PERFORMANCE_BUDGETS.md`.
 - Meta eksikleri: `docs/META_RULES.md`.
-- Aşama 6, orman: 1-6. maddeler gönderildi; düzensiz duvar kenarı, buzul ve kızıl kanyon kaldı.
+- Aşama 6 bitti: ormanın duvar kenarı, sonra aynı işler buzul ve kızıl kanyonda.
+- Aşama 7 bitti: mod tablosu `docs/MODES_MEASURED.md`. Gorilla Tag yorumları: `docs/META_STORE_RESEARCH.md`.

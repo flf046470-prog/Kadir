@@ -4822,3 +4822,30 @@ costs. `check:headset` has the player alone, and said nothing of 286 calls again
   WebAssembly, so `pack()` waits for `plainerReady`; without it everything is drawn whole.
 - **The first map built is the one chosen last** (`GameClientOptions.levelId`). It was always the jungle, 8 to 13 MB of it, and
   then the map that was wanted, behind it.
+
+## Bots that look for each other, and what a mode is like with nobody else in it
+
+`scripts/measure-modes.ts` plays every mode on every map with six bots and prints a table (`docs/MODES_MEASURED.md`). Run it
+before and after anything in `ai/`; one seed says nothing, four are the least.
+
+- **`think` is handed a map's `values()`, which can be read once.** It is copied at the top. Before that, `listen` and `hide`
+  read an empty list after `pickTarget` had been through it: no bot ever hid or heard anybody, and nothing failed.
+- `notice` is how long it takes to see somebody, `slip` a wrong turn, `listen` a hunter going to where it heard prey, `hide`
+  prey getting behind something. All of them by skill. An objective with `dare` lets prey come that near a hunter for a friend.
+- **A bot on its arms is seldom `grounded`.** Asking for it is asking for something that is hardly ever so.
+- `overLedge`: up a long ledge (6 m either way, 2.2 m high at most), one go in six seconds. Short ones are gone round; tried on
+  every crate, boxers stood still for 44 % of a round. It is what gets racers and hunters over the glacier rink's step.
+- `botLevel` (easy, medium, hard) is for practice. Rooms with people in them keep the mix of `botSkill`.
+- Rules changed for the sake of a round: a croc's first bite sends you back to the bank and the second is out; a frozen player
+  cannot be frozen again, and the nearest free one is sent to thaw them.
+
+## Sound of the ground, and of being caught up with
+
+- `landingFamily` picks from stone, sand, wood, metal, ice, snow, dirt and so on. Everything is CC0; `provenance.json` says whose.
+- `tensionAt(distance)` is 0 at 22 m and 1 at 5 m; `Music.setTension` brings a second layer in over the same beat. Prey only.
+
+## Whose voices
+
+`settings.voiceFrom` is `everyone` or `friends` (friends and party, `voiceFriends`), chosen in the headset's sound settings.
+`VoiceChat.setOnly` holds calls to them **both ways**, and hangs up on the rest. A stranger is told `leave`, or they would hold
+one of their ten places for a call that never comes; somebody blocked is told nothing. With no social view it lets nobody in.

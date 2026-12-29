@@ -164,8 +164,10 @@ function buildIceShelf(b: LevelBuilder, rand: Rand): void {
   b.spawn(vec3(0, 0.4, 0), 0, 'shelf', 'start');
   for (let i = 0; i < 8; i++) {
     const angle = (i / 8) * Math.PI * 2;
-    b.spawn(vec3(Math.cos(angle) * 12, 0.4, Math.sin(angle) * 12), -angle, 'shelf', i < 2 ? 'chaser' : 'runner');
+    b.spawn(vec3(Math.cos(angle) * 12, 0.4, Math.sin(angle) * 12), -angle, 'shelf', 'runner');
   }
+  // Out at the edge and not in the ring with the rest: nine metres from the nearest, six bots were all infected in 48 s.
+  for (const [x, z] of [[31, 8], [-31, -8]] as const) b.spawn(vec3(x, 0.4, z), Math.atan2(-x, -z), 'shelf', 'chaser');
 }
 
 /** Where the crevasse's ice columns stand, west of the ramp's foot (x = -55). */
