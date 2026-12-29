@@ -18,7 +18,7 @@
 
 export type Mood = 'menu' | 'match' | 'chase' | 'victory';
 
-export type Voice = 'bass' | 'pad' | 'lead';
+export type Voice = 'bass' | 'pad' | 'lead' | 'pulse' | 'edge';
 
 export interface Note {
   /** Beats from the start of the bar. Always inside `[0, BEATS_PER_BAR)`. */
@@ -147,6 +147,32 @@ export function composeBar(mood: Mood, bar: number): Note[] {
   }
 
   return notes.sort((a, b) => a.beat - b.beat);
+}
+
+/**
+ * What a chase gains when whoever is after the player is close: a heartbeat on every eighth, and a
+ * semitone held high against the chord. On its own fader (`Music.ts`), so it can rise within the bar.
+ */
+export function composeTension(mood: Mood, bar: number): Note[] {
+  if (mood !== 'chase') return [];
+  const root = MOODS.chase.root + (PROGRESSION[Math.abs(bar) % PROGRESSION.length] as number);
+  const notes: Note[] = [];
+  for (let beat = 0; beat < BEATS_PER_BAR; beat += 0.5) {
+    // Two and a rest: a heart, not a metronome.
+    if (beat % 2 === 1.5) continue;
+    notes.push({ beat, semitone: root - 24, length: 0.25, velocity: beat % 2 === 0 ? 1 : 0.7, voice: 'pulse' });
+  }
+  for (const semitone of [root + 24, root + 25]) notes.push({ beat: 0, semitone, length: BEATS_PER_BAR, velocity: 0.16, voice: 'edge' });
+  return notes;
+}
+
+/** Beyond this nobody is close; within that, nothing is closer. Metres. */
+const TENSE_FROM = 22;
+const TENSE_AT = 5;
+
+/** How tense the music is with the nearest one after you this far off. */
+export function tensionAt(metres: number): number {
+  return Math.min(1, Math.max(0, (TENSE_FROM - metres) / (TENSE_FROM - TENSE_AT)));
 }
 
 /** Concert pitch for a semitone offset from A4. */

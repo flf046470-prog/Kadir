@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BEATS_PER_BAR, SCALE, composeBar, frequencyOf, moodSpec, secondsPerBeat } from './score.js';
+import { BEATS_PER_BAR, SCALE, composeBar, composeTension, frequencyOf, moodSpec, secondsPerBeat, tensionAt } from './score.js';
 import type { Mood, Note } from './score.js';
 
 const MOODS: Mood[] = ['menu', 'match', 'chase', 'victory'];
@@ -137,6 +137,24 @@ describe('tempo and pitch', () => {
           expect(hz, `${mood} ${note.voice}`).toBeLessThan(12000);
         }
       }
+    }
+  });
+});
+
+describe('a chaser close by', () => {
+  it('is heard more the nearer it is, and not at all from across the map', () => {
+    expect(tensionAt(Infinity)).toBe(0);
+    expect(tensionAt(30)).toBe(0);
+    expect(tensionAt(12)).toBeGreaterThan(tensionAt(18));
+    expect(tensionAt(2)).toBe(1);
+  });
+
+  it('adds to a chase and to nothing else, inside the bar', () => {
+    for (const mood of ['menu', 'match', 'victory'] as const) expect(composeTension(mood, 3)).toEqual([]);
+    for (let bar = 0; bar < 8; bar++) {
+      const notes = composeTension('chase', bar);
+      expect(notes.filter((n) => n.voice === 'pulse').length).toBeGreaterThanOrEqual(6);
+      for (const n of notes) expect(n.beat + n.length).toBeLessThanOrEqual(BEATS_PER_BAR);
     }
   });
 });

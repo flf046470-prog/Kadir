@@ -633,6 +633,11 @@ export class AudioSystem {
     this.music?.setMood(mood);
   }
 
+  /** How near whoever is after the player is, 0 to 1 (`tensionAt`): heard as a pulse under the chase. */
+  setTension(tension: number): void {
+    this.music?.setTension(tension);
+  }
+
   get currentMood(): Mood {
     return this.music?.currentMood ?? this.pendingMood;
   }
@@ -693,12 +698,12 @@ export class AudioSystem {
    *
    * Heavier landings are louder and pitched down — a big drop sounds bigger, not just louder — and
    * every play draws a variant and a few percent of pitch, so a bounding kangaroo is not one file
-   * on repeat. Water and metal keep the synthesised impact (see `landingFamily`).
+   * on repeat. Water keeps the synthesised impact (see `landingFamily`).
    */
   private land(at: { x: number; y: number; z: number }, speed: number, material?: SurfaceMaterial): void {
     const strength = Math.min(1, speed / 20);
     const family = landingFamily(material, speed);
-    const rate = (material === 'wood' || material === 'rock' || material === 'stone' ? 1.12 : 1) * (1.06 - strength * 0.14);
+    const rate = (1.06 - strength * 0.14);
     if (family && this.playSample(family, at, 0.3 + strength * 0.7, rate)) return;
     this.impact(at, 0.25 + strength * 0.75, 60 + materialPitch(material));
   }

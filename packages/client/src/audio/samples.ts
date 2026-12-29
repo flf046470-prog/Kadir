@@ -12,7 +12,7 @@ import type { SurfaceMaterial, ZoneDef } from '@kc/core';
  * synthesis still plays, so a missing file is a quieter game, never a silent one.
  */
 
-export type SampleFamily = 'dirt' | 'leaves' | 'snow' | 'hard' | 'tag' | 'knock' | 'latch' | 'lid' | 'coins' | 'lantern';
+export type SampleFamily = 'stone' | 'sand' | 'wood' | 'metal' | 'ice' | 'dirt' | 'leaves' | 'snow' | 'hard' | 'tag' | 'knock' | 'latch' | 'lid' | 'coins' | 'lantern';
 export type LoopName = 'outback' | 'jungle' | 'glacier' | 'gorge' | 'cave';
 
 /** Variants per family: playing the same file on every hop is what makes a sound read as a loop. */
@@ -21,6 +21,13 @@ export const SAMPLE_FILES: Record<SampleFamily, readonly string[]> = {
   leaves: ['land-leaves-1', 'land-leaves-2'],
   snow: ['land-snow-1', 'land-snow-2'],
   hard: ['land-hard-1', 'land-hard-2'],
+  // Footsteps from OpenGameArt, CC0, pitched for something heavier than a person. Every surface was
+  // dirt before: a tin roof, a boardwalk and a boulder all thudded like the red plain.
+  stone: ['land-stone-1', 'land-stone-2', 'land-stone-3'],
+  sand: ['land-sand-1', 'land-sand-2', 'land-sand-3'],
+  wood: ['land-wood-1', 'land-wood-2', 'land-wood-3'],
+  metal: ['land-metal-1', 'land-metal-2', 'land-metal-3'],
+  ice: ['land-ice-1', 'land-ice-2', 'land-ice-3'],
   tag: ['tag-1'],
   // A crate opening; Kenney's RPG sounds, CC0.
   knock: ['crate-knock-1', 'crate-knock-2', 'crate-knock-3'],
@@ -44,18 +51,28 @@ export const HARD_LANDING_SPEED = 12;
 /**
  * Which recording a landing on this surface plays, or null to keep the synthesised one.
  *
- * Water and metal have no recording: a splash or a clang played as a dirt thud would be worse
- * than the synthesis, which at least knows what it is not.
+ * Water has no recording: a splash played as a dirt thud would be worse than the synthesis, which at
+ * least knows what it is not. A tin roof rings however hard it is hit.
  */
 export function landingFamily(material: SurfaceMaterial | undefined, speed: number): SampleFamily | null {
-  if (material === 'water' || material === 'metal') return null;
+  if (material === 'water') return null;
+  if (material === 'metal') return 'metal';
   if (speed >= HARD_LANDING_SPEED) return 'hard';
   switch (material) {
     case 'foliage':
       return 'leaves';
     case 'snow':
-    case 'ice':
       return 'snow';
+    case 'ice':
+      return 'ice';
+    case 'rock':
+    case 'stone':
+    case 'redRock':
+      return 'stone';
+    case 'sand':
+      return 'sand';
+    case 'wood':
+      return 'wood';
     default:
       return 'dirt';
   }

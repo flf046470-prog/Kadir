@@ -1,14 +1,23 @@
+import { existsSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
-import { HARD_LANDING_SPEED, landingFamily, loopFor, measure } from './samples.js';
+import { HARD_LANDING_SPEED, SAMPLE_FILES, landingFamily, loopFor, measure } from './samples.js';
 
 describe('recorded sound', () => {
   it('gives each surface its own landing and keeps synthesis where no recording fits', () => {
     expect(landingFamily('redEarth', 4)).toBe('dirt');
     expect(landingFamily('foliage', 4)).toBe('leaves');
-    expect(landingFamily('ice', 4)).toBe('snow');
+    // No two of the grounds a round is run on sound the same.
+    const grounds = ['redEarth', 'redRock', 'sand', 'wood', 'metal', 'ice', 'snow', 'foliage'] as const;
+    expect(new Set(grounds.map((g) => landingFamily(g, 4))).size).toBe(grounds.length);
+    expect(landingFamily('metal', HARD_LANDING_SPEED + 1)).toBe('metal');
     expect(landingFamily('dirt', HARD_LANDING_SPEED + 1)).toBe('hard');
     expect(landingFamily('water', 4)).toBeNull();
+  });
+
+  it('has every file it names', () => {
+    for (const name of Object.values(SAMPLE_FILES).flat()) expect(existsSync(`packages/client/public/audio/${name}.mp3`), name).toBe(true);
   });
 
   it('plays the map\'s own bed for a zone kind, not the kind\'s', () => {

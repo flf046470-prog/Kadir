@@ -1,3 +1,5 @@
+import { isBotLevel } from '../ai/bot.js';
+import type { BotLevel } from '../ai/bot.js';
 import type { MicMode } from '../voice/gate.js';
 import { DEFAULT_MIC_THRESHOLD } from '../voice/gate.js';
 
@@ -122,6 +124,8 @@ export interface Settings {
   controls: ControlSettings;
   /** Cross-play can be turned off (e.g. to avoid VR opponents on mobile). */
   crossPlay: boolean;
+  /** How good the bots are in practice. Rooms with other people in them keep a mix. */
+  botLevel: BotLevel;
   voiceEnabled: boolean;
   /** Reduced-motion / high-contrast style accessibility switches. */
   reduceMotion: boolean;
@@ -186,6 +190,7 @@ export const DEFAULT_SETTINGS: Settings = {
     hapticStrength: 0.7,
   },
   crossPlay: true,
+  botLevel: 'medium',
   voiceEnabled: true,
   reduceMotion: false,
   colorblindSafe: false,
@@ -204,6 +209,7 @@ export function mergeSettings(stored: unknown): Settings {
   Object.assign(base.comfort, raw.comfort ?? {});
   Object.assign(base.controls, raw.controls ?? {});
   if (typeof raw.crossPlay === 'boolean') base.crossPlay = raw.crossPlay;
+  if (isBotLevel(raw.botLevel)) base.botLevel = raw.botLevel;
   if (typeof raw.voiceEnabled === 'boolean') base.voiceEnabled = raw.voiceEnabled;
   if (typeof raw.reduceMotion === 'boolean') base.reduceMotion = raw.reduceMotion;
   if (typeof raw.colorblindSafe === 'boolean') base.colorblindSafe = raw.colorblindSafe;

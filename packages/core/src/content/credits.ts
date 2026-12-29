@@ -172,6 +172,9 @@ export const BUNDLED_ASSET_CREDITS: readonly Credit[] = [
   { work: 'Dark Wooden Planks — the hut a crate is opened in', author: 'Amal Kumar (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/dark_wooden_planks' },
   { work: 'Weathered Brown Planks — the hut a crate is opened in', author: 'Dimitrios Savva, Rico Cilliers (Poly Haven)', licence: 'CC0-1.0', sourceUrl: 'https://polyhaven.com/a/weathered_brown_planks' },
   { work: 'RPG Sounds — the chest: knocks, hasp, lid, coins and lantern', author: 'Kenney (www.kenney.nl)', licence: 'CC0-1.0', sourceUrl: 'https://opengameart.org/content/50-rpg-sound-effects' },
+  { work: 'Footsteps on sand and stone — landings on rock, sand and ice', author: 'Fantozzi (OpenGameArt)', licence: 'CC0-1.0', sourceUrl: 'https://opengameart.org/content/fantozzis-footsteps-grasssand-stone' },
+  { work: 'Different steps on wood, stone, leaves, gravel and mud — landings on wood', author: 'OpenGameArt', licence: 'CC0-1.0', sourceUrl: 'https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud' },
+  { work: '100 CC0 metal and wood SFX — landings on metal', author: 'OpenGameArt', licence: 'CC0-1.0', sourceUrl: 'https://opengameart.org/content/100-cc0-metal-and-wood-sfx' },
   {
     work: 'Qwantani Morning (Pure Sky) — jungle sky',
     author: 'Jarod Guest (Poly Haven)',

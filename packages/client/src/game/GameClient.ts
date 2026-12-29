@@ -7,7 +7,9 @@ import { SHOWER_COMES, asSkyMoment, showerAt, showerStart, skyAt,
   TICK_DT,
   botLook,
   botName,
-  botSkill,
+  PREY_ROLES,
+  THREAT_ROLES,
+  botLevelSkill,
   buildJungleWorld,
   buildLevel,
   copyIntent,
@@ -42,6 +44,7 @@ import type { IceServerConfig, LobbyPlayer, ModActionKind, ModReportView, Platfo
 import { TuningStore } from './TuningStore.js';
 import { AudioSystem, handTapLevel } from '../audio/AudioSystem.js';
 import { holdAt } from './holds.js';
+import { tensionAt } from '../audio/score.js';
 import { VoiceChat } from '../audio/VoiceChat.js';
 import { NetClient } from '../net/NetClient.js';
 import type { NetStatus } from '../net/NetClient.js';
@@ -1037,7 +1040,7 @@ export class GameClient {
     for (let i = 0; i < botCount; i++) {
       const id = `bot${i}`;
       this.sim.addPlayer({ id, name: botName(i) });
-      this.bots.push(new Bot(id, { skill: botSkill(i), seed: seed - 334 + i * 17, arms: true }));
+      this.bots.push(new Bot(id, { skill: botLevelSkill(this.settings.botLevel, i), seed: seed - 334 + i * 17, arms: true }));
       this.addRemote({
         id,
         name: botName(i),
@@ -2115,6 +2118,16 @@ export class GameClient {
     else if (local.role === 'runner' || local.role === 'survivor' || local.role === 'chaser' || local.role === 'infected') {
       this.audio.setMood('chase');
     } else this.audio.setMood('match');
+
+    // How close the nearest of those after this player is, while they are after them.
+    let near = Infinity;
+    if (phase === 'playing' && local.alive && PREY_ROLES.has(local.role)) {
+      for (const p of this.sim.players.values()) {
+        if (!p.active || !p.alive || !THREAT_ROLES.has(p.role)) continue;
+        near = Math.min(near, Math.hypot(p.position.x - local.position.x, p.position.y - local.position.y, p.position.z - local.position.z));
+      }
+    }
+    this.audio.setTension(tensionAt(near));
   }
 
   private updateZone(dt: number): void {

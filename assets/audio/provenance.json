@@ -129,6 +129,96 @@
       "source": "Kenney, RPG Sounds: metalClick.ogg",
       "licence": "CC0-1.0",
       "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "packages/client/public/audio/land-stone-1.mp3": {
+      "source": "Fantozzi, Footsteps (grass/sand & stone): Fantozzi-StoneL1.flac",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+      "edits": "pitched to 0.82, low-pass 7 kHz, levelled, mono"
+    },
+    "packages/client/public/audio/land-stone-2.mp3": {
+      "source": "Fantozzi, Footsteps (grass/sand & stone): Fantozzi-StoneR2.flac",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+      "edits": "pitched to 0.82, low-pass 7 kHz, levelled, mono"
+    },
+    "packages/client/public/audio/land-stone-3.mp3": {
+      "source": "Fantozzi, Footsteps (grass/sand & stone): Fantozzi-StoneL3.flac",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+      "edits": "pitched to 0.82, low-pass 7 kHz, levelled, mono"
+    },
+    "packages/client/public/audio/land-sand-1.mp3": {
+      "source": "Fantozzi, Footsteps (grass/sand & stone): Fantozzi-SandL1.flac",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+      "edits": "pitched to 0.85, low-pass 9 kHz, levelled, mono"
+    },
+    "packages/client/public/audio/land-sand-2.mp3": {
+      "source": "Fantozzi, Footsteps (grass/sand & stone): Fantozzi-SandR2.flac",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+      "edits": "pitched to 0.85, low-pass 9 kHz, levelled, mono"
+    },
+    "packages/client/public/audio/land-sand-3.mp3": {
+      "source": "Fantozzi, Footsteps (grass/sand & stone): Fantozzi-SandR3.flac",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+      "edits": "pitched to 0.85, low-pass 9 kHz, levelled, mono"
+    },
+    "packages/client/public/audio/land-wood-1.mp3": {
+      "source": "Different steps on wood, stone, leaves, gravel and mud: wood01.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud",
+      "edits": "pitched to 0.85, low-pass 8 kHz, levelled, mono"
+    },
+    "packages/client/public/audio/land-wood-2.mp3": {
+      "source": "Different steps on wood, stone, leaves, gravel and mud: wood02.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud",
+      "edits": "pitched to 0.85, low-pass 8 kHz, levelled, mono"
+    },
+    "packages/client/public/audio/land-wood-3.mp3": {
+      "source": "Different steps on wood, stone, leaves, gravel and mud: wood03.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud",
+      "edits": "pitched to 0.85, low-pass 8 kHz, levelled, mono"
+    },
+    "packages/client/public/audio/land-metal-1.mp3": {
+      "source": "100 CC0 metal and wood SFX: metal_sheet_01.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+      "edits": "pitched to 0.9, high-pass 90 Hz, levelled, mono"
+    },
+    "packages/client/public/audio/land-metal-2.mp3": {
+      "source": "100 CC0 metal and wood SFX: metal_sheet_04.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+      "edits": "pitched to 0.9, high-pass 90 Hz, levelled, mono"
+    },
+    "packages/client/public/audio/land-metal-3.mp3": {
+      "source": "100 CC0 metal and wood SFX: metal_hit_05.ogg",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+      "edits": "pitched to 0.9, high-pass 90 Hz, levelled, mono"
+    },
+    "packages/client/public/audio/land-ice-1.mp3": {
+      "source": "Fantozzi, Footsteps (grass/sand & stone): Fantozzi-StoneR1.flac",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+      "edits": "pitched to 1.45, high-pass 350 Hz, one short echo, levelled, mono"
+    },
+    "packages/client/public/audio/land-ice-2.mp3": {
+      "source": "Fantozzi, Footsteps (grass/sand & stone): Fantozzi-StoneL2.flac",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+      "edits": "pitched to 1.45, high-pass 350 Hz, one short echo, levelled, mono"
+    },
+    "packages/client/public/audio/land-ice-3.mp3": {
+      "source": "Fantozzi, Footsteps (grass/sand & stone): Fantozzi-StoneR3.flac",
+      "licence": "CC0-1.0",
+      "url": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+      "edits": "pitched to 1.45, high-pass 350 Hz, one short echo, levelled, mono"
     }
   }
 }

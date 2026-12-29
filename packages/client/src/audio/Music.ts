@@ -1,4 +1,4 @@
-import { BEATS_PER_BAR, composeBar, frequencyOf, secondsPerBeat } from './score.js';
+import { BEATS_PER_BAR, composeBar, composeTension, frequencyOf, secondsPerBeat } from './score.js';
 import type { Mood, Note } from './score.js';
 
 /**
@@ -26,6 +26,9 @@ export class MusicPlayer {
   private bus: GainNode;
   /** Everything the music makes hangs off this, so one disconnect stops all of it. */
   private out: GainNode;
+  /** What a chase gains when it is close, on its own fader. */
+  private readonly tense: GainNode;
+  private tension = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private mood: Mood = 'menu';
   /** Context time the next unscheduled bar begins at. */
@@ -39,6 +42,9 @@ export class MusicPlayer {
     this.out = ctx.createGain();
     this.out.gain.value = 0.28;
     this.out.connect(this.bus);
+    this.tense = ctx.createGain();
+    this.tense.gain.value = 0;
+    this.tense.connect(this.out);
   }
 
   get currentMood(): Mood {
@@ -74,6 +80,14 @@ export class MusicPlayer {
     this.mood = mood;
   }
 
+  /** 0 to 1, told every frame. Heard within half a second, where a change of mood waits for its bar. */
+  setTension(tension: number): void {
+    const step = Math.round(tension * 10) / 10;
+    if (step === this.tension) return;
+    this.tension = step;
+    this.tense.gain.setTargetAtTime(step, this.ctx.currentTime, step > 0 ? 0.15 : 0.6);
+  }
+
   /** Queue every bar that starts inside the lookahead window. */
   private pump(): void {
     if (!this.running) return;
@@ -82,6 +96,8 @@ export class MusicPlayer {
     // four hundred bars into a context whose clock ran on without it.
     for (let guard = 0; this.nextBarAt < horizon && guard < 8; guard++) {
       if (this.nextBarAt < this.ctx.currentTime) this.nextBarAt = this.ctx.currentTime + 0.05;
+      const beat = secondsPerBeat(this.mood);
+      for (const note of composeTension(this.mood, this.bar)) playNote(this.ctx, this.tense, note, this.nextBarAt + note.beat * beat, note.length * beat);
       this.nextBarAt += scheduleBar(this.ctx, this.out, this.mood, this.bar, this.nextBarAt);
       this.bar++;
     }
@@ -90,6 +106,7 @@ export class MusicPlayer {
   /** Free the graph. The scheduled notes stop themselves; this stops anything new reaching the bus. */
   dispose(): void {
     this.stop();
+    this.tense.disconnect();
     this.out.disconnect();
   }
 }
@@ -115,8 +132,8 @@ function playNote(ctx: BaseAudioContext, out: AudioNode, note: Note, at: number,
 
   // One envelope shape per voice. The pad breathes in, the bass thumps, the lead plucks — which
   // is most of what makes three oscillators sound like three instruments.
-  const attack = note.voice === 'pad' ? 0.35 : note.voice === 'bass' ? 0.01 : 0.008;
-  const release = note.voice === 'pad' ? 0.9 : note.voice === 'bass' ? 0.18 : 0.25;
+  const attack = note.voice === 'pad' || note.voice === 'edge' ? 0.35 : note.voice === 'bass' ? 0.01 : 0.008;
+  const release = note.voice === 'pad' || note.voice === 'edge' ? 0.9 : note.voice === 'bass' ? 0.18 : 0.25;
   const peak = Math.max(0.0002, note.velocity * (note.voice === 'pad' ? 0.35 : 1));
 
   gain.gain.setValueAtTime(0.0001, at);
@@ -137,6 +154,8 @@ function playNote(ctx: BaseAudioContext, out: AudioNode, note: Note, at: number,
     // and it costs one extra oscillator rather than a reverb.
     make('sawtooth', -6);
     make('sawtooth', 6);
+  } else if (note.voice === 'pulse' || note.voice === 'edge') {
+    make('sine', 0);
   } else if (note.voice === 'bass') {
     make('triangle', 0);
   } else {

@@ -94,6 +94,11 @@ const PAGES: Record<Exclude<Page, 'top' | 'delete'>, { title: string; about: str
     title: 'Playing',
     about: 'Who you play with, and what is shown',
     rows: [
+      choice('bots', 'Bots in practice', [
+        ['Easy', (s) => s.botLevel === 'easy', (s) => (s.botLevel = 'easy')],
+        ['Medium', (s) => s.botLevel === 'medium', (s) => (s.botLevel = 'medium')],
+        ['Hard', (s) => s.botLevel === 'hard', (s) => (s.botLevel = 'hard')],
+      ]),
       toggle('cross', 'Play with PC players', (s) => s.crossPlay, (s, on) => (s.crossPlay = on)),
       toggle('colour', 'Colour-blind colours', (s) => s.colorblindSafe, (s, on) => (s.colorblindSafe = on)),
       toggle('still', 'Less motion', (s) => s.reduceMotion, (s, on) => (s.reduceMotion = on)),
