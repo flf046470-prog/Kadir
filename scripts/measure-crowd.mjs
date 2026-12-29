@@ -6,10 +6,10 @@
  *
  * It says what a Quest would be asked for, not how fast it answers: there is no headset here.
  *
- * Usage: npm run build:client && npm run measure:crowd [-- --players 12] [-- --only glacier]
+ * Usage: npm run build:client && npm run measure:crowd [-- --players 12] [-- --only glacier] [-- --dist dir] [-- --shots dir]
  */
 import { createServer } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { drawCounterSource } from './lib/headset.mjs';
@@ -24,7 +24,7 @@ const PLAYERS = Number(arg('players') ?? 12);
 const MAPS = ['Jungle World', 'Glacier World', 'Outback Station'].filter((m) => !arg('only') || m.toLowerCase().includes(arg('only')));
 const TURNS = 8;
 
-const ROOT = path.resolve('dist/client');
+const ROOT = path.resolve(arg('dist') ?? 'dist/client');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const server = createServer((req, res) => {
   const file = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
@@ -111,7 +111,7 @@ const survey = ([places, turns]) => {
     spent: [...spent].map(([name, row]) => ({ name, ...row })).sort((a, b) => b.triangles - a.triangles),
     geometry,
     textures: held.reduce((n, t) => n + t.bytes, 0),
-    held: held.slice(0, 40),
+    held: held.slice(0, 5),
   };
 };
 
@@ -145,6 +145,19 @@ await Promise.all(MAPS.map(async (map) => {
     ...r.spent.slice(0, Number(arg('rows') ?? 14)).map((s) => `    ${String(Math.round(s.triangles / 100) / 10).padStart(7)}k  ${String(s.calls).padStart(3)} calls  ${s.name}`),
   ];
   console.log(lines.join('\n'));
+  if (arg('shots')) {
+    const png = await page.evaluate(([spot, yaw]) => {
+      window.__kcCrowd.at(spot, yaw);
+      for (let i = 0; i < 40; i++) window.__kcTime.step(20); // a view that was moved is dark for a moment
+      window.__kcGl.draw = true;
+      window.__kcTime.step(4);
+      const url = document.querySelector('canvas').toDataURL('image/png');
+      window.__kcGl.draw = false;
+      return url;
+    }, [r.worst.spot, r.worst.yaw]);
+    mkdirSync(arg('shots'), { recursive: true });
+    writeFileSync(path.join(arg('shots'), `${map.split(' ')[0].toLowerCase()}.png`), Buffer.from(png.split(',')[1], 'base64'));
+  }
   await context.close();
 }));
 await browser.close();

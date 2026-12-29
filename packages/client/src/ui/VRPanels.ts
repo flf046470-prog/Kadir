@@ -179,8 +179,8 @@ export class VRMenu {
     this.across = options.wide ? 700 : CANVAS_W;
     this.width = options.wide ? 1.25 : options.side ? SIDE.width : WIDTH;
     this.height = options.wide || options.side ? (this.width * CANVAS_H) / this.across : HEIGHT;
-    this.canvas.width = this.across * SHARP;
-    this.canvas.height = CANVAS_H * SHARP;
+    // No bigger than this until it is shown: there are seventeen of these, 7 MB each on the graphics chip and again off it.
+    this.canvas.width = this.canvas.height = 1;
     this.ctx = this.canvas.getContext('2d');
 
     this.texture = new THREE.CanvasTexture(this.canvas);
@@ -312,8 +312,13 @@ export class VRMenu {
 
   show(): void {
     // Nothing is pointed at until it is looked for: what was, was pressed again by the trigger that opened this.
-    if (!this.visible) this.hovered = [-1, -1];
-    this.visible = true;
+    if (!this.visible) {
+      this.hovered = [-1, -1];
+      this.visible = true;
+      this.canvas.width = this.across * SHARP;
+      this.canvas.height = CANVAS_H * SHARP;
+      this.draw();
+    }
     this.group.visible = true;
     if (!this.options.scale && performance.now() - VRMenu.upAt > AFRESH) VRMenu.unhung = true;
     for (const panel of this.beside) panel.show();
@@ -337,6 +342,10 @@ export class VRMenu {
   }
 
   hide(): void {
+    if (this.visible) {
+      this.texture.dispose();
+      this.canvas.width = this.canvas.height = 1;
+    }
     this.visible = false;
     this.group.visible = false;
     for (const pointer of this.pointers) pointer.visible = false;
@@ -350,6 +359,11 @@ export class VRMenu {
   /** The row a controller is pointing at, or null. Read by `check:xrsim` to aim the trigger. */
   get hoveredId(): string | null {
     return this.visible ? (this.buttons[Math.max(...this.hovered)]?.id ?? null) : null;
+  }
+
+  /** The row each hand points at, left and right: only that hand's trigger presses it. */
+  get hoveredBy(): (string | null)[] {
+    return this.hovered.map((row) => (this.visible ? (this.buttons[row]?.id ?? null) : null));
   }
 
   /** Called every XR frame: updates hover from whichever controller is pointing at the panel. */
@@ -424,7 +438,7 @@ export class VRMenu {
 
   private draw(): void {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || !this.visible) return;
 
     ctx.setTransform(SHARP, 0, 0, SHARP, 0, 0);
     ctx.clearRect(0, 0, this.across, CANVAS_H);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { plainerIndex } from './plainer.js';
 
 import { SHELLS, wearCoat } from './coat.js';
 import { DEFAULT_FUR, furOf, hideAt, type Face, type Fur } from './hides.js';
@@ -44,6 +45,8 @@ interface Sculpt {
   places: Uint32Array;
   /** Its measurements, taken the first time one of them is dressed. */
   form?: BodyForm;
+  /** The body's triangles for somebody some way off, taken once; null if they are the same ones. */
+  fewer?: Uint32Array | null;
 }
 
 /** The hair, shade and face marks of the sculpt, on its own texture coordinates (`tools/blender/pelt.py`). */
@@ -61,6 +64,8 @@ interface Dressed {
 export interface Dressing {
   eyes: THREE.Mesh[];
   wear(fur: string): void;
+  /** Draw the body with fewer triangles, or with all of them. */
+  plain(on: boolean): void;
   /** Put this many joeys in its pouch, in the coat it has on. */
   pouch(joeys: number): void;
   /** The body as a tailor has it, shared by every avatar of this sculpt. */
@@ -119,6 +124,7 @@ export function dressModel(scene: THREE.Object3D, fur: string = DEFAULT_FUR, det
 
   const young: THREE.Group[] = [];
   let wearing = furOf(fur);
+  let plain = false;
   let dressed: Dressed;
   let left: ((p: THREE.Vector3) => number) | null = null;
   const press = (): void => {
@@ -141,7 +147,7 @@ export function dressModel(scene: THREE.Object3D, fur: string = DEFAULT_FUR, det
     wearing = furOf(id);
     dressed = sculpt.coats.get(id) ?? paint(sculpt, wearing, detail);
     sculpt.coats.set(id, dressed);
-    first.geometry = dressed.geometry;
+    first.geometry = plain ? plainOf(sculpt, dressed) : dressed.geometry;
     first.material = dressed.material;
     if (coat && dressed.hair) {
       const { instanceCount } = coat.geometry as THREE.InstancedBufferGeometry;
@@ -161,6 +167,10 @@ export function dressModel(scene: THREE.Object3D, fur: string = DEFAULT_FUR, det
   return {
     eyes,
     wear,
+    plain(on) {
+      plain = on;
+      first.geometry = on ? plainOf(sculpt, dressed) : dressed.geometry;
+    },
     form: (sculpt.form ??= new BodyForm(
       sculpt.surface,
       sculpt.names,
@@ -203,6 +213,19 @@ function setEye(ball: THREE.Mesh, eye: Eye, into: THREE.Matrix4): void {
   const right = UP.clone().cross(forward).normalize();
   ball.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, forward.clone().cross(right), forward).premultiply(new THREE.Matrix4().extractRotation(into)));
   ball.scale.setScalar(eye.radius);
+}
+
+/** The same corners and the same skin, and half the triangles between them: 7 mm is the most measured from where it was. */
+function plainOf(sculpt: Sculpt, { geometry }: Dressed): THREE.BufferGeometry {
+  const cached = geometry.userData as { plain?: THREE.BufferGeometry };
+  if (cached.plain) return cached.plain;
+  const fewer = (sculpt.fewer ??= plainerIndex(geometry, 0.45, 0.01));
+  if (!fewer) return geometry;
+  const g = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(geometry.attributes)) g.setAttribute(name, attribute);
+  g.setIndex(new THREE.BufferAttribute(geometry.getAttribute('position').count > 65535 ? fewer : Uint16Array.from(fewer), 1));
+  g.boundingSphere = geometry.boundingSphere;
+  return (cached.plain = g);
 }
 
 /** A joey is a third of its mother, and its neck sits in the pouch's mouth. */

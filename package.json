@@ -63,6 +63,7 @@
     "check:founder": "tsx scripts/check-founder.mjs",
     "check:shop": "node scripts/check-shop.mjs",
     "check:party": "node scripts/check-party.mjs",
+    "check:people": "node scripts/check-people.mjs",
     "check:shell": "node scripts/check-shell.mjs",
     "check:restart": "node scripts/check-restart.mjs",
     "check:crossplay": "node scripts/check-crossplay.mjs",
@@ -96,6 +97,7 @@
   "dependencies": {
     "@sentry/browser": "^10.75.0",
     "iwer": "2.5.0",
+    "meshoptimizer": "~0.22.0",
     "three": "^0.182.0",
     "ws": "^8.18.3"
   },

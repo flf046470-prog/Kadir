@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { packed, plainer } from './plainer.js';
 
 /**
  * The still parts of a world, repacked so that only what is in front of somebody is drawn.
@@ -30,6 +31,17 @@ export const CHUNK = 14;
 const WHOLE = 300;
 /** How far somebody moves before the far shapes are looked at again. Metres. */
 const STEP = 1.5;
+/**
+ * A piece of a merged mesh whose middle is further off than `from` is drawn with as few triangles as leave it
+ * within `off` of where it was. Its near side is half a piece nearer than its middle, and there `off` is a tenth of
+ * a degree: two dots of a Quest 3's screen.
+ */
+const PLAINER = [
+  { from: 24, share: 0.5, off: 0.025 },
+  { from: 42, share: 0.25, off: 0.06 },
+];
+/** Fewer triangles than this are not worth a second shape. */
+const WORTH = 120;
 
 interface Detail {
   id: number;
@@ -93,34 +105,7 @@ export function chunksOf(source: THREE.BufferGeometry, size = CHUNK): THREE.Buff
     if (cell) cell.push(a, b, c);
     else cells.set(key, [a, b, c]);
   }
-  return [...cells.values()].map((corners) => {
-    // Only the corners this piece uses: a batch copies whole geometries.
-    const renamed = new Map<number, number>();
-    const picked: number[] = [];
-    const piece = new THREE.BufferGeometry();
-    piece.setIndex(
-      corners.map((corner) => {
-        let to = renamed.get(corner);
-        if (to === undefined) {
-          to = picked.length;
-          renamed.set(corner, to);
-          picked.push(corner);
-        }
-        return to;
-      }),
-    );
-    for (const [name, attribute] of Object.entries(geometry.attributes)) {
-      const { itemSize, normalized } = attribute;
-      const from = attribute.array;
-      const Kind = from.constructor as new (length: number) => THREE.TypedArray;
-      const to = new Kind(picked.length * itemSize);
-      picked.forEach((corner, i) => {
-        for (let k = 0; k < itemSize; k++) to[i * itemSize + k] = from[corner * itemSize + k] as number;
-      });
-      piece.setAttribute(name, new THREE.BufferAttribute(to, itemSize, normalized));
-    }
-    return piece;
-  });
+  return [...cells.values()].map((corners) => packed(geometry, corners));
 }
 
 /**
@@ -160,11 +145,25 @@ export function packStill(group: THREE.Object3D): Pack {
 
   for (const { material, castShadow, receiveShadow, meshes } of buckets.values()) {
     const shapes = new Map<THREE.BufferGeometry, THREE.BufferGeometry[]>();
+    const fewer = new Map<THREE.BufferGeometry, FarShape[]>();
     let instances = 0;
     for (const mesh of meshes) {
       const count = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1;
       if (!shapes.has(mesh.geometry)) shapes.set(mesh.geometry, count === 1 ? chunksOf(mesh.geometry) : [indexed(mesh.geometry)]);
       for (const far of farShapes(mesh)) if (layout(far.geometry) === layout(mesh.geometry) && !shapes.has(far.geometry)) shapes.set(far.geometry, [indexed(far.geometry)]);
+      // One by itself and nobody's to draw plainer: its pieces are, each by its own distance.
+      const pieces = shapes.get(mesh.geometry) as THREE.BufferGeometry[];
+      if (count === 1 && farShapes(mesh).length === 0 && material.side === THREE.FrontSide && material.alphaTest === 0) {
+        for (const piece of pieces) {
+          if (fewer.has(piece) || triangleCount(piece) < WORTH) continue;
+          const list = PLAINER.flatMap(({ from, share, off }) => {
+            const geometry = plainer(piece, share, off);
+            return geometry ? [{ geometry, from }] : [];
+          });
+          fewer.set(piece, list);
+          for (const { geometry } of list) shapes.set(geometry, [geometry]);
+        }
+      }
       instances += count * (shapes.get(mesh.geometry) as THREE.BufferGeometry[]).length;
     }
     const all = [...shapes.values()].flat();
@@ -179,7 +178,7 @@ export function packStill(group: THREE.Object3D): Pack {
     for (const mesh of meshes) {
       const crowd = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh) : null;
       const pieces = ids.get(mesh.geometry) as number[];
-      const plainer = farShapes(mesh).flatMap(({ geometry, from }) => (ids.has(geometry) ? [{ id: (ids.get(geometry) as number[])[0] as number, from }] : []));
+      const further = farShapes(mesh).flatMap(({ geometry, from }) => (ids.has(geometry) ? [{ id: (ids.get(geometry) as number[])[0] as number, from }] : []));
       const until = (mesh.userData.until as number | undefined) ?? Infinity;
       own.multiplyMatrices(home, mesh.matrixWorld);
       for (let i = 0; i < (crowd?.count ?? 1); i++) {
@@ -188,7 +187,7 @@ export function packStill(group: THREE.Object3D): Pack {
         matrix.premultiply(own);
         // A collapsed instance was put there not to be seen.
         if (scale.setFromMatrixScale(matrix).lengthSq() === 0) continue;
-        for (const piece of pieces) {
+        for (const [n, piece] of pieces.entries()) {
           const id = batch.addInstance(piece);
           // Where it is drawn: a merged mesh's own middle is the middle of the map.
           const at = (batch.getBoundingSphereAt(piece, sphere) as THREE.Sphere).center.clone().applyMatrix4(matrix);
@@ -197,8 +196,10 @@ export function packStill(group: THREE.Object3D): Pack {
             crowd.getColorAt(i, color);
             batch.setColorAt(id, color);
           }
-          if (plainer.length === 0 && until === Infinity) continue;
-          list.push({ id, at, shapes: [{ id: piece, from: 0 }, ...plainer], until });
+          const mine = fewer.get((shapes.get(mesh.geometry) as THREE.BufferGeometry[])[n]!) ?? [];
+          const others = [...further, ...mine.map(({ geometry, from }) => ({ id: (ids.get(geometry) as number[])[0] as number, from }))];
+          if (others.length === 0 && until === Infinity) continue;
+          list.push({ id, at, shapes: [{ id: piece, from: 0 }, ...others], until });
         }
       }
       mesh.removeFromParent();

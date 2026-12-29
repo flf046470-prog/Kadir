@@ -32,6 +32,7 @@ import { RippleField } from './WaterSurface.js';
 import type { PerformanceProfile } from '../platform/Platform.js';
 import type { AssetLibrary } from './AssetLibrary.js';
 import { packStill } from './pack.js';
+import { plainerReady } from './plainer.js';
 import { loadScan } from './scan.js';
 import { candleFlames, thingMaterial, thingMeshes } from './Things.js';
 import type { FarShape, Pack } from './pack.js';
@@ -224,7 +225,7 @@ export class LevelRenderer {
    * packed sooner, a stand-in could no longer be taken out.
    */
   async pack(): Promise<void> {
-    await this.arriving;
+    await Promise.all([this.arriving, plainerReady]);
     if (this.disposed || this.packs) return;
     this.packs = [packStill(this.group)];
   }

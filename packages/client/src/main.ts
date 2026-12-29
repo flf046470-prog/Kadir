@@ -521,6 +521,7 @@ async function main(): Promise<void> {
       profile: { playerId: session.playerId, name, animalId, cosmetics, ...(session.token ? { token: session.token } : {}) },
       profileForQuality: profile,
       tuning,
+      ...(picker.choice.mapId ? { levelId: picker.choice.mapId } : {}),
       streamer,
       callbacks: {
         // Every screen is a near-opaque `.kc-screen` over the canvas; see `BACKDROP_EVERY`.
@@ -700,6 +701,8 @@ async function main(): Promise<void> {
         lessons: lessonsMenu?.isVisible ?? false,
         shopRoom: vrShop !== null,
         snap: snapMenu?.isVisible ?? false,
+        people: peopleMenu?.isVisible ?? false,
+        hands: (peopleMenu?.isVisible ? peopleMenu : snapMenu)?.hoveredBy ?? [],
         crate: vrCrate ? (vrCrate.finished ? 'open' : 'opening') : null,
         hovered: snapMenu?.hoveredId ?? peopleMenu?.hoveredId ?? settingsMenu?.hoveredId ?? lessonsMenu?.hoveredId ?? wardrobeMenu?.hoveredId ?? standingMenu?.hoveredId ?? pickerMenu?.hoveredId ?? resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? shopMenu?.hoveredId ?? vrMenu?.hoveredId ?? friendsMenu?.hoveredId ?? ownMenu?.hoveredId ?? drillMenu?.hoveredId ?? null,
       });

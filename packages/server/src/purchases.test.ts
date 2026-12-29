@@ -160,6 +160,33 @@ describe.each(['memory', 'files'])('paying for opals, the payments kept in %s', 
     expect(await stored()).toBe(200);
   });
 
+  it('gives them to the profile as it is when the store has answered', async () => {
+    const { disk, shop, stored } = await setUp();
+    const accounts = new AccountService(disk.saves, 'secret');
+    const early = await accounts.loadOrCreate('me');
+    // The player went into a room while the store was thinking, and the room holds another copy, 40 coins on.
+    const inRoom = { ...structuredClone(early), coins: early.coins + 40 };
+    const service = new PurchaseService(new MetaHorizonVerifier('app', 's', shop), disk.ledger, {
+      current: () => Promise.resolve(inRoom),
+      save: (p) => accounts.save(p),
+    });
+    await service.purchase(early, 'opals_100', shop.pay('opals_100'));
+    expect(await stored()).toBe(100);
+    expect(((await disk.saves.load('me')) as PlayerProfile).coins).toBe(early.coins + 40);
+  });
+
+  it('is not told a big pack was bought because a small one was left open', async () => {
+    const { disk, shop } = await setUp();
+    const { service, me } = server(shop, disk);
+    const receipt = shop.pay('opals_100');
+    shop.fail = { url: 'consume', how: 'unheard' };
+    await service.purchase(await me(), 'opals_100', receipt);
+    shop.fail = null;
+    // Asked for one that was never paid for: no, and the small one is still to come.
+    expect((await service.purchase(await me(), 'opals_625', receipt)).ok).toBe(false);
+    expect(await disk.ledger.open('me')).toHaveLength(1);
+  });
+
   it('asks the store nothing for a player with nothing open', async () => {
     const { disk, shop } = await setUp();
     const { service, me } = server(shop, disk);

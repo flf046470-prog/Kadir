@@ -3,6 +3,21 @@
 Measured numbers the game is held to, and the gaps between platforms. Every table says how it
 was measured and where the probe lives. A number here is a measurement of a commit, not a target.
 
+## A full room at each map's heaviest place
+
+Measured on 2026-12-29 with `npm run measure:crowd`: the built client in a simulated headset, 12 players (the
+player and eleven more, 2.5 to 9 m in front), every start and zone of the map looked at eight ways, both eyes counted
+together. It counts what is asked of the graphics chip. It is not a frame rate, and nothing here ran on a Quest.
+
+| map | triangles, worst view | draw calls, most | pictures held | shapes held |
+| --- | --- | --- | --- | --- |
+| Jungle | 681k → **600k** | 286 → **242** | 189 → **64 MB** | 39 → 42 MB |
+| Glacier | 327k → **271k** | 246 → **202** | 167 → **42 MB** | 14 → 16 MB |
+| Outback | 564k → **489k** | 280 → **236** | 185 → **60 MB** | 35 → 38 MB |
+
+The budget is 750k triangles and 265 calls. Two of the three maps were over the calls with a full room, which
+`check:headset` does not see: it has the player alone.
+
 ## Movement: PC against VR (roadmap A3)
 
 Measured on 2026-10-24 with the real `stepPlayer` and `Simulation`, headless, at 60 Hz. "VR arms" is a

@@ -25,7 +25,7 @@ interface HandTracker {
   gripValue: number;
   /** Where a bare, joint-tracked hand is, in the world: its palm. Null for a controller. */
   palm: THREE.Vector3 | null;
-  /** The rest of a pulse still to come (`HapticPulse.then`). */
+  /** The rest of a pulse still to come (`HapticPulse.after`). */
   pulses: ReturnType<typeof setTimeout>[];
   /** A bare hand the runtime has lost (its joints have no pose): held where it was, and not drawn. */
   lost: boolean;
@@ -559,7 +559,7 @@ export class VRInput implements PlatformInput {
   feedback(event: HapticEvent, hand: 'left' | 'right' | 'both' = 'both', scale = 1): void {
     // The player's preference multiplies the event's own strength, so 0 is genuinely silent —
     // which is the setting's whole point for anyone the rumble bothers.
-    const { intensity, durationMs, then = [] } = hapticFor(event, scale * this.hapticScale);
+    const { intensity, durationMs, after = [] } = hapticFor(event, scale * this.hapticScale);
     for (let i = 0; i < this.hands.length; i += 1) {
       if (hand !== 'both') {
         const handedness = this.hands[i]?.source?.handedness;
@@ -568,7 +568,7 @@ export class VRInput implements PlatformInput {
       this.pulse(i, intensity, durationMs);
       // What comes after gives way to whatever that hand is told next.
       for (const timer of this.hands[i]!.pulses.splice(0)) clearTimeout(timer);
-      for (const p of then) this.hands[i]!.pulses.push(setTimeout(() => this.pulse(i, p.intensity, p.durationMs), p.afterMs));
+      for (const p of after) this.hands[i]!.pulses.push(setTimeout(() => this.pulse(i, p.intensity, p.durationMs), p.afterMs));
     }
   }
 

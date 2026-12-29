@@ -63,8 +63,8 @@ describe('what a hand has hold of', () => {
     expect(new Set(HOLD_KINDS.map(feel)).size).toBe(HOLD_KINDS.length);
     expect(new Set(HOLD_KINDS.map((k) => JSON.stringify(HOLD_SOUNDS[k]))).size).toBe(HOLD_KINDS.length);
     for (const kind of HOLD_KINDS) {
-      const { durationMs, then = [] } = hapticFor(kind);
-      const last = then[then.length - 1];
+      const { durationMs, after = [] } = hapticFor(kind);
+      const last = after[after.length - 1];
       // A climber takes a hold several times a second: over before the next.
       expect(last ? last.afterMs + last.durationMs : durationMs).toBeLessThan(120);
       expect(hapticFor(kind, 0)).toEqual({ intensity: 0, durationMs });

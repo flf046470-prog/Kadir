@@ -67,6 +67,7 @@ import { SKY_LOOKS } from '../render/moments.js';
 import { VinesView, vineGrip } from '../render/Vines.js';
 import type { VineGrip } from '../render/Vines.js';
 import { BodyView } from '../render/Bodies.js';
+import { RoleRings } from '../render/RoleRings.js';
 import { ContactShadows } from '../render/ContactShadows.js';
 import type { ShadowCaster } from '../render/ContactShadows.js';
 import { AssetLibrary } from '../render/AssetLibrary.js';
@@ -157,6 +158,11 @@ export interface GameClientOptions {
   profileForQuality: PerformanceProfile;
   /** Shared with the menus: tuning is a persisted user preference, not per-match state. */
   tuning: TuningStore;
+  /**
+   * The map behind the menu, and the first one ready to play: the one chosen last. Somebody who always plays the
+   * glacier downloaded the whole jungle first and then waited for the glacier behind it.
+   */
+  levelId?: string;
   /**
    * Streamer mode's names, shared with the HUD and the menus so a player is the same alias in
    * every place. Kept in step with `settings.streamerMode` by `applySettings`.
@@ -289,6 +295,7 @@ export class GameClient {
   private readonly yowie: YowieView;
   /** The patch under each player and ball on tiers with no shadow map — see `ContactShadows.ts`. */
   private contactShadows = new ContactShadows();
+  private roleRings = new RoleRings();
   private shadowCasters: ShadowCaster[] = [];
   /** Off only for a fixed-camera A/B under automation (`__kcContactShadows`). */
   private contactShadowsShown = true;
@@ -409,7 +416,7 @@ export class GameClient {
     this.streamer.enabled = options.settings.streamerMode;
     this.tuning = options.tuning;
 
-    this.level = buildJungleWorld();
+    this.level = options.levelId ? buildLevel(options.levelId) : buildJungleWorld();
     this.levelRendererProfile = options.profileForQuality;
     this.levelRenderer = new LevelRenderer(this.level, this.levelRendererProfile, this.assets);
     void this.levelRenderer.pack();
@@ -431,6 +438,7 @@ export class GameClient {
     this.title = new TitleScene(this.renderer.scene, this.levelRendererProfile.shadows, (avatar) => this.upgradeToModel(avatar));
     this.renderer.scene.add(this.yowie.group);
     this.renderer.scene.add(this.contactShadows.mesh);
+    this.renderer.scene.add(this.roleRings.mesh);
     this.renderer.scene.add(this.modeMarkers.group);
     this.secrets = new SecretsView(this.level, this.assets, this.foundSecrets);
     this.renderer.scene.add(this.secrets.group);
@@ -981,8 +989,10 @@ export class GameClient {
   crowdAt(spot: number, yaw: number): boolean {
     const { spawns, zones } = this.level;
     const zone = zones[spot - spawns.length];
-    const from = spawns[spot]?.position ?? zone?.center;
-    if (!from || !this.isSoloPractice) return false;
+    const place = spawns[spot]?.position ?? zone?.center;
+    if (!place || !this.isSoloPractice) return false;
+    // Off the corner of a tile: with the eye exactly over one, a browser with no graphics chip draws that tile flat.
+    const from = { x: place.x + 0.07, y: place.y, z: place.z + 0.05 };
     const floor = (x: number, z: number, y: number): number | null => {
       const ray = this.sim.world.raycast(makeRaycastResult(), { x, y, z }, { x: 0, y: -1, z: 0 }, 30);
       return ray.hit ? y - ray.distance : null;
@@ -1934,6 +1944,7 @@ export class GameClient {
         remote.avatar.setBunyip(this.modeId === 'bunyip' && sample.role === 'hunter');
         remote.avatar.setDetailed(rendered++ < detailBudget);
         remote.avatar.setFur(this.furAt(remote.avatar.group.position, cameraPosition));
+        remote.avatar.seenFrom(remote.avatar.group.position.distanceTo(cameraPosition));
         // A bot answers no call, and would hold one of the few places in the voice mesh for ever.
         if (!remote.entry.bot) voicePositions.set(id, { x: sample.x, y: sample.y + 1.2, z: sample.z });
       }
@@ -1951,6 +1962,7 @@ export class GameClient {
         remote.avatar.setBunyip(this.modeId === 'bunyip' && player.role === 'hunter');
         remote.avatar.setDetailed(rendered++ < detailBudget);
         remote.avatar.setFur(this.furAt(remote.avatar.group.position, cameraPosition));
+        remote.avatar.seenFrom(remote.avatar.group.position.distanceTo(cameraPosition));
       }
     }
 
@@ -2032,6 +2044,7 @@ export class GameClient {
     }
     casters.length = n;
     this.contactShadows.update(casters, this.sim.world, enabled);
+    this.roleRings.update([this.localAvatar?.roleMark ?? null, ...[...this.remotes.values()].map((r) => r.avatar.roleMark)]);
   }
 
   /**
@@ -2379,6 +2392,7 @@ export class GameClient {
     this.title.hide();
     this.weather.dispose();
     this.contactShadows.dispose();
+    this.roleRings.dispose();
     this.modeMarkers.dispose();
     this.secrets.dispose();
     this.moversView.dispose();

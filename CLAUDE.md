@@ -4759,7 +4759,7 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 
 - **A hand's hold is drawn where the arm is this frame** (`ArmLead`, `game/tickMotion.ts`): the body was drawn between the last two ticks while the arm came from this frame, so a hold
   slid 2.8 cm and more under a hand in a 1.9 m/s stroke. Under 2 mm now. It is drawing only; the simulation takes the arm at its own tick as before.
-- **What a hand has hold of is asked of the world, not of the map's `grips`** (`holdAt`, `game/holds.ts`): branch, vine, rock, ledge, root, each with a pulse pattern (`HapticPulse.then`) and a
+- **What a hand has hold of is asked of the world, not of the map's `grips`** (`holdAt`, `game/holds.ts`): branch, vine, rock, ledge, root, each with a pulse pattern (`HapticPulse.after`) and a
   sound of its own, in the hand that took it. It agrees with 174 of the 175 branches the maps mark. Every kind holds alike: this is what the hand is told, not what it can do.
 - `handTap` comes from a wall gripped gently too (`hand.gripHeld`); an open palm settling on one is still silent, which `locomotion.test.ts` holds.
 - **A headset had no words at all for a catch**: they were on the page. `HUD.onToast` gives every one of the HUD's announcements to `VRToast`, a road sign 1.5 m off that hangs in the room,
@@ -4771,3 +4771,54 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
 
 - **A database that closed one idle connection ended the server**, and every room in it: `pg`'s pool says so with an `error` event nobody heard. `createSqlClient` listens now (`storage.pg.test.ts`). Hosted databases that sleep (Neon) do it every few minutes.
 - One instance needs no database: a paid Render service with a disk on `/data` keeps the same files. Render's Hobby plan includes 5 GB out a month, then $0.15 a GB; without a card on file the service is stopped instead.
+
+## A restart, a payment and a session
+
+`npm run check:restart` starts the built server with a pretend store, buys, plays, kills it and starts it again; with
+`KC_TEST_DATABASE_URL` it does that on Postgres. The server before this one, run through it, took 100 opals' money
+and never gave the opals (`KC_SERVER=<main.js>` runs an old build).
+
+- **A payment is written down before the store is told it is used up** (`RedemptionLedger.claim`, `open_payments` in
+  SQL, `redeemed/open/` in files) and closed after the profile is saved. Consumed first and granted after, a server
+  that died in between had taken the money. `/api/profile` finishes whatever is open and says so in `recovered`.
+- **One player's purchases run one after another** (`PurchaseService.inTurn`), each on the profile as it is then.
+  The same receipt twice, or twice at once, gives its opals once.
+- **A store that does not answer is not a store that says no**: `StoreSilent` → 503 `store-unavailable`, and the
+  payment stays open. Only a clear answer refuses one.
+- **One live copy of a profile** is held for 60 s and saved from there (`accounts.saveSoon`, `flush` at shutdown, tried
+  again after 5 s). Two requests used to edit a copy each, and the later save dropped the earlier one's change.
+- A session lasts 365 days and is renewed after a tenth of that, in `/api/profile`. At 30 days with no renewal, a
+  guest who was away a month was a new player with nothing.
+
+## Being bothered, in a headset
+
+- **Players here** (snap your fingers, second row) is `ui/people.ts`: name, Mute, Block, Report, nearest first. Two presses
+  to any of them. A report goes in at the press; the reason is asked after, and it is sent as `other` if none comes in
+  8 s or the panel is shut. `docs/META_RULES.md` says what Meta wants besides.
+- **Somebody else's body thins out from 0.85 m and is gone at 0.35 m** (`render/nearFade.ts`): a dither in the fragment,
+  so nothing is sorted and no material turns transparent. It wraps `onBeforeCompile` **and** `customProgramCacheKey`;
+  without the key three.js hands a faded material the plain program. Never on the player's own hands.
+- An invitation is a toast in the headset and the first row of the snap menu; the page's banner is not seen there.
+- `npm run check:people` does it all in an emulated headset against a real server: block, report and answer an invitation,
+  with a moderator on another socket saying what arrived. **A second client of a check has to send intents**: one the server
+  hears nothing from for 30 s has left. `__kcVr().hands` says which hand is on a row; only that hand's trigger presses it.
+- Words sold to Meta name no other platform: `copy.test.ts` reads the listing, the manifest and the page.
+
+## A full room, and what is paid for but not seen
+
+`npm run measure:crowd` puts twelve players in front of the eyes at every place of every map and says what each object
+costs. `check:headset` has the player alone, and said nothing of 286 calls against a budget of 265. Numbers before and after:
+`docs/PERFORMANCE_BUDGETS.md`.
+
+- Its pictures (`--shots`) are taken 0.8 s after the view moves (a teleport darkens it, and two dark pictures always agree),
+  and 7 cm off the spawn: software GL draws a tile of the ground flat when the eye is exactly over its corner.
+- **A hidden panel held 7 MB on the graphics chip and as much off it**, and there are seventeen. `VRMenu` has a one-pixel
+  canvas until it is shown; `draw()` does nothing while it is hidden.
+- **Role rings are one draw** (`render/RoleRings.ts`). An avatar still keeps its ring as the state (`roleMark`), with a material
+  that is not visible. Whatever hides a ring or its player is honoured there.
+- **`render/plainer.ts` takes triangles out for whoever is far off** (meshoptimizer, 0.22): a player past 5 m, and past 24 and
+  42 m each piece of a merged mesh (`PLAINER` in `pack.ts`). Open edges are locked, so pieces still meet; cut-out leaves and
+  two-sided things are left alone. The error it is given is a mean and not a most: a third more was measured. It is
+  WebAssembly, so `pack()` waits for `plainerReady`; without it everything is drawn whole.
+- **The first map built is the one chosen last** (`GameClientOptions.levelId`). It was always the jungle, 8 to 13 MB of it, and
+  then the map that was wanted, behind it.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SIGN_FONT } from '../ui/signs.js';
+import { ringGeometry } from './RoleRings.js';
 import type { AnimalDef, AnimalVisual, PlayerSnapshot } from '@kc/core';
 import { DEFAULT_COLOUR, DEFAULT_MOVEMENT, EMOTE_CLIPS, SnapFlags, emoteClip, getAnimal, getCosmetic } from '@kc/core';
 import { AssetLibrary } from './AssetLibrary.js';
@@ -806,6 +807,7 @@ export class Avatar {
   private readonly castShadow: boolean;
   private fur: THREE.Mesh | undefined;
   private dressing: Dressing | null = null;
+  private plain = false;
   /** The coat this player chose, and the one their team puts on them instead. */
   private ownCoat: string = DEFAULT_FUR;
   private teamCoat: string | null = null;
@@ -1619,8 +1621,10 @@ export class Avatar {
     this.body.rotation.order = 'YXZ';
     this.group.add(this.bodyScale);
 
-    const ringGeo = this.geo(new THREE.RingGeometry(0.42, 0.56, 18));
+    const ringGeo = this.geo(ringGeometry());
     const ringMat = this.mat(0xffffff, { transparent: true, opacity: 0.0, side: THREE.DoubleSide });
+    // Drawn by `RoleRings`, with everybody else's.
+    ringMat.visible = false;
     this.roleRing = new THREE.Mesh(ringGeo, ringMat);
     this.roleRing.rotation.x = -Math.PI / 2;
     this.roleRing.position.y = 0.03;
@@ -2238,6 +2242,19 @@ export class Avatar {
   }
 
   /** Draw this many layers of hair (`furLayers`); none on a model that wears none. */
+  /** The ring under its feet, for `RoleRings` to draw. */
+  get roleMark(): THREE.Mesh | null {
+    return this.roleRing;
+  }
+
+  /** How far off it is seen from, m: past `PLAIN_FROM` its body is drawn with fewer triangles. */
+  seenFrom(distance: number): void {
+    const plain = distance > (this.plain ? PLAIN_FROM - 0.5 : PLAIN_FROM);
+    if (plain === this.plain) return;
+    this.plain = plain;
+    this.dressing?.plain(plain);
+  }
+
   setFur(layers: number): void {
     if (!this.fur) return;
     this.fur.visible = layers > 0;
@@ -2375,6 +2392,9 @@ export class Avatar {
  */
 const NAME_HEIGHT = 1.65;
 const TAIL = { along: new THREE.Vector3(), want: new THREE.Vector3(), turn: new THREE.Quaternion(), parent: new THREE.Quaternion(), by: new THREE.Quaternion() };
+
+/** Metres off at which a centimetre is a tenth of a degree. */
+const PLAIN_FROM = 5;
 
 /** Between the eyes, from the body's feet, as the sculpt stands. */
 function eyesOf(eyes: readonly THREE.Object3D[], body: THREE.Object3D): THREE.Vector3 {

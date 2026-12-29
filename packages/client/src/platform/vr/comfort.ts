@@ -268,7 +268,7 @@ export interface HapticPulse {
   intensity: number;
   durationMs: number;
   /** More of it, `afterMs` from the start: what makes two things of the same strength feel different. */
-  then?: readonly { afterMs: number; intensity: number; durationMs: number }[];
+  after?: readonly { afterMs: number; intensity: number; durationMs: number }[];
 }
 
 /**
@@ -287,14 +287,14 @@ const HAPTICS: Record<HapticEvent, HapticPulse> = {
   punch: { intensity: 0.9, durationMs: 55 },
   // What a hand has closed on (`HoldKind`): wood gives, a creeper is all strands, rock is one hard tick,
   // an edge is caught and then stood on, and a root is thick.
-  branch: { intensity: 0.5, durationMs: 22, then: [{ afterMs: 60, intensity: 0.2, durationMs: 16 }] },
-  vine: { intensity: 0.3, durationMs: 12, then: [{ afterMs: 40, intensity: 0.26, durationMs: 12 }, { afterMs: 80, intensity: 0.2, durationMs: 12 }] },
+  branch: { intensity: 0.5, durationMs: 22, after: [{ afterMs: 60, intensity: 0.2, durationMs: 16 }] },
+  vine: { intensity: 0.3, durationMs: 12, after: [{ afterMs: 40, intensity: 0.26, durationMs: 12 }, { afterMs: 80, intensity: 0.2, durationMs: 12 }] },
   rock: { intensity: 0.8, durationMs: 12 },
-  ledge: { intensity: 0.9, durationMs: 18, then: [{ afterMs: 45, intensity: 0.5, durationMs: 26 }] },
+  ledge: { intensity: 0.9, durationMs: 18, after: [{ afterMs: 45, intensity: 0.5, durationMs: 26 }] },
   root: { intensity: 0.55, durationMs: 36 },
   // Caught is two blows, the second the longer; a catch is one and its echo.
-  tagged: { intensity: 1, durationMs: 120, then: [{ afterMs: 190, intensity: 0.85, durationMs: 160 }] },
-  tag: { intensity: 0.8, durationMs: 80, then: [{ afterMs: 130, intensity: 0.45, durationMs: 45 }] },
+  tagged: { intensity: 1, durationMs: 120, after: [{ afterMs: 190, intensity: 0.85, durationMs: 160 }] },
+  tag: { intensity: 0.8, durationMs: 80, after: [{ afterMs: 130, intensity: 0.45, durationMs: 45 }] },
   ui: { intensity: 0.4, durationMs: 15 },
   gadgetFire: { intensity: 0.7, durationMs: 40 },
   gadgetHit: { intensity: 0.85, durationMs: 70 },
@@ -311,6 +311,6 @@ export function hapticFor(event: HapticEvent, scale = 1): HapticPulse {
   return {
     intensity: at(base.intensity),
     durationMs: base.durationMs,
-    ...(base.then && clamped > 0 ? { then: base.then.map((p) => ({ ...p, intensity: at(p.intensity) })) } : {}),
+    ...(base.after && clamped > 0 ? { after: base.after.map((p) => ({ ...p, intensity: at(p.intensity) })) } : {}),
   };
 }
