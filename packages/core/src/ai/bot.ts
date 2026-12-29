@@ -7,6 +7,7 @@ import { onVine } from '../player/vine.js';
 import { BotArms } from './arms.js';
 import { Buttons, createIntent } from '../input/intent.js';
 import type { InputIntent } from '../input/intent.js';
+import { SurfaceFlags } from '../physics/types.js';
 import type { PlayerState } from '../player/state.js';
 import { poolAt } from '../player/swim.js';
 import type { LevelDef } from '../world/level.js';
@@ -34,8 +35,8 @@ export interface BotOptions {
  * `fighter`, `racer`, `spectator` and `idle` are in neither: nobody should be pursuing them and
  * they have nobody to run from.
  */
-const THREAT_ROLES: ReadonlySet<PlayerState['role']> = new Set(['chaser', 'infected', 'hunter']);
-const PREY_ROLES: ReadonlySet<PlayerState['role']> = new Set(['runner', 'survivor']);
+export const THREAT_ROLES: ReadonlySet<PlayerState['role']> = new Set(['chaser', 'infected', 'hunter']);
+export const PREY_ROLES: ReadonlySet<PlayerState['role']> = new Set(['runner', 'survivor']);
 
 /** Beyond this a bot holds its fire rather than shooting at a dot on the horizon. */
 /**
@@ -106,10 +107,44 @@ function isUp(self: PlayerState, target: PlayerState): boolean {
   );
 }
 
+/** Frozen and out of reach: Freeze Tag's own, till a friend thaws them. A chaser stood over the first it froze for the rest of the round. */
+const isOut = (p: PlayerState): boolean => p.gadgets.frozen > 0 && p.invulnTimer > 0;
+
+/** Out of sight this long, somebody is a surprise again. */
+const FORGET_SECONDS = 1.5;
+/** How far prey goes for something to hide behind, and how near the place is being there. */
+const COVER_SEARCH = 22;
+const COVER_THERE = 1.4;
+/** The highest ledge a bot goes over rather than round. */
+const LEDGE_TOP = 2.2;
+/** Half as long as a ledge has to be for that. */
+const LEDGE_LONG = 6;
+/** Seconds before it tries another. */
+const LEDGE_AGAIN = 6;
+
 export class Bot {
   private rand: Rand;
   private readonly arms: BotArms | null;
   private intent: InputIntent = createIntent();
+  /** Seconds left of getting up a ledge, and the way it faces to. */
+  private ledgeTimer = -LEDGE_AGAIN;
+  private ledgeYaw = 0;
+  /** Whether it has taken in that somebody is there, how long until it does, and how long since anybody was. */
+  private noticed = false;
+  private reaction = 0;
+  private alone = Infinity;
+  /** Seconds until its next wrong turn, seconds left of this one, and how far off it is. */
+  private nextSlip = 0;
+  private slipping = 0;
+  private slipYaw = 0;
+  /** Where it last heard somebody, and when it listens again. */
+  private readonly heard: Vec3 = { x: 0, y: 0, z: 0 };
+  private listenTimer = 0;
+  private readonly others: PlayerState[] = [];
+  private hears = false;
+  /** What it is hiding behind: where to stand, which way to look, and how much longer. */
+  private cover: { x: number; y: number; z: number; look: number; arrive: true } | null = null;
+  private coverTimer = 0;
   private wanderYaw = 0;
   private repathTimer = 0;
   private jumpTimer = 0;
@@ -178,12 +213,16 @@ export class Bot {
    */
   think(
     self: PlayerState,
-    others: Iterable<PlayerState>,
+    players: Iterable<PlayerState>,
     level: LevelDef,
     dt: number,
-    objective: { x: number; y: number; z: number; arrive?: boolean; brawl?: boolean; tuck?: boolean; hold?: boolean; quiet?: boolean } | null = null,
+    objective: { x: number; y: number; z: number; arrive?: boolean; brawl?: boolean; tuck?: boolean; hold?: boolean; quiet?: boolean; dare?: number } | null = null,
   ): InputIntent {
-    const precise = objective?.arrive === true;
+    // Kept: `players` is usually a map's `values()`, which can be read once, and looking for somebody,
+    // listening for them and hiding from them each read it.
+    const others = this.others;
+    others.length = 0;
+    for (const player of players) others.push(player);
     const intent = this.intent;
     intent.buttons = 0;
     intent.hands = null;
@@ -205,8 +244,30 @@ export class Bot {
     if (objective?.brawl) return this.fight(self, this.nearestFoe(self, others, true), dt);
 
     const chasing = seeking || THREAT_ROLES.has(self.role);
-    const target = seeking ? foe : this.pickTarget(self, others, chasing);
+    let target = seeking ? foe : this.pickTarget(self, others, chasing);
+    if (target && !chasing && objective?.dare !== undefined && v3distance(self.position, target.position) > objective.dare) target = null;
+    if (!seeking) target = this.notice(target, dt);
+    if (target) this.cover = null;
+    else if (!objective && !seeking) {
+      // Nobody in sight. Whoever hunts goes where it last heard somebody; whoever is hunted gets behind something.
+      if (chasing) objective = this.listen(self, others, dt);
+      else if (PREY_ROLES.has(self.role)) {
+        const spot = this.hide(self, others, level, dt);
+        if (spot && Math.hypot(spot.x - self.position.x, spot.z - self.position.z) < COVER_THERE) {
+          // There: down, still, and looking the way it would come from.
+          intent.lookYaw = approachAngle(self.yaw, spot.look, dt * 3);
+          intent.lookPitch = 0;
+          intent.moveX = 0;
+          intent.moveZ = 0;
+          intent.buttons = Buttons.Crouch;
+          intent.tick = 0;
+          return this.arms?.drive(intent, self, dt) ?? intent;
+        }
+        objective = spot;
+      }
+    }
 
+    const precise = objective?.arrive === true;
     let desiredYaw = this.wanderYaw;
     let braking = false;
     // The point a chase steers by: what a chaser is heading for, or what prey is running from.
@@ -280,12 +341,17 @@ export class Bot {
      */
     desiredYaw = objective && !target ? this.avoidObstacle(self, desiredYaw, dt) : desiredYaw;
 
+    if (target && !seeking && !up) desiredYaw += this.slip(dt);
+
     // Stay inside the play area — unless the mode sent the bot somewhere. A checkpoint is authored
     // route, and a leash that overrides it turns a racer round at the mouth of the glacier's
     // crevasse, 40.5 m out, with its next checkpoint 58 m out: measured, it hopped back and forth
     // across that line for the last ninety seconds of the race.
     const distanceFromCentre = Math.hypot(self.position.x, self.position.z);
-    if ((target || !objective) && distanceFromCentre > level.playRadius * 0.75) {
+    // Nor whoever is after somebody who is out there: the glacier's crevasse begins 40 m out, and a hunter
+    // walked up and down that line for the last 140 seconds of a Hunt, ten metres from its quarry.
+    const after = chasing && target !== null && Math.hypot(target.position.x, target.position.z) > level.playRadius * 0.7;
+    if (!after && (target || !objective) && distanceFromCentre > level.playRadius * 0.75) {
       desiredYaw = Math.atan2(-self.position.x, -self.position.z);
     }
 
@@ -293,7 +359,10 @@ export class Bot {
     // is after. See `slideAlongWall`.
     // Not when the wall is what it means to climb.
     // Nor a pit's way out, which is a stair on one map: a step is no wall to go round.
-    if (!up && !this.exitLeg?.climbing) desiredYaw = this.slideAlongWall(self, desiredYaw, chasePoint, chasing ? 1 : -1, dt);
+    const leashed = !after && (target || !objective) && distanceFromCentre > level.playRadius * 0.75;
+    const ledge = !up && !this.exitLeg && (chasing || leashed || (objective !== null && !target)) && this.overLedge(self, level, desiredYaw, dt);
+    if (ledge) desiredYaw = this.ledgeYaw;
+    else if (!up && !this.exitLeg?.climbing) desiredYaw = this.slideAlongWall(self, desiredYaw, chasePoint, chasing ? 1 : -1, dt);
 
     // After the leash: the leash points at the middle of the map, which from the gorge floor is
     // through the gorge wall, and it was what pinned the prey there in the first place.
@@ -365,7 +434,12 @@ export class Bot {
     // Not at a step on the way out of a pit: waist high is too low to hold and is hopped. Held at the
     // foot of one, a racer stood on the outback's stair till its race was over.
     const atStep = this.exitLeg?.climbing === true && self.grounded && self.touchingWall;
-    const overhead = atStep ? null : (up ?? objective);
+    // Nor anywhere on a stair: the point it steers by is always up ahead there, and a bot that took hold
+    // of the treads and then ran at the risers on its arms slid back down the glacier's crevasse, where
+    // a hunter spent the last 140 seconds of a Hunt.
+    const way = this.exitLeg;
+    const onStair = way?.climbing === true && way.top.y - way.foot.y < Math.hypot(way.top.x - way.foot.x, way.top.z - way.foot.z) * 0.8;
+    const overhead = atStep || onStair ? null : (up ?? objective);
     if (overhead) {
       const rise = overhead.y - self.position.y;
       const flat = Math.hypot(overhead.x - self.position.x, overhead.z - self.position.z);
@@ -403,13 +477,22 @@ export class Bot {
      */
 
     // Up, and out over the edge when there is one: `swim` reads the button as nothing else.
-    if (self.swimming && objective && !target) intent.buttons |= Buttons.Jump;
+    // At the bank it is making for as well: a pool with a rim round it kept whoever fell in, leaning on
+    // the boards, for the rest of a Hunt.
+    if (self.swimming && ((objective && !target) || this.bankYaw !== null)) intent.buttons |= Buttons.Jump;
     if (objective?.hold) intent.buttons |= Buttons.GrabRight;
     if (objective?.quiet) intent.buttons &= ~Buttons.Sprint;
     if (objective?.tuck && !self.grounded && self.velocity.y < -3) intent.buttons |= Buttons.Crouch;
 
+    if (ledge) {
+      intent.moveX = 0;
+      intent.moveZ = 1;
+      intent.buttons |= Buttons.GrabLeft | Buttons.GrabRight;
+      intent.buttons &= ~Buttons.Jump;
+    }
+
     intent.tick = 0;
-    return this.arms?.drive(intent, self, dt) ?? intent;
+    return this.arms?.drive(intent, self, dt, onStair || ledge) ?? intent;
   }
 
   /**
@@ -657,6 +740,145 @@ export class Bot {
   }
 
   /**
+   * Up a ledge no higher than it can reach, when that is what stands between it and where it is going.
+   * It only ever went along a wall: on the glacier a hunter walked up and down the rink's 1.8 m step for
+   * a hundred seconds with its quarry in sight on the ice.
+   */
+  private overLedge(self: PlayerState, level: LevelDef, yaw: number, dt: number): boolean {
+    this.ledgeTimer -= dt;
+    if (this.ledgeTimer > 0) return true;
+    // One go at it, and then round, like anybody.
+    if (this.ledgeTimer > -LEDGE_AGAIN || !self.touchingWall || self.swimming) return false;
+    const n = self.wallNormal;
+    // Head on, or near it: past the end of a wall is not over it.
+    if (Math.sin(yaw) * n.x + Math.cos(yaw) * n.z > -0.4) return false;
+    const x = self.position.x - n.x * 0.8;
+    const z = self.position.z - n.z * 0.8;
+    let top = -Infinity;
+    for (const c of level.colliders) {
+      // What is short is quicker gone round.
+      if (c.kind !== 'box' || Math.max(c.half.x, c.half.z) < LEDGE_LONG) continue;
+      const [dx, dz] = [x - c.center.x, z - c.center.z];
+      const [sin, cos] = [Math.sin(c.yaw), Math.cos(c.yaw)];
+      if (Math.abs(dx * cos - dz * sin) > c.half.x || Math.abs(dx * sin + dz * cos) > c.half.z) continue;
+      if (c.center.y - c.half.y > self.position.y + LEDGE_TOP || c.center.y + c.half.y <= top) continue;
+      top = c.center.y + c.half.y;
+      if ((c.surface.flags & SurfaceFlags.Climbable) === 0) top = Infinity;
+    }
+    if (top < self.position.y + 0.5 || top > self.position.y + LEDGE_TOP) {
+      // Not looked for again this very moment.
+      this.ledgeTimer = 0.25 - LEDGE_AGAIN;
+      return false;
+    }
+    this.ledgeYaw = Math.atan2(-n.x, -n.z);
+    this.ledgeTimer = 1.6;
+    return true;
+  }
+
+  /** `target`, once it has been taken in: nobody turns the moment somebody comes round a rock. A good bot in a blink, a poor one in a second. */
+  private notice(target: PlayerState | null, dt: number): PlayerState | null {
+    if (!target) {
+      this.alone += dt;
+      if (this.alone > FORGET_SECONDS) this.noticed = false;
+      return null;
+    }
+    if (!this.noticed && this.alone > 0) this.reaction = this.rand.range(0.5, 1.3) * (0.08 + 0.8 * (1 - this.options.skill) ** 1.5);
+    this.alone = 0;
+    this.noticed = true;
+    this.reaction -= dt;
+    return this.reaction > 0 ? null : target;
+  }
+
+  /** How far off its line it is just now: now and then it goes for the wrong side of something, and puts it right. */
+  private slip(dt: number): number {
+    if (this.slipping > 0) {
+      this.slipping -= dt;
+      return this.slipYaw;
+    }
+    this.nextSlip -= dt;
+    if (this.nextSlip <= 0) {
+      const { skill } = this.options;
+      // Not in the first moment it is looked at: the first wait is a whole one too.
+      if (this.nextSlip > -dt * 2 && this.slipYaw !== 0) this.slipping = this.rand.range(0.3, 0.9) * (1.3 - skill);
+      this.slipYaw = this.rand.range(0.7, 1.4) * (this.rand.bool(0.5) ? 1 : -1);
+      this.nextSlip = this.rand.range(0.6, 1.4) * (4 + 24 * skill);
+    }
+    return 0;
+  }
+
+  /**
+   * Roughly where the nearest prey is, for a hunter that can see none: a kangaroo is heard further than
+   * it is seen. A hunter with nobody inside its awareness used to wander at random, on maps 150 m
+   * across: in The Hunt on the glacier, up to 133 seconds of a 240-second round passed with nobody hit.
+   */
+  private listen(self: PlayerState, others: Iterable<PlayerState>, dt: number): Vec3 | null {
+    this.listenTimer -= dt;
+    const there = this.hears && Math.hypot(this.heard.x - self.position.x, this.heard.z - self.position.z) < 5;
+    if (this.listenTimer > 0 && !there) return this.hears ? this.heard : null;
+    const { skill } = this.options;
+    this.listenTimer = this.rand.range(4, 8);
+    this.hears = false;
+    let near = 40 + 80 * skill;
+    for (const other of others) {
+      if (other.id === self.id || !other.alive || !other.active || !PREY_ROLES.has(other.role) || isOut(other)) continue;
+      const d = v3distance(self.position, other.position);
+      if (d >= near) continue;
+      near = d;
+      this.hears = true;
+      this.heard.x = other.position.x;
+      this.heard.y = other.position.y;
+      this.heard.z = other.position.z;
+    }
+    // Which way, and about how far: the further, the vaguer.
+    const vague = (0.12 + 0.35 * (1 - skill)) * near;
+    this.heard.x += this.rand.range(-vague, vague);
+    this.heard.z += this.rand.range(-vague, vague);
+    return this.hears ? this.heard : null;
+  }
+
+  /**
+   * Somewhere behind something, out of sight of the nearest hunter, for a while: a rock, a trunk, a
+   * crate that is tall enough and near enough. Null when it would rather keep moving, which it does in
+   * between, so nobody sits a round out.
+   */
+  private hide(self: PlayerState, others: Iterable<PlayerState>, level: LevelDef, dt: number): typeof this.cover {
+    this.coverTimer -= dt;
+    if (this.coverTimer > 0) return this.cover;
+    const was = this.cover;
+    this.cover = null;
+    this.coverTimer = this.rand.range(3, 7);
+    // A better one thinks of it more often, and never twice running.
+    if (was || self.swimming || !this.rand.bool(0.3 + 0.4 * this.options.skill)) return null;
+    let threat: Vec3 | null = null;
+    let near = 90;
+    for (const other of others) {
+      if (other.id === self.id || !other.alive || !other.active || !THREAT_ROLES.has(other.role)) continue;
+      const d = v3distance(self.position, other.position);
+      if (d < near) [near, threat] = [d, other.position];
+    }
+    if (!threat) return null;
+    const p = self.position;
+    let best = COVER_SEARCH;
+    for (const c of level.colliders) {
+      if (c.kind === 'heightfield') continue;
+      const wide = c.kind === 'box' ? Math.hypot(c.half.x, c.half.z) : c.radius;
+      const high = c.kind === 'box' ? c.half.y : c.kind === 'sphere' ? c.radius : c.halfHeight;
+      if (wide < 0.5 || wide > 5 || c.center.y - high > p.y + 0.4 || c.center.y + high < p.y + 1.5 || (c.kind === 'box' && c.drawAs === 'mover')) continue;
+      const [ax, az] = [c.center.x - threat.x, c.center.z - threat.z];
+      const away = Math.hypot(ax, az) || 1;
+      const x = c.center.x + (ax / away) * (wide + 0.9);
+      const z = c.center.z + (az / away) * (wide + 0.9);
+      const d = Math.hypot(x - p.x, z - p.z);
+      // Not past the hunter to get there.
+      if (d >= best || Math.hypot(x - threat.x, z - threat.z) < near * 0.7) continue;
+      best = d;
+      this.cover = { x, y: p.y, z, look: Math.atan2(-ax, -az), arrive: true };
+    }
+    if (this.cover) this.coverTimer = this.rand.range(5, 10);
+    return this.cover;
+  }
+
+  /**
    * Point the selected gadget at a target and pull the trigger when the shot is worth taking.
    *
    * Pitch is aimed as well as yaw, which only became meaningful once `aimFrom` stopped mirroring
@@ -800,7 +1022,7 @@ export class Bot {
       // bot read that as prey, so a bout acted as a decoy that soaked up every nearby chaser while
       // the actual humans went unbothered.
       if (chasing) {
-        if (!PREY_ROLES.has(other.role)) continue;
+        if (!PREY_ROLES.has(other.role) || isOut(other)) continue;
       } else if (!THREAT_ROLES.has(other.role)) {
         continue;
       }
@@ -889,4 +1111,16 @@ export function botLook(index: number): Record<string, string> {
 /** How well the bot with this index plays: 0.45 to 0.9, so a round has an easy one and a hard one in it. */
 export function botSkill(index: number): number {
   return 0.45 + (index % 4) * 0.15;
+}
+
+/** How good the bots are, as whoever practises picks. */
+export type BotLevel = 'easy' | 'medium' | 'hard';
+export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'medium', 'hard'];
+export const isBotLevel = (value: unknown): value is BotLevel => BOT_LEVELS.includes(value as BotLevel);
+
+const LEVEL_SKILL: Readonly<Record<BotLevel, number>> = { easy: 0.2, medium: 0.65, hard: 0.89 };
+
+/** How well the bot with this index plays at a level: no two in a row alike, and none out of its level. */
+export function botLevelSkill(level: BotLevel, index: number): number {
+  return LEVEL_SKILL[level] + ((index % 4) - 1.5) * 0.07;
 }

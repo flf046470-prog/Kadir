@@ -86,8 +86,12 @@ describe('a public round with too few people in it', () => {
     run(room, BOT_WAIT_SECONDS + 6);
     const bots = () => [...room.simulation.players.values()].filter((p) => p.id.startsWith('bot:'));
     const from = bots().map((p) => ({ ...p.position }));
-    run(room, 5);
-    const moved = bots().map((p, i) => Math.hypot(p.position.x - from[i]!.x, p.position.z - from[i]!.z));
+    // Long enough for one who begins behind a rock, which is playing too, to come out again.
+    const moved = from.map(() => 0);
+    for (let second = 0; second < 15; second++) {
+      run(room, 1);
+      bots().forEach((p, i) => (moved[i] = Math.max(moved[i]!, Math.hypot(p.position.x - from[i]!.x, p.position.z - from[i]!.z))));
+    }
     expect(moved.filter((m) => m > 3).length).toBeGreaterThanOrEqual(4);
   });
 

@@ -44,12 +44,12 @@ export class BotArms {
 
   constructor(private readonly skill: number) {}
 
-  /** `intent`, on arms if this is something arms do. */
-  drive(intent: InputIntent, self: PlayerState, dt: number): InputIntent {
+  /** `intent`, on arms if this is something arms do; `stair` when it is going up one, which is not. */
+  drive(intent: InputIntent, self: PlayerState, dt: number, stair = false): InputIntent {
     this.legs = Math.max(0, this.legs - dt);
     const climb = (intent.buttons & CLIMB) !== 0;
     const over = self.touchingWall && (intent.buttons & Buttons.Jump) !== 0;
-    if (over || self.swimming || self.climbing || onVine(self)) this.legs = LEGS_SECONDS;
+    if (stair || over || self.swimming || self.climbing || onVine(self)) this.legs = LEGS_SECONDS;
     if (climb || this.legs > 0) {
       this.running = false;
       // A hand shut on something it is carrying is no hand to run on: on its legs, but no faster than the others.

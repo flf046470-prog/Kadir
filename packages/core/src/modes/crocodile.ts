@@ -13,7 +13,7 @@ import type { GameModeDef, ModeContext, ModeStateView, Objective } from './types
 export const CROC_CROSSING_DEF: GameModeDef = {
   id: 'croc-crossing',
   name: 'Croc Crossing',
-  description: 'Hop the lily pads before they sink. Fall in and something with teeth has heard you. Last roo dry wins.',
+  description: 'Hop the lily pads before they sink. Fall in and something with teeth has heard you: you get away once. Last roo dry wins.',
   minPlayers: 2,
   maxPlayers: 16,
   roundSeconds: 200,
@@ -55,7 +55,7 @@ export function crocSpeed(crossing: number): number {
  *
  * The pads sink by the clock and not under a foot (`MoverDef.wave`), so everybody sees the same pad
  * go at the same moment whatever their connection, and nobody is drowned by somebody else's hop. What
- * the crocodile does is the server's: it hunts whoever is in the water, nearest first.
+ * the crocodile does is the server's: it hunts whoever is in the water, nearest first, and lets nobody go twice.
  */
 export class CrocCrossingMode extends RoundMode {
   private place: CrossingDef | null = null;
@@ -68,6 +68,9 @@ export class CrocCrossingMode extends RoundMode {
   private patrol = 1;
   private tick = 0;
   private readonly over = new Set<string>();
+  private saidUntil = 0;
+  /** Who it has had by the tail already. The first time they get away; the second they do not. */
+  private readonly nipped = new Set<string>();
   /** Ticks each player has been in the water, this time. */
   private readonly wet = new Map<string, number>();
 
@@ -78,6 +81,8 @@ export class CrocCrossingMode extends RoundMode {
     this.resting = 0;
     this.over.clear();
     this.wet.clear();
+    this.nipped.clear();
+    this.saidUntil = 0;
     this.tick = ctx.tick;
     const players = activePlayers(ctx);
     this.entered = players.length;
@@ -143,7 +148,7 @@ export class CrocCrossingMode extends RoundMode {
     if (left <= 0) for (const p of dry) if (!this.over.has(p.id)) this.out(ctx, p, `${p.name} was too slow`);
     const still = this.runners(ctx);
     if (left > 0 && still.some((p) => !this.over.has(p.id))) {
-      if (this.legTicks % 30 === 0) this.headline = `Crossing ${this.crossing + 1} of ${CROSSINGS} — ${Math.ceil(left)}`;
+      if (this.legTicks % 30 === 0 && ctx.tick >= this.saidUntil) this.headline = `Crossing ${this.crossing + 1} of ${CROSSINGS} — ${Math.ceil(left)}`;
       if (this.isDecided(still.length)) this.finish(ctx, 'last one dry');
       return;
     }
@@ -184,7 +189,17 @@ export class CrocCrossingMode extends RoundMode {
     }
     if (prey && nearest <= BITE_REACH) {
       ctx.events.emit('splash', prey.id, prey.position, ctx.tick, 9, { data: 0 });
-      this.out(ctx, prey, `The croc got ${prey.name}`);
+      this.wet.delete(prey.id);
+      if (this.nipped.has(prey.id)) {
+        this.out(ctx, prey, `The croc got ${prey.name}`);
+        return;
+      }
+      // Once is a fright: out of its teeth and back to the bank this crossing began from, with the clock
+      // still running. One fall in seven crossings was a round over for a third of the field each time:
+      // six bots were done in 55 seconds of the 200, on every map.
+      this.nipped.add(prey.id);
+      this.enter(ctx, prey, runners.indexOf(prey));
+      this.say(ctx, `${prey.name} got away — once`);
       return;
     }
     const lo = 1.8;
@@ -210,6 +225,12 @@ export class CrocCrossingMode extends RoundMode {
     croc.position.y = pool.surfaceY - CROC_DRAUGHT;
   }
 
+  /** Something that happened to somebody, for long enough to read: the count had taken its place within half a second. */
+  private say(ctx: ModeContext, line: string): void {
+    this.headline = line;
+    this.saidUntil = ctx.tick + Math.round(2.5 / ctx.dt);
+  }
+
   /** Out of it, and beside the pool to watch the rest. */
   private out(ctx: ModeContext, player: PlayerState, line: string): void {
     const place = this.place;
@@ -224,7 +245,7 @@ export class CrocCrossingMode extends RoundMode {
     respawnPlayer(player, vec3(x, place.pool.bottomY + 0.4, z), ctx.tick);
     player.yaw = Math.atan2(-along.z * side, -along.x * side);
     player.role = 'spectator';
-    this.headline = line;
+    this.say(ctx, line);
     ctx.events.emit('roleChange', player.id, player.position, ctx.tick, 0, { data: 'spectator' });
   }
 

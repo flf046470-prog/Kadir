@@ -3,7 +3,7 @@ import { DEFAULT_TAG_RULES, findTags } from '../player/tag.js';
 import type { PlayerState } from '../player/state.js';
 import { RoundMode, activePlayers, chaserCount } from './base.js';
 import { registerMode } from './registry.js';
-import type { GameModeDef, ModeContext } from './types.js';
+import type { GameModeDef, ModeContext, Objective } from './types.js';
 
 export const FREEZE_TAG_DEF: GameModeDef = {
   id: 'freeze-tag',
@@ -22,6 +22,10 @@ export const FREEZE_TAG_DEF: GameModeDef = {
 const THAW_SECONDS = 2;
 /** How close counts as "beside". Generous, because the rescuer is standing still and exposed. */
 const THAW_RADIUS = 2.2;
+
+/** How far a bot goes for a friend, and how near one a chaser has to stand to keep it away. */
+const RESCUE_RANGE = 70;
+const GUARDED = 9;
 
 const FREEZE_SCORE = 15;
 const THAW_SCORE = 20;
@@ -123,7 +127,10 @@ export class FreezeTagMode extends RoundMode {
 
     // Hold everyone who is still frozen frozen.
     for (const player of ctx.players.values()) {
-      if (player.role === 'runner' && this.isFrozen(player)) player.gadgets.frozen = 1;
+      if (player.role !== 'runner' || !this.isFrozen(player)) continue;
+      player.gadgets.frozen = 1;
+      // Out of it until thawed, and nobody's to catch again: chasers look for somebody who still runs.
+      player.invulnTimer = 1;
     }
   }
 
@@ -155,6 +162,27 @@ export class FreezeTagMode extends RoundMode {
         data: 'thawed',
       });
     }
+  }
+
+  /**
+   * To a frozen friend, for the runner nearest to one, unless a chaser is standing over them. Bots only ran:
+   * whoever was caught stayed so, and a round was one long wait.
+   */
+  objectiveFor(player: PlayerState): Objective | null {
+    if (this.phase !== 'playing' || player.role !== 'runner' || this.isFrozen(player)) return null;
+    let best: PlayerState | null = null;
+    let nearest = RESCUE_RANGE;
+    const all = [...this.roster.values()].filter((p) => p.active);
+    for (const frozen of all) {
+      if (frozen.role !== 'runner' || !this.isFrozen(frozen)) continue;
+      const mine = v3distance(player.position, frozen.position);
+      if (mine >= nearest) continue;
+      if (all.some((p) => p.role === 'chaser' && v3distance(p.position, frozen.position) < GUARDED)) continue;
+      // One goes. With two on the way, the chaser has two for one.
+      if (all.some((p) => p !== player && p.role === 'runner' && !this.isFrozen(p) && v3distance(p.position, frozen.position) < mine)) continue;
+      [best, nearest] = [frozen, mine];
+    }
+    return best ? { ...best.position, arrive: true, dare: 8 } : null;
   }
 
   /** The nearest unfrozen runner standing close enough to count. */

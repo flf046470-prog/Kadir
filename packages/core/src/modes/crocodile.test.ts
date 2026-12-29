@@ -57,7 +57,7 @@ describe('Croc Crossing', () => {
     }
   });
 
-  it('hears somebody in the water after a second, and comes; leaves the dry alone', () => {
+  it('hears somebody in the water after a second, and comes; lets go once, and not twice; leaves the dry alone', () => {
     const sim = start('jungle-world', 3);
     const { pool } = sim.level.crossing!;
     const p = sim.players.get('p0')!;
@@ -70,6 +70,12 @@ describe('Croc Crossing', () => {
     expect(sim.events.drain().filter((e) => e.type === 'bodyHit')).toEqual([]);
     expect(p.role).toBe('racer');
     sim.stepMany(90);
+    // Got away: still in it, dry, and back where this crossing began, with nothing taken off the clock.
+    expect(p.role).toBe('racer');
+    expect(onBank(sim.level.crossing!, 0, p)).toBe(true);
+    expect(sim.mode.state().headline).toContain('got away');
+    respawnPlayer(p, vec3(c.position.x, pool.surfaceY - 0.5, c.position.z), sim.tick);
+    sim.stepMany(Math.round(HEARD_SECONDS * 60) + 90);
     expect(p.role).toBe('spectator');
     expect(sim.players.get('p1')!.role).toBe('racer');
     expect(crocSpeed(0)).toBeLessThan(3.6);

@@ -213,6 +213,8 @@ export type GameModeFactory = (def: GameModeDef) => GameMode;
  * not, and turning it on for every mode wedged racers that the unhurried version never wedged.
  */
 /**
+ * `dare`: go there although somebody dangerous is about, and run only from one this near, metres (Freeze
+ * Tag's rescue).
  * `arrive`: slow down and stop on the point rather than run through it (Roo Ball, a fighter's
  * corner). `brawl`: the objective is not a place but a fight — box the nearest player of another
  * team (`red`/`blue`) who is still in it; the point is only where the fight is.
@@ -220,4 +222,4 @@ export type GameModeFactory = (def: GameModeDef) => GameMode;
  * way down (Cannonball). `hold`: keep a hand closed, to pick up what is there or go on holding it.
  * `quiet`: run and do not sprint, because something is listening (Night Haul).
  */
-export type Objective = Vec3 & { arrive?: boolean; brawl?: boolean; tuck?: boolean; hold?: boolean; quiet?: boolean };
+export type Objective = Vec3 & { arrive?: boolean; brawl?: boolean; tuck?: boolean; hold?: boolean; quiet?: boolean; dare?: number };

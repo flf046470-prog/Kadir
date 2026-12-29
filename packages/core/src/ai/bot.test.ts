@@ -650,6 +650,8 @@ describe('bots use their role’s weapon', () => {
         place(setup, 8);
         prey.position.y = hunter.position.y + dy;
         hunter.yaw = Math.atan2(prey.position.x - hunter.position.x, prey.position.z - hunter.position.z);
+        // As long as the best of them takes to see that somebody is there (`notice`).
+        for (let i = 0; i < 6; i++) bot.think(hunter, sim.players.values(), level, 1 / 60);
         return bot.think(hunter, sim.players.values(), level, 1 / 60).lookPitch;
       };
       expect(pitchWithPreyAt(6)).toBeGreaterThan(0.2);
