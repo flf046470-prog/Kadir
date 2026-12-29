@@ -55,10 +55,11 @@ globalThis.kcTest = (t) => {
   const pull = async () => { me.trigger[1] = 1; await frame(3); me.trigger[1] = 0; await frame(3); };
 
   void (async () => {
-    const inside = await until(() => vr().drill === true && t.xr.session?.visibilityState === 'visible', 90000);
+    const inside = await until(() => vr().drill === true && t.xr.session?.visibilityState === 'visible', process.env.KC_NO_PICTURE ? 300000 : 90000);
     check('it goes into VR by itself, with nothing pressed', inside, `${JSON.stringify(localStorage.getItem('kc.name.v1'))}`);
     const first = await shoot('lesson');
-    check('both eyes have a picture, and not the same one', first.colours > 40 && first.apart > 0.5, `${first.colours} colours, ${first.apart.toFixed(1)} between the eyes, brightness ${first.light.toFixed(0)}`);
+    // On a chip that draws nothing (`packages/native/arm`) there is no picture to judge.
+    if (!process.env.KC_NO_PICTURE) check('both eyes have a picture, and not the same one', first.colours > 40 && first.apart > 0.5, `${first.colours} colours, ${first.apart.toFixed(1)} between the eyes, brightness ${first.light.toFixed(0)}`);
     const aimed = await aimAt('skip', [0.65, 0.55, 0.75]); await pull();
     check('a controller points at the lesson and leaves it for the menu', aimed && (await until(() => vr().menu, 20000)));
     check('…and is felt in the hand', pulses > 0, `${pulses}`);
@@ -104,7 +105,7 @@ globalThis.kcTest = (t) => {
     check('what was chosen is kept for next time', fs.existsSync(kept) && fs.readFileSync(kept, 'utf8').includes('kc.drill.v1'));
     process.stdout.write(`check:native — ${failed ? `${failed} failed` : 'passed'}\n`);
     process.exit(failed ? 1 : 0);
-  })().catch((error) => { process.stdout.write(`FAIL  the check itself — ${error?.stack}\n`); process.exit(1); });
+  })().catch((error) => { process.stdout.write(`FAIL  the check itself — ${error?.stack} ${error?.cause?.stack ?? ""}\n`); process.exit(1); });
 };
 /** What the headset is being shown. */
 function grab(t) {

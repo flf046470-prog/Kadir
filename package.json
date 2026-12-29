@@ -82,6 +82,7 @@
     "assets:serac": "python3 tools/blender/serac.py",
     "assets:ice": "python3 tools/ice/make.py /tmp/ice.png && node scripts/scan.mjs /tmp/ice.png packages/client/public/textures/ice/ice.ktx2 --kind data --size 1024 --flip --uastc",
     "check:native": "node scripts/check-native.mjs",
+    "check:quest-native": "node scripts/check-quest-native.mjs",
     "build:quest-native": "node scripts/build-quest-native.mjs"
   },
   "devDependencies": {

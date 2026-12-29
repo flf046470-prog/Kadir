@@ -1,0 +1,2 @@
+// No sound card: the game has to go on without one.
+int slCreateEngine() { return 9; } void *SL_IID_ENGINE, *SL_IID_PLAY, *SL_IID_VOLUME, *SL_IID_BUFFERQUEUE, *SL_IID_ANDROIDSIMPLEBUFFERQUEUE, *SL_IID_ANDROIDCONFIGURATION, *SL_IID_OUTPUTMIX, *SL_IID_RECORD;

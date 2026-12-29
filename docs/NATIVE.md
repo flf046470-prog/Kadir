@@ -34,6 +34,12 @@ two eyes, pointing and pinching, a round, palms on the ground, sound, saving. `K
 
 Not covered by it: the APK itself, a headset's own driver and OpenXR runtime, the controller bindings, and speed there.
 
+`npm run check:quest-native` plays the package `build:quest-native` made: its own ARM libraries, Node and script, unpacked, on
+Android 12L's own linker and C library under qemu, started through `ANativeActivity_onCreate` as the system starts it. The graphics
+chip and the OpenXR runtime are made up (`packages/native/arm`): the first draws nothing and holds every compressed picture to its
+size, the second has Quest's extensions and complains of calls out of order. It wants `KC_ANDROID_ROOT`, and takes minutes.
+Still only a headset can say: its real runtime and driver, the controllers, the speed, the sound through its speakers.
+
 ## What a frame costs
 
 On the machine this was written on, with drawing left out: 5.7 ms a frame in the middle, 1,800 GL calls. A headset's processor is

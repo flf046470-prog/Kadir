@@ -576,7 +576,8 @@ async function main(): Promise<void> {
           if (resultsMenu) {
             const content = vrResultsContent(result, rewards, session?.playerId ?? '', (id, real) => streamer.name(id, real));
             resultsMenu.setContent(content.title, content.subtitle, content.buttons);
-            vrMenu?.hide();
+            // A snap opens nothing while the results are up, so what one had opened would stay over them for good.
+            for (const menu of [vrMenu, snapMenu, peopleMenu]) menu?.hide();
             resultsMenu.show();
           }
         },
@@ -722,7 +723,7 @@ async function main(): Promise<void> {
         shopRoom: vrShop !== null,
         snap: snapMenu?.isVisible ?? false,
         people: peopleMenu?.isVisible ?? false,
-        hands: (peopleMenu?.isVisible ? peopleMenu : snapMenu)?.hoveredBy ?? [],
+        hands: (peopleMenu?.isVisible ? peopleMenu : resultsMenu?.isVisible ? resultsMenu : snapMenu)?.hoveredBy ?? [],
         crate: vrCrate ? (vrCrate.finished ? 'open' : 'opening') : null,
         hovered: snapMenu?.hoveredId ?? peopleMenu?.hoveredId ?? settingsMenu?.hoveredId ?? roomMenu?.hoveredId ?? fullMenu?.hoveredId ?? lessonsMenu?.hoveredId ?? wardrobeMenu?.hoveredId ?? standingMenu?.hoveredId ?? pickerMenu?.hoveredId ?? resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? shopMenu?.hoveredId ?? vrMenu?.hoveredId ?? friendsMenu?.hoveredId ?? ownMenu?.hoveredId ?? drillMenu?.hoveredId ?? null,
       });

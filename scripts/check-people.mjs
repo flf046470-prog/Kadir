@@ -44,7 +44,7 @@ server.stdout.on('data', (d) => log.push(String(d)));
 server.stderr.on('data', (d) => log.push(String(d)));
 process.on('exit', () => {
   server.kill();
-  rmSync(DATA, { recursive: true, force: true });
+  rmSync(DATA, { recursive: true, force: true, maxRetries: 5 });
 });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 for (let i = 0; i < 80 && !(await fetch(base).then((r) => r.ok, () => false)); i++) await wait(150);
@@ -155,6 +155,11 @@ try {
   // Held until the menu is as wanted, and let go long enough to be seen: how long a key has to be down for one frame to catch
   // it is up to the machine, and CI draws less than one a second.
   const snapTo = async (wanted) => {
+    // A slow machine is here for longer than a round lasts, and a snap opens nothing while its results are up.
+    if ((await vr()).results) {
+      await aim('again', [0, 0.15, -0.15, 0.3, -0.3]);
+      await pull();
+    }
     for (let i = 0; i < 3 && (await vr()).snap !== wanted; i++) {
       await page.keyboard.down('KeyG');
       await until(async () => (await vr()).snap === wanted);
@@ -203,7 +208,7 @@ try {
   const joinRow = await aim('join');
   await pull();
   const party = await until(async () => ((await api('the-moderator', 'social')).party?.members ?? []).some((m) => (m.playerId ?? m.id) === me));
-  check('and one pull says yes', joinRow === true && Boolean(party), String(joinRow));
+  check('and one pull says yes', joinRow === true && Boolean(party), `${joinRow}${joinRow === true ? '' : ` ${JSON.stringify(await vr())}`}`);
 } catch (error) {
   check('the check ran to the end', false, String(error?.stack ?? error));
 } finally {

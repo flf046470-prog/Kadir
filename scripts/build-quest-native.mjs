@@ -8,6 +8,7 @@
  *   libnode/include/node, libnode/libnode.so    Node 18 for Android (nodejs-mobile, MIT)
  *   libopenxr_loader.so                          Khronos' loader for Android (Apache-2.0)
  *   libkccanvas.so                               @napi-rs/canvas-android-arm64's skia.android-arm64.node, renamed (MIT)
+ * and patchelf on the path.
  * Signed when KC_KEYSTORE, KC_KEY_ALIAS and KC_KEYSTORE_PASSWORD are set. An update has to be signed with the key the last one was.
  */
 import { execFileSync } from 'node:child_process';
@@ -40,7 +41,7 @@ for (const d of ['lib/arm64-v8a', 'assets/game', 'res']) fs.mkdirSync(path.join(
 run('node', [at('scripts/build-native.mjs'), path.join(out, 'assets/game.js'), '--minify']);
 fs.renameSync(path.join(out, 'assets/game.js.map'), at('packages/native/out/game.js.map'));
 // What only a page has use for stays out: its own script, the pages, the service worker, the icons.
-const PAGE_ONLY = /^(assets|icons)(\/|$)|\.(html|webmanifest)$|^(sw\.js|precache\.json)$/;
+const PAGE_ONLY = /^assets(\/|$)|^icons\/icon-|\.(html|webmanifest)$|^(sw\.js|precache\.json)$/;
 fs.cpSync(at('dist/client'), path.join(out, 'assets/game'), { recursive: true, filter: (from) => !PAGE_ONLY.test(path.relative(at('dist/client'), from)) });
 
 // ---- the engine
@@ -58,6 +59,8 @@ run(path.join(bin, 'aarch64-linux-android32-clang++'), ['-shared', '-O2', '-fPIC
   ...['addon/gl.cc', 'addon/xr.cc', 'addon/audio.cc', 'addon/system.cc', 'android/activity.cc'].map((f) => at('packages/native', f)),
   '-o', path.join(lib, 'libkangaroo.so'), '-L', lib, '-lnode', '-lopenxr_loader', '-lEGL', '-lGLESv3', '-landroid', '-llog', '-lOpenSLES', '-lm', '-ldl']);
 for (const f of fs.readdirSync(lib)) run(path.join(bin, 'llvm-strip'), ['--strip-unneeded', path.join(lib, f)]);
+// It takes Node's functions from whoever loaded it, and on Android nobody hands them on: it has to name the library itself.
+run('patchelf', ['--add-needed', 'libnode.so', path.join(lib, 'libkccanvas.so')]);
 
 // ---- the package
 for (const [size, name] of [[48, 'mdpi'], [72, 'hdpi'], [96, 'xhdpi'], [144, 'xxhdpi'], [192, 'xxxhdpi']]) {

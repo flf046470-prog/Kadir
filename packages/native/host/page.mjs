@@ -17,7 +17,10 @@ export function installPage({ read, store, webgl, xr, online, search, cores, che
   if (online) { const meta = document.createElement('meta'); meta.setAttribute('name', 'kc-online-origin'); meta.setAttribute('content', online); document.head.append(meta); }
 
   // ---- files, and the world outside
-  const network = g.fetch;
+  // A connection of its own for every request. Node keeps one open and sends the next request down it, and where the game stood
+  // still meanwhile (a slow frame, the headset taken off) the server has hung up: the request fails. A browser asks again; Node does not.
+  const AGENT = Symbol.for('undici.globalDispatcher.1'), ready = g.fetch('data:,').then(() => { g[AGENT] = new g[AGENT].constructor({ pipelining: 0 }); });
+  const asked = g.fetch, network = async (input, init) => { await ready; return asked(input, init); };
   const blobs = new Map();
   const fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : (input.url ?? String(input)), location.href);
@@ -89,7 +92,9 @@ export function installPage({ read, store, webgl, xr, online, search, cores, che
 
   const here = new URL(`/${search}`, HOME);
   const location = { get href() { return here.href; }, get origin() { return HOME; }, get search() { return here.search; }, get hash() { return ''; }, get pathname() { return '/'; }, get protocol() { return 'https:'; }, get host() { return here.host; }, get hostname() { return here.hostname; }, reload: () => quit('reload'), assign: (to) => quit(`go to ${to}`), replace: () => {}, toString: () => here.href };
-  const navigator = { userAgent: 'KangarooChase (Horizon OS; native)', platform: 'Android', language: Intl.DateTimeFormat().resolvedOptions().locale, languages: ['en'], hardwareConcurrency: cores, maxTouchPoints: 0, onLine: true, xr, getGamepads: () => [], webdriver: checked, vendor: '' };
+  // The headset's Node has no Intl, and without it a number is written 12345.
+  if (typeof Intl === 'undefined') Number.prototype.toLocaleString = function grouped() { const [whole, part] = String(this).split('.'); return whole.replace(/\B(?=(\d{3})+$)/g, ',') + (part ? `.${part}` : ''); };
+  const navigator = { userAgent: 'KangarooChase (Horizon OS; native)', platform: 'Android', language: 'en', languages: ['en'], hardwareConcurrency: cores, maxTouchPoints: 0, onLine: true, xr, getGamepads: () => [], webdriver: checked, vendor: '' };
   class Image { constructor() { return createElement('img'); } }
   // Each of these is the page's; the rest (URL, TextDecoder, Blob, performance, crypto, structuredClone…) Node has.
   const own = {

@@ -132,7 +132,7 @@ decisions follow from that and should not be casually undone:
 
 ### In-app purchases
 
-The game is free with in-app purchases: four packs of opals (`OPAL_PACKS` in `content/shop.ts`). The page
+For the browser's version only (the Quest package that is sold, `docs/NATIVE.md`, has no in-app purchases): four packs of opals (`OPAL_PACKS` in `content/shop.ts`). The page
 pays through Horizon Billing (`packages/client/src/net/billing.ts`: Digital Goods and Payment Request),
 which exists only in the game as installed from the Meta store. The server asks Meta about every purchase,
 uses it up and only then gives the opals (`receipts.ts`, `purchases.ts`). None of this has been run against

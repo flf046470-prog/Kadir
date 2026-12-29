@@ -4880,5 +4880,16 @@ one of their ten places for a call that never comes; somebody blocked is told no
   ground is `headHeight` below the eyes, not 1.65 m: hands put on the room's floor are under the game's, and hold nothing.
 - **`getString` takes the driver's number**: `EXTENSIONS` is not a constant WebGL has, and asked as `undefined` every extension
   was off, compressed textures included, with nothing on the screen to say so.
+- **`npm run check:quest-native` runs the package's own ARM files** (qemu, Android's own linker and libc, a made-up chip and
+  OpenXR runtime in `packages/native/arm`). The package had never once started, and `check:native` had passed all along: its Node
+  is a whole one. Three faults, the first two fatal, all before the first frame: nodejs-mobile has **no ICU**, so one `\p{L}` keeps the
+  whole script from being read (`build-native.mjs` writes the ranges out and refuses what is left; no `Intl` either);
+  `libkccanvas.so` finds Node's functions only if it names `libnode.so` itself, since Android does not hand them on; and
+  `icons/hop.webp` was left out as a page's icon. Run it after any change to the host, the addon or the build.
+- **Node's `fetch` sends a request down a connection the server has hung up on** if the game stood still in between: "other side
+  closed", 1 in 3 with a server that waits 3 s and a script that blocks for 4.5. The host opens a connection for each request.
+- **Under qemu the sound thread takes longer than the sound lasts**, holds its lock for good and stops the game: hence `KC_QUIET`.
+  It is not the headset's trouble: a second of sound is 13–27 ms of work on this machine.
 - **Never run on a headset yet**, and no voice, no opals for money and no entitlement check in it.
+- **`check:people` outlasts a round on CI** (240 s), and with the results up a snap opens nothing: it presses Play again first.
 - `npm install` removes the link at `node_modules/playwright`, and the browser checks then skip and still exit 0.

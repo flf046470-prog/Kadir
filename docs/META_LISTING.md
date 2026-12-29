@@ -19,19 +19,19 @@ config (`packaging/meta-quest/twa-manifest.template.json`) and every store packa
 
 ## Short description
 
-470 of a maximum 500 characters.
+477 of a maximum 500 characters.
 
 ```
 A social tag game built on real movement, not a stick: your hands and body drive locomotion in
 VR, no separate control scheme bolted on. Hop, climb and vault across a jungle in Kangaroo Chase,
 earn cash for traps and armour in The Hunt, or settle it with fists in Conversion Duel. Play
-with friends in a private room, or against bots with no connection at all. Free to play: opals buy
-costumes and passes, and nothing you can buy is faster, jumps higher, or hits harder.
+with friends in a private room, or against bots with no connection at all. One price for every game
+and every map: opals are earned by playing and buy costumes, never speed, jump or strength.
 ```
 
 ## Long description
 
-1470 of a maximum 1500 characters (line breaks counted as two — see `scripts/lib/copy.mjs`).
+1392 of a maximum 1500 characters (line breaks counted as two — see `scripts/lib/copy.mjs`).
 
 ```
 Kangaroo Chase is a physical-movement social game: in VR your hands and body are the controller,
@@ -53,11 +53,10 @@ Seventeen modes across three worlds:
 - Freeze Tag, King of the Hill, Infection, Parkour Race, VR Boxing, a Training Room, and
   private rooms.
 
-Up to 32 people per room, with voice chat that fades with distance so you hear who is near
-you. Mute, block or report anyone in two presses.
+Up to 32 people per room. Block or report anyone in two presses.
 
-Free to play, and fair: every gadget is free and crates are only earned by playing. Opals, some free
-every day, buy costumes and passes: looks only. The server checks every purchase, win and result.
+One price, and fair: every game, map and gadget is in it, and crates are only earned by playing.
+Opals, some every day, buy costumes and passes: looks only. The server checks every win and result.
 
 Comfort: snap or smooth turning, a vignette that scales with how much you turn, seated play and
 height calibration.
@@ -84,7 +83,7 @@ be said with confidence, checked against the actual mechanics:
 
 - **Category:** Games.
 - **Primary genre:** Action (tag, combat and a timed hunt are the core loops).
-- **Secondary genre:** Social (proximity voice chat, up to 32 per room, a room-based lobby).
+- **Secondary genre:** Social (up to 32 per room, a room-based lobby).
 
 Pick the closest match from whatever the dashboard currently offers; do not invent option strings
 that are not in front of you at submission time.
@@ -108,8 +107,9 @@ that are not in front of you at submission time.
   label Meta might score differently. Asked outright, choose Intense: players pull themselves along fast with their arms.
 - **Internet connectivity:** Required for real matches (the server is authoritative); the
   practice mode against bots works fully offline.
-- **In-app purchases:** Yes: four consumable packs of opals, $0.99 to $4.99. Opals buy looks and passes,
-  never a crate or anything random. SKUs and set-up: `docs/STORES.md`, "In-app purchases".
+- **Price:** paid, bought before it is downloaded: the native package (`docs/NATIVE.md`). The amount is the owner's.
+- **In-app purchases:** No. The native package sells no opals; what is earned by playing works. Voice chat is not in it
+  either, so the text above does not promise it.
 - **Languages:** English only at launch. No i18n system exists yet (`locale` was removed from
   `Settings` for exactly this reason — see CLAUDE.md's Settings section).
 
