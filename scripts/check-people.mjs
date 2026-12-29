@@ -152,13 +152,22 @@ try {
     left = on === 0;
     return typeof on === 'number' || on;
   };
+  // Held until the menu is as wanted, and let go long enough to be seen: how long a key has to be down for one frame to catch
+  // it is up to the machine, and CI draws less than one a second.
+  const snapTo = async (wanted) => {
+    for (let i = 0; i < 3 && (await vr()).snap !== wanted; i++) {
+      await page.keyboard.down('KeyG');
+      await until(async () => (await vr()).snap === wanted);
+      await page.keyboard.up('KeyG');
+      await page.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); });
+    }
+    return (await vr()).snap === wanted;
+  };
   const snap = async () => {
     await page.evaluate(() => Object.assign(window.__kcXrSim, { yaw: 0, pitch: 0 }));
     await wait(300);
-    await page.keyboard.down('KeyG');
-    const open = await until(async () => (await vr()).snap);
-    await page.keyboard.up('KeyG');
-    return open;
+    await snapTo(false);
+    return snapTo(true);
   };
 
   check('a snap of the fingers opens the menu', Boolean(await snap()));
@@ -190,8 +199,6 @@ try {
   const words = await until(async () => /party/.test((await vr()).toast) && (await vr()).toast, 20_000);
   check('it is said in the headset', Boolean(words), words ?? '');
   // The menu of a moment ago is still up, from before the invitation: one snap shuts it, the next opens it afresh.
-  await page.keyboard.press('KeyG', { delay: 900 });
-  await until(async () => !(await vr()).snap);
   await snap();
   const joinRow = await aim('join');
   await pull();
