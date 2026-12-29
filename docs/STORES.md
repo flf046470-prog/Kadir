@@ -1,11 +1,12 @@
 # Shipping to stores
 
 What each store actually needs, and which constraints are forced by the technology rather than
-chosen. The game is one web build; the store packages wrap it differently.
+chosen. The game is one client; the store packages wrap it differently, and the Quest app runs it without a browser.
 
 | Store | Package | VR | Status |
 | --- | --- | --- | --- |
-| Meta Horizon Store | Immersive WebXR PWA via Bubblewrap (TWA → APK/AAB) | Native WebXR | Buildable here; needs a signing key and a developer account |
+| Meta Horizon Store | **Native APK, sold for a price** (`docs/NATIVE.md`) | OpenXR | Buildable here; never run on a headset; needs the signing key and a developer account |
+| Meta Horizon Store, before | Immersive WebXR PWA via Bubblewrap (TWA → APK/AAB) | WebXR | Buildable here. Meta lets a PWA charge only inside the app, so it cannot have a price of its own |
 | Steam | Desktop shell + bundled-browser VR launch | SteamVR via OpenXR | Buildable here; needs a Steamworks appid |
 | Google Play | Landscape TWA via Bubblewrap (APK/AAB) | — (phone is flat) | Buildable here; needs a signing key and a developer account |
 | Microsoft Store | Hosted PWA as MSIX | — (desktop is flat) | Manifest, tile art, listing art and the `.msix` itself all buildable here (`pack:msstore:msix`, no Windows SDK); needs a Partner Center identity and a live origin |
@@ -37,7 +38,7 @@ updated 2026-05-01, read 2026-11-20):
 | Input.6: hands hidden when not tracked | met for bare hands | a lost bare hand is held and not drawn (`VRInput.test.ts`) |
 | Input.7: respect switching controllers ↔ hands | met | `check:xrsim` switches with Y |
 | Input.8: the system gesture triggers nothing | unknown | WebXR exposes no system-gesture state; needs a headset |
-| Security.1: entitlement check within 10 s | not required | Meta's VRC table marks it "+" (recommended), not "✓" (required), and its page says "entitlement checks are not required". It is anti-piracy, and the game is free: there is no purchase to verify (read 2026-11-21) |
+| Security.1: entitlement check within 10 s | not required | Meta's VRC table marks it "+" (recommended), not "✓" (required), and its page says "entitlement checks are not required". It is anti-piracy, and the PWA is free: there is no purchase to verify (read 2026-11-21). The native app is sold and has no check yet: see `docs/NATIVE.md` |
 | Security.2: minimum permissions | met | microphone only, for voice |
 | Performance.1: 72 fps | budgeted, not measured on a device | CLAUDE.md, "The frame budget" |
 | Tracking.1: declared play mode works | to declare | standing/roomscale; seated is a comfort setting |

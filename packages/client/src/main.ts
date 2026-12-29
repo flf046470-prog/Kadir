@@ -869,6 +869,11 @@ async function main(): Promise<void> {
   /** Play, in a headset: the mode and the map its sign says, with whoever is in it. */
   function playChoice(room?: { roomCode: string; roomRules: RoomRules }): void {
     const { modeId, mapId } = picker.choice;
+    // Nobody to meet without a server: the same game with bots, not a wait for a connection.
+    if (!room && !session?.token) {
+      void startPractice(modeId, mapId ?? undefined);
+      return;
+    }
     void startMatch({ modeId, ...(mapId ? { levelId: mapId } : {}), ...room });
   }
 

@@ -4867,3 +4867,17 @@ one of their ten places for a call that never comes; somebody blocked is told no
   that needs the App ID and a publisher key. `STEAM_IDENTITY` is written in both `main.cjs` and `receipts.ts`.
 - **An unanswered report goes by the clock on the wall**, not the capped frame time (`people.late(passed)` in main.ts):
   at one or two frames a second the eight seconds took over a minute, and CI saw no report at all.
+
+## The Quest app without a browser
+
+- **`packages/native`, `docs/NATIVE.md`.** Meta gives a PWA no price of its own, and the game is sold, so the store app is native:
+  the same `main.ts` in Node, on an addon of our own (GL, OpenXR, sound). Not a second game: change the client, not the host, unless
+  the browser's shape is what is missing.
+- **A thing the client starts using from the browser has to exist in `packages/native/host`** too. `npm run check:native` says so.
+- **Its check makes up the hands** (`packages/native/check.cjs`) over the block `addon/xr.cc` fills. Two things it got wrong first:
+  a round beginning moves everyone 35 m and looked like walking; and at ten frames a second a hand at a normal speed crosses more
+  than `isPoseJump` lets it, so a push has to be made slowly.
+- **`getString` takes the driver's number**: `EXTENSIONS` is not a constant WebGL has, and asked as `undefined` every extension
+  was off, compressed textures included, with nothing on the screen to say so.
+- **Never run on a headset yet**, and no voice, no opals for money and no entitlement check in it.
+- `npm install` removes the link at `node_modules/playwright`, and the browser checks then skip and still exit 0.

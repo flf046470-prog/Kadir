@@ -106,3 +106,5 @@ tools/blender/animals.json
 .claude/worktrees/
 packages/native/out/
 packages/native/vendor/
+packages/native/addon/gl_gen.inc
+packages/native/host/gl-gen.mjs

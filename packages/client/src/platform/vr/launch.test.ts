@@ -1,6 +1,6 @@
 import { sanitizeName } from '@kc/core';
 import { describe, expect, it } from 'vitest';
-import { launchedAsApp, starterName } from './launch.js';
+import { isNative, launchedAsApp, starterName } from './launch.js';
 
 describe('started from its icon on a headset', () => {
   const store = { getDigitalGoodsService: async () => ({}) };
@@ -15,5 +15,11 @@ describe('started from its icon on a headset', () => {
   it('has a name to give that the server takes as it is', () => {
     for (const roll of [0, 0.5, 0.99999]) expect(sanitizeName(starterName(() => roll))).toBe(starterName(() => roll));
     expect(starterName(() => 0)).not.toBe(starterName(() => 0.5));
+  });
+
+  it('is the native app, which has no page to press anything on', () => {
+    expect(launchedAsApp('vr', { kcNative: {} })).toBe(true);
+    expect(launchedAsApp('desktop', { kcNative: {} })).toBe(false);
+    expect(isNative({})).toBe(false);
   });
 });
