@@ -1,0 +1,30 @@
+{
+  "$comment": [
+    "What the store film opens on before it turns into the game (tools/film/opening.py). None of it is committed: put the files in one folder and name that folder.",
+    "Meta asks that a trailer's graphics represent the app, so the opening is under ten seconds of fifty and says on it that it is not game footage."
+  ],
+  "clips": [
+    {
+      "file": "leap.mp4",
+      "bytes": 15592236,
+      "sha256": "254a83b072b9232c1fbec2bf9ec51f98a6b0a58e96aaf6591deaac71f02caaf0",
+      "what": "A kangaroo leaping through bushland. Made by the owner with Meshy's video tool and handed over on 2026-12-27; the rights are those of the owner's Meshy plan. Its sound is not used."
+    },
+    {
+      "file": "worlds.mp4",
+      "bytes": 7974847,
+      "sha256": "db35bd352c5186fcf8a1a3ad65aa17bb769e569ef8062b172080f1c1fc00da03",
+      "what": "The same kangaroo in forest, ice and dunes. Same source and terms."
+    },
+    {
+      "file": "box.mp4",
+      "bytes": 424652373,
+      "sha256": "b32c9127c1b2a2201264c13d1679c3faa584e8324c17abb020a7fb50e9cba24c",
+      "what": "Kangaroos sparring in a park, by TonyDias7",
+      "page": "https://pixabay.com/videos/kangaroo-boxing-sparring-fighting-240271/",
+      "url": "https://cdn.pixabay.com/video/2024/11/07/240271_large.mp4",
+      "licence": "Pixabay Content License, read 2026-12-27: free, changed as liked, no credit needed; not to be passed on by itself. https://pixabay.com/service/license-summary/",
+      "note": "Flowers and plaques on the lawn behind are painted over with grass."
+    }
+  ]
+}

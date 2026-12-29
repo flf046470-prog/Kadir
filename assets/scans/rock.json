@@ -1,0 +1,17 @@
+[
+  {"file": "packages/client/public/textures/rock/jungle_far_color.ktx2", "from": "Marble Cliff 03", "author": "Amal Kumar (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/marble_cliff_03"},
+  {"file": "packages/client/public/textures/rock/jungle_far_normal.ktx2", "from": "Marble Cliff 03", "author": "Amal Kumar (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/marble_cliff_03"},
+  {"file": "packages/client/public/textures/rock/jungle_near_color.ktx2", "from": "Rock Face 03", "author": "Dario Barresi, Rico Cilliers (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/rock_face_03"},
+  {"file": "packages/client/public/textures/rock/jungle_near_normal.ktx2", "from": "Rock Face 03", "author": "Dario Barresi, Rico Cilliers (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/rock_face_03"},
+  {"file": "packages/client/src/render/rockScans.ts (jungle)", "from": "Marble Cliff 03", "author": "Amal Kumar (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/marble_cliff_03"},
+  {"file": "packages/client/public/textures/rock/outback_far_color.ktx2", "from": "Cliff Side", "author": "James Ray Cock, Dario Barresi, Jenelle van Heerden (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/cliff_side"},
+  {"file": "packages/client/public/textures/rock/outback_far_normal.ktx2", "from": "Cliff Side", "author": "James Ray Cock, Dario Barresi, Jenelle van Heerden (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/cliff_side"},
+  {"file": "packages/client/public/textures/rock/outback_near_color.ktx2", "from": "Rock Face", "author": "Greg Zaal, Dario Barresi (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/rock_face"},
+  {"file": "packages/client/public/textures/rock/outback_near_normal.ktx2", "from": "Rock Face", "author": "Greg Zaal, Dario Barresi (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/rock_face"},
+  {"file": "packages/client/src/render/rockScans.ts (outback)", "from": "Cliff Side", "author": "James Ray Cock, Dario Barresi, Jenelle van Heerden (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/cliff_side"},
+  {"file": "packages/client/public/textures/rock/glacier_far_color.ktx2", "from": "Dark Rock 02", "author": "Amal Kumar (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/dark_rock_02"},
+  {"file": "packages/client/public/textures/rock/glacier_far_normal.ktx2", "from": "Dark Rock 02", "author": "Amal Kumar (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/dark_rock_02"},
+  {"file": "packages/client/public/textures/rock/glacier_near_color.ktx2", "from": "Dark Rock", "author": "Amal Kumar (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/dark_rock"},
+  {"file": "packages/client/public/textures/rock/glacier_near_normal.ktx2", "from": "Dark Rock", "author": "Amal Kumar (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/dark_rock"},
+  {"file": "packages/client/src/render/rockScans.ts (glacier)", "from": "Dark Rock 02", "author": "Amal Kumar (Poly Haven)", "licence": "CC0", "url": "https://polyhaven.com/a/dark_rock_02"}
+]

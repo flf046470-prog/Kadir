@@ -1,0 +1,20 @@
+No account, code or login is needed: the game opens in VR, gives the player a name and is ready.
+
+HOW TO PLAY
+- Move with your arms: put a palm on the ground or a wall and push yourself along. No button is held.
+- Menu: press Y on the left controller, or snap your fingers with hand tracking. Pick a map and a mode there.
+- Turn with the right stick. Snap turn is on from the start; smooth turn, vignette, seated play and height are in Settings.
+
+PLAYING ALONE
+- If nobody else is online, bots join a public room after a few seconds, so every mode can be tried by one person.
+- Practice with bots in the menu works without a connection.
+
+SAFETY
+- Menu, Players and safety: mute, block or report any player. Moderators see reports and can mute, remove or ban.
+- Voice fades with distance and can be turned off in Settings.
+
+ACCOUNT
+- Settings, Delete my account erases the account at once.
+
+PURCHASES
+- Opals (four packs) buy costumes and passes, which are looks only. Crates are never sold for money or opals.

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "01-kangaroo-chase",
+    "mode": "Kangaroo Chase",
+    "map": "Jungle World",
+    "round": 1,
+    "at": 2869,
+    "eyes": "bot2",
+    "seconds": 0.5,
+    "sky": "day",
+    "eye": 0.45
+  },
+  {
+    "id": "03-roo-ball",
+    "mode": "Roo Ball",
+    "map": "Outback Station",
+    "round": 0,
+    "at": 1399,
+    "eyes": "body:rooball",
+    "seconds": 0.5,
+    "sky": "day"
+  },
+  {
+    "id": "05-cage-fight",
+    "mode": "Cage Fight",
+    "map": "Jungle World",
+    "round": 1,
+    "at": 2185,
+    "eyes": "bot2",
+    "seconds": 0.5,
+    "sky": "day",
+    "eye": 1.0
+  }
+]

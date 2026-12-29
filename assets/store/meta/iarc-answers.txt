@@ -1,0 +1,19 @@
+Answer what the form really asks; these are the facts of the game. Its wording can differ from what is written here.
+
+  App type                                   Game
+  Violence                                   Yes, mild and unreal: animals box with gloves, tag each other, and one mode has a
+                                             hunter with a rifle. Whoever is hit is out or comes back
+  Blood, gore, injuries, dismemberment       No
+  Violence against people                    No: every character is a kangaroo or another animal
+  Fear or horror                             Mild: a monster chases players at night in two modes. No gore, no jump scares on purpose
+  Sexual content or nudity                   No
+  Bad language in the game itself            No
+  Drugs, alcohol, tobacco                    No
+  Gambling, or simulated gambling            No
+  Users can talk to each other               Yes: voice and text, with strangers
+  Users can share things they made           No pictures or files. A name can be chosen, and house rules for a private room
+  Blocking, muting and reporting             Yes, all three, with moderators
+  Shares a player's location                 No
+  In-app purchases with real money           Yes: opals, which buy looks and passes
+  Random items bought with real money        No: crates are earned by playing, or for coins that cannot be bought. Opals do not open them
+  Advertising                                No

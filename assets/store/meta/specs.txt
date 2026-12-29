@@ -1,0 +1,25 @@
+CATEGORIZATION
+  Category              Games
+  Genres                Action, then the closest to Social / Party that the list offers
+
+SPECS
+  Game modes            Single User and Multiplayer (tick both: practice with bots works alone)
+  Supported controllers Touch controllers, and Hand tracking
+  Play area             Standing, and Sitting. Roomscale is not needed
+  Supported player modes  the same two: single user, multiplayer
+  Comfort level         Intense (you move by pulling yourself along with your arms, quickly)
+  Internet connection   Required (playing with others needs it; practice with bots does not)
+  Subscription          No
+  Purchase-blocked devices  leave empty
+  Social features       Yes: voice chat, text chat, friends, private rooms, reporting and blocking
+  Supported languages   English
+
+DETAILS
+  Publisher name        the name on your developer account
+  Website               https://kangaroo-chase.onrender.com
+  Privacy policy        https://kangaroo-chase.onrender.com/privacy
+  Terms of service      https://kangaroo-chase.onrender.com/terms   (optional; works after the next update of the site)
+  External support      https://kangaroo-chase.onrender.com/support
+
+PRICING
+  Free, with in-app purchases

@@ -1,0 +1,21 @@
+Four add-ons. Type of each: Consumable. The SKU must be exactly as written.
+
+SKU         opals_100
+Price       $0.99
+Name        Pinch of Opals
+Description 100 opals for costumes and passes. Looks only: nothing you buy makes you faster or stronger.
+
+SKU         opals_220
+Price       $1.99
+Name        Handful of Opals
+Description 220 opals for costumes and passes. Looks only: nothing you buy makes you faster or stronger.
+
+SKU         opals_350
+Price       $2.99
+Name        Pouch of Opals
+Description 350 opals for costumes and passes. Looks only: nothing you buy makes you faster or stronger.
+
+SKU         opals_625
+Price       $4.99
+Name        Chest of Opals
+Description 625 opals for costumes and passes. Looks only: nothing you buy makes you faster or stronger.

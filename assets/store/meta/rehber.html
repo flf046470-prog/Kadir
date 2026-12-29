@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kangaroo Chase: Meta mağaza rehberi</title>
+<style>
+  body { margin: 0; background: #f4f1e8; color: #23201a; font: 17px/1.55 system-ui, sans-serif; }
+  main { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1.1rem 4rem; }
+  h1 { font-size: 1.6rem; line-height: 1.2; } h2 { font-size: 1.2rem; margin: 2rem 0 .4rem; padding: .35rem .7rem; background: #0b5d3b; color: #fff; border-radius: .3rem; }
+  li { margin: .4rem 0; } code { background: #e6e0cf; padding: .05rem .3rem; border-radius: .2rem; word-break: break-word; }
+  table { border-collapse: collapse; width: 100%; } td, th { text-align: left; vertical-align: top; padding: .4rem .5rem .4rem 0; border-bottom: 1px solid #d6cfba; }
+  .dikkat { border-left: .35rem solid #ffcd00; background: #fff8d8; padding: .6rem .8rem; }
+</style></head><body><main>
+<h1>Kangaroo Chase: Meta mağazasına koyma rehberi</h1>
+<p>Klasörler, Meta'nın formundaki sırayla numaralı. Yazıları dosyadan kopyalayıp aynı adlı kutuya yapıştır.</p>
+
+<div class="dikkat"><p><strong>Herkese açmadan önce tamamlanması gerekenler</strong></p><ul>
+<li>Paketi gerçek bir Quest'te denemek. Bu paket başlıkta hiç denenmedi.</li>
+<li>Ücretli sunucu ve veritabanı. Şimdiki sunucu yeniden başlayınca oyuncuların adları, paraları ve satın aldıkları silinir.</li>
+<li>Satın alma. Paket hazır; oyunda opal satılabilmesi için 6. adımdaki dört ürünün açılması ve App Secret'ın oyun sunucusuna girilmesi gerekiyor. Gerçek bir satın alma henüz denenmedi.</li>
+</ul></div>
+
+<h2>1. Uygulama (hazır)</h2>
+<p>Uygulama açıldı: <code>Kangaroo Chase</code>, App ID <code>1573471485849215</code>. Yeniden uygulama açma. <strong>App Secret</strong> gizlidir, kimseye yazma.</p>
+
+<h2>2. Yazılar (App Metadata)</h2>
+<table>
+<tr><th>Formdaki yer</th><th>Dosya</th></tr>
+<tr><td>Name</td><td><code>2-yazilar/ingilizce/name.txt</code></td></tr>
+<tr><td>Short description</td><td><code>2-yazilar/ingilizce/short-description.txt</code></td></tr>
+<tr><td>Long description</td><td><code>2-yazilar/ingilizce/long-description.txt</code></td></tr>
+<tr><td>Search Keywords (isteğe bağlı)</td><td><code>2-yazilar/anahtar-kelimeler.txt</code></td></tr>
+<tr><td>Manage Languages (isteğe bağlı)</td><td>Listede Türkçe varsa <code>2-yazilar/turkce/</code></td></tr>
+<tr><td>Categorization, Specs, Details</td><td><code>2-yazilar/ozellikler-ve-ayrintilar.txt</code></td></tr>
+</table>
+<p>Panelde seçeneklerin adı biraz farklı olabilir; anlamca en yakın olanı seç.</p>
+<p><strong>Terms of Service</strong> isteğe bağlı. Adresi: <code>https://kangaroo-chase.onrender.com/terms</code>. Yazmadan önce sayfanın açıldığına bak. Bu metin bir taslaktır: oku, uygun bulursan kullan; emin değilsen bir hukukçuya göster.</p>
+<p><strong>External Support</strong> adresi: <code>https://kangaroo-chase.onrender.com/support</code>. Destek e-postan sayfada yazıyor; oyuncular oraya yazar, gelen kutunu ara sıra kontrol et.</p>
+
+<h2>3. Görseller (Assets)</h2>
+<table>
+<tr><th>Formdaki yer</th><th>Dosya</th></tr>
+<tr><td>Hero, Landscape, Square, Portrait, Mini, Icon</td><td><code>3-gorseller/zorunlu/</code>; ölçüsü adında yazıyor</td></tr>
+<tr><td>Logo (isteğe bağlı)</td><td><code>3-gorseller/istege-bagli/Logo-transparent.png</code></td></tr>
+<tr><td>Spatialized icon (isteğe bağlı)</td><td><code>IconBackground</code> arka, <code>IconForeground</code> ön. Önce 512, sonra 180 olanlar</td></tr>
+<tr><td>Screenshots</td><td><code>4-ekran-goruntuleri/</code>, 1'den 5'e sırayla</td></tr>
+<tr><td>Trailer ve Trailer Cover (isteğe bağlı)</td><td><code>5-tanitim-filmi/</code></td></tr>
+<tr><td>360 Preview (isteğe bağlı)</td><td><code>6-360-onizleme/</code></td></tr>
+</table>
+
+<h2>4. Paket (Build)</h2>
+<p><code>1-paket/kangaroo-chase-meta-0.1.0.apk</code> Meta'ya yüklendi ve yalnızca bağlantıyı bilenler kurabiliyor: <code>https://www.meta.com/s/8unpfaUDw</code>. Aynı dosya ikinci kez yüklenirse Meta "aynı sürüm" diye geri çevirebilir. Mağazaya göndermek için paketin <em>Release Channels</em> altında mağaza kanalına alınması gerekir. Sürüm notu: <code>1-paket/surum-notu.txt</code>.</p>
+<p>İmza dosyası (<code>kangaroo-chase-IMZA-YEDEGI-gizli.zip</code>) bu zip'te bilerek yok. Onu güvenli bir yerde sakla: kaybolursa oyun bir daha güncellenemez.</p>
+
+<h2>5. Formlar</h2>
+<table>
+<tr><th>Formdaki yer</th><th>Dosya</th></tr>
+<tr><td>Content Rating (IARC)</td><td><code>7-formlar/1-yas-derecelendirmesi-IARC.txt</code></td></tr>
+<tr><td>Age Group Self-Certification</td><td><code>7-formlar/2-yas-grubu.txt</code></td></tr>
+<tr><td>Data Use Checkup</td><td><code>7-formlar/3-veri-kullanimi.txt</code>. Satın alma eklenince gönder</td></tr>
+<tr><td>İnceleme ekibine not</td><td><code>7-formlar/4-inceleme-ekibine-not.txt</code>. Formda böyle bir kutu varsa</td></tr>
+</table>
+<p>Bu cevaplar hesap sahibi olarak senin beyanındır. Göndermeden önce oku.</p>
+
+<h2>6. Satılacak ürünler</h2>
+<p><em>Add-ons</em> bölümünde dört ürün aç: <code>8-opal-paketleri/dort-urun.txt</code>. SKU'lar harfi harfine aynı olmalı.</p>
+
+<h2>7. Fiyat ve gönderme</h2>
+<p>Fiyat: <strong>Free</strong>. Her adım yeşil olunca <em>Submission</em> sekmesinden <em>Submit for Review</em>. Meta, çıkış tarihinden en az iki hafta önce göndermeni istiyor. Onaydan sonra yayın gününü sen seçersin.</p>
+</main></body></html>
