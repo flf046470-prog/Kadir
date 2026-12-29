@@ -1,7 +1,7 @@
 import { proximityGainAt } from '@kc/core';
 import type { IceServerConfig } from '@kc/net';
 import type { AudioSystem } from './AudioSystem.js';
-import { MAX_VOICE_PEERS, planVoicePeers, tuneOpus, type Vec3Like } from './voiceRange.js';
+import { MAX_VOICE_PEERS, VOICE_CONNECT_RADIUS, planVoicePeers, tuneOpus, type Vec3Like } from './voiceRange.js';
 
 export type SignalKind = 'offer' | 'answer' | 'ice' | 'leave';
 
@@ -89,6 +89,10 @@ export class VoiceChat {
   private deviceId = '';
   private localId = '';
   private blocked = new Set<string>();
+  /** With this set, calls are held to nobody else: friends and party. */
+  private only: ReadonlySet<string> | null = null;
+  /** Until when somebody `only` keeps out need not be told again. */
+  private readonly toldUntil = new Map<string, number>();
   /** Players this listener muted: their calls stay up (so unmuting is instant) at zero gain. */
   private locallyMuted = new Set<string>();
   /**
@@ -420,6 +424,21 @@ export class VoiceChat {
     for (const id of this.blocked) this.closePeer(id);
   }
 
+  /** Hold calls to these and nobody else, or to anybody with `null`. */
+  setOnly(ids: Iterable<string> | null): void {
+    this.only = ids && new Set(ids);
+    for (const id of this.peers.keys()) {
+      if (!this.refuses(id)) continue;
+      this.send(id, '', 'leave');
+      this.closePeer(id);
+    }
+    this.nextPlanAt = 0;
+  }
+
+  private refuses(id: string): boolean {
+    return this.blocked.has(id) || (this.only !== null && !this.only.has(id));
+  }
+
   /**
    * The relays this client should use, from the server's `welcome`. Applies to connections made
    * from now on; an empty or missing list keeps the STUN default.
@@ -441,12 +460,21 @@ export class VoiceChat {
     if (!this.enabled || !listener || now < this.nextPlanAt) return;
     this.nextPlanAt = now + PLAN_INTERVAL_MS;
     for (const [id, until] of this.refusedUntil) if (until <= now) this.refusedUntil.delete(id);
-    const plan = planVoicePeers(listener, positions, new Set(this.peers.keys()), this.blocked);
+    const plan = planVoicePeers(listener, positions, new Set(this.peers.keys()), new Set([...positions.keys()].filter((id) => this.refuses(id))));
     for (const id of plan.drop) {
       // Told, so the other end frees its side now rather than when ICE times out half a minute
       // later — and does not keep a dead peer counted against its own cap.
       this.send(id, '', 'leave');
       this.closePeer(id);
+    }
+    // Whoever would wait for this end to ring is told it will not: a call that never comes holds one of their places.
+    if (this.only) {
+      for (const [id, p] of positions) {
+        if (this.only.has(id) || this.blocked.has(id) || (this.toldUntil.get(id) ?? 0) > now) continue;
+        if (Math.hypot(p.x - listener.x, p.y - listener.y, p.z - listener.z) > VOICE_CONNECT_RADIUS) continue;
+        this.toldUntil.set(id, now + REFUSAL_BACKOFF_MS);
+        this.send(id, '', 'leave');
+      }
     }
     for (const id of plan.connect) {
       if (this.refusedUntil.has(id)) continue;
@@ -456,7 +484,7 @@ export class VoiceChat {
 
   /** Start a connection to a peer. The lower id makes the offer, so both sides never do. */
   async connectTo(peerId: string): Promise<void> {
-    if (!this.enabled || this.blocked.has(peerId) || this.peers.has(peerId)) return;
+    if (!this.enabled || this.refuses(peerId) || this.peers.has(peerId)) return;
     const peer = this.createPeer(peerId);
     if (this.localId < peerId) {
       await this.makeOffer(peerId, peer);
@@ -568,6 +596,11 @@ export class VoiceChat {
       return;
     }
     if (!this.enabled) return;
+    if (this.refuses(fromId)) {
+      // Said, so the other end stops ringing. A block stays silent: it is nobody's business who made it.
+      if (kind === 'offer') this.send(fromId, '', 'leave');
+      return;
+    }
 
     let peer = this.peers.get(fromId);
     if (!peer) {

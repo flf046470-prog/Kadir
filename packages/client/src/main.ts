@@ -30,7 +30,7 @@ import { resolveAssetUrl } from './render/AssetLibrary.js';
 import { PadMenuNavigator } from './ui/padNav.js';
 import { Shell, wornBy } from './ui/Shell.js';
 import { TuningStore } from './game/TuningStore.js';
-import { SocialClient, parseSocialRow, vrSocialRows } from './social/SocialClient.js';
+import { SocialClient, parseSocialRow, voiceFriends, vrSocialRows } from './social/SocialClient.js';
 import { VRMenu } from './ui/VRPanels.js';
 import { ModePicker } from './ui/modeCards.js';
 import type { PickView } from './ui/modeCards.js';
@@ -239,6 +239,11 @@ async function main(): Promise<void> {
     streamer.enabled = next.streamerMode;
     hud?.refreshStreamer();
     showCrosshair(next);
+    voiceCircle();
+  }
+  /** Holds voice to friends and party, or lets anybody near be heard, as the player set it. */
+  function voiceCircle(): void {
+    game?.voice.setOnly(settings.voiceFrom === 'friends' ? voiceFriends(social.view) : null);
   }
   function voiceToggled(enabled: boolean): void {
     if (!game) return;
@@ -338,6 +343,7 @@ async function main(): Promise<void> {
   const social = new SocialClient(api, {
     onChange: () => {
       shell.socialChanged();
+      voiceCircle();
       if (friendsMenu?.isVisible) drawFriends();
     },
     onFollow: (roomCode, leaderName) => {
@@ -624,6 +630,7 @@ async function main(): Promise<void> {
         },
       },
     });
+    voiceCircle();
     // The store-capture scripts turn the camera towards other players with `__kcView`
     // (`captureView.ts`), and take the cover backdrops without the player's own kangaroo in them
     // with `__kcHideSelf`. Only under automation, which is the only thing that calls either. The

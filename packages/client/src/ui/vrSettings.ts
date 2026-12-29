@@ -83,7 +83,11 @@ const PAGES: Record<Exclude<Page, 'top' | 'delete'>, { title: string; about: str
       amount('sfx', 'The world', LEVELS, LOUD, (s) => s.audio.sfx, (s, v) => (s.audio.sfx = v)),
       amount('music', 'Music', LEVELS, LOUD, (s) => s.audio.music, (s, v) => (s.audio.music = v)),
       amount('voice', 'Other players', LEVELS, LOUD, (s) => s.audio.voice, (s, v) => (s.audio.voice = v)),
-      toggle('chat', 'Voice chat', (s) => s.voiceEnabled, (s, on) => (s.voiceEnabled = on)),
+      choice('chat', 'Voice chat', [
+        ['Off', (s) => !s.voiceEnabled, (s) => (s.voiceEnabled = false)],
+        ['Friends only', (s) => s.voiceEnabled && s.voiceFrom === 'friends', (s) => void Object.assign(s, { voiceEnabled: true, voiceFrom: 'friends' })],
+        ['Everyone near', (s) => s.voiceEnabled && s.voiceFrom === 'everyone', (s) => void Object.assign(s, { voiceEnabled: true, voiceFrom: 'everyone' })],
+      ]),
       choice('mic', 'My microphone', [
         ['While I hold talk', (s) => s.audio.micMode === 'push', (s) => (s.audio.micMode = 'push')],
         ['When I speak', (s) => s.audio.micMode !== 'push', (s) => (s.audio.micMode = 'open')],

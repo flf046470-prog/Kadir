@@ -144,6 +144,11 @@ export class SocialClient {
   }
 }
 
+/** Whose voices "friends only" lets through: friends and party. Nobody while the server has not said who they are. */
+export function voiceFriends(view: SocialView | null): string[] {
+  return [...(view?.friends ?? []), ...(view?.party?.members ?? [])].map((p) => p.id);
+}
+
 /** One row of the headset's friends panel; `id` encodes the action it performs. */
 export interface SocialRow {
   id: string;

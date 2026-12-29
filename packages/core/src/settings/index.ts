@@ -127,6 +127,8 @@ export interface Settings {
   /** How good the bots are in practice. Rooms with other people in them keep a mix. */
   botLevel: BotLevel;
   voiceEnabled: boolean;
+  /** Whose voices, with voice chat on. `friends` is friends and party, both ways: nobody else hears, or is heard. */
+  voiceFrom: 'everyone' | 'friends';
   /** Reduced-motion / high-contrast style accessibility switches. */
   reduceMotion: boolean;
   colorblindSafe: boolean;
@@ -192,6 +194,7 @@ export const DEFAULT_SETTINGS: Settings = {
   crossPlay: true,
   botLevel: 'medium',
   voiceEnabled: true,
+  voiceFrom: 'everyone',
   reduceMotion: false,
   colorblindSafe: false,
   errorReports: true,
@@ -211,6 +214,7 @@ export function mergeSettings(stored: unknown): Settings {
   if (typeof raw.crossPlay === 'boolean') base.crossPlay = raw.crossPlay;
   if (isBotLevel(raw.botLevel)) base.botLevel = raw.botLevel;
   if (typeof raw.voiceEnabled === 'boolean') base.voiceEnabled = raw.voiceEnabled;
+  if (raw.voiceFrom === 'everyone' || raw.voiceFrom === 'friends') base.voiceFrom = raw.voiceFrom;
   if (typeof raw.reduceMotion === 'boolean') base.reduceMotion = raw.reduceMotion;
   if (typeof raw.colorblindSafe === 'boolean') base.colorblindSafe = raw.colorblindSafe;
   if (typeof raw.errorReports === 'boolean') base.errorReports = raw.errorReports;
