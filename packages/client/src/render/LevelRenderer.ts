@@ -13,7 +13,8 @@ import { bedrockGeometry, columnGeometry, dripstoneGeometry, isBedrock, isRockCo
 import { boulderMaterial, boulderMeshes, boulderPlace, boulderShapes, isBoulder } from './Boulders.js';
 import { BEHIND_SHAFTS } from './order.js';
 import { cliffCrest, cliffGeometry, crestRise } from './Cliffs.js';
-import { buildCreepers } from './Creepers.js';
+import { buildCreepers, buildScrub } from './Creepers.js';
+import { crownGeometry } from './Crown.js';
 import { rockFaceMaterial } from './rockFace.js';
 import { CageShow } from './CageShow.js';
 import { buildCageDressing, buildCageFence, isCagePost } from './Cage.js';
@@ -136,6 +137,8 @@ export class LevelRenderer {
   private disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture | { dispose(): void })[] = [];
   /** One material for all the rock of the map (`rockFace.ts`). */
   private rock: THREE.Material | null = null;
+  /** What stands on the high walls inside the map, until it is in the mesh of one of them (`Crown.ts`). */
+  private crown: THREE.BufferGeometry | null = null;
   private cageDisposers: (() => void)[] = [];
   /** The lights, screens and fire over the map's cages; null on a map with none. */
   show: CageShow | null = null;
@@ -619,6 +622,7 @@ export class LevelRenderer {
     if (iron.length > 0 || tanks.length > 0) this.buildIron(iron, tanks);
     if (mounds.length > 0) this.buildMounds(mounds);
     const faces = [...cliffs.values()].map((walls) => ({ walls, rock: this.buildCliffs(walls) }));
+    this.crown = crownGeometry(this.level, treeDetailFor(this.profile.foliageBudget));
     if (trees) this.buildTrees(faces);
     for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material), falls);
     if (falls.length > 0) this.buildFalls(falls, [...bedrock.values()].flat());
@@ -653,7 +657,10 @@ export class LevelRenderer {
     const drips = falls.length > 0 ? null : dripstoneGeometry(this.level, boxes, detail);
     const standing = columnGeometry(this.level, columns, detail);
     const banks = bankGeometry(this.level, this.banks.splice(0), detail);
-    const geometry = mergeGeometries([rock, drips, standing, banks].filter((g) => g !== null));
+    // With the first of them: one crown for the map, in one mesh.
+    const crown = this.crown;
+    this.crown = null;
+    const geometry = mergeGeometries([rock, drips, standing, banks, crown].filter((g) => g !== null));
     this.disposables.push(geometry);
     const mesh = new THREE.Mesh(geometry, this.rockFace());
     mesh.castShadow = this.profile.shadows;
@@ -716,6 +723,7 @@ export class LevelRenderer {
       const topAt = Math.max(...inner.map((c) => c.center.y + c.half.y));
       hanging.push(buildCreepers(this.level, rock, () => topAt, detail === 'lite' ? 0.55 : 1, detail === 'lite' ? 1.5 : 1.1, false));
       rock.dispose();
+      if (this.crown) hanging.push(buildScrub(this.level, this.crown, detail === 'lite' ? 0.6 : 1, detail === 'lite' ? 1.35 : 1));
     }
     const parts = [leaves, ...hanging.filter((g) => g !== null)];
     const all = parts.length > 1 ? mergeGeometries(parts) : leaves;

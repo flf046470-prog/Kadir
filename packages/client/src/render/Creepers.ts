@@ -91,3 +91,49 @@ export function buildCreepers(level: Pick<LevelDef, 'colliders' | 'seed'>, cliff
   }
   return leaves.indices.length > 0 ? leaves.geometry() : null;
 }
+
+/** What grows on the crown of a wall inside a map (`Crown.ts`): bushes along the top, and creeper over its edge. */
+export function buildScrub(level: Pick<LevelDef, 'seed'>, crown: THREE.BufferGeometry, share: number, size = 1): THREE.BufferGeometry | null {
+  const seed = level.seed ^ SALT ^ 0x5c;
+  const leaves = new LeafMesh();
+  const at = crown.getAttribute('position');
+  const index = crown.getIndex() as THREE.BufferAttribute;
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const [p, out, along, face, lit] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let t = 0; t < index.count; t += 3) {
+    a.fromBufferAttribute(at, index.getX(t));
+    b.fromBufferAttribute(at, index.getX(t + 1));
+    c.fromBufferAttribute(at, index.getX(t + 2));
+    out.subVectors(b, a).cross(p.subVectors(c, a));
+    const area = out.length() / 2;
+    if (area < 1e-3) continue;
+    out.normalize();
+    if (out.y < -0.2) continue;
+    const top = out.y > 0.55;
+    const n = Math.floor(area * (top ? 0.8 : 1.2) * share + rockHash(seed, t, 1));
+    for (let k = 0; k < n; k++) {
+      let [u, v] = [rockHash(seed, t, k * 7 + 2), rockHash(seed, t, k * 7 + 3)];
+      if (u + v > 1) [u, v] = [1 - u, 1 - v];
+      p.copy(a).addScaledVector(b, u).addScaledVector(c, v).addScaledVector(a, -u - v);
+      const place = fractalNoise2(seed, p.x, p.z, 13, 3, 0.55);
+      if (place < (top ? -0.22 : -0.1)) continue;
+      const w = rockHash(seed, t, k * 7 + 4);
+      const turn = w * Math.PI * 2;
+      if (top) {
+        face.set(Math.cos(turn), 0, Math.sin(turn));
+        along.set((w - 0.5) * 0.9, 1, (rockHash(seed, t, k * 7 + 6) - 0.5) * 0.9).normalize();
+        lit.set(0, 1, 0);
+      } else {
+        along.set(-out.z, 0, out.x).multiplyScalar((w - 0.5) * 0.9);
+        along.y = -1;
+        along.addScaledVector(out, 0.2).normalize();
+        face.copy(out).addScaledVector(along, -out.dot(along)).normalize();
+        lit.copy(out).addScaledVector(THREE.Object3D.DEFAULT_UP, 0.45).normalize();
+        p.addScaledVector(out, 0.1);
+      }
+      const shade = 0.42 + 0.4 * rockHash(seed, t, k * 7 + 5);
+      leaves.card(p, along, face, (1.3 + 1.5 * w) * size, Math.floor(w * 97) % 4, lit, [0.3 * shade, 0.36 * shade, 0.24 * shade], false);
+    }
+  }
+  return leaves.indices.length > 0 ? leaves.geometry() : null;
+}
