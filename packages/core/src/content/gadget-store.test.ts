@@ -49,7 +49,7 @@ describe('nothing that touches play is sold', () => {
         grants: ['hat_crown'],
       },
     ]);
-    expect(problems.map((p) => p.problem).join(' ')).toContain('only opals are sold for money');
+    expect(problems.map((p) => p.problem).join(' ')).toContain('only opals and the game are sold for money');
   });
 
   it('prices every animal at nothing, premium roster included', () => {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ARM_LENGTH, getStoreItem, asSkyMoment, listLevels, listModes, sanitizeName } from '@kc/core';
-import type { CrateDraw, Settings } from '@kc/core';
+import type { CrateDraw, RoomRules, Settings } from '@kc/core';
 import { NEW_PRIVATE_ROOM } from '@kc/net';
 import { Api, localContent } from './net/Api.js';
 import { chooseServer, fallbackNotice, onlineOriginOf, probeServer, socketUrlFor } from './net/servers.js';
@@ -36,6 +36,8 @@ import { ModePicker } from './ui/modeCards.js';
 import type { PickView } from './ui/modeCards.js';
 import { VrWardrobe, dressed } from './ui/wardrobe.js';
 import { People } from './ui/people.js';
+import { VrRoom } from './ui/vrRoom.js';
+import { vrFullGameContent } from './ui/vrFullGame.js';
 import { SnapMenu } from './ui/snapMenu.js';
 import type { SnapView } from './ui/snapMenu.js';
 import type { PeopleView } from './ui/people.js';
@@ -416,6 +418,9 @@ async function main(): Promise<void> {
   let shopMenu: VRMenu | null = null;
   let armsMenu: VRMenu | null = null;
   let settingsMenu: VRMenu | null = null;
+  let roomMenu: VRMenu | null = null;
+  let fullMenu: VRMenu | null = null;
+  const vrRoom = new VrRoom();
   const vrSettings = new VrSettings();
   let lessonsMenu: VRMenu | null = null;
   const vrLessons = new VrLessons();
@@ -438,7 +443,7 @@ async function main(): Promise<void> {
   /** Which game Play starts, and on which map: seventeen cards, six to a page. */
   let pickerMenu: VRMenu | null = null;
   const picker = new ModePicker();
-  const pickView = (): PickView => ({ modes: listModes(), maps: listLevels() });
+  const pickView = (): PickView => ({ modes: listModes(), maps: listLevels(), locked: (modeId, mapId) => shell.locked(modeId, mapId) });
   picker.restore(store.loadChoice(), pickView());
   /** Opened by a snap of the fingers, over the hand that snapped. */
   let snapMenu: VRMenu | null = null;
@@ -498,6 +503,8 @@ async function main(): Promise<void> {
       const bundle = await api.getProfile();
       shell.setProfile(bundle);
       drawVrMenu();
+      // Bought on Steam before it ever started, or here on an account since lost: found without anybody having to ask.
+      if (shell.wantsFullGame) void shell.findFullGame().then(() => drawVrMenu());
       foundSecrets = bundle.profile.secretsFound;
       animalId = bundle.profile.equipped.animalId;
       cosmetics = wornBy(bundle.profile.equipped);
@@ -599,6 +606,10 @@ async function main(): Promise<void> {
         },
         onChat: (from, text, channel, own) => hud?.pushChat(from, text, channel, own),
         onNotice: (text) => shell.setNotice(streamer.text(text)),
+        onRoomRules: (text) => {
+          if (renderer.renderer.xr.isPresenting) vrToast?.show(text, 'plain', 8000);
+          else hud?.showToast(text, 8000);
+        },
         onRoomState: (code, isPrivate, lobby, bots) => {
           hud?.setStatus(roomLine(code, isPrivate, lobby.length, bots));
           hud?.setLobby(code, isPrivate, lobby, bots);
@@ -705,13 +716,15 @@ async function main(): Promise<void> {
         drill: drillMenu?.isVisible ?? false,
         wardrobe: wardrobeMenu?.isVisible ?? false,
         settings: settingsMenu?.isVisible ?? false,
+        room: roomMenu?.isVisible ?? false,
+        fullGame: fullMenu?.isVisible ?? false,
         lessons: lessonsMenu?.isVisible ?? false,
         shopRoom: vrShop !== null,
         snap: snapMenu?.isVisible ?? false,
         people: peopleMenu?.isVisible ?? false,
         hands: (peopleMenu?.isVisible ? peopleMenu : snapMenu)?.hoveredBy ?? [],
         crate: vrCrate ? (vrCrate.finished ? 'open' : 'opening') : null,
-        hovered: snapMenu?.hoveredId ?? peopleMenu?.hoveredId ?? settingsMenu?.hoveredId ?? lessonsMenu?.hoveredId ?? wardrobeMenu?.hoveredId ?? standingMenu?.hoveredId ?? pickerMenu?.hoveredId ?? resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? shopMenu?.hoveredId ?? vrMenu?.hoveredId ?? friendsMenu?.hoveredId ?? ownMenu?.hoveredId ?? drillMenu?.hoveredId ?? null,
+        hovered: snapMenu?.hoveredId ?? peopleMenu?.hoveredId ?? settingsMenu?.hoveredId ?? roomMenu?.hoveredId ?? fullMenu?.hoveredId ?? lessonsMenu?.hoveredId ?? wardrobeMenu?.hoveredId ?? standingMenu?.hoveredId ?? pickerMenu?.hoveredId ?? resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? shopMenu?.hoveredId ?? vrMenu?.hoveredId ?? friendsMenu?.hoveredId ?? ownMenu?.hoveredId ?? drillMenu?.hoveredId ?? null,
       });
       hooks.__kcEndRound = () => game?.endSoloRound();
       // An opening shown for `check:headset`: a picture of a draw, and nothing is won by it.
@@ -837,6 +850,8 @@ async function main(): Promise<void> {
       { id: 'play', label: 'Play', value: picker.label(pickView()), sign: 'warn' },
       { id: 'modes', label: 'Mode and map' },
       { id: 'practice', label: 'Practice with bots' },
+      ...(session?.token ? [{ id: 'room', label: 'Private room, with friends' }] : []),
+      ...(shell.wantsFullGame ? [{ id: 'full', label: 'Full game', value: shell.fullGamePrice ?? '' }] : []),
       ...(rank === 'player' ? [] : [{ id: 'standing', label: rank === 'founder' ? 'Founder' : 'Moderator', sign: 'rule' as const }]),
       { id: 'settings', label: 'Settings', sign: 'rule' },
       { id: 'lessons', label: 'How to play', sign: 'rule' },
@@ -852,9 +867,9 @@ async function main(): Promise<void> {
   }
 
   /** Play, in a headset: the mode and the map its sign says, with whoever is in it. */
-  function playChoice(): void {
+  function playChoice(room?: { roomCode: string; roomRules: RoomRules }): void {
     const { modeId, mapId } = picker.choice;
-    void startMatch({ modeId, ...(mapId ? { levelId: mapId } : {}) });
+    void startMatch({ modeId, ...(mapId ? { levelId: mapId } : {}), ...room });
   }
 
   /** The headset's friends panel, redrawn from the last social view. */
@@ -887,6 +902,39 @@ async function main(): Promise<void> {
     if (!cratesMenu || !shell.account) return;
     const { title, subtitle, buttons } = vrCratesContent(shell.account, busy ? null : vrDrawn, busy);
     cratesMenu.setContent(busy ? 'Opening…' : title, subtitle, buttons);
+  }
+
+  /** Part of what is sold: said on the page, or offered in the room. False where it can be played. */
+  function sold(modeId: string, levelId?: string): boolean {
+    if (!shell.locked(modeId, levelId)) return false;
+    if (renderer.renderer.xr.isPresenting) offerFullGame();
+    else if (shell.selling === 'all') shell.setNotice('The game is sold on the Meta Horizon Store and Steam. Start it from there to play.');
+    else shell.setNotice('That is part of the full game, sold on the Meta Horizon Store and Steam. A friend who has it can bring you in with a room code.');
+    return true;
+  }
+
+  function drawFullGame(notice = ''): void {
+    const { title, subtitle, body, buttons } = vrFullGameContent(shell.selling, shell.fullGamePrice, notice);
+    fullMenu?.setContent(title, subtitle, buttons, 1, body);
+  }
+
+  function offerFullGame(): void {
+    vrMenu?.hide();
+    drawFullGame();
+    fullMenu?.show();
+    void shell.findFullGame().then(() => fullMenu?.isVisible && (shell.wantsFullGame ? drawFullGame() : fullGameHere('It is yours')));
+  }
+
+  /** Bought, or found: back to the menu, where nothing is locked. */
+  function fullGameHere(notice: string): void {
+    fullMenu?.hide();
+    drawVrMenu(notice);
+    vrMenu?.show();
+  }
+
+  function drawRoom(): void {
+    const { title, subtitle, buttons, body } = vrRoom.content(picker.label(pickView()));
+    roomMenu?.setContent(title, subtitle, buttons, 1, body);
   }
 
   function drawSettings(): void {
@@ -1134,6 +1182,13 @@ async function main(): Promise<void> {
           pickerMenu?.show();
           return;
         }
+        else if (id === 'full') return offerFullGame();
+        else if (id === 'room') {
+          vrMenu?.hide();
+          drawRoom();
+          roomMenu?.show();
+          return;
+        }
         else if (id === 'exit') void vrInput.exitVr();
         else if (id === 'settings') {
           vrMenu?.hide();
@@ -1292,6 +1347,27 @@ async function main(): Promise<void> {
         }),
     });
 
+    fullMenu = new VRMenu({
+      renderer,
+      onSelect: (id) => {
+        if (id === 'back') return fullGameHere('');
+        drawFullGame('Asking the store…');
+        const asked = id === 'buy' ? shell.buyFullGame() : shell.findFullGame().then((found) => (found ? 'It is yours' : 'The store does not know of it on this account'));
+        void asked.then((said) => (shell.wantsFullGame ? drawFullGame(said) : fullGameHere(said)));
+      },
+    });
+
+    roomMenu = new VRMenu({
+      renderer,
+      onSelect: (id) => {
+        const did = vrRoom.choose(id);
+        if (did === 'changed') return drawRoom();
+        roomMenu?.hide();
+        if (did === 'open') playChoice({ roomCode: NEW_PRIVATE_ROOM, roomRules: { ...vrRoom.rules } });
+        else vrMenu?.show();
+      },
+    });
+
     settingsMenu = new VRMenu({
       renderer,
       onSelect: (id) => {
@@ -1390,7 +1466,7 @@ async function main(): Promise<void> {
           drawPeople();
           peopleMenu?.show();
         } else if (action.kind === 'join') void social.act('party/accept', { partyId: action.partyId }).then(announce);
-        else if (action.kind === 'vote') game?.vote(action.gameId);
+        else if (action.kind === 'vote') void (sold(action.gameId) || game?.vote(action.gameId));
         else {
           picker.choice = { modeId: action.gameId, mapId: action.mapId };
           keepChoice();
@@ -1399,7 +1475,7 @@ async function main(): Promise<void> {
         }
       },
     });
-    const panels = [vrMenu, pickerMenu, tuningMenu, friendsMenu, ownMenu, drillMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, peopleMenu, identityMenu, armsMenu, settingsMenu, lessonsMenu, wardrobeMenu, standingMenu];
+    const panels = [vrMenu, pickerMenu, tuningMenu, friendsMenu, ownMenu, drillMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, peopleMenu, identityMenu, armsMenu, settingsMenu, roomMenu, fullMenu, lessonsMenu, wardrobeMenu, standingMenu];
     vrInput.pointing = () => panels.some((panel) => typeof panel?.hoveredId === 'string');
     vrInput.onSnap = (hand) => {
       game?.audio.snap();
@@ -1490,6 +1566,8 @@ async function main(): Promise<void> {
         shopMenu?.hide();
         closeVrShop();
         armsMenu?.hide();
+        fullMenu?.hide();
+        roomMenu?.hide();
         settingsMenu?.hide();
         pickerMenu?.hide();
         lessonsMenu?.hide();
@@ -1527,9 +1605,11 @@ async function main(): Promise<void> {
   let triedCode = '';
 
   async function startMatch(
-    options: { modeId?: string; roomCode?: string; levelId?: string; modeConfig?: unknown },
+    options: { modeId?: string; roomCode?: string; levelId?: string; modeConfig?: unknown; roomRules?: RoomRules },
   ): Promise<void> {
     if (!game) return;
+    // Into somebody's room, with their code, is free whatever they play, unless nothing is.
+    if ((shell.selling === 'all' || !options.roomCode || options.roomCode === NEW_PRIVATE_ROOM) && sold((options.modeConfig as { base?: string } | undefined)?.base ?? options.modeId ?? 'kangaroo-chase', options.levelId)) return;
     triedCode = options.roomCode && options.roomCode !== NEW_PRIVATE_ROOM ? options.roomCode : '';
     shell.hide();
     hud?.setVisible(true);
@@ -1563,7 +1643,7 @@ async function main(): Promise<void> {
   }
 
   async function startPractice(modeId: string, levelId?: string): Promise<void> {
-    if (!game) return;
+    if (!game || sold(modeId, levelId)) return;
     shell.hide();
     hud?.setVisible(true);
     setInMatch(true);
@@ -1630,16 +1710,17 @@ async function main(): Promise<void> {
     const originalLoop = renderer.setAnimationLoop.bind(renderer);
     renderer.setAnimationLoop = (loop) => {
       originalLoop((time, frame) => {
-        const dt = Math.min(0.1, (time - lastTime) / 1000);
+        const passed = (time - lastTime) / 1000;
+        const dt = Math.min(0.1, passed);
         lastTime = time;
         vrInput.updateTracking(dt, settings);
         // Every panel, or the one left out has no hover and its trigger selects nothing: the
         // friends panel was left out, and no row on it could be chosen.
-        for (const menu of [vrMenu, pickerMenu, tuningMenu, friendsMenu, ownMenu, drillMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, peopleMenu, identityMenu, armsMenu, settingsMenu, lessonsMenu, wardrobeMenu, standingMenu]) menu?.update();
+        for (const menu of [vrMenu, pickerMenu, tuningMenu, friendsMenu, ownMenu, drillMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, peopleMenu, identityMenu, armsMenu, settingsMenu, roomMenu, fullMenu, lessonsMenu, wardrobeMenu, standingMenu]) menu?.update();
         const push = armsMenu?.isVisible ? vrInput.stickPush() : 0;
         if (push !== 0) setArms(settings.comfort.armLength + push * dt * 0.12);
         vrToast?.update(dt);
-        const report = people.late(dt, !peopleMenu?.isVisible);
+        const report = people.late(passed, !peopleMenu?.isVisible);
         if (report) {
           game?.safetyAction(report);
           if (peopleMenu?.isVisible) drawPeople('Thank you. A moderator will look at it.');

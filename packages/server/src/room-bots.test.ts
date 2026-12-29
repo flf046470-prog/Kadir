@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MemorySaveStore } from '@kc/core';
+import { DEFAULT_MOVEMENT, MemorySaveStore } from '@kc/core';
 import type { ServerMessage } from '@kc/net';
 import { AccountService } from './accounts.js';
 import { Leaderboard } from './leaderboard.js';
@@ -129,6 +129,58 @@ describe('a public round with too few people in it', () => {
     }
     expect(phase(friends)).toBe('waiting');
   });
+});
+
+describe('a private room that asked for something', () => {
+  const ask = (roomRules: unknown) => ({ createPrivate: true, roomRules });
+
+  it('has bots, as good as was asked for, and a friend takes the place of one', async () => {
+    const { rooms, enter } = harness();
+    const room = rooms.matchmake(ask({ bots: 'easy' })).room!;
+    await enter(room, 'ayse');
+    run(room, BOT_WAIT_SECONDS + 1);
+    expect(room.botCount).toBe(5);
+    expect(phase(room)).not.toBe('waiting');
+    await enter(room, 'kerem');
+    room.startNextRound();
+    expect(room.botCount).toBe(4);
+  });
+
+  it('has none where the server has them turned off, and a public room takes no notice of any of it', async () => {
+    const quiet = harness({ botFill: 0 });
+    const off = quiet.rooms.matchmake(ask({ bots: 'hard' })).room!;
+    await quiet.enter(off, 'deniz');
+    run(off, BOT_WAIT_SECONDS + 1);
+    expect(off.botCount).toBe(0);
+    const { rooms, enter } = harness();
+    const open = rooms.matchmake({ roomRules: { gravity: 'moon', speed: 'faster' } }).room!;
+    const ayse = await enter(open, 'ayse');
+    expect(ayse.last('welcome')!.roomRules).toBeUndefined();
+    expect(open.simulation.players.get('ayse')!.config).toEqual(DEFAULT_MOVEMENT);
+  });
+
+  it('tells everybody how bodies move there, keeps it for the next round, and pays nothing for it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { rooms, enter } = harness();
+    const paid = rooms.matchmake(ask({ bots: 'medium' })).room!;
+    const moon = rooms.matchmake(ask({ bots: 'medium', gravity: 'moon' })).room!;
+    const here = await enter(paid, 'kerem');
+    const ayse = await enter(moon, 'ayse');
+    expect(here.last('welcome')!.roomRules).toBeUndefined();
+    expect(ayse.last('welcome')!.roomRules).toEqual({ bots: 'medium', gravity: 'moon', speed: 'normal' });
+    const falls = (): number => moon.simulation.players.get('ayse')!.config.gravity;
+    expect(falls()).toBeCloseTo(DEFAULT_MOVEMENT.gravity * 0.35);
+    for (const [room, who] of [[paid, here], [moon, ayse]] as const)
+      for (let s = 0; s < 400 && !who.last('results'); s++) {
+        // Still here: nobody who says nothing for half a minute is.
+        for (const client of room.clients.values()) client.lastIntentAt = Date.now();
+        run(room, 1);
+      }
+    expect(Object.keys(here.last('results')!.rewards)).toEqual(['kerem']);
+    expect(ayse.last('results')!.rewards).toEqual({});
+    moon.startNextRound();
+    expect(falls()).toBeCloseTo(DEFAULT_MOVEMENT.gravity * 0.35);
+  }, 60_000);
 });
 
 describe('a bot is only keeping a place', () => {

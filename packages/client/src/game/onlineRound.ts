@@ -12,7 +12,7 @@ import type { LevelDef } from '@kc/core';
  * next snapshot finds nothing to put right.
  */
 export function simulationFor(modeId: string, level: LevelDef, before: Simulation, localId: string): Simulation {
-  const sim = new Simulation({ level, modeId });
+  const sim = new Simulation({ level, modeId, movement: before.movement });
   sim.tick = before.tick;
   const local = before.players.get(localId);
   if (local) copyPlayerState(sim.addPlayer({ id: localId, name: local.name, animalId: local.animalId }), local);

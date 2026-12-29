@@ -83,12 +83,16 @@
     "assets:ice": "python3 tools/ice/make.py /tmp/ice.png && node scripts/scan.mjs /tmp/ice.png packages/client/public/textures/ice/ice.ktx2 --kind data --size 1024 --flip --uastc"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "@types/node": "^24.13.3",
     "@types/three": "^0.182.0",
     "@types/ws": "^8.18.1",
+    "esbuild": "^0.28.2",
     "ktx2-encoder": "^0.6.0",
+    "linkedom": "^0.18.12",
     "oxlint": "^1.75.0",
     "sharp": "^0.35.6",
+    "steamworks.js": "0.4.0",
     "tsx": "^4.19.4",
     "typescript": "~5.9.3",
     "vite": "^7.1.7",

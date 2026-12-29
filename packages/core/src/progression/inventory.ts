@@ -48,6 +48,11 @@ export function grantContent(profile: PlayerProfile, ids: string[]): string[] {
       granted.push(id, ...grantContent(profile, pass.gives()));
       continue;
     }
+    if (id === 'game:full') {
+      if (!profile.fullGame) granted.push(id);
+      profile.fullGame = true;
+      continue;
+    }
     if (id.startsWith('season:')) {
       const seasonId = id.slice(7);
       if (profile.season.seasonId === seasonId) profile.season.premiumOwned = true;
@@ -149,6 +154,7 @@ export function ownsAll(profile: PlayerProfile, ids: string[]): boolean {
       profile.ownedCosmetics.includes(id) ||
       profile.ownedGadgets.includes(id) ||
       (id.startsWith('pass:') && profile.passes.includes(id.slice(5))) ||
+      (id === 'game:full' && profile.fullGame === true) ||
       (id.startsWith('season:') && profile.season.premiumOwned),
   );
 }

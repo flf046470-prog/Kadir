@@ -1,5 +1,5 @@
-import { Rand, isValidRoomCode, listModes, sanitiseModeConfig } from '@kc/core';
-import type { LevelDef, ModeConfig, PlayerProfile } from '@kc/core';
+import { PLAIN_RULES, Rand, isValidRoomCode, listModes, needsFullGame, sanitiseModeConfig, sanitiseRoomRules } from '@kc/core';
+import type { LevelDef, ModeConfig, PlayerProfile, RoomRules } from '@kc/core';
 import { buildLevel, defaultLevelId, listLevels } from '@kc/core';
 import { NEW_PRIVATE_ROOM } from '@kc/net';
 import type { AccountService } from './accounts.js';
@@ -20,6 +20,10 @@ export interface MatchmakeRequest {
    * would break the "join the fullest room running this mode" assumption matchmaking is built on.
    */
   modeConfig?: unknown;
+  /** Bots, gravity and speed for a room of friends (`RoomRules`). Only honoured with `createPrivate`, for the same reason. */
+  roomRules?: unknown;
+  /** Whether whoever asks has the whole game. Asked only where it is sold, and never of somebody joining a room by its code. */
+  fullGame?: boolean;
   /** Who is asking — so a player kicked from a room is kept out of it for a few minutes. */
   playerId?: string;
   /**
@@ -35,7 +39,7 @@ export interface MatchmakeRequest {
   seats?: number;
 }
 
-export type MatchmakeError = 'not-found' | 'full' | 'bad-code' | 'no-capacity' | 'unknown-mode' | 'kicked';
+export type MatchmakeError = 'not-found' | 'full' | 'bad-code' | 'no-capacity' | 'unknown-mode' | 'kicked' | 'full-game';
 
 export interface MatchmakeResult {
   room?: Room;
@@ -210,6 +214,8 @@ export class RoomManager {
       if (!room) return { error: 'not-found' };
       if (request.playerId && this.moderation.isKickedFrom(code, request.playerId)) return { error: 'kicked' };
       if (room.isFull) return { error: 'full' };
+      // A friend's room is open to somebody without the game, unless the game is not played at all without it.
+      if (this.config.selling === 'all' && !request.fullGame) return { error: 'full-game' };
       return { room };
     }
 
@@ -225,6 +231,10 @@ export class RoomManager {
     const modeConfig =
       createPrivate && request.modeConfig !== undefined ? sanitiseModeConfig(request.modeConfig) : undefined;
 
+    // A house rule names its own mode, and it is that one that is played.
+    const selling = this.config.selling ?? 'no';
+    if (!request.fullGame && [modeId, modeConfig?.base ?? modeId].some((id) => needsFullGame(selling, id, request.levelId))) return { error: 'full-game' };
+
     if (!createPrivate) {
       // Prefer the fullest room that still has space: players want a busy lobby, not an empty one.
       let best: Room | null = null;
@@ -238,10 +248,10 @@ export class RoomManager {
     }
 
     if (this.rooms.size >= this.config.maxRooms) return { error: 'no-capacity' };
-    return { room: this.createRoom(modeId, createPrivate, modeConfig, request.levelId) };
+    return { room: this.createRoom(modeId, createPrivate, modeConfig, request.levelId, createPrivate ? sanitiseRoomRules(request.roomRules) : PLAIN_RULES) };
   }
 
-  createRoom(modeId: string, isPrivate: boolean, modeConfig?: ModeConfig, levelId?: string): Room {
+  createRoom(modeId: string, isPrivate: boolean, modeConfig?: ModeConfig, levelId?: string, rules: RoomRules = PLAIN_RULES): Room {
     let code = Room.newCode(this.rand);
     let guard = 0;
     while (this.rooms.has(code) && guard++ < 50) code = Room.newCode(this.rand);
@@ -251,8 +261,10 @@ export class RoomManager {
       modeId,
       isPrivate,
       maxPlayers: this.config.maxPlayersPerRoom,
-      // Friends who took a room of their own asked for each other.
-      botFill: isPrivate ? 0 : this.config.botFill,
+      // Friends who took a room of their own asked for each other, unless they asked for bots as well.
+      botFill: isPrivate && rules.bots === 'off' ? 0 : this.config.botFill,
+      rules,
+      selling: this.config.selling,
       snapshotIntervalTicks: Math.max(1, Math.round(this.config.tickRate / this.config.snapshotRate)),
       accounts: this.accounts,
       leaderboard: this.leaderboard,

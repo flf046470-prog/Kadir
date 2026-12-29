@@ -1,7 +1,7 @@
 import { DELETE_WARNING } from './vrSettings.js';
 import { ARM_LENGTH, DEFAULT_COLOUR } from '@kc/core';
-import { ACHIEVEMENTS, CRATE_COINS, CRATE_GUARANTEE, CRATE_PRICE_COINS, CRATE_RARITIES, CUSTOM_BASES, DEFAULT_MODE_CONFIG, EVENTS, OPAL_STORE, ROUNDS_PER_CRATE, crateItems, dailyOpals, crateOddsLabel, emptyCrates, getCosmetic, getPass, getStoreItem, listCredits } from '@kc/core';
-import type { StoreItem } from '@kc/core';
+import { FULL_GAME, needsFullGame, ACHIEVEMENTS, CRATE_COINS, CRATE_GUARANTEE, CRATE_PRICE_COINS, CRATE_RARITIES, CUSTOM_BASES, DEFAULT_MODE_CONFIG, EVENTS, OPAL_STORE, ROUNDS_PER_CRATE, crateItems, dailyOpals, crateOddsLabel, emptyCrates, getCosmetic, getPass, getStoreItem, listCredits } from '@kc/core';
+import type { Selling, StoreItem } from '@kc/core';
 import { billingFor } from '../net/billing.js';
 import type { Billing } from '../net/billing.js';
 import { SHOP_ITEMS, piecesOf, shopTag, triedOn } from './vrShop.js';
@@ -1062,6 +1062,58 @@ export class Shell {
   opalPrices: Map<string, string> | null = null;
   private shopBusy = false;
 
+  /** What the whole game costs here, once the store has said. */
+  fullGamePrice: string | null = null;
+
+  /** Whether this is part of what is sold and not this player's. */
+  locked(modeId: string, levelId = ''): boolean {
+    return this.wantsFullGame && needsFullGame(this.selling, modeId, levelId);
+  }
+
+  get selling(): Selling {
+    return this.profile?.selling ?? 'no';
+  }
+
+  /** There is something to buy here, and this player has not. */
+  get wantsFullGame(): boolean {
+    return this.selling !== 'no' && !this.profile?.profile.fullGame;
+  }
+
+  /** Ask the store whether this player has the game, and what it costs if not. True once it is theirs. */
+  async findFullGame(): Promise<boolean> {
+    if (!this.wantsFullGame || !this.profile) return !this.wantsFullGame;
+    const billing = billingFor(this.profile.payments ?? []);
+    if (!billing) return false;
+    for (const { id, receipt } of await billing.unspent().catch(() => [])) {
+      if (id === FULL_GAME) await this.options.api.purchase(id, receipt).catch(() => null);
+    }
+    await this.refreshProfile();
+    if (this.wantsFullGame) this.fullGamePrice = (await billing.prices([FULL_GAME]))?.get(FULL_GAME) ?? null;
+    return !this.wantsFullGame;
+  }
+
+  /** Buy the game. Says what happened, for whoever shows it. */
+  async buyFullGame(): Promise<string> {
+    const billing = billingFor(this.profile?.payments ?? []);
+    if (this.shopBusy || !billing) return '';
+    this.shopBusy = true;
+    try {
+      const receipt = await billing.buy(FULL_GAME);
+      if (receipt === null) return 'Nothing was bought.';
+      try {
+        await this.options.api.purchase(FULL_GAME, receipt);
+        return 'The whole game is yours. Thank you!';
+      } catch {
+        return 'The store took your payment, but our server did not answer. It is yours: press "I have bought it already" in a minute.';
+      }
+    } catch (error) {
+      return `The store did not open: ${(error as Error).message}`;
+    } finally {
+      this.shopBusy = false;
+      await this.refreshProfile();
+    }
+  }
+
   /** The first look at the shop: ask what packs cost, and hand over any that were paid for and never came. */
   async openShop(): Promise<void> {
     if (!this.profile || this.billing !== undefined) return;
@@ -1069,6 +1121,7 @@ export class Shell {
     if (!this.billing) return;
     this.opalPrices = await this.billing.prices(OPAL_STORE.map((i) => i.id));
     for (const { id, receipt } of await this.billing.unspent()) {
+      if (id === FULL_GAME) continue;
       const given = await this.options.api.purchase(id, receipt).catch(() => null);
       if (given?.granted.length) this.notice = `Your ${getStoreItem(id)?.description ?? 'opals'} are here.`;
     }

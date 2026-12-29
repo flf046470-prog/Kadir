@@ -174,11 +174,12 @@ try {
   await pull();
   // Asked what it was for, they walk away from the question: it goes all the same (and after 8 s if they stay).
   await snap();
-  const told = await until(() => moderator.heard.find((m) => m.t === 'mod-report')?.report);
+  const told = await until(() => moderator.heard.find((m) => m.t === 'mod-report')?.report, 60_000);
   check('and so does Report, with nothing more asked', report === true && told?.targetId === 'the-bother', told ? `${told.targetName}: ${told.reason}` : `${report}, nothing came`);
 
   // Asked to a party, in the headset: words in the room, and the first row of the same menu.
-  const me = told?.reporterId;
+  // The one who is neither of the others.
+  const me = bother.heard.find((m) => m.t === 'welcome').players.map((p) => p.id).find((id) => id !== 'the-bother' && id !== 'the-moderator');
   await api('the-moderator', 'friends/request', { playerId: me });
   await page.evaluate(async (from) => {
     const token = Object.values(localStorage).map((v) => /[\w-]+\.\d{13}\.[\w-]+/.exec(v)?.[0]).find(Boolean);

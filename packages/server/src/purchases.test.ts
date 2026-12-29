@@ -187,6 +187,22 @@ describe.each(['memory', 'files'])('paying for opals, the payments kept in %s', 
     expect(await disk.ledger.open('me')).toHaveLength(1);
   });
 
+  it('has the game for good, never used up, on one account at a time', async () => {
+    const { disk, shop } = await setUp();
+    const { service, accounts, me } = server(shop, disk);
+    const receipt = shop.pay('full_game');
+    expect(await service.purchase(await me(), 'full_game', receipt)).toEqual({ ok: true, granted: ['game:full'] });
+    expect(shop.owned.size).toBe(1);
+    // The headset was wiped: a new account, and the store still knows them.
+    const again = await accounts.loadOrCreate('again');
+    expect((await service.purchase(again, 'full_game', receipt)).granted).toEqual(['game:full']);
+    expect([(await accounts.loadOrCreate('again')).fullGame, (await me()).fullGame]).toEqual([true, false]);
+    // And back, as often as they like.
+    expect((await service.purchase(await me(), 'full_game', receipt)).granted).toEqual(['game:full']);
+    expect([(await accounts.loadOrCreate('again')).fullGame, (await me()).fullGame]).toEqual([false, true]);
+    expect((await service.purchase(await me(), 'full_game', 'meta:8')).error).toBe('invalid-receipt');
+  });
+
   it('asks the store nothing for a player with nothing open', async () => {
     const { disk, shop } = await setUp();
     const { service, me } = server(shop, disk);

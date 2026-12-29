@@ -1,20 +1,21 @@
 import { getAnimal } from './animals.js';
 import { SEASON_ONE_COSMETICS, getCosmetic } from './cosmetics.js';
 import { getGadget } from '../gadgets/catalog.js';
+import { FULL_GAME } from './fullGame.js';
 import { COSTUMES, OPAL_PACKS, PASSES, SHOP_COSMETICS, costumePrice, getPass, shopPrice } from './shop.js';
 
 /**
  * The storefront.
  *
- * The game is free, and everything that touches play is free: every gadget, map and mode is owned from the
- * moment an account exists. Money buys opals and nothing else (`OPAL_PACKS`); opals buy the shop's looks and
+ * Nothing that gives an edge is sold: every gadget is owned from the moment an account exists. Money buys opals
+ * (`OPAL_PACKS`) and, where the game is sold at all, the rest of its modes and maps (`fullGame.ts`); opals buy the shop's looks and
  * passes; coins, which are earned and never sold, buy a season's looks and crates. `validateCatalog()` is what
  * holds those walls, and the server will not boot if one is down.
  */
 /** The prices in money there may be. */
 export const PRICE_POINTS: readonly number[] = [99, 149, 199, 299, 499];
 
-export type StoreItemKind = 'animal' | 'cosmetic' | 'bundle' | 'season' | 'gadget' | 'opals' | 'pass';
+export type StoreItemKind = 'animal' | 'cosmetic' | 'bundle' | 'season' | 'gadget' | 'opals' | 'pass' | 'game';
 
 export interface StoreItem {
   id: string;
@@ -58,10 +59,11 @@ export interface CatalogProblem {
 export function validateCatalog(items: StoreItem[] = listStoreItems()): CatalogProblem[] {
   const problems: CatalogProblem[] = [];
   for (const item of items) {
-    // Money buys opals, at an agreed price, and opals are bought with money and nothing else.
+    // Money buys opals and the game itself, at an agreed price, and opals are bought with money and nothing else.
     const opals = item.grants.some((grant) => grant.startsWith('opals:'));
-    if (item.priceCents !== 0 && !(item.kind === 'opals' && item.grants.every((grant) => /^opals:[1-9]\d*$/.test(grant)))) {
-      problems.push({ itemId: item.id, problem: `costs ${item.priceCents} cents; only opals are sold for money` });
+    const game = item.id === FULL_GAME && item.kind === 'game' && item.grants.join() === 'game:full';
+    if (item.priceCents !== 0 && !game && !(item.kind === 'opals' && item.grants.every((grant) => /^opals:[1-9]\d*$/.test(grant)))) {
+      problems.push({ itemId: item.id, problem: `costs ${item.priceCents} cents; only opals and the game are sold for money` });
     }
     if (item.priceCents !== 0 && !PRICE_POINTS.includes(item.priceCents)) {
       problems.push({ itemId: item.id, problem: `costs ${item.priceCents} cents, which is not a price point` });
@@ -75,7 +77,7 @@ export function validateCatalog(items: StoreItem[] = listStoreItems()): CatalogP
     }
     for (const grant of item.grants) {
       const known = getAnimal(grant) ?? getCosmetic(grant) ?? getGadget(grant);
-      if (!known && !grant.startsWith('season:') && !grant.startsWith('coins:') && !grant.startsWith('opals:') && !getPass(grant.replace(/^pass:/, ''))) {
+      if (!known && !grant.startsWith('season:') && !grant.startsWith('coins:') && !grant.startsWith('opals:') && grant !== 'game:full' && !getPass(grant.replace(/^pass:/, ''))) {
         problems.push({ itemId: item.id, problem: `grants unknown content "${grant}"` });
       }
       // Opals can be paid for, so they may buy only a look somebody chose or a pass: no coins, which buy
@@ -100,6 +102,17 @@ export function validateCatalog(items: StoreItem[] = listStoreItems()): CatalogP
   }
   return problems;
 }
+
+/** The rest of the game, once and for good. The price a player sees is the store's; this one is where it starts. */
+export const FULL_GAME_ITEM: StoreItem = {
+  id: FULL_GAME,
+  kind: 'game',
+  name: 'Full game',
+  description: 'Every mode and every map, for good',
+  priceCents: 499,
+  grants: ['game:full'],
+  priceCoins: -1,
+};
 
 /** Opals, for money. A pack is granted only on a receipt the store it came from has vouched for. */
 export const OPAL_STORE: StoreItem[] = OPAL_PACKS.map((pack) => ({
@@ -140,6 +153,7 @@ export const SEASON_SHELF: StoreItem[] = SEASON_ONE_COSMETICS.map((cosmetic) => 
   ...(cosmetic.seasonId ? { seasonId: cosmetic.seasonId } : {}),
 }));
 
+registerStoreItems([FULL_GAME_ITEM]);
 registerStoreItems(OPAL_STORE);
 registerStoreItems(OPAL_SHELF);
 registerStoreItems(SEASON_SHELF);

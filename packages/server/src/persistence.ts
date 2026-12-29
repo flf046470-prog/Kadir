@@ -136,6 +136,18 @@ export class FileLedger implements RedemptionLedger {
     return true;
   }
 
+  async move(transactionId: string, playerId: string): Promise<string | null> {
+    const file = join(this.dir, 'redeemed', `${digest(transactionId)}.txt`);
+    await mkdir(dirname(file), { recursive: true });
+    const holder = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return playerId;
+      throw error;
+    });
+    await writeFile(`${file}.tmp`, playerId, 'utf8');
+    await rename(`${file}.tmp`, file);
+    return holder === playerId ? null : holder;
+  }
+
   async open(playerId: string): Promise<Payment[]> {
     const dir = this.openDir(playerId);
     const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
@@ -171,6 +183,13 @@ export class SqlLedger implements RedemptionLedger {
     if (result.rows[0]?.player_id !== playerId) return false;
     await this.sql.query('INSERT INTO open_payments (transaction_id, player_id, item_id, receipt, at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (transaction_id) DO NOTHING', [transactionId, playerId, itemId, receipt, Date.now()]);
     return true;
+  }
+
+  async move(transactionId: string, playerId: string): Promise<string | null> {
+    const { rows } = await this.sql.query('SELECT player_id FROM redeemed_payments WHERE transaction_id = $1', [transactionId]);
+    await this.sql.query('INSERT INTO redeemed_payments (transaction_id, player_id, at) VALUES ($1, $2, $3) ON CONFLICT (transaction_id) DO UPDATE SET player_id = EXCLUDED.player_id, at = EXCLUDED.at', [transactionId, playerId, Date.now()]);
+    const holder = rows[0]?.player_id;
+    return holder === undefined || holder === playerId ? null : String(holder);
   }
 
   async open(playerId: string): Promise<Payment[]> {

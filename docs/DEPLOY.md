@@ -55,6 +55,7 @@ docker run --rm -p 8787:8787 \
 | `KC_ICE_SERVERS` | *(empty)* | JSON array of `RTCIceServer`s handed to every client's voice chat. Empty = public STUN only, which cannot connect two players both behind symmetric NAT (most mobile carriers). |
 | `KC_TURN_URLS`, `KC_TURN_SECRET`, `KC_TURN_TTL` | *(empty)*, *(empty)*, `43200` | A coturn relay in `use-auth-secret` mode: each player gets their own expiring credential; the secret never leaves the server. |
 | `KC_META_APP_ID`, `KC_META_APP_SECRET` | *(empty)* | Meta receipt verification. |
+| `KC_SELL_FULL_GAME` | *(empty)* | `part`: four games on one map are free, the rest is the `full_game` purchase. `all`: nothing is played without it. Empty: everything is open. |
 | `KC_STEAM_APP_ID`, `KC_STEAM_WEB_API_KEY` | *(empty)* | Steam receipt verification. |
 
 A store with no credentials configured is absent from the routing table, so **its receipts are

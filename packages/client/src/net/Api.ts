@@ -1,5 +1,5 @@
 import { listAnimals, listCosmetics, listLevels, listModes, listStoreItems } from '@kc/core';
-import type { AchievementDef, AnimalDef, CosmeticDef, CrateDraw, CrateState, EventProgress, GameModeDef, PlayerProfile, Rank, Reward, SeasonDef, StoreItem } from '@kc/core';
+import type { AchievementDef, AnimalDef, CosmeticDef, CrateDraw, CrateState, EventProgress, GameModeDef, PlayerProfile, Rank, Reward, SeasonDef, Selling, StoreItem } from '@kc/core';
 import type { SocialActionResult, SocialView } from '@kc/net';
 
 export interface ProfileBundle {
@@ -33,6 +33,8 @@ export interface ProfileBundle {
   recovered?: string[];
   /** The stores whose receipts the server can check: empty where opals cannot be bought. */
   payments?: string[];
+  /** The game is sold on this server; `profile.fullGame` is whether this player has it. */
+  selling?: Selling;
   achievements: { def: AchievementDef; value: number; done: boolean }[];
   /**
    * The running events (or the next one), with this player's progress — `eventProgress` on the

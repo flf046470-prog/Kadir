@@ -14,6 +14,8 @@ export function joinRefusal(code: string, said: string): string {
       return 'That room is full.';
     case 'no-capacity':
       return 'The server has no room for another game right now. Try again in a minute.';
+    case 'full-game':
+      return 'That game is part of the full game. A friend who has it can bring you in with their room code.';
     case 'unknown-mode':
       return 'The server does not have that game mode. Reload the page to get the newest version.';
     default:

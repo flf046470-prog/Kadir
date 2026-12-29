@@ -15,7 +15,7 @@
  * Credentials come from the environment. None of them may ever reach the client bundle.
  */
 
-import { getStoreItem } from '@kc/core';
+import { FULL_GAME, getStoreItem } from '@kc/core';
 import { StoreSilent } from './purchases.js';
 import type { ReceiptVerifier } from './purchases.js';
 
@@ -72,6 +72,7 @@ function record(value: unknown): Record<string, unknown> | null {
  *
  *   meta:<userId>          verified against the Horizon entitlement for this SKU
  *   steam:<orderId>        verified against ISteamMicroTxn
+ *   steam:ticket.<hex>     whoever Steam says holds this ticket, and whether they have the game
  *   play:<purchaseToken>   verified against Google Play androidpublisher
  *   dev:<itemId>:<nonce>   development only
  */
@@ -121,6 +122,9 @@ export class MetaHorizonVerifier implements ReceiptVerifier {
     if (verified.status !== 200) throw new StoreSilent(`verify_entitlement answered ${verified.status}`);
     if (record(verified.body)?.success !== true) return null;
 
+    // Bought once and kept: there is no second one to tell apart from it.
+    if (itemId === FULL_GAME) return `meta-${this.appId}-${userId}-${itemId}`;
+
     // The moment this one was bought is part of its name. Without it a second pack had the first one's name,
     // was taken for a replay, and gave the player who had paid for it nothing.
     const at = Number(record(verified.body)?.grant_time);
@@ -130,7 +134,7 @@ export class MetaHorizonVerifier implements ReceiptVerifier {
   }
 
   async consume(itemId: string, receipt: string): Promise<boolean> {
-    if (!this.consumable) return true;
+    if (!this.consumable || itemId === FULL_GAME) return true;
     const parsed = parseReceipt(receipt);
     if (parsed?.platform !== 'meta' || !/^[0-9]{1,32}$/.test(parsed.payload)) return false;
     const consumed = await this.http.postForm(`https://graph.oculus.com/${this.appId}/consume_entitlement`, {
@@ -143,6 +147,9 @@ export class MetaHorizonVerifier implements ReceiptVerifier {
     return consumed.status === 200 && record(consumed.body)?.success === true;
   }
 }
+
+/** What a ticket was made for (`GetAuthTicketForWebApi`): the launcher says the same (`packaging/steam/main.cjs`). */
+export const STEAM_IDENTITY = 'kangaroo-chase';
 
 /**
  * Steam.
@@ -164,6 +171,7 @@ export class SteamMicroTxnVerifier implements ReceiptVerifier {
   async verify(itemId: string, receipt: string): Promise<string | null> {
     const parsed = parseReceipt(receipt);
     if (!parsed || parsed.platform !== 'steam') return null;
+    if (itemId === FULL_GAME) return this.owner(parsed.payload);
     const orderId = parsed.payload;
     if (!/^[0-9]{1,32}$/.test(orderId)) return null;
 
@@ -186,6 +194,26 @@ export class SteamMicroTxnVerifier implements ReceiptVerifier {
     if (!matched) return null;
 
     return `steam-${this.appId}-${String(order.transid ?? orderId)}`;
+  }
+
+  /**
+   * Whether the person playing has the game on Steam. They never say who they are: Steam's own client made the
+   * ticket, and only Steam can read it.
+   */
+  private async owner(payload: string): Promise<string | null> {
+    const ticket = /^ticket\.([0-9a-f]{32,5120})$/i.exec(payload)?.[1];
+    if (!ticket) return null;
+    const asked = `key=${encodeURIComponent(this.webApiKey)}&appid=${encodeURIComponent(this.appId)}`;
+    const who = await this.http.getJson(`${this.host}/ISteamUserAuth/AuthenticateUserTicket/v1/?${asked}&ticket=${ticket}&identity=${STEAM_IDENTITY}`);
+    if (who.status !== 200) throw new StoreSilent(`AuthenticateUserTicket answered ${who.status}`);
+    const found = record(record(record(who.body)?.response)?.params);
+    const steamId = String(found?.steamid ?? '');
+    if (found?.result !== 'OK' || !/^[0-9]{17}$/.test(steamId)) return null;
+    const has = await this.http.getJson(`${this.host}/ISteamUser/CheckAppOwnership/v4/?${asked}&steamid=${steamId}`);
+    if (has.status !== 200) throw new StoreSilent(`CheckAppOwnership answered ${has.status}`);
+    // Not a free weekend's or a family's: what is granted here is for good.
+    const own = record(record(has.body)?.appownership);
+    return own?.ownsapp === true && own.permanent === true ? `steam-${this.appId}-${steamId}-${FULL_GAME}` : null;
   }
 }
 

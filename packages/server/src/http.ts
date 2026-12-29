@@ -317,6 +317,7 @@ async function handleApi(
       ...(recovered.length > 0 ? { recovered } : {}),
       ...(rank === 'player' ? {} : { rank }),
       payments: deps.purchases.platforms,
+      ...(deps.config.selling && deps.config.selling !== 'no' ? { selling: deps.config.selling } : {}),
       daily: dailyPreview(profile),
       season: getSeasonProgress(profile),
       achievements: achievementProgress(profile),

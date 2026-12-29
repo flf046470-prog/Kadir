@@ -34,6 +34,8 @@ export interface PickMode {
 export interface PickView {
   modes: readonly PickMode[];
   maps: readonly { id: string; name: string }[];
+  /** Part of what is sold, and not this player's yet. */
+  locked?(modeId: string, mapId?: string): boolean;
 }
 
 export interface Choice {
@@ -88,7 +90,7 @@ export class ModePicker {
       cards: view.modes.slice(this.page * CARDS_A_PAGE, (this.page + 1) * CARDS_A_PAGE).map((m) => ({
         id: `mode:${m.id}`,
         label: m.name,
-        value: `${m.minPlayers}\u2013${m.maxPlayers}`,
+        value: view.locked?.(m.id) ? 'Full game' : `${m.minPlayers}\u2013${m.maxPlayers}`,
         sign: sign(m.id === modeId),
         card: CARDS[m.id] ?? { tile: -1, line: '' },
       })),

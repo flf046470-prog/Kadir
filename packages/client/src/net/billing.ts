@@ -1,5 +1,7 @@
+import { FULL_GAME } from '@kc/core';
+
 /**
- * Paying for opals, through the store the game was installed from.
+ * Paying for opals and for the game, through the store the game was installed from.
  *
  * A page never decides what was paid: `buy` ends in a receipt, the server asks the store about it, and only
  * then are there opals. Nothing here knows a card or an address, which are the store's.
@@ -9,7 +11,7 @@ export interface Billing {
   prices(ids: string[]): Promise<Map<string, string> | null>;
   /** The store's own window. Null where the player closed it. */
   buy(id: string): Promise<string | null>;
-  /** Paid for and never granted: the page went away in between, or the server did. */
+  /** What the store says this player has that the server may not know of: paid for and never granted, or on a new account. */
   unspent(): Promise<{ id: string; receipt: string }[]>;
 }
 
@@ -79,7 +81,7 @@ export class MetaBilling implements Billing {
     const store = await this.open();
     if (!store) return [];
     const bought = await store.goods.listPurchases().catch(() => []);
-    return bought.filter((p) => p.itemId.startsWith('opals_')).map((p) => ({ id: p.itemId, receipt: `meta:${store.user}` }));
+    return bought.filter((p) => p.itemId.startsWith('opals_') || p.itemId === FULL_GAME).map((p) => ({ id: p.itemId, receipt: `meta:${store.user}` }));
   }
 }
 
@@ -96,8 +98,35 @@ export class PretendBilling implements Billing {
   }
 }
 
+/**
+ * The PC build. Steam sold the game before it ever started, so there is nothing to buy; Steam's client says who
+ * is playing (`packaging/steam/main.cjs`), and the server asks Steam whether they have it.
+ */
+export class SteamBilling implements Billing {
+  constructor(private readonly ticket: () => Promise<string | null>) {}
+  prices(): Promise<null> {
+    return Promise.resolve(null);
+  }
+  buy(): Promise<null> {
+    return Promise.resolve(null);
+  }
+  async unspent(): Promise<{ id: string; receipt: string }[]> {
+    const ticket = await this.ticket().catch(() => null);
+    return ticket ? [{ id: FULL_GAME, receipt: `steam:ticket.${ticket}` }] : [];
+  }
+}
+
+/** Where the launcher left Steam's ticket: a bridge in its own window, or the address of the browser it opened for VR. */
+export function steamTicket(page: { kcSteam?: { ticket(): Promise<string | null> }; location?: { hash: string } } = globalThis as never): (() => Promise<string | null>) | null {
+  if (page.kcSteam) return () => page.kcSteam!.ticket();
+  const given = /[#&]steam=([0-9a-f]+)/i.exec(page.location?.hash ?? '')?.[1];
+  return given ? () => Promise.resolve(given) : null;
+}
+
 /** The one that can be used here, by what this server can check and what this page can open. */
 export function billingFor(platforms: readonly string[], page?: BillingPage): Billing | null {
+  const ticket = platforms.includes('steam') ? steamTicket() : null;
+  if (ticket) return new SteamBilling(ticket);
   if (platforms.includes('meta')) return new MetaBilling(page);
   return platforms.includes('dev') ? new PretendBilling() : null;
 }

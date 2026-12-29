@@ -1,3 +1,4 @@
+import type { Selling } from '@kc/core';
 import { env } from 'node:process';
 import { parseIceConfig, type IceConfig } from './ice.js';
 import { parseModerators } from './moderation.js';
@@ -58,6 +59,8 @@ export interface ServerConfig {
   };
   /** Whether `dev:` receipts are accepted. Never true in production. */
   allowDevPurchases: boolean;
+  /** Whether the game is sold here (`KC_SELL_FULL_GAME`: `part` or `all`). Else everything is open, as it is until there is a store to buy it in. */
+  selling?: Selling;
   /** Postgres URL. Empty = file storage, which is correct for a single instance only. */
   databaseUrl: string;
   /** Voice chat relays handed to clients. See `ice.ts`. */
@@ -108,6 +111,7 @@ export function loadConfig(): ServerConfig {
       playPackageName: env.KC_PLAY_PACKAGE_NAME ?? '',
     },
     allowDevPurchases: env.NODE_ENV !== 'production',
+    selling: env.KC_SELL_FULL_GAME === 'part' || env.KC_SELL_FULL_GAME === 'all' ? env.KC_SELL_FULL_GAME : 'no',
     databaseUrl: env.KC_DATABASE_URL ?? '',
     ice: parseIceConfig(env),
     moderators: parseModerators(env.KC_MODERATORS),

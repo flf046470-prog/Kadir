@@ -20,6 +20,8 @@ export interface ClientHello {
    * it here would invite a client to believe its shape was trusted.
    */
   modeConfig?: unknown;
+  /** What a new private room does differently (`RoomRules`): bots, gravity, speed. Sanitised by the server too. */
+  roomRules?: unknown;
   /**
    * Which map to play, when this hello ends up *creating* a room.
    *
@@ -133,6 +135,8 @@ export interface ServerWelcome {
   levelId: string;
   levelSeed: number;
   levelFingerprint: string;
+  /** What this room does differently (`RoomRules`). Absent where it is like any other. */
+  roomRules?: unknown;
   modeId: string;
   tickRate: number;
   serverTick: number;

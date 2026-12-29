@@ -70,6 +70,8 @@ export interface PlayerProfile {
   purchases: PurchaseRecord[];
   /** Passes bought, by id. */
   passes: string[];
+  /** Has the whole game, where it is sold (`content/fullGame.ts`). Written only by the server. */
+  fullGame?: boolean;
 
   /** Moderation state kept with the profile so it survives reconnects. */
   mutedPlayerIds: string[];

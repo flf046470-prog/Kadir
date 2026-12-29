@@ -39,6 +39,8 @@ export interface SimulationOptions {
   modeId: string;
   seed?: number;
   combat?: CombatConfig;
+  /** How bodies move, in a room with a gravity or a speed of its own (`movementFor`). */
+  movement?: MovementConfig;
   /**
    * A player-authored variant to run instead of the registered mode.
    *
@@ -81,6 +83,8 @@ export interface AddPlayerOptions {
 export const SECRET_REACH = 1.6;
 
 export class Simulation {
+  /** How a body moves here, unless it was given a way of its own. */
+  readonly movement: MovementConfig;
   readonly level: LevelDef;
   readonly world: PhysicsWorld;
   /** Loose balls a player can kick, catch and throw — simulated here so every client agrees. */
@@ -119,6 +123,7 @@ export class Simulation {
 
   constructor(options: SimulationOptions) {
     this.level = options.level;
+    this.movement = options.movement ?? DEFAULT_MOVEMENT;
     const movers = options.level.movers;
     this.world = new PhysicsWorld(
       ownMovers(options.level.colliders, movers),
@@ -173,7 +178,7 @@ export class Simulation {
       id: options.id,
       name: options.name ?? 'Roo',
       animalId: options.animalId ?? 'kangaroo',
-      config: options.config ?? DEFAULT_MOVEMENT,
+      config: options.config ?? this.movement,
       role: options.role ?? 'idle',
     });
     if (options.loadout) applyLoadout(player.gadgets, options.loadout);

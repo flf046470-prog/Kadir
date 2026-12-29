@@ -4,6 +4,9 @@ import { SHOWER_COMES, asSkyMoment, showerAt, showerStart, skyAt,
   Buttons,
   MicGate,
   Simulation,
+  describeRoomRules,
+  movementFor,
+  sanitiseRoomRules,
   TICK_DT,
   botLook,
   botName,
@@ -104,6 +107,8 @@ export interface GameCallbacks {
   onMicState?(enabled: boolean, open: boolean, muted: boolean): void;
   onChat(name: string, text: string, channel: 'room' | 'team' | 'system', own: boolean): void;
   onNotice(text: string): void;
+  /** The room just come into has a gravity or a speed of its own: what they are, in a sentence. */
+  onRoomRules?(text: string): void;
   /**
    * The room changed: someone joined, left, voted or pressed Ready.
    *
@@ -688,7 +693,7 @@ export class GameClient {
 
   connect(
     serverUrl: string,
-    options: { roomCode?: string; modeId?: string; levelId?: string; modeConfig?: unknown } = {},
+    options: { roomCode?: string; modeId?: string; levelId?: string; modeConfig?: unknown; roomRules?: unknown } = {},
   ): void {
     this.modeId = options.modeId ?? this.modeId;
     this.net.connect({
@@ -703,6 +708,7 @@ export class GameClient {
       ...(options.modeId ? { modeId: options.modeId } : {}),
       ...(options.levelId ? { levelId: options.levelId } : {}),
       ...(options.modeConfig === undefined ? {} : { modeConfig: options.modeConfig }),
+      ...(options.roomRules === undefined ? {} : { roomRules: options.roomRules }),
     });
   }
 
@@ -1154,7 +1160,7 @@ export class GameClient {
     this.tuning.applyTo(this.sim);
   }
 
-  private handleWelcome(message: { playerId: string; serverTick: number; modeId: string; players: RosterEntry[]; roomCode: string; isPrivate: boolean; levelId: string; levelSeed: number; sky?: string; shower?: number; iceServers?: IceServerConfig[]; isModerator?: boolean; isOwner?: boolean }): void {
+  private handleWelcome(message: { playerId: string; serverTick: number; modeId: string; players: RosterEntry[]; roomCode: string; isPrivate: boolean; levelId: string; levelSeed: number; roomRules?: unknown; sky?: string; shower?: number; iceServers?: IceServerConfig[]; isModerator?: boolean; isOwner?: boolean }): void {
     // A real match starts: the server owns the configs from here on.
     this.soloPractice = false;
     // Before any call is placed: a relay configured on the server is what connects players behind
@@ -1182,7 +1188,11 @@ export class GameClient {
     this.showerFrom = message.shower ?? null;
 
     // Rebuild the local simulation to match the server's world and clock exactly.
-    this.sim = new Simulation({ level: this.level, modeId: message.modeId, seed: message.levelSeed });
+    // How bodies move there too, or every step is predicted wrong.
+    const rules = sanitiseRoomRules(message.roomRules);
+    this.sim = new Simulation({ level: this.level, modeId: message.modeId, seed: message.levelSeed, movement: movementFor(rules) });
+    const said = describeRoomRules(rules);
+    if (said) this.callbacks.onRoomRules?.(said);
     this.bodyMotion.reset();
     this.armLead.reset();
     this.sceneMotion.reset();

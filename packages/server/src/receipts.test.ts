@@ -140,6 +140,30 @@ describe('Steam verifier', () => {
   });
 });
 
+describe('having the game on Steam', () => {
+  const ticket = 'ab'.repeat(60);
+  const steam = (own: object, result = 'OK') =>
+    stubHttp(({ url }) => ok(url.includes('AuthenticateUserTicket') ? { response: { params: { result, steamid: '76561197960265729' } } } : { appownership: own }));
+
+  it('is asked of Steam about whoever Steam says holds the ticket', async () => {
+    const { http, calls } = steam({ ownsapp: true, permanent: true });
+    expect(await new SteamMicroTxnVerifier('480', 'key', http).verify('full_game', `steam:ticket.${ticket}`)).toBe('steam-480-76561197960265729-full_game');
+    expect(calls.map((c) => c.url)).toEqual([
+      `https://partner.steam-api.com/ISteamUserAuth/AuthenticateUserTicket/v1/?key=key&appid=480&ticket=${ticket}&identity=kangaroo-chase`,
+      'https://partner.steam-api.com/ISteamUser/CheckAppOwnership/v4/?key=key&appid=480&steamid=76561197960265729',
+    ]);
+  });
+
+  it('is not had by a borrower, a free weekend, a bad ticket, or a number somebody typed', async () => {
+    for (const { http } of [steam({ ownsapp: true, permanent: false }), steam({ ownsapp: false }), steam({ ownsapp: true, permanent: true }, 'Invalid')]) {
+      expect(await new SteamMicroTxnVerifier('480', 'key', http).verify('full_game', `steam:ticket.${ticket}`)).toBeNull();
+    }
+    const { http, calls } = steam({ ownsapp: true, permanent: true });
+    for (const said of ['steam:76561197960265729', 'steam:ticket.zz', `steam:ticket.${ticket}&steamid=1`]) expect(await new SteamMicroTxnVerifier('480', 'key', http).verify('full_game', said)).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe('Google Play verifier', () => {
   it('accepts a purchased token and sends the bearer credential', async () => {
     const { http, calls } = stubHttp(() => ok({ purchaseState: 0, orderId: 'GPA.1' }));

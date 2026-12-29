@@ -12,9 +12,10 @@ const item = (over: Partial<StoreItem>): StoreItem => ({ id: 'x', kind: 'cosmeti
 const problems = (over: Partial<StoreItem>): string => validateCatalog([item(over)]).map((p) => p.problem).join(' ');
 
 describe('what money can buy', () => {
-  it('is opals, and only opals', () => {
-    const priced = listStoreItems().filter((i) => i.priceCents !== 0);
+  it('is opals and the game itself, and nothing else', () => {
+    const priced = listStoreItems().filter((i) => i.priceCents !== 0 && i.id !== 'full_game');
     expect(priced.map((i) => i.id)).toEqual(OPAL_PACKS.map((p) => p.id));
+    expect(listStoreItems().find((i) => i.id === 'full_game')?.grants).toEqual(['game:full']);
     for (const i of priced) {
       expect(i.grants).toEqual([expect.stringMatching(/^opals:\d+$/)]);
       expect(PRICE_POINTS).toContain(i.priceCents);
@@ -23,7 +24,7 @@ describe('what money can buy', () => {
   });
 
   it('is refused by the catalogue where it is anything else', () => {
-    expect(problems({ priceCents: 199 })).toContain('only opals are sold for money');
+    expect(problems({ priceCents: 199 })).toContain('only opals and the game are sold for money');
     expect(problems({ kind: 'opals', priceCents: 199, grants: ['opals:100', 'coins:5'] })).toContain('only opals');
     expect(problems({ kind: 'opals', priceCents: 1999, grants: ['opals:5000'] })).toContain('not a price point');
     expect(problems({ kind: 'opals', priceCents: 0, grants: ['opals:100'] })).toContain('for nothing');

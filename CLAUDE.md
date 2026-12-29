@@ -4849,3 +4849,21 @@ before and after anything in `ai/`; one seed says nothing, four are the least.
 `settings.voiceFrom` is `everyone` or `friends` (friends and party, `voiceFriends`), chosen in the headset's sound settings.
 `VoiceChat.setOnly` holds calls to them **both ways**, and hangs up on the rest. A stranger is told `leave`, or they would hold
 one of their ten places for a call that never comes; somebody blocked is told nothing. With no social view it lets nobody in.
+
+## Rules of a private room, and what the game is sold as
+
+- **A room of friends has rules of its own** (`core/src/sim/roomRules.ts`): bots (off, easy, medium, hard), gravity and
+  speed. Made from the headset (`ui/vrRoom.ts`), private rooms only. `movementFor` has to give the client and the server
+  the same numbers, so the rules come back in `welcome.roomRules`. Nothing is earned where the moves are not the usual ones.
+- **`KC_SELL_FULL_GAME`** (`part` or `all`; anything else, and unset, is not sold). `needsFullGame` is the one question,
+  asked by `rooms.ts` (matchmaking), `room.ts` (votes) and `Shell.locked` (the page and practice). `part`: four games on
+  the jungle map for everybody, and a friend may join any room by its code. `all`: nothing is played without it.
+  Leave it off until there is somewhere to buy it, or everybody is locked out. A page that cannot reach a server does not
+  know the game is sold and plays offline.
+- **`full_game` is never consumed**, and is on one account at a time (`PurchaseService.hold`, `RedemptionLedger.move`):
+  whoever starts over on a new account gets it back, and one copy shown around does not open the game for everybody.
+- **Steam says who has it** by a ticket (`steam:ticket.<hex>`): `main.cjs` asks Steam for it, the page hands it over
+  (`SteamBilling`), and the server asks Steam whether that person owns the game for good. Never tried against real Steam:
+  that needs the App ID and a publisher key. `STEAM_IDENTITY` is written in both `main.cjs` and `receipts.ts`.
+- **An unanswered report goes by the clock on the wall**, not the capped frame time (`people.late(passed)` in main.ts):
+  at one or two frames a second the eight seconds took over a minute, and CI saw no report at all.

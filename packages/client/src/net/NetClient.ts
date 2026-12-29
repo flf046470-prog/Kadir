@@ -68,6 +68,8 @@ export interface ConnectOptions {
   levelId?: string;
   /** House rules for a private room. The server sanitises it; nothing here is trusted. */
   modeConfig?: unknown;
+  /** What a new private room does differently. The same. */
+  roomRules?: unknown;
   crossPlay: boolean;
 }
 
@@ -144,6 +146,7 @@ export class NetClient {
         ...(options.modeId ? { modeId: options.modeId } : {}),
         ...(options.levelId ? { levelId: options.levelId } : {}),
         ...(options.modeConfig === undefined ? {} : { modeConfig: options.modeConfig }),
+        ...(options.roomRules === undefined ? {} : { roomRules: options.roomRules }),
       };
       this.sendJson(hello);
       this.setStatus('connected');

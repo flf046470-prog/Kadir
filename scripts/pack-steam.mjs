@@ -123,7 +123,13 @@ await mkdir(out, { recursive: true });
 for (const input of INPUTS) {
   await cp(input.from, path.join(out, input.to), { recursive: true });
 }
-await cp(path.join(src, 'main.cjs'), path.join(out, 'main.cjs'));
+for (const file of ['main.cjs', 'preload.cjs']) await cp(path.join(src, file), path.join(out, file));
+// Steam's own library, for the build Steam sells: it says who is playing, so the hosted server can tell who has the game.
+if (APPID) {
+  const works = path.join(root, 'node_modules', 'steamworks.js');
+  if (await exists(path.join(works, 'index.js'))) await cp(works, path.join(out, 'node_modules', 'steamworks.js'), { recursive: true });
+  else problems.push('steamworks.js is not installed — run `npm ci`');
+}
 
 /**
  * The packages the server bundle imports rather than contains (`ws`), with their dependencies.
@@ -168,13 +174,12 @@ const appPkg = JSON.parse(await readFile(path.join(src, 'package.json'), 'utf8')
 appPkg.version = rootPkg.version;
 // Read by main.cjs (`onlineOriginFor` in @kc/shell) and handed to the bundled server, which writes
 // it into the page it serves.
-if (ONLINE_ORIGIN) appPkg.kangarooChase = { ...appPkg.kangarooChase, onlineOrigin: ONLINE_ORIGIN };
-else delete appPkg.kangarooChase;
+appPkg.kangarooChase = { ...(ONLINE_ORIGIN ? { onlineOrigin: ONLINE_ORIGIN } : {}), ...(APPID ? { steamAppId: Number(APPID) } : {}) };
 await writeFile(path.join(out, 'package.json'), `${JSON.stringify(appPkg, null, 2)}\n`);
 
 // The main process resolves these three at require/spawn time; a typo in a path here would only
 // surface as a runtime failure on a player's machine, so it is checked now.
-const CRITICAL = ['main.cjs', 'package.json', 'resources/shell/index.cjs', 'resources/server/main.js', 'resources/client/index.html'];
+const CRITICAL = ['main.cjs', 'preload.cjs', 'package.json', 'resources/shell/index.cjs', 'resources/server/main.js', 'resources/client/index.html'];
 for (const file of CRITICAL) {
   if (!(await exists(path.join(out, file)))) problems.push(`packaged app is missing ${file}`);
 }

@@ -39,12 +39,24 @@ const check = (ok, what) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // The app directory exactly as it ships, packed from this build.
-const pack = spawnSync(process.execPath, [path.join(root, 'scripts', 'pack-steam.mjs'), '--online', HOSTED, '--out', app], { cwd: root, encoding: 'utf8' });
+const pack = spawnSync(process.execPath, [path.join(root, 'scripts', 'pack-steam.mjs'), '--online', HOSTED, '--out', app, '--appid', '480', '--depotid', '481'], { cwd: root, encoding: 'utf8' });
 if (pack.status !== 0) {
   console.error(pack.stdout, pack.stderr);
   console.error('check:shell — pack:steam refused to pack (its reasons are above; a missing dist/ needs `npm run build`).');
   process.exit(1);
 }
+
+// The app carries Steam's real library; here it is one that needs no Steam, and says what it was asked.
+writeFileSync(
+  path.join(app, 'node_modules', 'steamworks.js', 'index.js'),
+  `const say = (event) => require('node:fs').appendFileSync(process.env.KC_FAKE_LOG, JSON.stringify(event) + '\\n');
+module.exports.restartAppIfNecessary = (id) => { say({ restart: id }); return process.env.KC_FAKE_OUTSIDE_STEAM === '1'; };
+module.exports.init = (id) => {
+  if (process.env.KC_FAKE_NO_STEAM === '1') throw new Error('Steam is not running');
+  return { auth: { getAuthTicketForWebApi: async (identity) => ({ getBytes: () => Buffer.from(id + identity) }) } };
+};
+`,
+);
 
 const userData = path.join(work, 'userData');
 const fake = path.join(work, 'node_modules', 'electron');
@@ -73,7 +85,7 @@ class App extends EventEmitter {
 const app = new App();
 process.on('SIGTERM', () => app.quit());
 class BrowserWindow {
-  constructor() { this.webContents = { setWindowOpenHandler() {}, executeJavaScript: async () => {} }; }
+  constructor(options) { log({ preload: fs.existsSync(options.webPreferences.preload) }); this.webContents = { setWindowOpenHandler() {}, executeJavaScript: async () => {} }; }
   once() {}
   isMinimized() { return false; }
   restore() {}
@@ -84,6 +96,7 @@ module.exports = {
   app,
   BrowserWindow,
   dialog: { showErrorBox: (title, message) => log({ errorBox: message }), showMessageBox: async () => ({}) },
+  ipcMain: { handle: (name, answer) => void Promise.resolve(answer()).then((said) => log({ ipc: name, said })) },
   Menu: { setApplicationMenu() {}, buildFromTemplate: (template) => template },
   shell: { openExternal: async () => {} },
 };
@@ -117,6 +130,7 @@ async function launch(name, env = {}) {
     if (opened) {
       return {
         url: opened.loadURL.replace(/\/$/, ''),
+        events,
         child,
         quit: async () => {
           child.kill('SIGTERM');
@@ -146,6 +160,8 @@ try {
   check(page.includes(`<meta name="kc-online-origin" content="${HOSTED}"`), `the page it serves is told to play online on ${HOSTED}`);
   const guest = await (await fetch(`${first.url}/api/guest`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Skippy' }) })).json();
   check(typeof guest.token === 'string', 'a first-time player gets an account on the bundled server');
+  const ticket = first.events.find((e) => e.ipc === 'kc:steam-ticket');
+  check(ticket?.said === Buffer.from('480kangaroo-chase').toString('hex') && first.events.some((e) => e.preload), 'the page can ask who Steam says is playing');
   await first.quit();
   await sleep(300);
   check(!(await answers(first.url)), 'quitting the launcher stops the server it started');
@@ -167,10 +183,15 @@ try {
   if (orphaned && server) process.kill(server, 'SIGKILL');
 
   // And a tester can run the packed build offline-only without repacking it.
-  const offline = await launch('offline', { KC_ONLINE_ORIGIN: '' });
+  const offline = await launch('offline', { KC_ONLINE_ORIGIN: '', KC_FAKE_NO_STEAM: '1' });
   check(offline.url === first.url, 'the launch after a crash is still on the same origin');
   check(!(await (await fetch(`${offline.url}/`)).text()).includes('kc-online-origin'), 'KC_ONLINE_ORIGIN= runs the packed build offline-only');
+  check(offline.events.find((e) => e.ipc)?.said === null, 'and starts where Steam is not running, with nobody vouched for');
   await offline.quit();
+  // Started from its folder and not from Steam: Steam starts it, and this copy opens nothing.
+  const outside = spawnSync(process.execPath, [path.join(app, 'main.cjs')], { cwd: app, timeout: 15_000, env: { ...process.env, NODE_PATH: path.join(work, 'node_modules'), KC_FAKE_LOG: path.join(work, 'outside.log'), KC_FAKE_USERDATA: userData, KC_FAKE_OUTSIDE_STEAM: '1' } });
+  const did = readFileSync(path.join(work, 'outside.log'), 'utf8');
+  check(outside.status === 0 && did.includes('"quit"') && !did.includes('loadURL'), 'a copy started outside Steam hands over to it');
 } catch (error) {
   failures.push(String(error.message ?? error));
   console.error(error);

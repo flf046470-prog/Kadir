@@ -1,5 +1,5 @@
 import type { PlayerProfile } from '@kc/core';
-import { applyVerifiedPurchase, getStoreItem, purchaseWithCoins, purchaseWithOpals } from '@kc/core';
+import { FULL_GAME, applyVerifiedPurchase, getStoreItem, purchaseWithCoins, purchaseWithOpals } from '@kc/core';
 import type { PurchaseOutcome } from '@kc/core';
 
 /**
@@ -54,6 +54,8 @@ export interface RedemptionLedger {
   claim(payment: Payment, playerId: string): Promise<boolean>;
   /** The payments of a player that were taken and never seen through to a saved profile. */
   open(playerId: string): Promise<Payment[]>;
+  /** Give something kept for good to the player who asks now. Returns who had it, where that was somebody else. */
+  move(transactionId: string, playerId: string): Promise<string | null>;
   /** What was paid for is in the player's saved profile. */
   settle(transactionId: string, playerId: string): Promise<void>;
 }
@@ -74,6 +76,12 @@ export class MemoryLedger implements RedemptionLedger {
     if (holder !== playerId) return false;
     this.unsettled.set(payment.transactionId, { ...payment, playerId });
     return true;
+  }
+
+  async move(transactionId: string, playerId: string): Promise<string | null> {
+    const holder = this.taken.get(transactionId) ?? playerId;
+    this.taken.set(transactionId, playerId);
+    return holder === playerId ? null : holder;
   }
 
   async open(playerId: string): Promise<Payment[]> {
@@ -130,6 +138,7 @@ export class PurchaseService {
         return granted.length > 0 ? { ok: true, granted } : { ok: false, error: 'invalid-receipt', granted: [] };
       }
       const payment = { transactionId, itemId, receipt };
+      if (itemId === FULL_GAME) return await this.hold(profile, payment);
       if (!(await this.ledger.claim(payment, profile.playerId))) return { ok: false, error: 'already-redeemed', granted: [] };
       console.log(`[purchase] ${itemId} for ${profile.playerId}: ${transactionId}`);
       if (this.verifier.consume && !(await this.verifier.consume(itemId, receipt))) throw new StoreSilent('not consumed');
@@ -138,6 +147,21 @@ export class PurchaseService {
       if (!(error instanceof StoreSilent)) throw error;
       return { ok: false, error: 'store-unavailable', granted: [] };
     }
+  }
+
+  /**
+   * The game, kept for good and never used up. Somebody who starts over on another account has it there too, and
+   * the account it came from no longer does: one copy bought is one played, not one for everybody it is shown to.
+   */
+  private async hold(profile: PlayerProfile, payment: Payment): Promise<PurchaseOutcome> {
+    const before = await this.ledger.move(payment.transactionId, profile.playerId);
+    if (before && this.keeper) {
+      const other = await this.keeper.current(before);
+      other.fullGame = false;
+      other.purchases = other.purchases.filter((p) => p.transactionId !== payment.transactionId);
+      await this.keeper.save(other);
+    }
+    return this.grant(profile, payment);
   }
 
   /**

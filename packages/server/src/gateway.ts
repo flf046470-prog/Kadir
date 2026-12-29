@@ -204,6 +204,7 @@ async function handleControl(
     const levelId = text(message.levelId, 64);
     const match = rooms.matchmake({
       playerId: profile.playerId,
+      fullGame: profile.fullGame === true,
       // Absent must stay absent: `matchmake` defaults a missing mode to kangaroo-chase, but an
       // empty string is a mode id it will look up and fail to find.
       ...(modeId ? { modeId } : {}),
@@ -212,6 +213,7 @@ async function handleControl(
       ...(levelId ? { levelId } : {}),
       // Passed through raw; `matchmake` sanitises, and only for a private room.
       ...(message.modeConfig === undefined ? {} : { modeConfig: message.modeConfig }),
+      ...(message.roomRules === undefined ? {} : { roomRules: message.roomRules }),
       // A party leader needs a room the whole party fits in; everyone else needs one seat.
       seats: rooms.social.seatsFor(profile.playerId),
     });

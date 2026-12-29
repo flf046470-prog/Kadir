@@ -40,6 +40,13 @@ const server = spawn(process.execPath, ['dist/server/main.js'], {
   env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', KC_DATA_DIR: '/tmp/kc-xrsim', KC_PUBLIC_DIR: PUBLIC_DIR },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
+/** The same game where it is sold (`KC_SELL_FULL_GAME`), and nothing of it is played for nothing. */
+const SOLD_PORT = PORT + 1;
+const shopServer = spawn(process.execPath, ['dist/server/main.js'], {
+  env: { ...process.env, PORT: String(SOLD_PORT), HOST: '127.0.0.1', KC_DATA_DIR: '/tmp/kc-xrsim-sold', KC_PUBLIC_DIR: PUBLIC_DIR, KC_SELL_FULL_GAME: 'all' },
+  stdio: 'ignore',
+});
+process.on('exit', () => shopServer.kill());
 const serverLog = [];
 server.stdout.on('data', (d) => serverLog.push(String(d)));
 server.stderr.on('data', (d) => serverLog.push(String(d)));
@@ -82,7 +89,7 @@ const LEFT = 0;
 const RIGHT = 1;
 
 /** A fresh page on the game, and nothing pressed. */
-async function openPage(label, query, { initScript, settings, fresh = false } = {}) {
+async function openPage(label, query, { initScript, settings, fresh = false, at = base } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await context.addInitScript((seed) => {
     // Lowest graphics: swiftshader draws a frame a second at the default tier.
@@ -111,7 +118,7 @@ async function openPage(label, query, { initScript, settings, fresh = false } = 
     errors.push(`[${label}] ${r.status()} ${at}`);
   });
   page.on('pageerror', (e) => errors.push(`[${label}] pageerror: ${e.message}`));
-  await page.goto(`${base}/${query}`, { waitUntil: 'load' });
+  await page.goto(`${at}/${query}`, { waitUntil: 'load' });
   return { page, context };
 }
 
@@ -269,8 +276,39 @@ try {
     }
     const kept = await page.evaluate(() => [window.__kcVr?.()?.play, localStorage['kc.choice.v1']]);
     check('a mode and a map are chosen from their cards, and kept', picked.length === 5 && kept[0] === 'Cage Fight \u2013 Outback Station' && kept[1] === '{"modeId":"cage-fight","mapId":"outback-station"}', `${picked.join(' → ')}: ${kept.join(' ')}`);
+    // A room for friends, which only the page could make: with bots, and with a gravity of its own that is said on the way in.
+    const opened = [];
+    for (const id of ['room', 'gravity', 'open']) {
+      if (!(await aimAt(id))) break;
+      if (shots && id === 'open') await page.screenshot({ path: `${shots}/vr-room.png` });
+      await pull();
+      opened.push(id);
+    }
+    const said = await page.waitForFunction(() => /low gravity/.test(window.__kcVr?.()?.toast ?? '') && window.__kcVr().toast, null, { timeout: 30000 }).then((h) => h.jsonValue(), () => '');
+    check('a private room with a gravity of its own is opened from the headset', opened.length === 3 && Boolean(said), `${opened.join(' → ')}: ${said}`);
     await context.close();
   }
+  // ── The game where it is sold ─────────────────────────────────────────────────────────────────
+  {
+    const { page, context } = await openGame('sold', '?xrsim', { at: `http://127.0.0.1:${SOLD_PORT}` });
+    await page.locator('button', { hasText: 'Enter VR' }).first().click();
+    await page.waitForFunction(() => window.__kcVr?.()?.menu === true, null, { timeout: 30000 }).catch(() => undefined);
+    await page.locator('canvas').first().click({ position: { x: 640, y: 360 } });
+    const { aimAt, pull } = pointer(page);
+    const offered = () => page.evaluate(() => window.__kcVr?.()?.fullGame === true);
+    if (await aimAt('play')) await pull();
+    const stopped = await offered();
+    const bought = stopped && (await aimAt('buy'));
+    if (shots) await page.screenshot({ path: `${shots}/vr-full.png` });
+    if (bought) await pull();
+    await page.waitForFunction(() => window.__kcVr?.()?.menu === true, null, { timeout: 15000 }).catch(() => undefined);
+    const open = bought && !(await offered());
+    if (open && (await aimAt('play'))) await pull();
+    const playing = await page.waitForFunction(() => !window.__kcVr?.()?.menu && !window.__kcVr?.()?.fullGame && window.__kcSelf?.(), null, { timeout: 30000 }).then(() => true, () => false);
+    check('where the game is sold, Play offers it, and starts once it is bought', stopped && open && playing, `offered ${stopped}, bought ${bought}, playing ${playing}`);
+    await context.close();
+  }
+  if (process.argv.includes('--menus')) throw null;
   // ── 1. The simulator ──────────────────────────────────────────────────────────────────────────
   {
     // Assisted movement, so the sticks and the hop are live; arms-first takes both away by design.

@@ -104,3 +104,5 @@ tools/blender/animals.json
 # Agent worktrees are separate checkouts of this repository. `git add -A` from the root picked
 # two of them up as embedded-repository gitlinks once; they must never enter the index.
 .claude/worktrees/
+packages/native/out/
+packages/native/vendor/

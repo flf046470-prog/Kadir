@@ -1,10 +1,16 @@
+import type { Selling } from '@kc/core';
 import {
   Bot,
   Simulation,
   TICK_DT,
   botLook,
   botName,
+  PLAIN_RULES,
+  botLevelSkill,
   botSkill,
+  movementFor,
+  movesAsUsual,
+  needsFullGame,
   buildJungleWorld,
   generateRoomCode,
   levelFingerprint,
@@ -40,6 +46,7 @@ import type {
   MatchResult,
   ModerationState,
   ModeConfig,
+  RoomRules,
   PlayerProfile,
   PlayerState,
   PlayerSnapshot,
@@ -114,6 +121,10 @@ export interface RoomOptions {
   hooks?: RoomHooks;
   /** How many kangaroos a round is made up to with bots when fewer people than that are here. 0, the default, is none. */
   botFill?: number;
+  /** What a room of friends does differently. Sanitised by the caller. */
+  rules?: RoomRules;
+  /** The game is sold on this server: only whoever has it can take a room to a mode that is. */
+  selling?: Selling;
 }
 
 /** A kangaroo the server plays while too few people are here. */
@@ -169,6 +180,8 @@ export class Room {
   private emptySince: number | null = Date.now();
   private readonly bots = new Map<string, RoomBot>();
   private readonly botFill: number;
+  private readonly rules: RoomRules;
+  private readonly selling: Selling;
   /** Ticks this round has spent waiting for players with somebody here. */
   private waited = 0;
 
@@ -176,6 +189,8 @@ export class Room {
     this.code = options.code;
     this.round = hashString(options.code) % 5;
     this.botFill = options.botFill ?? 0;
+    this.rules = options.rules ?? PLAIN_RULES;
+    this.selling = options.selling ?? 'no';
     this.isPrivate = options.isPrivate;
     this.maxPlayers = options.maxPlayers;
     this.snapshotIntervalTicks = options.snapshotIntervalTicks;
@@ -194,6 +209,7 @@ export class Room {
       level: this.level,
       modeId: options.modeId,
       seed: options.seed,
+      movement: movementFor(this.rules),
       ...(this.modeConfig ? { modeConfig: this.modeConfig } : {}),
     });
   }
@@ -295,6 +311,7 @@ export class Room {
       levelId: this.level.id,
       levelSeed: this.level.seed,
       levelFingerprint: levelFingerprint(this.level),
+      ...(movesAsUsual(this.rules) ? {} : { roomRules: this.rules }),
       modeId: this.modeId,
       tickRate: 1 / TICK_DT,
       serverTick: this.sim.tick,
@@ -393,7 +410,9 @@ export class Room {
   private seatBot(index: number, entry: RosterEntry): RoomBot {
     this.sim.addPlayer({ id: entry.id, name: entry.name });
     const seed = hashString(`${this.code}:${this.round}:${index}`);
-    return { index, entry, brain: new Bot(entry.id, { skill: botSkill(index), seed, arms: true }) };
+    const { bots } = this.rules;
+    const skill = bots === 'off' ? botSkill(index) : botLevelSkill(bots, index);
+    return { index, entry, brain: new Bot(entry.id, { skill, seed, arms: true }) };
   }
 
   private dropBot(id: string): void {
@@ -554,6 +573,7 @@ export class Room {
   handleVote(playerId: string, modeId: string): void {
     const client = this.clients.get(playerId);
     if (!client || !getModeDef(modeId)) return;
+    if (!client.profile.fullGame && needsFullGame(this.selling, modeId)) return;
     client.votedMode = modeId;
     this.broadcastRoomState();
   }
@@ -701,7 +721,7 @@ export class Room {
    */
   private creditSecret(playerId: string, id: string): void {
     const client = this.clients.get(playerId);
-    if (!client || !id) return;
+    if (!client || !id || !movesAsUsual(this.rules)) return;
     if (!recordSecret(client.profile, this.level.id, id)) return;
     evaluateAchievements(client.profile);
     client.profile.updatedAt = Date.now();
@@ -714,7 +734,8 @@ export class Room {
     const rewards: Record<string, RoundRewards> = {};
     const now = Date.now();
 
-    for (const client of this.clients.values()) {
+    // Under a gravity or a speed of their own a round is for fun: a lap on the moon is no record, and nothing is earned.
+    for (const client of movesAsUsual(this.rules) ? this.clients.values() : []) {
       const award = computeMatchAward(result, client.playerId);
       grantAward(client.profile, award);
       // Before the stats: the round that first touches a running event counts towards it.
@@ -786,6 +807,7 @@ export class Room {
       level: this.level,
       modeId,
       seed: new Rand(hashString(`${this.code}:${Date.now()}`)).int(0, 2 ** 30),
+      movement: movementFor(this.rules),
       ...(this.modeConfig ? { modeConfig: this.modeConfig } : {}),
     });
     for (const client of this.clients.values()) {

@@ -20,7 +20,7 @@
  * stand-in for Electron to prove the wiring, since no CI machine can open the real one.
  */
 
-const { app, BrowserWindow, dialog, Menu, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const net = require('node:net');
 const path = require('node:path');
@@ -39,6 +39,42 @@ let baseUrl = null;
 
 /** Packed in by `pack:steam --online`; the environment can override it (see `onlineOriginFor`). */
 const ONLINE_ORIGIN = onlineOriginFor(require('./package.json'), (name) => process.env[name]);
+
+/** Steam's number for the game, packed in by `pack:steam --appid`. None: a build Steam has no part in. */
+const STEAM_APP_ID = Number(require('./package.json').kangarooChase?.steamAppId ?? 0);
+/** What the ticket is for. The server says the same (`STEAM_IDENTITY` in receipts.ts), or Steam refuses it. */
+const STEAM_IDENTITY = 'kangaroo-chase';
+let steam = null;
+
+/** Meet Steam. True when Steam is starting the game itself instead of this copy, which then has to close. */
+function startSteam() {
+  if (!STEAM_APP_ID) return false;
+  try {
+    const works = require('steamworks.js');
+    if (works.restartAppIfNecessary(STEAM_APP_ID)) return true;
+    steam = works.init(STEAM_APP_ID);
+  } catch (error) {
+    // Steam is not running, or not on this computer: the game on this machine is all here, and only
+    // the hosted server has to be told who has bought it.
+    console.warn(`[steam] ${error.message}`);
+  }
+  return false;
+}
+
+/** Who is playing, sealed by Steam: the server opens it with Steam. One for as long as the game runs. */
+let ticket = null;
+function steamTicket() {
+  if (!steam) return Promise.resolve(null);
+  ticket ??= steam.auth
+    .getAuthTicketForWebApi(STEAM_IDENTITY)
+    .then((t) => t.getBytes().toString('hex'))
+    .catch((error) => {
+      console.warn(`[steam] no ticket: ${error.message}`);
+      ticket = null;
+      return null;
+    });
+  return ticket;
+}
 
 /** Files in the player's own data folder that have to survive from one launch to the next. */
 const kept = (name) => path.join(app.getPath('userData'), name);
@@ -157,7 +193,7 @@ async function startServer() {
   return baseUrl;
 }
 
-function launchVr() {
+async function launchVr() {
   const probe = {
     platform: process.platform,
     exists: (p) => {
@@ -171,7 +207,8 @@ function launchVr() {
   };
 
   const profileDir = path.join(app.getPath('userData'), 'vr-profile');
-  const plan = planVrLaunch(probe, `${baseUrl}/?vr=1`, profileDir);
+  const sealed = await steamTicket();
+  const plan = planVrLaunch(probe, `${baseUrl}/?vr=1${sealed ? `#steam=${sealed}` : ''}`, profileDir);
 
   if (!plan.available) {
     dialog.showMessageBox(mainWindow, {
@@ -237,6 +274,7 @@ async function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   });
 
@@ -252,7 +290,7 @@ async function createWindow() {
 
 // One copy at a time. A second would find the first one's port taken, start on another — a new
 // origin with empty storage — and greet the player as a stranger in the second window.
-if (!app.requestSingleInstanceLock()) {
+if (startSteam() || !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
@@ -263,6 +301,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     try {
+      ipcMain.handle('kc:steam-ticket', steamTicket);
       await startServer();
       buildMenu();
       await createWindow();
