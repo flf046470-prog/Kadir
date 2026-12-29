@@ -79,9 +79,10 @@ globalThis.kcTest = (t) => {
     // Moving is by hand: the stick walks only where a player has asked for it. A slow machine draws few frames, and a hand
     // that crosses half a metre between two of them is taken for a tracking fault (`isPoseJump`), so these go gently. A step of
     // over a metre and a half is a round putting everyone in their places, not a push.
-    await frame(10); let went = 0, planted = false, last = { ...globalThis.__kcSelf().position };
+    // The ground is as far below the eyes as the game has them (`stance`), which is not as far as the room's floor.
+    me.reach = [[-0.25, -0.5, -0.45], [0.25, -0.5, -0.45]]; await frame(10); let went = 0, planted = false, last = { ...globalThis.__kcSelf().position };
     for (let i = 0; i < 20 && went < 1; i++) for (let step = 0; step < 20; step++) {
-      const back = step < 10 ? step / 9 : (19 - step) / 9, down = step < 10 ? -1.68 : -1.68 + 0.1 * Math.min(step - 9, 19 - step, 3);
+      const back = step < 10 ? step / 9 : (19 - step) / 9, down = -globalThis.__kcSelf().headHeight + (step < 10 ? -0.02 : 0.08 * Math.min(step - 9, 20 - step, 3));
       me.reach = [[-0.25, down, -0.45 + back * 0.7], [0.25, down, -0.45 + back * 0.7]]; await frame(1);
       const now = globalThis.__kcSelf(), by = moved(last); last = { ...now.position };
       if (now.hands.some((h) => h.anchored)) { planted = true; if (by < 1.5) went += by; }

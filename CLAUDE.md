@@ -4874,9 +4874,10 @@ one of their ten places for a call that never comes; somebody blocked is told no
   the same `main.ts` in Node, on an addon of our own (GL, OpenXR, sound). Not a second game: change the client, not the host, unless
   the browser's shape is what is missing.
 - **A thing the client starts using from the browser has to exist in `packages/native/host`** too. `npm run check:native` says so.
-- **Its check makes up the hands** (`packages/native/check.cjs`) over the block `addon/xr.cc` fills. Two things it got wrong first:
+- **Its check makes up the hands** (`packages/native/check.cjs`) over the block `addon/xr.cc` fills. Three things it got wrong first:
   a round beginning moves everyone 35 m and looked like walking; and at ten frames a second a hand at a normal speed crosses more
-  than `isPoseJump` lets it, so a push has to be made slowly.
+  than `isPoseJump` lets it, so a push has to be made slowly. And the
+  ground is `headHeight` below the eyes, not 1.65 m: hands put on the room's floor are under the game's, and hold nothing.
 - **`getString` takes the driver's number**: `EXTENSIONS` is not a constant WebGL has, and asked as `undefined` every extension
   was off, compressed textures included, with nothing on the screen to say so.
 - **Never run on a headset yet**, and no voice, no opals for money and no entitlement check in it.
