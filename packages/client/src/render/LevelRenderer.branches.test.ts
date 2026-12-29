@@ -237,7 +237,13 @@ describe('roots', () => {
     expect(grown.high).toBeGreaterThan(0.01);
     expect(grown.high).toBeLessThanOrEqual(ROOT_PROUD + 1e-6);
     expect(reach(wood([tree]).wood).far).toBeLessThan(tree.radius + 1);
-    expect(reach(wood([tree, field(0)], 'eucalypt').wood).far).toBeLessThan(tree.radius + 1);
+    // A gum has them too, and stands on a flat floor of earth as well as on terrain.
+    const flat = buildLevel('outback-station').colliders.find((c): c is BoxCollider => c.kind === 'box' && c.surface.material === 'redEarth') as BoxCollider;
+    for (const ground of [field(0), { ...flat, center: { x: 0, y: -flat.half.y, z: 0 } }]) {
+      const gum = reach(wood([tree, ground], 'eucalypt').wood);
+      expect(gum.far).toBeGreaterThan(tree.radius + 1);
+      expect(gum.high).toBeLessThanOrEqual(ROOT_PROUD + 1e-6);
+    }
   });
 
   it('stop where the ground falls away, and move no leaf', () => {

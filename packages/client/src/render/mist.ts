@@ -7,7 +7,7 @@ import { skyLook } from './moments.js';
 import { treeSites } from './Trees.js';
 
 /**
- * The air of a wood in the morning: mist that lies on the ground and thins out upwards, blue with
+ * The air of a map; of a wood in the morning: mist that lies on the ground and thins out upwards, blue with
  * distance and gold towards the sun, and the light that comes down through it between the crowns.
  *
  * The mist is put into three.js's own fog, so everything that fades into the distance is in it. It is
@@ -33,6 +33,9 @@ export interface MistLook {
 
 const MISTS: Readonly<Record<string, MistLook>> = {
   'jungle-world': { thick: 0.00625, height: 11, from: 15, tint: [0.64, 0.82, 1.06], glow: 0.55, land: 1.25 },
+  // Snow carried on the wind, low over the ice; and dust, which is thin, stands high and is the ground's own red.
+  'glacier-world': { thick: 0.0075, height: 7, from: 15, tint: [0.9, 0.98, 1.08], glow: 0.12, land: 1.05 },
+  'outback-station': { thick: 0.0032, height: 16, from: 15, tint: [1.08, 0.95, 0.84], glow: 0.3, land: 1.1 },
 };
 export const mistLook = (levelId: string): MistLook | null => MISTS[levelId] ?? null;
 
@@ -133,7 +136,8 @@ const REACH = 34;
  * edge of some tree's leaves on its way. The same for everybody, and spread out.
  */
 export function findShafts(level: Pick<LevelDef, 'id' | 'colliders' | 'props' | 'playRadius'>, world: PhysicsWorld, most: number): Shaft[] {
-  if (!mistLook(level.id)) return [];
+  // Only a closed wood has beams: gums stand too far apart, and on the ice nothing does.
+  if (level.id !== 'jungle-world') return [];
   const { x, y, z } = skyLook(level.id, 'day').light;
   const size = Math.hypot(x, y, z);
   const sun = { x: x / size, y: y / size, z: z / size };

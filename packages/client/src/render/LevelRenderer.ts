@@ -38,6 +38,7 @@ import { loadScan } from './scan.js';
 import { candleFlames, thingMaterial, thingMeshes } from './Things.js';
 import type { FarShape, Pack } from './pack.js';
 import { worldOf } from './solids.js';
+import { driftGeometry } from './Drifts.js';
 import { findShafts, shaftMesh } from './mist.js';
 import { plantGrass, type Grass } from './Grass.js';
 import { biomeFor, plantUndergrowth } from './Undergrowth.js';
@@ -626,6 +627,14 @@ export class LevelRenderer {
     if (trees) this.buildTrees(faces);
     for (const [material, boxes] of bedrock) this.buildBedrock(boxes, columns.filter((c) => c.surface.material === material), falls);
     if (falls.length > 0) this.buildFalls(falls, [...bedrock.values()].flat());
+    const drifts = this.profile.textureDetail === 'none' ? null : driftGeometry(this.level, treeDetailFor(this.profile.foliageBudget));
+    if (drifts) {
+      const mesh = new THREE.Mesh(drifts, this.material('snow'));
+      mesh.receiveShadow = true;
+      mesh.userData.kind = 'drifts';
+      this.disposables.push(drifts);
+      this.group.add(mesh);
+    }
     if (fence.length > 0) {
       // Each cage by itself: the fence is sorted as transparent by where its mesh stands.
       const arenas = this.level.arenas ?? [];

@@ -25,10 +25,10 @@ describe('the morning mist', () => {
     }
   });
 
-  it('lies in the jungle, thins out in a cave and is gone under water or on another map', () => {
+  it('lies in the jungle, thins out in a cave and is gone under water', () => {
     const jungle = mistLook('jungle-world');
     expect(jungle).not.toBeNull();
-    expect(mistLook('glacier-world')).toBeNull();
+    expect(mistLook('nowhere')).toBeNull();
     const thick = (share: number): number => {
       setMist(jungle, WHITE, 1, UP, share, true);
       return MIST_UNIFORMS.uMist.value.x;
@@ -37,6 +37,18 @@ describe('the morning mist', () => {
     expect(thick(0)).toBe(0);
     setMist(null, WHITE, 1, UP, 1, false);
     expect(MIST_UNIFORMS.uMist.value.x).toBe(0);
+  });
+
+  it('is each map\'s own: snow low over the ice, red dust in the canyon, and nothing within 15 m of anybody', () => {
+    const [snow, dust] = [mistLook('glacier-world')!, mistLook('outback-station')!];
+    expect(snow.tint[2]).toBeGreaterThan(snow.tint[0]);
+    expect(dust.tint[0]).toBeGreaterThan(dust.tint[2] * 1.2);
+    expect(snow.height).toBeLessThan(dust.height);
+    for (const look of [snow, dust, mistLook('jungle-world')!]) {
+      expect(look.from).toBeGreaterThanOrEqual(15);
+      // Somebody 40 m off is still plain to see.
+      expect(Math.exp(-look.thick * 25)).toBeGreaterThan(0.8);
+    }
   });
 
   it('is blue with distance, and leaves what is in reach clear', () => {

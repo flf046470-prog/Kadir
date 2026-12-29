@@ -337,7 +337,9 @@ const ROOT_LOW = 0.05;
 /** Height of the ground at a place, where it is terrain; null anywhere else. */
 type GroundAt = (x: number, z: number) => number | null;
 
-function groundOf(colliders: readonly Collider[]): GroundAt {
+/** The height of the ground: terrain, and with `flats` the tops of the wide earth floors as well. */
+function groundOf(colliders: readonly Collider[], flats = false): GroundAt {
+  const floors = flats ? colliders.filter((c): c is BoxCollider => c.kind === 'box' && c.yaw === 0 && !c.drawAs && (c.surface.material === 'redEarth' || c.surface.material === 'dirt') && c.half.x * c.half.z > 60) : [];
   const fields = colliders.filter((c): c is HeightfieldCollider => c.kind === 'heightfield');
   return (x, z) => {
     let top: number | null = null;
@@ -345,12 +347,15 @@ function groundOf(colliders: readonly Collider[]): GroundAt {
       if (x < hf.minX || z < hf.minZ || x > heightfieldMaxX(hf) || z > heightfieldMaxZ(hf)) continue;
       top = Math.max(top ?? -Infinity, heightfieldHeight(hf, x, z));
     }
+    for (const { center, half } of floors) {
+      if (Math.abs(x - center.x) <= half.x && Math.abs(z - center.z) <= half.z) top = Math.max(top ?? -Infinity, center.y + half.y);
+    }
     return top;
   };
 }
 
 /**
- * The roots of a jungle tree, running out from its foot over the ground and into it. Mostly buried, so
+ * The roots of a tree, running out from its foot over the ground and into it. Mostly buried, so
  * that nothing solid is missing where they are drawn; they stop where the ground falls away.
  */
 function buildRoots(wood: WoodMesh, trunk: CylinderCollider, spec: DetailSpec, rand: Rand, ground: GroundAt): void {
@@ -409,7 +414,7 @@ export function buildTrees(level: Pick<LevelDef, 'colliders' | 'props' | 'seed'>
   const spaces = keepClear(level.colliders);
   // A bough's leaves are past its own end, but may hang over a neighbour's trunk, and players stand there.
   const trunkTops = keepClear(level.colliders.filter(isTrunk));
-  const ground = groundOf(level.colliders);
+  const ground = groundOf(level.colliders, species === 'eucalypt');
   treeSites(level).forEach((site, i) => {
     // Its own stream, from the trunk's id: a tree does not change because another one was moved.
     const rand = new Rand((level.seed ^ Math.imul(site.trunk.id + 1, 0x9e3779b1)) >>> 0);
@@ -417,7 +422,7 @@ export function buildTrees(level: Pick<LevelDef, 'colliders' | 'props' | 'seed'>
     tint.multiplyScalar(rand.range(0.85, 1.15));
     buildTrunk(wood, leaves, site.trunk, species, spec, rand, tint);
     // A stream of their own: the leaves, and the light baked through them, stay where they are.
-    if (species === 'broadleaf') buildRoots(wood, site.trunk, spec, new Rand((level.seed ^ Math.imul(site.trunk.id + 1, 0x85ebca6b)) >>> 0), ground);
+    buildRoots(wood, site.trunk, spec, new Rand((level.seed ^ Math.imul(site.trunk.id + 1, 0x85ebca6b)) >>> 0), ground);
     for (const bough of site.boughs) buildBough(wood, leaves, bough, species, spec, rand, tint, trunkTops, spaces);
     if (site.crown) buildCrown(wood, leaves, site, species, spec, rand, tint, spaces);
   });

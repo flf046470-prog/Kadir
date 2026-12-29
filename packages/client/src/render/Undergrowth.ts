@@ -279,11 +279,16 @@ class FloorMap {
 /** What the ground is like for grass at a place: its height, its slope, and how likely any is there (0–1). */
 export type GrassGround = (x: number, z: number) => { y: number; up: Vec; grows: number } | null;
 
-/** The forest floor as grass finds it: thick where the ground is rich, thin where it is trodden, none in the way of anything. */
+/**
+ * The ground as grass finds it: thick where it is rich, thin where it is trodden, none in the way of
+ * anything. In the red canyon it grows in clumps with bare earth between; on the ice, only what the snow
+ * has not buried in the shelter of a rock.
+ */
 export function grassGround(level: LevelDef): GrassGround {
   const spots = bareSpots(level);
   const floors = floorsOf(level);
-  const maps = floors.filter((f) => f.collider.kind === 'heightfield').map((floor) => ({ floor, map: new FloorMap(floor, level, spots) }));
+  const biome = biomeFor(level.id);
+  const maps = floors.filter((f) => biome !== 'jungle' || f.collider.kind === 'heightfield').map((floor) => ({ floor, map: new FloorMap(floor, level, spots) }));
   const up = vec3(0, 1, 0);
   return (x, z) => {
     for (const { floor, map } of maps) {
@@ -292,9 +297,15 @@ export function grassGround(level: LevelDef): GrassGround {
       if (away < 0.12) return null;
       const y = floor.height(x, z);
       if (overEdge(floor, floors, x, z, y)) return null;
-      heightfieldNormal(up, floor.collider as HeightfieldCollider, x, z);
+      if (floor.collider.kind === 'heightfield') heightfieldNormal(up, floor.collider, x, z);
+      else [up.x, up.y, up.z] = [0, 1, 0];
       if (up.y < 0.75) return null;
       const rich = Math.min(1, Math.max(0, map.drift(0, x, z) * 2.4 + 0.5 + map.drift(2, x, z) * 1.2));
+      if (biome === 'outback') {
+        const clump = Math.min(1, Math.max(0, (rich - 0.42) * 2.2 + 0.3 * Math.max(0, 1 - away)));
+        return { y, up: [up.x, up.y, up.z], grows: 0.62 * clump * (FERTILE[floor.material] ?? 0) * (1 - map.worn(x, z)) ** 1.4 };
+      }
+      if (biome === 'glacier') return { y, up: [up.x, up.y, up.z], grows: 0.9 * rich * Math.max(0, 1 - away / 1.1) * (1 - map.worn(x, z)) ** 1.4 };
       return { y, up: [up.x, up.y, up.z], grows: (0.26 + 0.6 * rich) * Math.min(1, 0.25 + away * 0.75) * (1 - map.worn(x, z)) ** 1.4 };
     }
     return null;
@@ -829,11 +840,11 @@ export function growUndergrowth(level: LevelDef, biome: Biome, share: number): U
       }
     }
   });
-  if (biome === 'jungle') {
+  if (biome !== 'glacier') {
     // What comes down stays where the roots catch it: leaves heaped against the foot of every tree, and
-    // cushions of moss on the side the sun never reaches.
+    // cushions of moss on the side the sun never reaches. Under a gum, its own leaves and bark.
     const [leaves, cushions] = [kinds.filter((k) => k.layer === 'low' && k.lies)[0] as Kind, kinds.filter((k) => k.layer === 'low' && k.lies)[1] as Kind];
-    const field = floors.filter((f) => f.collider.kind === 'heightfield');
+    const field = floors.filter((f) => biome === 'outback' || f.collider.kind === 'heightfield');
     for (const trunk of level.colliders) {
       if (trunk.kind !== 'cylinder' || trunk.drawAs !== 'trunk') continue;
       const { x: tx, z: tz } = trunk.center;

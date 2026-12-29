@@ -7,7 +7,7 @@ import type { GrassGround } from './Undergrowth.js';
 import { WIND } from './wind.js';
 
 /**
- * Grass you stand in: tufts of real blades on the jungle's floor within six metres of the eye, where the
+ * Grass you stand in: tufts of real blades on the ground within six metres of the eye, where the
  * ground was a photograph seen edge on. Every tuft has its place, worked out from the square of ground it
  * is on, so walking away and back finds the same ones; only those near are held and drawn, in one call.
  * Nobody can hide in it (`UNDERGROWTH_TALLEST`), and it touches nothing.
@@ -60,9 +60,12 @@ function tuftGeometry(blades: number): THREE.BufferGeometry {
   return g;
 }
 
-function grassMaterial(): THREE.MeshStandardMaterial {
+/** Green in the wood, straw in the canyon, and dead stalks out of the snow. */
+const COLOURS = { jungle: 0x6e833a, outback: 0xe0b070, glacier: 0xd9b98c } as const;
+
+function grassMaterial(colour: number): THREE.MeshStandardMaterial {
   // Never tested against: it tells the occlusion pass, which would draw blades that have sunk, to leave it out.
-  const material = new THREE.MeshStandardMaterial({ color: 0x6e833a, vertexColors: true, side: THREE.DoubleSide, roughness: 0.7, metalness: 0, alphaTest: 0.01 });
+  const material = new THREE.MeshStandardMaterial({ color: colour, vertexColors: true, side: THREE.DoubleSide, roughness: 0.7, metalness: 0, alphaTest: 0.01 });
   const wind = { get value() { return performance.now() / 1000; } };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind;
@@ -128,8 +131,9 @@ export class Grass {
     private readonly ground: GrassGround,
     private readonly seed: number,
     private readonly spec: Spec,
+    colour: number = COLOURS.jungle,
   ) {
-    this.mesh = new THREE.InstancedMesh(tuftGeometry(spec.blades), grassMaterial(), spec.most);
+    this.mesh = new THREE.InstancedMesh(tuftGeometry(spec.blades), grassMaterial(colour), spec.most);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(spec.most * 3), 3);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -210,6 +214,7 @@ export class Grass {
 
 /** The grass of a map, or null where none grows or the machine draws no textures at all. */
 export function plantGrass(level: LevelDef, profile: Pick<PerformanceProfile, 'foliageBudget' | 'textureDetail'>): Grass | null {
-  if (biomeFor(level.id) !== 'jungle' || undergrowthShare(profile) <= 0) return null;
-  return new Grass(grassGround(level), level.seed, profile.foliageBudget < 160 ? LITE : FULL);
+  const biome = biomeFor(level.id);
+  if (!biome || undergrowthShare(profile) <= 0) return null;
+  return new Grass(grassGround(level), level.seed, profile.foliageBudget < 160 ? LITE : FULL, COLOURS[biome]);
 }
