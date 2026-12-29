@@ -14,7 +14,9 @@ import { SHOWER_COMES, asSkyMoment, showerAt, showerStart, skyAt,
   getModeDef,
   createIntent,
   depthAt,
+  findTags,
   headOffset,
+  isGrabbing,
   getAnimal,
   listLevels,
   makeRaycastResult,
@@ -34,10 +36,12 @@ import type { SkyMoment,
   Settings,
   SimEvent,
 } from '@kc/core';
+import { DRILL_TARGET, Drill, placeTarget } from './drill.js';
 import { InterpolationBuffer, PredictionBuffer } from '@kc/net';
 import type { IceServerConfig, LobbyPlayer, ModActionKind, ModReportView, Platform, RosterEntry, RoundRewards, ServerMessage } from '@kc/net';
 import { TuningStore } from './TuningStore.js';
 import { AudioSystem, handTapLevel } from '../audio/AudioSystem.js';
+import { holdAt } from './holds.js';
 import { VoiceChat } from '../audio/VoiceChat.js';
 import { NetClient } from '../net/NetClient.js';
 import type { NetStatus } from '../net/NetClient.js';
@@ -85,7 +89,7 @@ import { worldNeedsRebuild } from '../render/surfaces.js';
 import type { PerformanceProfile, PlatformInput } from '../platform/Platform.js';
 import { joinRefusal } from '../ui/refusals.js';
 import { StreamerMask } from '../ui/streamer.js';
-import { BodyMotion, OwnHands, SceneMotion, frameAlpha } from './tickMotion.js';
+import { ArmLead, BodyMotion, OwnHands, SceneMotion, frameAlpha } from './tickMotion.js';
 import { TickResampler, tickAlpha } from './tickResample.js';
 
 export interface GameCallbacks {
@@ -260,6 +264,9 @@ export class GameClient {
   /** VR rig height, eased over vertical snaps; and where the body was last frame, for teleports. */
   /** Where the body, the hands and everybody else are drawn between two ticks. See `tickMotion.ts`. */
   private readonly bodyMotion = new BodyMotion();
+  private readonly armLead = new ArmLead();
+  /** `drawnAlpha` for the player's own body, which an arm that holds something draws nearer to now. */
+  private bodyAlpha = 1;
   private readonly sceneMotion = new SceneMotion();
   private readonly ownHands = new OwnHands();
   private readonly drawn = { x: 0, y: 0, z: 0, rig: 0 };
@@ -343,6 +350,8 @@ export class GameClient {
   /** What happens in a tick that is skipped is neither heard nor seen: a minute of it would all come at once. */
   private skipping = false;
   private cameraYaw = 0;
+  /** How far the room had been turned last frame (`PlatformInput.turn`). */
+  private roomTurn = 0;
   private cameraPitch = 0;
   /** Horizontal speed, smoothed for the camera's look-ahead and field of view. */
   private cameraSpeed = 0;
@@ -363,6 +372,8 @@ export class GameClient {
   /** Live movement tuning. Only ever applied in solo practice — see `applyTuning`. */
   readonly tuning: TuningStore;
   private soloPractice = false;
+  private drill: Drill | null = null;
+  private drillTold: ((drill: Drill) => void) | null = null;
   /** Guards the one-shot results callback: `finished()` stays true for every tick after the end. */
   private soloResultsSent = false;
   /**
@@ -394,6 +405,7 @@ export class GameClient {
     this.localId = options.profile.playerId;
     this.streamer = options.streamer ?? new StreamerMask();
     this.streamer.setLocalId(this.localId);
+    this.audio.listenerId = this.localId;
     this.streamer.enabled = options.settings.streamerMode;
     this.tuning = options.tuning;
 
@@ -705,10 +717,13 @@ export class GameClient {
    * the menu. Stopping it would freeze the whole screen, since the render loop and the fixed step
    * share a frame.
    */
-  /** Every other person in the room, for the safety panel. Bots need no report, in practice or in a room. */
+  /** Every other person in the room, nearest first, for the safety panel. Bots need no report, in practice or in a room. */
   safetyPlayers(): SafetyPlayer[] {
     if (!this.online) return [];
-    return [...this.remotes.entries()].filter(([, remote]) => !remote.entry.bot).map(([id, remote]) => ({
+    const eye = this.renderer.camera.getWorldPosition(new THREE.Vector3());
+    const people = [...this.remotes.entries()].filter(([, remote]) => !remote.entry.bot);
+    people.sort(([, a], [, b]) => a.avatar.group.position.distanceToSquared(eye) - b.avatar.group.position.distanceToSquared(eye));
+    return people.map(([id, remote]) => ({
       id,
       name: remote.entry.name,
       animalId: remote.entry.animalId,
@@ -893,6 +908,7 @@ export class GameClient {
 
   leaveMatch(): void {
     this.disconnect();
+    this.endDrill();
     this.soloPractice = false;
     this.soloResultsSent = false;
   }
@@ -951,7 +967,42 @@ export class GameClient {
     if (this.isSoloPractice) this.sim.endRound('test');
   }
 
+  /**
+   * A full room standing still, for `measure:crowd`: how many places there are to look from. Practice alone:
+   * it moves nobody a server knows of.
+   */
+  crowd(count: number): number {
+    this.startSoloPractice(this.modeId, count - 1);
+    this.bots = [];
+    return this.level.spawns.length + this.level.zones.length;
+  }
+
+  /** Stand at the `spot`th place looking along `yaw`, with everybody else in front, 2.5 to 9 m off. */
+  crowdAt(spot: number, yaw: number): boolean {
+    const { spawns, zones } = this.level;
+    const zone = zones[spot - spawns.length];
+    const from = spawns[spot]?.position ?? zone?.center;
+    if (!from || !this.isSoloPractice) return false;
+    const floor = (x: number, z: number, y: number): number | null => {
+      const ray = this.sim.world.raycast(makeRaycastResult(), { x, y, z }, { x: 0, y: -1, z: 0 }, 30);
+      return ray.hit ? y - ray.distance : null;
+    };
+    const at = floor(from.x, from.z, from.y + 2);
+    if (at === null) return false;
+    [...this.sim.players.values()].forEach((player, i) => {
+      const me = player.id === this.localId;
+      const across = ((i % 4) - 1.5) * 0.32 + yaw;
+      const far = me ? 0 : 2.5 + (i * 6.5) / this.sim.players.size;
+      const [x, z] = [from.x + Math.sin(across) * far, from.z + Math.cos(across) * far];
+      Object.assign(player.position, { x, y: me ? at : (floor(x, z, at + 2) ?? at), z });
+      Object.assign(player.velocity, { x: 0, y: 0, z: 0 });
+      player.yaw = me ? yaw : across + Math.PI;
+    });
+    return true;
+  }
+
   startSoloPractice(modeId = this.modeId, botCount = 5, levelId?: string): void {
+    this.endDrill();
     if (levelId !== undefined) {
       this.useLevel(practiceLevelFor(levelId, listLevels().map((l) => l.id), this.level.id));
     }
@@ -961,6 +1012,7 @@ export class GameClient {
     this.setSky(skyAt(this.level.id, this.soloRounds++, modeId));
     this.sim = new Simulation({ level: this.level, modeId, seed });
     this.bodyMotion.reset();
+    this.armLead.reset();
     this.sceneMotion.reset();
     this.bots = [];
     this.clearRemotes();
@@ -990,6 +1042,31 @@ export class GameClient {
     this.soloPractice = true;
     this.soloResultsSent = false;
     this.applyTuning();
+  }
+
+  /** The half minute of moves: nobody to play against, and one to catch, who stands still. */
+  startDrill(told: (drill: Drill) => void): void {
+    this.startSoloPractice('training', 1);
+    this.input.faceTo?.(this.localPlayer?.yaw ?? 0);
+    this.bots = [];
+    this.drill = new Drill();
+    this.drillTold = told;
+    told(this.drill);
+  }
+
+  endDrill(): void {
+    this.drill = null;
+    this.drillTold = null;
+  }
+
+  private stepDrill(): void {
+    const [drill, me, target] = [this.drill, this.localPlayer, this.sim.players.get(DRILL_TARGET)];
+    if (!drill || !me) return;
+    const caught = drill.step === 'catch' && target ? findTags([me, target], (p) => p === me, (p) => p === target)[0] : undefined;
+    if (caught) this.sim.events.emit('tag', me.id, caught.target.position, this.sim.tick, caught.distance, { otherId: caught.target.id });
+    const news = drill.update({ ...me.position, grounded: me.grounded, grabbing: isGrabbing(me), touching: caught !== undefined }, TICK_DT);
+    if (news && drill.step === 'catch' && target) placeTarget(this.sim.world, me, target, this.sim.tick);
+    if (news || drill.over) this.drillTold?.(drill);
   }
 
   /**
@@ -1076,6 +1153,7 @@ export class GameClient {
     this.soloResultsSent = false;
     this.localId = message.playerId;
     this.streamer.setLocalId(message.playerId);
+    this.audio.listenerId = message.playerId;
     this.modeId = message.modeId;
     this.roomCode = message.roomCode;
     this.bots = [];
@@ -1093,6 +1171,7 @@ export class GameClient {
     // Rebuild the local simulation to match the server's world and clock exactly.
     this.sim = new Simulation({ level: this.level, modeId: message.modeId, seed: message.levelSeed });
     this.bodyMotion.reset();
+    this.armLead.reset();
     this.sceneMotion.reset();
     this.sim.tick = message.serverTick;
     this.prediction.clear();
@@ -1172,6 +1251,17 @@ export class GameClient {
     this.callbacks.onNotice(`You asked for ${getModeDef(modeId)?.name ?? modeId} next round`);
   }
 
+  /** A hand has met the world: a knock on the ground, or the feel of what it has closed on. */
+  private feelHold(event: SimEvent, feedback: NonNullable<PlatformInput['feedback']>): void {
+    const hand = event.data === 'left' ? 'left' : 'right';
+    const level = handTapLevel(event.magnitude);
+    const kind = holdAt(this.sim.world, event.position, event.material);
+    if (!kind) return feedback('tap', hand, level);
+    // Taken gently it is held all the same, and has to be felt to be believed.
+    feedback(kind, hand, 0.55 + 0.45 * level);
+    this.audio.hold(event.position, kind, level);
+  }
+
   /**
    * Translate a gameplay event into controller feedback.
    *
@@ -1187,14 +1277,17 @@ export class GameClient {
         // Landing happens on every hop, so only a genuinely hard one gets the heavy pulse.
         feedback(event.magnitude > 12 ? 'hardLand' : 'land', 'both', Math.min(1, event.magnitude / 14));
         break;
-      case 'grab':
-        feedback('grab');
+      case 'grab': {
+        // A creeper caught by one hand, or the assisted climb, which is both.
+        const hand = event.data === 'left' || event.data === 'right' ? event.data : 'both';
+        feedback(event.material === 'foliage' ? 'vine' : (holdAt(this.sim.world, event.position, event.material) ?? 'grab'), hand);
         break;
+      }
       case 'splash':
         feedback('land', 'both', Math.min(1, event.magnitude / 9));
         break;
       case 'handTap':
-        feedback('tap', event.data === 'left' ? 'left' : 'right', handTapLevel(event.magnitude));
+        this.feelHold(event, feedback);
         break;
       case 'release':
         feedback('release');
@@ -1387,6 +1480,7 @@ export class GameClient {
       return;
     }
     const avatar = new Avatar(entry.animalId, this.options.profileForQuality.shadows);
+    avatar.thinsWhenNear = true;
     // The same for everyone, whatever their platform; see `ensureLocalAvatar`.
     avatar.setLegless(true);
     avatar.setCosmetics(entry.cosmetics);
@@ -1525,7 +1619,12 @@ export class GameClient {
     if (resample) this.tickPoses.endFrame(this.intent);
     this.drawnAlpha = frameAlpha(this.accumulator);
     if (!this.bodyMotion.ready && this.localPlayer) this.noteTick();
-    this.bodyMotion.at(this.drawn, this.drawnAlpha);
+    this.bodyAlpha = this.drawnAlpha;
+    const me = this.localPlayer;
+    if (me && this.input.kind === 'vr' && this.input.stance) {
+      this.bodyAlpha = this.armLead.alpha(this.drawnAlpha, dt);
+      this.bodyMotion.at(this.drawn, this.bodyAlpha, this.armLead.ahead(me, this.handsFromBody(), this.accumulator));
+    } else this.bodyMotion.at(this.drawn, this.drawnAlpha);
 
     // A solo round holds still for its photo, down to the dust in the air.
     const sceneDt = this.photo && this.soloPractice ? 0 : dt;
@@ -1621,7 +1720,11 @@ export class GameClient {
     }
 
     this.sim.step();
-    if (this.localPlayer) stance?.tookStep(this.localPlayer.walked, turn);
+    this.stepDrill();
+    if (this.localPlayer && stance) {
+      stance.tookStep(this.localPlayer.walked, turn);
+      this.armLead.tick(this.localPlayer, this.handsFromBody());
+    }
 
     if (!this.online) {
       const events = this.sim.events.drain();
@@ -1638,6 +1741,13 @@ export class GameClient {
     }
     this.prediction.decaySmoothing();
     this.noteTick();
+  }
+
+  /** The pose in hand, with the hands from the body: where the last tick left it, or part of the way there. */
+  private handsFromBody(alpha = 1): InputIntent {
+    const mine = copyIntent(this.drawnIntent, this.intent);
+    this.input.stance?.drawn(mine, this.input.turn ?? 0, alpha);
+    return mine;
   }
 
   /** Where everything is at the end of a tick, for the frames drawn before the next one. */
@@ -1776,8 +1886,7 @@ export class GameClient {
       snapshot.y = this.drawn.y;
       snapshot.z = this.drawn.z;
       if (tracked && this.input.kind === 'vr') {
-        const mine = copyIntent(this.drawnIntent, this.intent);
-        this.input.stance?.drawn(mine, this.input.turn ?? 0, this.drawnAlpha);
+        const mine = this.handsFromBody(this.bodyAlpha);
         snapshot.hands = this.ownHands.update(local, mine, this.drawn, dt) ?? snapshot.hands;
         snapshot.yaw = this.intent.lookYaw;
       }
@@ -2062,14 +2171,17 @@ export class GameClient {
     if (this.input.kind === 'vr') {
       // Teleports are cut to black and faded in; vertical snaps the body's own velocity does not
       // explain (a step, a push out of a collider) are eased. See `easeRigHeight` and `BodyMotion`.
-      this.input.stance?.rig(this.renderer.rig.position, px, rigY, pz, this.input.turn ?? 0, this.drawnAlpha);
+      this.input.stance?.rig(this.renderer.rig.position, px, rigY, pz, this.input.turn ?? 0, this.bodyAlpha);
       this.audio.updateListener({ x: px, y: py + 1.6, z: pz }, { x: Math.sin(local.yaw), y: 0, z: Math.cos(local.yaw) });
 
       // Comfort vignette. Built on first VR frame rather than in the constructor because the
       // platform is only known once input is wired, and it must never exist on PC/Mobile.
       this.vignette ??= new Vignette(this.renderer.camera);
       if (teleported) this.vignette.blink();
-      const turning = Math.abs(local.yaw - this.cameraYaw) > 0.004;
+      // The room turned about the player, not the head turned in it: that one the inner ear feels.
+      const roomTurn = this.input.turn ?? 0;
+      const turning = Math.abs(roomTurn - this.roomTurn) > 0.004;
+      this.roomTurn = roomTurn;
       this.cameraYaw = local.yaw;
       this.vignette.update(dt, {
         speed: Math.hypot(local.velocity.x, local.velocity.z),

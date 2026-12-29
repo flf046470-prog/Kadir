@@ -1,3 +1,4 @@
+import type { ToastTone } from './VRToast.js';
 import type { ModeStateView, PlayerState, SimEvent } from '@kc/core';
 import { clear, el } from './dom.js';
 import type { MobileButtonState, MobileInput } from '../platform/mobile/MobileInput.js';
@@ -577,8 +578,12 @@ export class Hud {
     this.crosshair.hidden = !visible;
   }
 
-  showToast(text: string, ms = 2200): void {
+  /** A headset's own sign for the same words: it is never shown the page they are written on. */
+  onToast: ((text: string, tone: ToastTone, ms: number) => void) | null = null;
+
+  showToast(text: string, ms = 2200, tone: ToastTone = 'plain'): void {
     this.toast.textContent = this.mask.text(text);
+    this.onToast?.(this.mask.text(text), tone, ms);
     this.toast.classList.remove('kc-hidden');
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toast.classList.add('kc-hidden'), ms);
@@ -632,11 +637,12 @@ export class Hud {
       case 'tag':
         if (this.modeId === 'bunyip' || this.modeId === 'night-haul') {
           // Caught, and not it: nobody takes over from the monster.
-          if (event.otherId === localId) this.showToast('It got you', 2200);
-          else if (event.playerId === localId) this.showToast('Got one', 1400);
+          if (event.otherId === localId) this.showToast('It got you', 2200, 'bad');
+          else if (event.playerId === localId) this.showToast('Got one', 1400, 'good');
           break;
         }
-        this.showToast(event.otherId === localId ? "You're IT!" : 'Tagged them!');
+        if (event.otherId === localId) this.showToast("You're IT!", 2200, 'bad');
+        else this.showToast('Tagged them!', 1600, 'good');
         break;
       case 'roleChange': {
         // Conversion Duel sends `converted:<species>` here rather than a bare role, so the label

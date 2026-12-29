@@ -41,6 +41,19 @@ function facts(): Record<string, number> {
   };
 }
 
+describe('what Meta sells', () => {
+  it('names no other platform in its words, the manifest or the page (VRC.Quest.Asset.6, Functional.6)', () => {
+    const { description } = JSON.parse(read('packages/client/public/manifest.webmanifest')) as { description: string };
+    const page = read('packages/client/index.html').match(/name="description" content="([^"]*)"/)?.[1] ?? '';
+    const listed = (parseListing(read('docs/META_LISTING.md')) as Section[]).map((s) => s.text);
+    expect(listed.length).toBeGreaterThanOrEqual(3);
+    for (const text of [description, page, ...listed]) {
+      expect(text.length).toBeGreaterThan(5);
+      expect(text).not.toMatch(/\b(phones?|mobile|pc|desktop|steam\w*|cross-?play|keyboard|browser)\b/i);
+    }
+  });
+});
+
 describe('reading store copy', () => {
   it('pastes wrapped lines as one, keeps list items and paragraphs', () => {
     expect(pastedText('One line\nwrapped.\n\n- a\n  b\n- c\n\nEnd.')).toBe('One line wrapped.\n\n- a b\n- c\n\nEnd.');

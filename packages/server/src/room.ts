@@ -322,10 +322,15 @@ export class Room {
     this.broadcast({ t: 'joined', player: this.rosterEntry(client) }, playerId);
   }
 
+  /** Everybody here, as they are now. */
+  saveAll(): void {
+    for (const client of this.clients.values()) this.accounts.saveSoon(client.profile);
+  }
+
   leave(playerId: string): void {
     const client = this.clients.get(playerId);
     if (!client) return;
-    void this.accounts.save(client.profile);
+    this.accounts.saveSoon(client.profile);
     this.moderationService?.moderatorOnline(playerId, false);
     this.clients.delete(playerId);
     this.slots.release(playerId);
@@ -489,7 +494,7 @@ export class Room {
     }
     profile.mutedPlayerIds = [...moderation.muted];
     profile.blockedPlayerIds = [...moderation.blocked];
-    void this.accounts.save(profile);
+    this.accounts.saveSoon(profile);
     // A block also ends a friendship and a shared party; the social service owns both.
     if (action === 'block') this.hooks?.blocked?.(playerId, targetId);
   }
@@ -700,7 +705,7 @@ export class Room {
     if (!recordSecret(client.profile, this.level.id, id)) return;
     evaluateAchievements(client.profile);
     client.profile.updatedAt = Date.now();
-    void this.accounts.save(client.profile).catch((error: unknown) => console.warn('[room] could not save a found boomerang:', error));
+    this.accounts.saveSoon(client.profile);
   }
 
   /** Round over: compute rewards from the server's own result and persist everything. */
@@ -725,7 +730,7 @@ export class Room {
         ...(countRoundForCrate(client.profile, result.durationTicks / 60) ? { crate: true } : {}),
       };
       this.submitLeaderboard(result, client);
-      await this.accounts.save(client.profile);
+      this.accounts.saveSoon(client.profile);
     }
 
     this.broadcast({ t: 'results', result, rewards });

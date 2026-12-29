@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation, TICK_DT, buildLevel, createIntent, vec3 } from '@kc/core';
 import type { InputIntent, PlayerState, Snapshot } from '@kc/core';
-import { BodyMotion, OwnHands, SceneMotion, frameAlpha } from './tickMotion.js';
+import { ArmLead, BodyMotion, OwnHands, SceneMotion, frameAlpha } from './tickMotion.js';
 
 const ZERO = vec3();
 
@@ -117,5 +117,67 @@ describe("a headset player's own hands", () => {
     let settled = after;
     for (let i = 0; i < 20; i++) settled = own.update(player, intent, vec3(), 1 / 72)![1];
     expect(settled.x).toBeCloseTo(before.x + 0.08, 3);
+  });
+});
+
+describe('an arm that is holding the world', () => {
+  const S = Math.sin;
+  /** How far the arm has pulled by `t`: strokes of 0.3 m, up to 1.9 m/s. */
+  const pulled = (t: number) => 0.15 * (1 - Math.cos(4 * Math.PI * t));
+
+  /** A hand on its hold at 72 Hz, drawn as `GameClient.frame` does: where it is drawn, from where it holds. */
+  function strokes(led: boolean, blocked = false) {
+    const motion = new BodyMotion();
+    const lead = new ArmLead();
+    const player = { position: vec3(), velocity: vec3(), hands: [{ vine: -1, anchored: true, drag: Infinity, jumped: false }, { vine: -1, anchored: false }] } as unknown as PlayerState;
+    const pose = (t: number): InputIntent => ({ lookYaw: 0, hands: [{ tracked: true, pos: vec3(0, 1.4 - pulled(t), 0.4) }, { tracked: false, pos: vec3() }] }) as unknown as InputIntent;
+    let [accumulated, tick, worst] = [0, 0, 0];
+    const drawn: number[] = [];
+    const step = () => {
+      player.position.y = blocked ? 0 : pulled(tick * TICK_DT);
+      motion.push(player.position, vec3(0, blocked ? 0 : 0.6 * Math.PI * S(4 * Math.PI * tick * TICK_DT), 0), ZERO);
+      lead.tick(player, pose(tick * TICK_DT));
+    };
+    step();
+    for (let f = 1; f < 144; f++) {
+      accumulated += 1 / 72;
+      while (accumulated >= TICK_DT) {
+        accumulated -= TICK_DT;
+        tick++;
+        step();
+      }
+      const now = pose(f / 72);
+      const a = lead.alpha(frameAlpha(accumulated), 1 / 72);
+      const body = motion.at({ x: 0, y: 0, z: 0, rig: 0 }, led ? a : frameAlpha(accumulated), led ? lead.ahead(player, now, accumulated) : undefined);
+      drawn.push(body.y);
+      if (f > 36) worst = Math.max(worst, Math.abs(body.y + now.hands![0].pos.y - 1.4));
+    }
+    return { worst, drawn };
+  }
+
+  it('moves the view with the arm on the same frame, where it came a tick later', () => {
+    expect(strokes(false).worst).toBeGreaterThan(0.028);
+    expect(strokes(true).worst).toBeLessThan(0.002);
+  });
+
+  it('takes nobody through a ceiling the body has stopped at', () => {
+    for (const y of strokes(true, true).drawn.slice(36)) expect(Math.abs(y)).toBeLessThan(0.002);
+  });
+
+  it('carries a thrown body on without a lurch when the hand lets go', () => {
+    const lead = new ArmLead();
+    const player = { position: vec3(), velocity: vec3(3, 0, 0), hands: [{ vine: -1, anchored: true, drag: Infinity, jumped: false }, { vine: -1, anchored: false }] } as unknown as PlayerState;
+    const pose = (x: number): InputIntent => ({ lookYaw: 0, hands: [{ tracked: true, pos: vec3(x, 1.4, 0.4) }, { tracked: false, pos: vec3() }] }) as unknown as InputIntent;
+    for (let i = 0; i < 30; i++) {
+      player.position.x = i * 0.05;
+      lead.tick(player, pose(i * 0.05)); // the body's right is -x: the hand goes back as the body goes on
+      lead.alpha(0.5, TICK_DT);
+    }
+    const holding = lead.ahead(player, pose(29.5 * 0.05), TICK_DT / 2).x;
+    player.hands[0].anchored = false;
+    lead.tick(player, pose(29 * 0.05));
+    const thrown = lead.ahead(player, pose(29 * 0.05), TICK_DT / 2).x;
+    expect(holding).toBeCloseTo(0.025, 3);
+    expect(thrown).toBeCloseTo(holding, 3);
   });
 });

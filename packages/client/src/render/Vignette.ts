@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { approach, vignetteIntensity } from '../platform/vr/comfort.js';
+import { vignetteIntensity } from '../platform/vr/comfort.js';
 import type { VignetteInput } from '../platform/vr/comfort.js';
 
 /**
@@ -18,6 +18,12 @@ import type { VignetteInput } from '../platform/vr/comfort.js';
  * outright rather than drawn fully transparent, because "invisible" and "not drawn" differ by a
  * per-eye blend the headset cannot spare.
  */
+/**
+ * How fast the edges close and open, per second. Both start and end gently (a critically damped spring), and
+ * opening is slower: it is the light coming back that is noticed.
+ */
+const CLOSING = 9;
+const OPENING = 4.5;
 /** How long a teleport blink takes to fade back in. */
 const BLINK_FADE_SECONDS = 0.25;
 /** How long the eye cover takes to clear once the head is out of the wall. */
@@ -32,6 +38,7 @@ export class Vignette {
   private readonly mesh: THREE.Mesh;
   private readonly material: THREE.ShaderMaterial;
   private amount = 0;
+  private rate = 0;
   /** Blink cover, 1 = fully black, fading back to 0. */
   private blinkAmount = 0;
   /** Eye-in-wall cover, 0..1: applied at once, released over `EYE_RELEASE_SECONDS`. */
@@ -87,11 +94,23 @@ export class Vignette {
 
   /** Call once per frame with the player's current motion. */
   update(dt: number, input: VignetteInput): void {
-    const target = vignetteIntensity(input);
-    this.amount = approach(this.amount, target, dt);
+    // A leap closes nothing, and opens nothing either while the speed is still there: this game is run in
+    // leaps, and edges that let go at each of them pulsed twice a second.
+    const moving = vignetteIntensity({ ...input, airborne: false });
+    this.ease(input.airborne ? Math.min(this.amount, moving) : moving, dt);
     this.blinkAmount = Math.max(0, this.blinkAmount - dt / BLINK_FADE_SECONDS);
 
     this.apply();
+  }
+
+  private ease(target: number, dt: number): void {
+    if (dt <= 0) return;
+    const speed = target > this.amount ? CLOSING : OPENING;
+    const off = this.amount - target;
+    const push = this.rate + speed * off;
+    const left = Math.exp(-speed * dt);
+    this.amount = Math.min(1, Math.max(0, target + (off + push * dt) * left));
+    this.rate = (this.rate - speed * push * dt) * left;
   }
 
   /**

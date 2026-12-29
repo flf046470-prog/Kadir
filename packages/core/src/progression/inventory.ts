@@ -18,6 +18,7 @@ export type PurchaseError =
   | 'not-coin-purchasable'
   | 'not-opal-purchasable'
   | 'already-redeemed'
+  | 'store-unavailable'
   | 'invalid-receipt';
 
 export interface PurchaseOutcome {

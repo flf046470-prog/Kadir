@@ -14,6 +14,7 @@ import { plainForm, type BodyForm } from './wearForm.js';
 import { trunkOf } from './wearTrunk.js';
 import { dressModel, type DressDetail, type Dressing } from './dressModel.js';
 import { HAMMER_REACH } from './hammer.js';
+import { fadeWhenNear } from './nearFade.js';
 import { HAND_ORDER } from './order.js';
 import { HandRig, handQuaternion, reachQuaternion } from './HandRig.js';
 import type { ArmPose } from './HandRig.js';
@@ -957,6 +958,13 @@ export class Avatar {
    * also means this can be called on an avatar that is already in a scene and already being
    * updated every frame, so it must leave a consistent object behind at every step.
    */
+  /** Somebody else's body: it thins out as it comes up to the eyes. Set before it is dressed; see `nearFade`. */
+  thinsWhenNear = false;
+
+  private thin(): void {
+    if (this.thinsWhenNear) fadeWhenNear(this.group);
+  }
+
   attachModel(loaded: LoadedModel, detail: DressDetail = 'lite'): void {
     if (this.modelRoot) return; // already upgraded; a second call would stack two bodies
     // Hide rather than delete: `dispose()` walks `materials` and `geometries`.
@@ -1021,6 +1029,7 @@ export class Avatar {
     // Captured before a single frame runs, so it is the rig's pose rather than one the mixer has
     // already blended part-way into a clip.
     this.modelJawRest = this.modelJaw ? this.modelJaw.quaternion.clone() : null;
+    this.thin();
   }
 
   /**
@@ -1828,6 +1837,7 @@ export class Avatar {
     this.dressing?.pouch(this.joeys);
     const pressing = this.cosmetics.flatMap((build) => build.hair ?? []);
     this.dressing?.flatten(pressing.length > 0 ? (p) => Math.min(...pressing.map((left) => left(p))) : null);
+    this.thin();
   }
 
   /** Cut what is worn to the sculpt: it was put on over a stand-in the sculpt has just replaced. */
@@ -1873,6 +1883,7 @@ export class Avatar {
       rig.dispose();
     }
     this.rigs = null;
+    this.thin();
   }
 
   private colourStandIn(): void {
@@ -2121,6 +2132,7 @@ export class Avatar {
         new HandRig(1, { arm, hand: accent, pad }, this.castShadow, coat),
       ];
       this.rigs.forEach((rig, i) => this.hands[i]!.add(rig.mesh));
+      this.thin();
     }
     // A glove is modelled round a closed fist, and straight fingers would stick out of it.
     const facing = FACING.set(Math.sin(snapshot.yaw), 0, Math.cos(snapshot.yaw));

@@ -1,3 +1,5 @@
+import { HOLD_SOUNDS } from '../game/holds.js';
+import type { HoldKind } from '../game/holds.js';
 import { getGadget } from '@kc/core';
 
 import { crateRecordings, crateSound } from './crateSound.js';
@@ -236,6 +238,9 @@ export class AudioSystem {
       case 'handTap':
         this.handTap(at, event.magnitude, event.material);
         break;
+      case 'tag':
+        this.tag(at, isLocalPlayer ? 'mine' : event.otherId === this.listenerId ? 'caught' : 'seen');
+        break;
       case 'splash':
         this.splash(at, Math.min(5, event.magnitude * 0.6));
         break;
@@ -244,9 +249,6 @@ export class AudioSystem {
         break;
       case 'climbLaunch':
         this.whoosh(at, 0.5);
-        break;
-      case 'tag':
-        this.tag(at, isLocalPlayer);
         break;
       case 'punch':
         // The swing itself, whether or not it lands. Quieter than `climbLaunch`'s 0.5 so a flurry
@@ -1104,9 +1106,18 @@ export class AudioSystem {
   }
 
   /** Being tagged is the loudest moment in the game — it must be unmistakable. */
-  private tag(at: { x: number; y: number; z: number }, isLocalPlayer: boolean): void {
-    if (!this.playSample('tag', at, 1, isLocalPlayer ? 0.92 : 1.05)) this.impact(at, 1, 200);
-    this.chime(at, isLocalPlayer ? 320 : 520, isLocalPlayer ? 2 : 3);
+  /** Whose ears these are: a catch sounds one way to who made it, another to who was caught, and is news to the rest. */
+  listenerId = '';
+
+  private tag(at: { x: number; y: number; z: number }, whose: 'mine' | 'caught' | 'seen'): void {
+    if (!this.playSample('tag', at, 1, whose === 'caught' ? 0.82 : whose === 'mine' ? 0.98 : 1.05)) this.impact(at, 1, 200);
+    if (whose === 'seen') this.chime(at, 520, 3);
+    else this.playParts(TAG_SOUNDS[whose]);
+  }
+
+  /** A hand closing on something in the map (`HOLD_SOUNDS`), `level` 0..1. */
+  hold(at: { x: number; y: number; z: number }, kind: HoldKind, level: number): void {
+    if (this.throttle(`hold-${kind}`, 60)) this.playParts(HOLD_SOUNDS[kind], at, 0.4 + 0.6 * level);
   }
 
   /** The founder's hammer: steel ringing where it hits, and thunder when it means it. */
@@ -1136,6 +1147,14 @@ export class AudioSystem {
     ]);
   }
 
+  /** A sign on a headset's panel being pressed: a knuckle on sheet metal. */
+  press(): void {
+    this.playParts([
+      { kind: 'noise', at: 0, attack: 0.001, decay: 0.03, level: 0.3, from: 2200, to: 1200, q: 1.2 },
+      { kind: 'triangle', at: 0, attack: 0.001, decay: 0.09, level: 0.16, from: 540, to: 500 },
+    ]);
+  }
+
   /**
    * A crate being opened: the lantern, knocks from inside, the hasp and the lid, and a chord for what it was.
    * In the player's own head rather than in the world, which on a flat screen it is not in.
@@ -1162,18 +1181,20 @@ export class AudioSystem {
     source.start(ctx.currentTime + at, sample.offset);
   }
 
-  private playParts(parts: ReturnType<typeof crateSound>): void {
+  private playParts(parts: readonly ReturnType<typeof crateSound>[number][], from?: { x: number; y: number; z: number }, level = 1): void {
     const ctx = this.ctx;
     const bus = this.buses?.sfx;
     if (!ctx || !bus || !this.noiseBuffer || this.muted) return;
     const now = ctx.currentTime;
+    const panner = from ? this.panner(from) : null;
+    panner?.connect(bus);
     for (const part of parts) {
       const gain = ctx.createGain();
       const start = now + part.at;
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(part.level, start + part.attack);
+      gain.gain.exponentialRampToValueAtTime(part.level * level, start + part.attack);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + part.attack + part.decay);
-      gain.connect(bus);
+      gain.connect(panner ?? bus);
       const end = start + part.attack + part.decay + 0.05;
       if (part.kind === 'noise') {
         const source = ctx.createBufferSource();
@@ -1205,6 +1226,21 @@ export class AudioSystem {
     this.buses = null;
   }
 }
+
+/** Two steps up for a catch, and the floor going from under whoever was caught. */
+const TAG_SOUNDS = {
+  mine: [
+    { kind: 'noise', at: 0, attack: 0.001, decay: 0.07, level: 0.5, from: 2400, to: 900, q: 0.8 },
+    { kind: 'triangle', at: 0.02, attack: 0.004, decay: 0.16, level: 0.28, from: 523, to: 520 },
+    { kind: 'triangle', at: 0.12, attack: 0.004, decay: 0.34, level: 0.32, from: 784, to: 780 },
+  ],
+  caught: [
+    { kind: 'sine', at: 0, attack: 0.002, decay: 0.42, level: 0.75, from: 150, to: 42 },
+    { kind: 'noise', at: 0, attack: 0.001, decay: 0.12, level: 0.5, from: 1200, to: 320, q: 0.7 },
+    { kind: 'triangle', at: 0.05, attack: 0.006, decay: 0.2, level: 0.26, from: 392, to: 388 },
+    { kind: 'triangle', at: 0.2, attack: 0.006, decay: 0.42, level: 0.3, from: 262, to: 240 },
+  ],
+} as const;
 
 const MUFFLE_OPEN = 20_000;
 const MUFFLE_UNDER = 520;

@@ -44,13 +44,19 @@ describe('storage selection', () => {
   it('remembers across a restart which account a payment was spent by', async () => {
     const dataDir = await tempDir();
     const { payments } = await createStorage({ dataDir, databaseUrl: '' });
+    const paid = { transactionId: 'steam-1-T1', itemId: 'opals_100', receipt: 'steam:1' };
     // Two servers' worth of requests at the same moment: one of them has it.
-    const at = await Promise.all(['a', 'b', 'c'].map((id) => payments.claim('steam-1-T1', id)));
+    const at = await Promise.all(['a', 'b', 'c'].map((id) => payments.claim(paid, id)));
     expect(at.filter(Boolean)).toHaveLength(1);
     const holder = ['a', 'b', 'c'][at.indexOf(true)]!;
     const again = (await createStorage({ dataDir, databaseUrl: '' })).payments;
-    expect(await again.claim('steam-1-T1', holder)).toBe(true);
-    expect(await again.claim('steam-1-T1', 'z')).toBe(false);
+    expect(await again.claim(paid, holder)).toBe(true);
+    expect(await again.claim(paid, 'z')).toBe(false);
+    // Open for the one who has it until it is settled, and never for anybody else.
+    expect(await again.open(holder)).toEqual([paid]);
+    expect(await again.open('z')).toEqual([]);
+    await again.settle(paid.transactionId, holder);
+    expect(await (await createStorage({ dataDir, databaseUrl: '' })).payments.open(holder)).toEqual([]);
   });
 
   it('fails loudly when a database is asked for but unavailable', async () => {

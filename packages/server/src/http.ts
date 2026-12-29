@@ -308,8 +308,13 @@ async function handleApi(
     const undressed = Object.keys(worn).length !== Object.keys(profile.equipped.cosmetics).length;
     if (undressed) profile.equipped.cosmetics = worn;
     if (enterActiveEvents(profile, now) || undressed) await deps.accounts.save(profile);
+    // Anything paid for that never came is here before the balance is shown.
+    const recovered = await deps.purchases.recover(profile);
+    const token = deps.accounts.renew(bearer(req));
     json(res, 200, {
       profile,
+      ...(token ? { token } : {}),
+      ...(recovered.length > 0 ? { recovered } : {}),
       ...(rank === 'player' ? {} : { rank }),
       payments: deps.purchases.platforms,
       daily: dailyPreview(profile),
@@ -390,7 +395,8 @@ async function handleApi(
   if (path === '/api/purchase' && method === 'POST') {
     const body = await readJson(req);
     const outcome = await deps.purchases.purchase(profile, String(body.itemId), String(body.receipt ?? ''));
-    await finishPurchase(deps, res, profile, outcome);
+    // Whichever is the player's own by now: they may have gone into a room while the store was asked.
+    await finishPurchase(deps, res, deps.rooms.liveProfile(playerId) ?? (await deps.accounts.loadOrCreate(playerId)), outcome);
     return;
   }
 
@@ -463,7 +469,7 @@ async function finishPurchase(
   outcome: { ok: boolean; error?: string; granted: string[] },
 ): Promise<void> {
   if (!outcome.ok) {
-    json(res, 400, { error: outcome.error });
+    json(res, outcome.error === 'store-unavailable' ? 503 : 400, { error: outcome.error });
     return;
   }
   await deps.accounts.save(profile);
@@ -478,9 +484,12 @@ async function finishPurchase(
 }
 
 function authenticate(deps: HttpDeps, req: IncomingMessage): string | null {
+  return deps.accounts.verifyToken(bearer(req));
+}
+
+function bearer(req: IncomingMessage): string {
   const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) return null;
-  return deps.accounts.verifyToken(header.slice(7));
+  return header?.startsWith('Bearer ') ? header.slice(7) : '';
 }
 
 function applyCors(res: ServerResponse, config: ServerConfig, req: IncomingMessage): void {

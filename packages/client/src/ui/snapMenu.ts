@@ -13,9 +13,13 @@ export interface SnapView {
   games: readonly SnapChoice[];
   /** Playing with other people, who have a say in what comes next. */
   online: boolean;
+  /** Other people in the room, not counting bots. */
+  people: number;
+  /** A party somebody has asked them into. */
+  invite?: { partyId: string; from: string };
 }
 
-export type SnapAction = { kind: 'play' | 'vote'; mapId: string; gameId: string } | { kind: 'menu' };
+export type SnapAction = { kind: 'play' | 'vote'; mapId: string; gameId: string } | { kind: 'menu' } | { kind: 'people' } | { kind: 'join'; partyId: string };
 
 /**
  * The little menu a snap of the fingers opens: which map, which game, go. It took the place of the ring
@@ -44,10 +48,12 @@ export class SnapMenu {
         title: 'Where to?',
         subtitle: 'Touch a row, or point and pull the trigger',
         buttons: [
+          ...(view.invite ? [{ id: 'join', label: `Join ${view.invite.from}'s party`, sign: 'warn' as const }] : []),
           { id: 'maps', label: 'Map', value: name(view.maps, this.mapId) },
           { id: 'games', label: 'Game', value: name(view.games, this.gameId) },
           { id: 'play', label: 'Go' },
           ...(view.online ? [{ id: 'vote', label: 'Ask for it next round here' }] : []),
+          ...(view.online ? [{ id: 'people', label: 'Players here', value: String(view.people) }] : []),
           { id: 'menu', label: 'Main menu' },
         ],
       };
@@ -70,7 +76,8 @@ export class SnapMenu {
   /** A row was chosen. What to do about it, or null if the menu has only turned its page. */
   choose(id: string, view: SnapView): SnapAction | null {
     if (id === 'play' || id === 'vote') return { kind: id, mapId: this.mapId, gameId: this.gameId };
-    if (id === 'menu') return { kind: 'menu' };
+    if (id === 'menu' || id === 'people') return { kind: id };
+    if (id === 'join') return view.invite ? { kind: 'join', partyId: view.invite.partyId } : null;
     if (id === 'maps' || id === 'games') {
       this.page = id;
       this.from = 0;

@@ -6,6 +6,8 @@ const KEYS = {
   session: 'kc.session.v1',
   name: 'kc.name.v1',
   tutorial: 'kc.tutorial.v1',
+  choice: 'kc.choice.v1',
+  drill: 'kc.drill.v1',
 } as const;
 
 /**
@@ -90,6 +92,28 @@ export class LocalStore {
 
   markTutorialSeen(): void {
     this.write(KEYS.tutorial, '1');
+  }
+
+  /** Whether the half minute of moves (`game/drill.ts`) has been done or skipped here. */
+  drillSeen(): boolean {
+    return this.read(KEYS.drill) === '1';
+  }
+
+  markDrillSeen(): void {
+    this.write(KEYS.drill, '1');
+  }
+
+  /** The mode and map last chosen in a headset; whoever asks holds it against what there is. */
+  loadChoice(): { modeId?: string; mapId?: string } | null {
+    try {
+      return JSON.parse(this.read(KEYS.choice) ?? 'null') as { modeId?: string; mapId?: string } | null;
+    } catch {
+      return null;
+    }
+  }
+
+  saveChoice(choice: { modeId: string; mapId: string }): void {
+    this.write(KEYS.choice, JSON.stringify(choice));
   }
 
   private read(key: string): string | null {

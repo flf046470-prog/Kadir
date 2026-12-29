@@ -337,8 +337,6 @@ function crystals(variant: number, lite: boolean): THREE.BufferGeometry {
 function stalagmites(variant: number, lite: boolean): THREE.BufferGeometry {
   const rand = new Rand(9400 + variant);
   const sculpt = new Sculpt();
-  const segments = lite ? 7 : 11;
-  const rings = lite ? 8 : 11;
   // Slim and tall, a squat one with a flat splashed top, and a pair grown side by side.
   const [height, radius, blunt] = [[1.85, 0.27, 0.16], [1.55, 0.44, 0.42], [1.8, 0.33, 0.24]][variant % 3] as [number, number, number];
   const turn = rand.range(0, 6);
@@ -348,7 +346,9 @@ function stalagmites(variant: number, lite: boolean): THREE.BufferGeometry {
     { at: radius * 1.6, angle: turn + rand.range(1.7, 2.6), height: rand.range(0.22, 0.4), r: radius * 0.5, blunt: 0.3 },
     ...(lite ? [] : [{ at: radius * 1.9, angle: turn + rand.range(3.6, 4.4), height: rand.range(0.14, 0.3), r: radius * 0.42, blunt: 0.3 }]),
   ];
-  for (const spire of spires) {
+  for (const [n, spire] of spires.entries()) {
+    // A headset has the small ones at its foot in fewer: a knee-high knob needs no eight rings.
+    const [segments, rings] = lite ? (n === 0 ? [7, 8] : [5, 4]) : [11, 11];
     const swell = Array.from({ length: rings + 1 }, () => rand.range(0.84, 1.14));
     const lobes = Array.from({ length: segments }, () => rand.range(0.88, 1.1));
     const lean = [rand.range(-0.045, 0.045), rand.range(-0.045, 0.045)] as const;

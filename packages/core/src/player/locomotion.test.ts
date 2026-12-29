@@ -611,6 +611,9 @@ describe('VR hand physics', () => {
     expect(move(0.05, 14).length).toBe(1); // and the next arrival taps again
     move(-0.05, 14);
     expect(move(0.004, 220).length).toBe(0); // 0.24 m/s, on into the wall: a hand settling, not a knock
+    move(-0.05, 18);
+    intent.hands![1]!.grip = 1;
+    expect(move(0.004, 220).length).toBe(1); // the same with the hand closed is a hold taken, and is told of
   });
 
   it('lets go of a hold the body has been taken away from', () => {

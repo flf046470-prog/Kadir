@@ -18,7 +18,7 @@ export const GRASS_REACH = 6;
 const CELL = 1.5;
 /** Tufts tried to the square metre, and blades to a tuft. */
 const FULL = { tries: 32, blades: 13, most: 3200 };
-const LITE = { tries: 18, blades: 7, most: 840 };
+const LITE = { tries: 18, blades: 5, most: 840 };
 
 type Spec = typeof FULL;
 

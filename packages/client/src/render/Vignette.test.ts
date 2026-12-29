@@ -85,3 +85,44 @@ describe('the pane that darkens a headset', () => {
     vignette.dispose();
   });
 });
+
+describe('the edges of a run', () => {
+  const RUN = { speed: 7, turning: false, airborne: false, strength: 0.5 };
+  const DT = 1 / 72;
+  /** Leaping along: a tenth of a second on the ground, a third in the air. */
+  function leaping(vignette: Vignette, seconds: number): number[] {
+    return Array.from({ length: Math.round(seconds / DT) }, (_, i) => {
+      vignette.update(DT, { ...RUN, airborne: (i * DT) % 0.45 > 0.1 });
+      return vignette.intensity;
+    });
+  }
+
+  it('hold still through the leaps it is made of, where they opened and closed at each', () => {
+    const seen = leaping(new Vignette(new THREE.PerspectiveCamera()), 4).slice(144);
+    expect(Math.max(...seen) - Math.min(...seen)).toBeLessThan(0.02);
+    expect(Math.min(...seen)).toBeGreaterThan(0.3);
+  });
+
+  it('start gently both ways, and open slower than they close', () => {
+    const vignette = new Vignette(new THREE.PerspectiveCamera());
+    const until = (input: typeof RUN, done: (x: number) => boolean) => {
+      let t = 0;
+      for (; !done(vignette.intensity) && t < 5; t += DT) vignette.update(DT, input);
+      return t;
+    };
+    vignette.update(DT, RUN);
+    expect(vignette.intensity).toBeLessThan(0.01);
+    const closing = until(RUN, (x) => x > 0.3);
+    for (let i = 0; i < 200; i++) vignette.update(DT, RUN);
+    const opening = until({ ...RUN, speed: 0 }, (x) => x < 0.05);
+    expect(closing).toBeLessThan(0.6);
+    expect(opening).toBeGreaterThan(closing);
+    expect(opening).toBeLessThan(1.2);
+  });
+
+  it('are not closed by a leap from standing', () => {
+    const vignette = new Vignette(new THREE.PerspectiveCamera());
+    for (let i = 0; i < 40; i++) vignette.update(DT, { ...RUN, airborne: true });
+    expect(vignette.intensity).toBe(0);
+  });
+});

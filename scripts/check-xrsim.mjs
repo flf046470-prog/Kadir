@@ -82,7 +82,7 @@ const LEFT = 0;
 const RIGHT = 1;
 
 /** A fresh page on the game, and nothing pressed. */
-async function openPage(label, query, { initScript, settings } = {}) {
+async function openPage(label, query, { initScript, settings, fresh = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await context.addInitScript((seed) => {
     // Lowest graphics: swiftshader draws a frame a second at the default tier.
@@ -94,6 +94,8 @@ async function openPage(label, query, { initScript, settings } = {}) {
       }),
     );
   }, settings ?? {});
+  // Past the half minute of moves, which a first launch starts with; one that asks for it has its own check.
+  if (!fresh) await context.addInitScript(() => localStorage.setItem('kc.drill.v1', '1'));
   if (initScript) await context.addInitScript(initScript);
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
@@ -144,19 +146,20 @@ function pointer(page) {
   const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   return {
     /** Face the panel and tilt down its rows, a frame at a time, until the ray is on the one asked for. */
-    aimAt: (id) =>
-      page.evaluate(async (id) => {
-        // Straight ahead; and to the right, where the shop's panel goes when its room has arrived.
-        for (const yaw of window.__kcVr?.()?.shopRoom ? [-0.8, 0] : [0, -0.8]) {
-          // The lowest row there is stands 0.07 rad high, so this misses none.
-          for (let pitch = 0.6; pitch > -0.6; pitch -= 0.05) {
+    aimAt: (id, sides = null) =>
+      page.evaluate(async ([id, sides]) => {
+        // Straight ahead; the panels to its right and left; and where the shop's goes when its room has arrived.
+        const own = ['wardrobe', 'shop', 'crates'].includes(id);
+        for (const yaw of sides ?? (window.__kcVr?.()?.shopRoom ? [-0.8, 0] : own ? [-0.6, -0.7] : [0, -0.6, 0.6])) {
+          // The lowest row of a list stands 0.07 rad high; the rows of the picker of cards, 0.04.
+          for (let pitch = 0.6; pitch > -0.6; pitch -= sides ? 0.03 : 0.05) {
             Object.assign(window.__kcXrSim, { yaw, pitch });
             await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
             if (window.__kcVr?.()?.hovered === id) return true;
           }
         }
         return false;
-      }, id),
+      }, [id, sides]),
     async pull() {
       await page.mouse.down();
       await wait(250);
@@ -172,11 +175,19 @@ try {
   // Installed from the Horizon Store there is no page to press anything on: a new player's first
   // launch has to end in VR, with a name, on its own.
   {
-    const { page, context } = await openPage('launch', '?xrsim', { initScript: () => { window.getDigitalGoodsService = async () => { throw new Error('no store here'); }; } });
-    const inside = await page.waitForFunction(() => window.__kcVr?.()?.menu === true, null, { timeout: 60000 }).then(() => true, () => false);
+    const { page, context } = await openPage('launch', '?xrsim', { fresh: true, initScript: () => { window.getDigitalGoodsService = async () => { throw new Error('no store here'); }; } });
+    const inside = await page.waitForFunction(() => window.__kcVr?.()?.drill === true, null, { timeout: 60000 }).then(() => true, () => false);
     const name = await page.evaluate(() => localStorage.getItem('kc.name.v1') ?? Object.entries(localStorage).find(([k]) => /name/.test(k))?.[1] ?? '');
     const presenting = /In VR/.test((await page.locator('#kc-xrsim').textContent().catch(() => '')) ?? '');
-    check('started from its icon it goes into VR by itself, with a name', inside && presenting && /Roo\d{4}/.test(name), `menu ${inside}, presenting ${presenting}, name ${name}`);
+    check('started from its icon it goes into VR by itself, with a name', inside && presenting && /Roo\d{4}/.test(name), `lesson ${inside}, presenting ${presenting}, name ${name}`);
+    // The lesson is to its left, and can be left.
+    await page.locator('canvas').first().click({ position: { x: 640, y: 360 } });
+    const { aimAt, pull } = pointer(page);
+    if (process.env.KC_XRSIM_SHOTS) await page.screenshot({ path: path.join(process.env.KC_XRSIM_SHOTS, 'vr-drill.png') });
+    const aimed = await aimAt('skip', [0.65, 0.55, 0.75]);
+    if (aimed) await pull();
+    const after = await page.evaluate(() => [window.__kcVr?.()?.menu, window.__kcVr?.()?.drill, localStorage['kc.drill.v1']]);
+    check('…to a lesson of the moves, which one press leaves for the menu, for good', aimed && after.join() === 'true,false,1', `aimed ${aimed}: ${after.join(' ')}`);
     await context.close();
   }
   if (process.argv.includes('--launch')) throw null;
@@ -247,6 +258,17 @@ try {
       }
     }
     check('how to play is read a card at a time, to the end', cards > 5 && (await page.evaluate(() => window.__kcVr?.()?.menu)), `${cards} cards`);
+    // The cards a game is chosen from: turned to their second page, one chosen with a map, and Play says so.
+    // The panel is broad: how far to the side the head turns for each.
+    const picked = [];
+    for (const [id, sides] of [['modes', [0]], ['next', [0, -0.1]], ['mode:cage-fight', [0]], ['map:outback-station', [-0.15, -0.25, -0.05]], ['back', [0.2, 0.28, 0.12, 0.36, 0.44, 0.52]]]) {
+      if (!(await aimAt(id, sides))) break;
+      await pull();
+      picked.push(id);
+      if (shots && id === 'map:outback-station') await page.screenshot({ path: `${shots}/vr-modes.png` });
+    }
+    const kept = await page.evaluate(() => [window.__kcVr?.()?.play, localStorage['kc.choice.v1']]);
+    check('a mode and a map are chosen from their cards, and kept', picked.length === 5 && kept[0] === 'Cage Fight \u2013 Outback Station' && kept[1] === '{"modeId":"cage-fight","mapId":"outback-station"}', `${picked.join(' → ')}: ${kept.join(' ')}`);
     await context.close();
   }
   // ── 1. The simulator ──────────────────────────────────────────────────────────────────────────
@@ -478,6 +500,15 @@ try {
     const vr = () => page.evaluate(() => window.__kcVr?.() ?? null);
     const inRound = await vr();
     check('the wrist HUD is strapped on and shown during a round', Boolean(inRound?.wrist?.visible && inRound.wrist.attached), JSON.stringify(inRound?.wrist));
+    // Being caught, in words a headset can see: the page's own toast is not drawn in one.
+    const caught = await page.evaluate(() => (window.__kcToast?.("You're IT!", 'bad'), window.__kcVr?.()?.toast));
+    check('a catch is written up in the room, in front of the player', caught === "You're IT!", String(caught));
+    if (process.env.KC_SHOTS) {
+      await wait(1200);
+      await page.screenshot({ path: path.join(process.env.KC_SHOTS, 'vr-toast.png') });
+    }
+    const tookDown = await page.waitForFunction(() => window.__kcVr?.()?.toast === '', null, { timeout: 30000 }).then(() => true).catch(() => false);
+    check('…and gone again by itself', tookDown);
     await page.evaluate(() => window.__kcEndRound?.());
     await page.waitForFunction(() => window.__kcVr?.()?.results === true, null, { timeout: 30000 }).catch(() => undefined);
     const ended = await vr();

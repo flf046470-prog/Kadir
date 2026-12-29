@@ -16,6 +16,7 @@
  */
 
 import { getStoreItem } from '@kc/core';
+import { StoreSilent } from './purchases.js';
 import type { ReceiptVerifier } from './purchases.js';
 
 /** Injected so verifiers can be tested without network access. */
@@ -31,7 +32,7 @@ export interface HttpResponse {
 
 export const fetchHttpClient: HttpClient = {
   async postForm(url, body) {
-    const response = await fetch(url, {
+    const response = await ask(url, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(body).toString(),
@@ -39,10 +40,20 @@ export const fetchHttpClient: HttpClient = {
     return { status: response.status, body: await safeJson(response) };
   },
   async getJson(url, headers) {
-    const response = await fetch(url, { headers });
+    const response = await ask(url, headers ? { headers } : {});
     return { status: response.status, body: await safeJson(response) };
   },
 };
+
+/** A store that cannot be reached, or takes more than ten seconds, has not answered. */
+async function ask(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
+  } catch (error) {
+    // The url stays out of it: Steam's carries the key.
+    throw new StoreSilent((error as Error).name);
+  }
+}
 
 async function safeJson(response: Response): Promise<unknown> {
   try {
@@ -78,8 +89,8 @@ export function parseReceipt(receipt: string): { platform: string; payload: stri
  *
  * `verify_entitlement` answers whether this user owns the SKU; `consume_entitlement` burns a
  * consumable so it cannot be redeemed twice. Consuming is what makes the grant single-use at
- * the platform, and it is done *before* granting: if the consume fails we must not grant, or a
- * crash between the two leaves the player able to redeem again.
+ * the platform, and it is done *before* granting: if the consume fails we must not grant. What was
+ * consumed and not yet granted when something went wrong is the ledger's to remember (`PurchaseService`).
  */
 export class MetaHorizonVerifier implements ReceiptVerifier {
   readonly name = 'meta';
@@ -107,25 +118,29 @@ export class MetaHorizonVerifier implements ReceiptVerifier {
       user_id: userId,
       sku: itemId,
     });
-    if (verified.status !== 200 || record(verified.body)?.success !== true) return null;
+    if (verified.status !== 200) throw new StoreSilent(`verify_entitlement answered ${verified.status}`);
+    if (record(verified.body)?.success !== true) return null;
 
     // The moment this one was bought is part of its name. Without it a second pack had the first one's name,
     // was taken for a replay, and gave the player who had paid for it nothing.
     const at = Number(record(verified.body)?.grant_time);
     if (!Number.isFinite(at) || at <= 0) return null;
 
-    if (this.consumable) {
-      const consumed = await this.http.postForm(`https://graph.oculus.com/${this.appId}/consume_entitlement`, {
-        access_token: this.accessToken,
-        user_id: userId,
-        sku: itemId,
-      });
-      // Not consumed means not spent. Granting anyway would let the same purchase be redeemed
-      // again on the next request.
-      if (consumed.status !== 200 || record(consumed.body)?.success !== true) return null;
-    }
-
     return `meta-${this.appId}-${userId}-${itemId}-${at}`;
+  }
+
+  async consume(itemId: string, receipt: string): Promise<boolean> {
+    if (!this.consumable) return true;
+    const parsed = parseReceipt(receipt);
+    if (parsed?.platform !== 'meta' || !/^[0-9]{1,32}$/.test(parsed.payload)) return false;
+    const consumed = await this.http.postForm(`https://graph.oculus.com/${this.appId}/consume_entitlement`, {
+      access_token: this.accessToken,
+      user_id: parsed.payload,
+      sku: itemId,
+    });
+    // Not consumed means not spent. Granting anyway would let the same purchase be redeemed
+    // again on the next request.
+    return consumed.status === 200 && record(consumed.body)?.success === true;
   }
 }
 
@@ -156,7 +171,7 @@ export class SteamMicroTxnVerifier implements ReceiptVerifier {
       `${this.host}/ISteamMicroTxn/QueryTxn/v3/` +
       `?key=${encodeURIComponent(this.webApiKey)}&appid=${encodeURIComponent(this.appId)}&orderid=${encodeURIComponent(orderId)}`;
     const response = await this.http.getJson(url);
-    if (response.status !== 200) return null;
+    if (response.status !== 200) throw new StoreSilent(`QueryTxn answered ${response.status}`);
 
     const params = record(record(response.body)?.response)?.params;
     const order = record(params);
@@ -234,6 +249,12 @@ export class PlatformReceiptVerifier implements ReceiptVerifier {
     const verifier = this.verifiers.get(parsed.platform);
     if (!verifier) return null;
     return verifier.verify(itemId, receipt);
+  }
+
+  async consume(itemId: string, receipt: string): Promise<boolean> {
+    const verifier = this.verifiers.get(parseReceipt(receipt)?.platform ?? '');
+    if (!verifier) return false;
+    return verifier.consume ? verifier.consume(itemId, receipt) : true;
   }
 }
 

@@ -352,7 +352,8 @@ function putPalm(player: PlayerState, ctx: HandContext, i: number, prevYaw: numb
   keepSweep(player, hand, prevYaw, _normal);
 
   // The knock that tells a headset player, and everybody near them, that a hand has met the world.
-  if (into < HAND_TAP_SPEED) return;
+  // A hand closed on a wall is told of however gently it was put there: it is what the player hangs from.
+  if (into < HAND_TAP_SPEED && !(climbs && hand.gripHeld)) return;
   ctx.events.emit('handTap', player.id, _point, ctx.tick, into, {
     material: surface.material,
     data: i === LEFT ? 'left' : 'right',

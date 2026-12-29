@@ -4732,6 +4732,41 @@ buy. It replaces every older note here that says nothing is sold. `npm run check
   simulation of that game. Until then the coats of the two sides, the bunyip's and the menu on the hand were the last game's.
 - **A round that ended kept the mouse**, so on a computer neither button on the results could be pressed. Whatever puts a screen up over play must `releasePointerLock`. `check:smoke` ends a round and presses one.
 
+## A mode is chosen from its picture, by the hand that is on it
+
+- "Mode and map" on the headset's menu (`ui/modeCards.ts`, `ModePicker`; no three.js in it): 17 cards, six a page, a sentence each that must fit two lines of 23 letters
+  (`modeCards.test.ts`). The choice is `kc.choice.v1`, is on the Play row, and Practice and the menu on the hand use and keep the same one. The flat menu is untouched.
+- **A trigger pressed whatever the other hand was pointing at.** `VRMenu` keeps a `hovered` for each hand and `click(hand)` presses that one; `PRESS_GAP` (300 ms) is shared by all
+  panels, since the press that closes one lands on the next. `VRMenu.onPress` gives that hand its pulse and the click its sound. A controller that is not tracked points at nothing.
+- The pictures are one ETC1S sheet, `public/textures/cards.ktx2` (2000x1024, 418 kB, one draw call): `node scripts/pack-shorts.mjs --cards` films `assets/trailer/cards.json` in the
+  built game, `node scripts/pack-cards.mjs` packs them. `sharp().gamma()` works the other way round from its name on a dark picture; the script has its own curve.
+- The menu costs 84 calls and 315k triangles an eye with the cards open (82 and 308k before).
+- The picker's lowest row stands 0.04 rad high, less than the 0.05 that `check:xrsim` stepped by, so the check walked over "Back". Give `aimAt` its sides there; it steps by 0.03 then.
+- `page.screenshot` of the menu can end the browser under swiftshader. Hold the clock (`timeControlSource`) with drawing off, step, then draw one frame and read the canvas.
+
+## Three panels, hung by the eyes, and a first half minute
+
+- The first panel stands 1.3 m off with a neighbour to each side (`VRMenu.beside`, `sidePlace`): 0.7 m broad, turned 35 degrees, friends to the left, wardrobe, shop and crates to the
+  right. They come and go with it. Only the middle one draws the line from a hand.
+- **Panels hang where the eyes were as the first of them opened** (`hungFor`, `VRMenu.unhung`), then stay: not with each panel, or a player who ducks to press a row finds the next one
+  lower. The eyes are at 0 before the first pose, so it waits for one. The ground still lifts a panel clear of itself.
+- With no server the side panels say so; they are not left out, and no row on them does nothing.
+- **`game/drill.ts`: walk 4 m, climb 1 m, catch one.** The first entry into VR starts it (`kc.drill.v1`), one press leaves it, "How to play" has it again. It is a Training Room round with the
+  one bot's brain taken out, and turns the room so the player looks down the start's open side (`VRInput.faceTo`): a headset
+  ignores a spawn's facing on purpose, and the jungle's put a new player's nose 2 m from a root. A browser check that enters VR must seed `kc.drill.v1`, or it stands in the lesson and waits for a menu.
+
+## What an arm, a hold and a catch feel like
+
+- **A hand's hold is drawn where the arm is this frame** (`ArmLead`, `game/tickMotion.ts`): the body was drawn between the last two ticks while the arm came from this frame, so a hold
+  slid 2.8 cm and more under a hand in a 1.9 m/s stroke. Under 2 mm now. It is drawing only; the simulation takes the arm at its own tick as before.
+- **What a hand has hold of is asked of the world, not of the map's `grips`** (`holdAt`, `game/holds.ts`): branch, vine, rock, ledge, root, each with a pulse pattern (`HapticPulse.then`) and a
+  sound of its own, in the hand that took it. It agrees with 174 of the 175 branches the maps mark. Every kind holds alike: this is what the hand is told, not what it can do.
+- `handTap` comes from a wall gripped gently too (`hand.gripHeld`); an open palm settling on one is still silent, which `locomotion.test.ts` holds.
+- **A headset had no words at all for a catch**: they were on the page. `HUD.onToast` gives every one of the HUD's announcements to `VRToast`, a road sign 1.5 m off that hangs in the room,
+  waits through a glance and comes round after a turn. Anything new that calls `showToast` reaches a headset by itself. `tag` sounds three ways: made it, was caught, saw it.
+- **The vignette's edge is a critically damped spring** and turns by the room (stick or snap), never by the head. It had changed direction four times a second in a run of hops.
+- An `expect` inside a loop over a map is slow enough to time a test out: `Grass.test.ts` made millions and took 40 s. Collect what is wrong and assert once.
+
 ## A permanent server
 
 - **A database that closed one idle connection ended the server**, and every room in it: `pg`'s pool says so with an `error` event nobody heard. `createSqlClient` listens now (`storage.pg.test.ts`). Hosted databases that sleep (Neon) do it every few minutes.

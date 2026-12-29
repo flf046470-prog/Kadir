@@ -4,7 +4,7 @@ import { listLevels, listModes } from '@kc/core';
 import { SnapMenu } from './snapMenu.js';
 import { MAX_BUTTONS } from './VRPanels.js';
 
-const view = { maps: listLevels(), games: listModes(), online: false };
+const view = { maps: listLevels(), games: listModes(), online: false, people: 0 };
 
 describe('the menu a snap opens', () => {
   it('can choose every map and every game there is', () => {

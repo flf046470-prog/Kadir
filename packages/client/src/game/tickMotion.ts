@@ -23,6 +23,8 @@ export function frameAlpha(accumulated: number): number {
   return Math.max(0, Math.min(1, accumulated / TICK_DT));
 }
 
+const NOWHERE: Readonly<Vec3> = { x: 0, y: 0, z: 0 };
+
 interface BodyAt extends Vec3 {
   /** Where a headset's floor goes: `y` with steps eased. */
   rig: number;
@@ -56,12 +58,13 @@ export class BodyMotion {
     this.ready = true;
   }
 
-  at(out: BodyAt, alpha: number): BodyAt {
+  /** `ahead` metres further on than `alpha` says (`ArmLead`). */
+  at(out: BodyAt, alpha: number, ahead: Readonly<Vec3> = NOWHERE): BodyAt {
     const { prev, cur } = this;
-    out.x = prev.x + (cur.x - prev.x) * alpha;
-    out.y = prev.y + (cur.y - prev.y) * alpha;
-    out.z = prev.z + (cur.z - prev.z) * alpha;
-    out.rig = prev.rig + (cur.rig - prev.rig) * alpha;
+    out.x = prev.x + (cur.x - prev.x) * alpha + ahead.x;
+    out.y = prev.y + (cur.y - prev.y) * alpha + ahead.y;
+    out.z = prev.z + (cur.z - prev.z) * alpha + ahead.z;
+    out.rig = prev.rig + (cur.rig - prev.rig) * alpha + ahead.y;
     return out;
   }
 
@@ -76,6 +79,119 @@ export class BodyMotion {
     this.ready = false;
     this.cut = false;
   }
+}
+
+/** How long the view takes to catch up with an arm that has taken hold, and to fall back a tick once it has let go. Seconds. */
+const LEAD_ON = 0.05;
+const LEAD_OFF = 0.15;
+/** A hand cannot go further than this in the part of a tick a frame looks ahead: it was turned or lost instead. */
+const LEAD_LIMIT = 0.15;
+
+/**
+ * An arm that is moving the body moves the view on the same frame.
+ *
+ * Drawn between two ticks the body is a tick behind, and a hand that holds the world *is* the body: the
+ * player's own arm had moved and the rock in it came 17 ms later, on top of what the headset takes. Nothing
+ * has to be guessed about it, though. Where the hand is now against where the tick read it is how far the
+ * body will have gone by the next tick, as long as it went where the arm sent it on this one (`follows`): a
+ * body against a ceiling did not.
+ */
+export class ArmLead {
+  private weight = 0;
+  private follows = 1;
+  private readonly held = [false, false];
+  private readonly was = [0, 1].map(() => ({ x: 0, y: 0, z: 0, valid: false }));
+  private readonly before = { x: 0, y: 0, z: 0, ready: false };
+  private readonly out = { x: 0, y: 0, z: 0 };
+
+  /** After a tick: `intent` its pose, with the hands from where the body now is. */
+  tick(player: PlayerState, intent: InputIntent): void {
+    const now = { x: 0, y: 0, z: 0 };
+    let pulls = 0;
+    for (const i of [0, 1] as const) {
+      const hand = player.hands[i];
+      const sample = intent.hands?.[i];
+      const was = this.was[i] as (typeof this.was)[number];
+      const { x, y, z } = was;
+      if (sample) fromBody(was, sample.pos, intent.lookYaw);
+      if (hand.anchored && hand.vine < 0 && hand.drag === Infinity && !hand.jumped && sample?.tracked) {
+        // A hold taken this tick has not carried anybody yet.
+        if (this.held[i] && was.valid) {
+          now.x -= was.x - x;
+          now.y -= was.y - y;
+          now.z -= was.z - z;
+          pulls++;
+        }
+        this.held[i] = true;
+      } else this.held[i] = false;
+      was.valid = sample?.tracked ?? false;
+    }
+    const { before } = this;
+    const p = player.position;
+    if (pulls > 0 && before.ready) {
+      const wanted = (now.x * now.x + now.y * now.y + now.z * now.z) / pulls;
+      const went = (p.x - before.x) * now.x + (p.y - before.y) * now.y + (p.z - before.z) * now.z;
+      if (wanted > 1e-6) this.follows += (Math.max(0, Math.min(1, went / wanted)) - this.follows) * 0.5;
+    }
+    before.x = p.x;
+    before.y = p.y;
+    before.z = p.z;
+    before.ready = true;
+  }
+
+  /** The `alpha` to draw the body at: all of the last tick, for as much as the arms have it. */
+  alpha(alpha: number, dt: number): number {
+    const on = this.held[0] || this.held[1];
+    this.weight += ((on ? 1 : 0) - this.weight) * (1 - Math.exp(-dt / (on ? LEAD_ON : LEAD_OFF)));
+    if (!on && this.weight < 0.002) this.weight = 0;
+    return alpha + (1 - alpha) * this.weight;
+  }
+
+  /** How much further on than that, `since` seconds after the last tick; `intent` this frame's pose. */
+  ahead(player: PlayerState, intent: InputIntent, since: number): Readonly<Vec3> {
+    const { out } = this;
+    out.x = out.y = out.z = 0;
+    if (this.weight === 0) return out;
+    let holds = 0;
+    for (const i of [0, 1] as const) {
+      const sample = intent.hands?.[i];
+      const was = this.was[i] as (typeof this.was)[number];
+      if (!this.held[i] || !sample?.tracked || !was.valid) continue;
+      holds++;
+      fromBody(_at, sample.pos, intent.lookYaw);
+      if (Math.hypot(_at.x - was.x, _at.y - was.y, _at.z - was.z) > LEAD_LIMIT) continue;
+      out.x -= _at.x - was.x;
+      out.y -= _at.y - was.y;
+      out.z -= _at.z - was.z;
+    }
+    // Let go, the body goes on at the speed it was thrown.
+    const k = this.weight * (holds > 0 ? this.follows / holds : since);
+    const v = player.velocity;
+    if (holds === 0) Object.assign(out, { x: v.x, y: v.y, z: v.z });
+    out.x *= k;
+    out.y *= k;
+    out.z *= k;
+    return out;
+  }
+
+  reset(): void {
+    this.weight = 0;
+    this.follows = 1;
+    this.held.fill(false);
+    this.before.ready = false;
+    for (const w of this.was) w.valid = false;
+  }
+}
+
+const _at = { x: 0, y: 0, z: 0 };
+
+/** A hand's place in the body's frame, turned to the world's. The body's right is (-cos yaw, 0, sin yaw), as in `locomotion.ts`. */
+function fromBody(out: Vec3, p: Readonly<Vec3>, yaw: number): void {
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  out.x = p.z * sin - p.x * cos;
+  out.y = p.y;
+  out.z = p.x * sin + p.z * cos;
 }
 
 /** Everybody else and everything loose, in a round this client simulates by itself. */

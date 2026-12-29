@@ -300,6 +300,11 @@ export class RoomManager {
     this.warming = null;
   }
 
+  /** Every player in every room, before the process goes. */
+  saveAll(): void {
+    for (const room of this.rooms.values()) room.saveAll();
+  }
+
   /** Exposed so tests can drive the loop deterministically. */
   update(now: number, stepMs: number): void {
     const elapsed = now - this.lastTickAt;

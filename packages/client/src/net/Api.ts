@@ -27,6 +27,10 @@ export interface ProfileBundle {
   };
   /** What this account is to the server: the wardrobe shows a moderator their coats, and the founder theirs. */
   rank?: Rank;
+  /** A fresh token for a session that has been going a while: the old one runs out. */
+  token?: string;
+  /** What was paid for earlier and has only now arrived. */
+  recovered?: string[];
   /** The stores whose receipts the server can check: empty where opals cannot be bought. */
   payments?: string[];
   achievements: { def: AchievementDef; value: number; done: boolean }[];
@@ -112,8 +116,16 @@ export class Api {
     return this.request('/api/guest', { method: 'POST', body: JSON.stringify({ name }) });
   }
 
-  getProfile(): Promise<ProfileBundle> {
-    return this.request('/api/profile');
+  /** Called with a session's new token, which is to be kept in place of the old one. */
+  onToken: ((token: string) => void) | null = null;
+
+  async getProfile(): Promise<ProfileBundle> {
+    const bundle = await this.request<ProfileBundle>('/api/profile');
+    if (bundle.token) {
+      this.token = bundle.token;
+      this.onToken?.(bundle.token);
+    }
+    return bundle;
   }
 
   setName(name: string): Promise<{ profile: PlayerProfile }> {

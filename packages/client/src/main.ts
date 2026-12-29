@@ -32,12 +32,18 @@ import { Shell, wornBy } from './ui/Shell.js';
 import { TuningStore } from './game/TuningStore.js';
 import { SocialClient, parseSocialRow, vrSocialRows } from './social/SocialClient.js';
 import { VRMenu } from './ui/VRPanels.js';
+import { ModePicker } from './ui/modeCards.js';
+import type { PickView } from './ui/modeCards.js';
 import { VrWardrobe, dressed } from './ui/wardrobe.js';
+import { People } from './ui/people.js';
 import { SnapMenu } from './ui/snapMenu.js';
 import type { SnapView } from './ui/snapMenu.js';
+import type { PeopleView } from './ui/people.js';
 import { VrIdentity } from './ui/vrIdentity.js';
 import { roomLine } from './ui/roomLine.js';
 import { vrResultsContent } from './ui/vrResults.js';
+import { VRToast } from './ui/VRToast.js';
+import type { ToastTone } from './ui/VRToast.js';
 import { VRWristHud } from './ui/VRWristHud.js';
 import { buildHudModel, connectionNotice } from './ui/hudModel.js';
 import { button, el, saveFile } from './ui/dom.js';
@@ -181,6 +187,11 @@ async function main(): Promise<void> {
   // Session: a guest account is created on first run and remembered locally.
   let session = store.loadSession(sessionServer);
   if (session) api.setToken(session.token);
+  api.onToken = (token) => {
+    if (!session) return;
+    session = { ...session, token };
+    store.saveSession(session, sessionServer);
+  };
 
   const shellRoot = el('div');
   root.append(shellRoot);
@@ -333,7 +344,11 @@ async function main(): Promise<void> {
       announce(`Following ${streamer.enabled ? 'your party leader' : leaderName} into ${roomCode}`);
       void switchRoom(roomCode);
     },
-    onNews: (text) => announce(text),
+    onNews: (text) => {
+      announce(text);
+      // A menu's notice is on the page, and so is the HUD's in the lobby: a headset is told in the room.
+      if (vrToast && renderer.renderer.xr.isPresenting) vrToast.show(streamer.text(text.endsWith('to their party') ? `${text}. Snap your fingers to answer` : text), 'plain', 6000);
+    },
   });
 
   /** A line for the player wherever they are looking: the HUD during play, the menu otherwise. */
@@ -348,11 +363,13 @@ async function main(): Promise<void> {
     // A headset's panels float in the world, and following the leader must not leave one hanging
     // in front of the player in the new room.
     vrMenu?.hide();
+    pickerMenu?.hide();
     friendsMenu?.hide();
     cratesMenu?.hide();
     shopMenu?.hide();
     wardrobeMenu?.hide();
     standingMenu?.hide();
+    peopleMenu?.hide();
     closeVrShop();
     closeVrCrate();
     resultsMenu?.hide();
@@ -382,8 +399,13 @@ async function main(): Promise<void> {
   const showCrosshair = (current: Settings): void => hud?.setCrosshair(device.kind !== 'vr' && current.controls.view === 'first');
   let vrMenu: VRMenu | null = null;
   let wristHud: VRWristHud | null = null;
+  let vrToast: VRToast | null = null;
   let tuningMenu: VRMenu | null = null;
   let friendsMenu: VRMenu | null = null;
+  /** What the player owns, to the right of the first panel as the friends are to its left. */
+  let ownMenu: VRMenu | null = null;
+  /** What to do next, beside a new player's hands and out of their way. */
+  let drillMenu: VRMenu | null = null;
   let cratesMenu: VRMenu | null = null;
   let shopMenu: VRMenu | null = null;
   let armsMenu: VRMenu | null = null;
@@ -407,8 +429,16 @@ async function main(): Promise<void> {
   let vrDrawn: CrateDraw | null = null;
   /** The end of a round in a headset: the flat results screen is DOM, which a headset never draws. */
   let resultsMenu: VRMenu | null = null;
+  /** Which game Play starts, and on which map: seventeen cards, six to a page. */
+  let pickerMenu: VRMenu | null = null;
+  const picker = new ModePicker();
+  const pickView = (): PickView => ({ modes: listModes(), maps: listLevels() });
+  picker.restore(store.loadChoice(), pickView());
   /** Opened by a snap of the fingers, over the hand that snapped. */
   let snapMenu: VRMenu | null = null;
+  /** Who is here, and mute, block and report, one press from the snap menu. */
+  let peopleMenu: VRMenu | null = null;
+  const people = new People();
   const snapChoice = new SnapMenu();
   /** The headset's name and colour. */
   let identityMenu: VRMenu | null = null;
@@ -606,12 +636,14 @@ async function main(): Promise<void> {
         __kcRound?: number;
         __kcSelf?: () => unknown;
         __kcVr?: () => unknown;
+        __kcToast?: (text: string, tone: ToastTone) => void;
         __kcShowShop?: () => Promise<void>; __kcShowCrate?: (draw: CrateDraw) => Promise<void>;
         __kcEndRound?: () => void;
         __kcAo?: (enabled: boolean) => boolean;
         __kcContactShadows?: (enabled: boolean) => unknown;
         __kcSky?: (sky: unknown) => void;
         __kcScene?: () => unknown;
+        __kcCrowd?: { fill(count: number): number; at(spot: number, yaw: number): boolean };
         __kcFilm?: unknown;
       };
       if (game && hooks.__kcRound) game.seedOffset = hooks.__kcRound;
@@ -649,21 +681,27 @@ async function main(): Promise<void> {
       };
       // What is standing in the scene, to see where a frame's triangles go. Reads only.
       hooks.__kcScene = () => renderer.scene;
+      hooks.__kcCrowd = { fill: (count) => game?.crowd(count) ?? 0, at: (spot, yaw) => game?.crowdAt(spot, yaw) ?? false };
       // The headset's panels and wrist, and a round ended on demand, for `check:xrsim`'s end-of-round
       // check. The first only reads; the second ends a practice round, as its clock would.
+      hooks.__kcToast = (text, tone) => hud?.showToast(text, 4000, tone);
       hooks.__kcVr = () => ({
         wrist: wristHud?.state ?? null,
+        toast: vrToast?.text ?? '',
         menu: vrMenu?.isVisible ?? false,
+        modes: pickerMenu?.isVisible ?? false,
+        play: picker.label(pickView()),
         results: resultsMenu?.isVisible ?? false,
         crates: cratesMenu?.isVisible ?? false,
         shop: shopMenu?.isVisible ?? false,
+        drill: drillMenu?.isVisible ?? false,
         wardrobe: wardrobeMenu?.isVisible ?? false,
         settings: settingsMenu?.isVisible ?? false,
         lessons: lessonsMenu?.isVisible ?? false,
         shopRoom: vrShop !== null,
         snap: snapMenu?.isVisible ?? false,
         crate: vrCrate ? (vrCrate.finished ? 'open' : 'opening') : null,
-        hovered: snapMenu?.hoveredId ?? settingsMenu?.hoveredId ?? lessonsMenu?.hoveredId ?? wardrobeMenu?.hoveredId ?? standingMenu?.hoveredId ?? resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? shopMenu?.hoveredId ?? vrMenu?.hoveredId ?? null,
+        hovered: snapMenu?.hoveredId ?? peopleMenu?.hoveredId ?? settingsMenu?.hoveredId ?? lessonsMenu?.hoveredId ?? wardrobeMenu?.hoveredId ?? standingMenu?.hoveredId ?? pickerMenu?.hoveredId ?? resultsMenu?.hoveredId ?? cratesMenu?.hoveredId ?? shopMenu?.hoveredId ?? vrMenu?.hoveredId ?? friendsMenu?.hoveredId ?? ownMenu?.hoveredId ?? drillMenu?.hoveredId ?? null,
       });
       hooks.__kcEndRound = () => game?.endSoloRound();
       // An opening shown for `check:headset`: a picture of a draw, and nothing is won by it.
@@ -708,6 +746,11 @@ async function main(): Promise<void> {
     hud.setVisible(false);
     if (device.kind === 'vr') {
       wristHud ??= new VRWristHud(renderer);
+      vrToast ??= new VRToast(renderer);
+      const sign = vrToast;
+      hud.onToast = (text, tone, ms) => {
+        if (renderer.renderer.xr.isPresenting) sign.show(text, tone, ms);
+      };
       // Shown in a round and hidden out of one, with the DOM HUD's own switch (`setInMatch`).
       wristHud.setVisible(inMatch);
     }
@@ -781,22 +824,53 @@ async function main(): Promise<void> {
   function drawVrMenu(notice = 'Point and pull the trigger'): void {
     const { rank } = shell.standingView;
     vrMenu?.setContent('Kangaroo Chase', notice, [
-      { id: 'play', label: 'Play', sign: 'warn' },
+      { id: 'play', label: 'Play', value: picker.label(pickView()), sign: 'warn' },
+      { id: 'modes', label: 'Mode and map' },
       { id: 'practice', label: 'Practice with bots' },
-      ...(session?.token ? [{ id: 'friends', label: 'Friends & party' }, { id: 'wardrobe', label: 'Wardrobe', sign: 'visit' as const }, { id: 'shop', label: 'Opal shop', sign: 'visit' as const }, { id: 'crates', label: 'Crates', sign: 'visit' as const }] : []),
       ...(rank === 'player' ? [] : [{ id: 'standing', label: rank === 'founder' ? 'Founder' : 'Moderator', sign: 'rule' as const }]),
       { id: 'settings', label: 'Settings', sign: 'rule' },
       { id: 'lessons', label: 'How to play', sign: 'rule' },
       { id: 'exit', label: 'Leave VR', sign: 'stop' },
     ]);
+    drawFriends();
+    drawOwn();
+  }
+
+  function keepChoice(): void {
+    store.saveChoice(picker.choice);
+    drawVrMenu();
+  }
+
+  /** Play, in a headset: the mode and the map its sign says, with whoever is in it. */
+  function playChoice(): void {
+    const { modeId, mapId } = picker.choice;
+    void startMatch({ modeId, ...(mapId ? { levelId: mapId } : {}) });
   }
 
   /** The headset's friends panel, redrawn from the last social view. */
   function drawFriends(): void {
     if (!friendsMenu) return;
-    const rows = vrSocialRows(social.view, session?.playerId ?? '', 9);
+    if (!session?.token) {
+      friendsMenu.setContent('Friends & party', 'Not connected', [], 1, 'Friends and parties need the game\'s server. Practice with bots works without it.');
+      return;
+    }
+    const rows = vrSocialRows(social.view, session.playerId, 9).filter((row) => row.id !== 'back');
     const count = social.view?.friends.filter((f) => f.presence !== 'offline').length ?? 0;
-    friendsMenu.setContent('Friends & party', social.view ? `${count} friend${count === 1 ? '' : 's'} online` : 'Asking the server…', rows);
+    friendsMenu.setContent('Friends & party', social.view ? `${count} friend${count === 1 ? '' : 's'} online` : 'Asking the server…', rows, 1, rows.length ? '' : 'Nobody to join just now. In a match, add a friend from the pause menu, under Players & safety.');
+  }
+
+  /** The first panel's right-hand neighbour: what the player has and wears. */
+  function drawOwn(): void {
+    const { account } = shell;
+    if (!session?.token || !account) {
+      ownMenu?.setContent('Your things', 'Not connected', [], 1, 'The wardrobe and the shop open when the game reaches its server.');
+      return;
+    }
+    ownMenu?.setContent('Your things', `${account.opals} opals, ${account.coins} coins`, [
+      { id: 'wardrobe', label: 'Wardrobe', sign: 'visit' },
+      { id: 'shop', label: 'Opal shop', sign: 'visit' },
+      { id: 'crates', label: 'Crates', sign: 'visit' },
+    ]);
   }
 
   function drawCrates(busy = false): void {
@@ -1006,7 +1080,24 @@ async function main(): Promise<void> {
 
   /** What the snap menu can offer: a room full of people has a say, a practice round does not. */
   function snapView(): SnapView {
-    return { maps: listLevels(), games: listModes(), online: inMatch && game !== null && !game.isSoloPractice };
+    const online = inMatch && game !== null && !game.isSoloPractice;
+    const invite = social.view?.invites[0];
+    return {
+      maps: listLevels(),
+      games: listModes(),
+      online,
+      people: online ? (game?.safetyPlayers().length ?? 0) : 0,
+      ...(invite ? { invite: { partyId: invite.partyId, from: streamer.enabled ? 'somebody' : invite.fromName } } : {}),
+    };
+  }
+
+  function peopleView(): PeopleView {
+    return { players: game?.safetyPlayers() ?? [], who: (id, name) => streamer.name(id, name) };
+  }
+
+  function drawPeople(notice = ''): void {
+    const { title, subtitle, buttons, columns } = people.content(peopleView());
+    peopleMenu?.setContent(title, notice || subtitle, buttons, columns);
   }
 
   function drawIdentity(): void {
@@ -1024,8 +1115,15 @@ async function main(): Promise<void> {
     vrMenu = new VRMenu({
       renderer,
       onSelect: (id) => {
-        if (id === 'play') void startMatch({ modeId: 'kangaroo-chase' });
-        else if (id === 'practice') void startPractice('kangaroo-chase');
+        if (id === 'play') playChoice();
+        else if (id === 'practice') void startPractice(picker.choice.modeId, picker.choice.mapId);
+        else if (id === 'modes') {
+          vrMenu?.hide();
+          picker.open(pickView());
+          pickerMenu?.setCards(picker.content(pickView()));
+          pickerMenu?.show();
+          return;
+        }
         else if (id === 'exit') void vrInput.exitVr();
         else if (id === 'settings') {
           vrMenu?.hide();
@@ -1039,38 +1137,51 @@ async function main(): Promise<void> {
           drawLessons();
           lessonsMenu?.show();
           return;
-        } else if (id === 'crates') {
-          vrMenu?.hide();
-          openCratesPanel();
-          return;
-        } else if (id === 'shop') {
-          vrMenu?.hide();
-          openShopPanel();
-          return;
-        } else if (id === 'wardrobe') {
-          vrMenu?.hide();
-          openWardrobe();
-          return;
         } else if (id === 'standing') {
           vrMenu?.hide();
           shell.standing.open();
           drawStanding();
           standingMenu?.show();
           return;
-        } else if (id === 'friends') {
-          vrMenu?.hide();
-          drawFriends();
-          friendsMenu?.show();
-          void social.refresh();
-          return;
         }
         vrMenu?.hide();
       },
     });
-    drawVrMenu();
+    VRMenu.onPress = (hand) => {
+      vrInput.pressed(hand);
+      game?.audio.press();
+    };
+
+    pickerMenu = new VRMenu({
+      renderer,
+      wide: true,
+      onSelect: (id) => {
+        const did = picker.choose(id, pickView());
+        if (did === 'chosen') keepChoice();
+        if (did === 'chosen' || did === 'page') {
+          pickerMenu?.setCards(picker.content(pickView()));
+          return;
+        }
+        pickerMenu?.hide();
+        if (did === 'play') playChoice();
+        else vrMenu?.show();
+      },
+    });
+
+    ownMenu = new VRMenu({
+      renderer,
+      side: 'right',
+      onSelect: (id) => {
+        vrMenu?.hide();
+        if (id === 'wardrobe') openWardrobe();
+        else if (id === 'shop') openShopPanel();
+        else openCratesPanel();
+      },
+    });
 
     friendsMenu = new VRMenu({
       renderer,
+      side: 'left',
       onSelect: (id) => {
         const action = parseSocialRow(id);
         if (!action) return;
@@ -1080,11 +1191,9 @@ async function main(): Promise<void> {
         };
         switch (action.kind) {
           case 'back':
-            friendsMenu?.hide();
-            vrMenu?.show();
             return;
           case 'join':
-            friendsMenu?.hide();
+            vrMenu?.hide();
             void switchRoom(action.roomCode);
             return;
           case 'accept-invite':
@@ -1105,6 +1214,9 @@ async function main(): Promise<void> {
       },
     });
 
+    vrMenu.beside.push(friendsMenu, ownMenu);
+    drawVrMenu();
+
     shopMenu = new VRMenu({ renderer, onSelect: shopSelect });
 
     cratesMenu = new VRMenu({
@@ -1120,6 +1232,8 @@ async function main(): Promise<void> {
         }
       },
     });
+
+    drillMenu = new VRMenu({ renderer, side: 'left', onSelect: endDrill });
 
     resultsMenu = new VRMenu({
       renderer,
@@ -1203,6 +1317,7 @@ async function main(): Promise<void> {
       onSelect: (id) => {
         if (vrLessons.choose(id, input.controlHints.length)) return drawLessons();
         lessonsMenu?.hide();
+        if (id === 'drill') return startDrill();
         vrMenu?.show();
       },
     });
@@ -1236,24 +1351,45 @@ async function main(): Promise<void> {
       },
     });
 
+    peopleMenu = new VRMenu({
+      renderer,
+      onSelect: (id) => {
+        const action = people.choose(id, peopleView());
+        if (action?.kind === 'back') {
+          peopleMenu?.hide();
+          return;
+        }
+        if (action) game?.safetyAction(action);
+        drawPeople(action?.kind === 'report' ? 'Thank you. A moderator will look at it.' : '');
+      },
+    });
+
     snapMenu = new VRMenu({
       renderer,
       scale: 0.27,
       onSelect: (id) => {
         const action = snapChoice.choose(id, snapView());
-        for (const hand of [0, 1]) vrInput.pulse(hand, 0.25, 20);
         if (!action) {
           drawSnapMenu();
           return;
         }
         snapMenu?.hide();
         if (action.kind === 'menu') vrMenu?.show();
+        else if (action.kind === 'people') {
+          people.open();
+          drawPeople();
+          peopleMenu?.show();
+        } else if (action.kind === 'join') void social.act('party/accept', { partyId: action.partyId }).then(announce);
         else if (action.kind === 'vote') game?.vote(action.gameId);
-        else if (game && !game.isSoloPractice && inMatch) void startMatch({ modeId: action.gameId, levelId: action.mapId });
-        else void startPractice(action.gameId, action.mapId);
+        else {
+          picker.choice = { modeId: action.gameId, mapId: action.mapId };
+          keepChoice();
+          if (game && !game.isSoloPractice && inMatch) playChoice();
+          else void startPractice(action.gameId, action.mapId);
+        }
       },
     });
-    const panels = [vrMenu, tuningMenu, friendsMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, identityMenu, armsMenu, settingsMenu, lessonsMenu, wardrobeMenu, standingMenu];
+    const panels = [vrMenu, pickerMenu, tuningMenu, friendsMenu, ownMenu, drillMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, peopleMenu, identityMenu, armsMenu, settingsMenu, lessonsMenu, wardrobeMenu, standingMenu];
     vrInput.pointing = () => panels.some((panel) => typeof panel?.hoveredId === 'string');
     vrInput.onSnap = (hand) => {
       game?.audio.snap();
@@ -1262,7 +1398,7 @@ async function main(): Promise<void> {
         snapMenu.hide();
         return;
       }
-      if (!renderer.renderer.xr.isPresenting || !game || resultsMenu?.isVisible) return;
+      if (!renderer.renderer.xr.isPresenting || !game || resultsMenu?.isVisible || drillMenu?.isVisible) return;
       for (const panel of panels) panel?.hide();
       snapChoice.open(game.currentLevelId, game.currentModeId);
       drawSnapMenu();
@@ -1290,7 +1426,8 @@ async function main(): Promise<void> {
             hud?.setVisible(false);
             // Put on in the middle of a round, the headset shows the round: the menu used to stand
             // in front of the player's face over it.
-            if (!inMatch) vrMenu?.show();
+            if (!inMatch && !store.drillSeen()) startDrill();
+            else if (!inMatch) vrMenu?.show();
           } else {
             showVrFailed(vrInput.lastError);
           }
@@ -1344,9 +1481,15 @@ async function main(): Promise<void> {
         closeVrShop();
         armsMenu?.hide();
         settingsMenu?.hide();
+        pickerMenu?.hide();
         lessonsMenu?.hide();
         wardrobeMenu?.hide();
         standingMenu?.hide();
+        if (drillMenu?.isVisible) {
+          drillMenu.hide();
+          game?.leaveMatch();
+          setInMatch(false);
+        }
       }
     };
   }
@@ -1428,6 +1571,28 @@ async function main(): Promise<void> {
     void setRoundContext(game.currentLevelId, modeId, renderer.tier);
   }
 
+  /** The half minute of moves a new player starts with (`game/drill.ts`), or one who asked for it again. */
+  function startDrill(): void {
+    if (!game) return void vrMenu?.show();
+    store.markDrillSeen();
+    vrMenu?.hide();
+    setInMatch(true);
+    void game.audio.resume();
+    game.startDrill((drill) => {
+      if (drill.over) return endDrill();
+      const { title, subtitle, buttons, body } = drill.content();
+      drillMenu?.setContent(title, subtitle, buttons, 1, body);
+      drillMenu?.show();
+    });
+  }
+
+  function endDrill(): void {
+    drillMenu?.hide();
+    game?.leaveMatch();
+    setInMatch(false);
+    vrMenu?.show();
+  }
+
   function resumeInput(): void {
     if (input instanceof PCInput) input.requestPointerLock();
   }
@@ -1460,9 +1625,15 @@ async function main(): Promise<void> {
         vrInput.updateTracking(dt, settings);
         // Every panel, or the one left out has no hover and its trigger selects nothing: the
         // friends panel was left out, and no row on it could be chosen.
-        for (const menu of [vrMenu, tuningMenu, friendsMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, identityMenu, armsMenu, settingsMenu, lessonsMenu, wardrobeMenu, standingMenu]) menu?.update();
+        for (const menu of [vrMenu, pickerMenu, tuningMenu, friendsMenu, ownMenu, drillMenu, cratesMenu, shopMenu, resultsMenu, snapMenu, peopleMenu, identityMenu, armsMenu, settingsMenu, lessonsMenu, wardrobeMenu, standingMenu]) menu?.update();
         const push = armsMenu?.isVisible ? vrInput.stickPush() : 0;
         if (push !== 0) setArms(settings.comfort.armLength + push * dt * 0.12);
+        vrToast?.update(dt);
+        const report = people.late(dt, !peopleMenu?.isVisible);
+        if (report) {
+          game?.safetyAction(report);
+          if (peopleMenu?.isVisible) drawPeople('Thank you. A moderator will look at it.');
+        }
         vrCrate?.update(dt);
         if (vrShop) {
           dressVrShop();

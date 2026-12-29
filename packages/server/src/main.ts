@@ -50,7 +50,10 @@ async function main(): Promise<void> {
     },
     config.allowDevPurchases ? new DevReceiptVerifier(true) : null,
   );
-  const purchases = new PurchaseService(receiptVerifier, storage.payments);
+  const purchases = new PurchaseService(receiptVerifier, storage.payments, {
+    current: async (playerId) => rooms.liveProfile(playerId) ?? (await accounts.loadOrCreate(playerId)),
+    save: (profile) => accounts.save(profile),
+  });
 
   const server = createServer(createHttpHandler({ config, accounts, rooms, leaderboard, purchases }));
   const wss = attachGateway(server, config, accounts, rooms);
@@ -71,14 +74,21 @@ async function main(): Promise<void> {
     }
   });
 
+  let closing = false;
   const shutdown = async (): Promise<void> => {
     console.log('shutting down…');
+    if (closing) return;
+    closing = true;
+    // A host gives this a few seconds, and a database that does not answer must not use them all up.
+    setTimeout(() => process.exit(0), 8000).unref?.();
     rooms.stop();
     clearInterval(flushTimer);
-    await leaderboard.flush();
     wss.close();
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 3000).unref?.();
+    server.close();
+    server.closeIdleConnections();
+    rooms.saveAll();
+    await Promise.allSettled([accounts.flush(), leaderboard.flush()]);
+    process.exit(0);
   };
 
   process.on('SIGINT', () => void shutdown());

@@ -128,7 +128,7 @@ describe('AccountService', () => {
 
   it('rejects expired and tampered tokens', async () => {
     const { accounts } = await makeHarness();
-    const token = accounts.issueToken('p1', Date.now() - 40 * 24 * 3600 * 1000);
+    const token = accounts.issueToken('p1', Date.now() - 366 * 24 * 3600 * 1000);
     expect(accounts.verifyToken(token)).toBeNull();
 
     const valid = accounts.issueToken('p1');

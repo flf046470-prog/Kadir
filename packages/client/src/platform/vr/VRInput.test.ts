@@ -611,3 +611,25 @@ describe('input focus', () => {
     expect(intent.lookYaw).not.toBe(yaw);
   });
 });
+
+describe('a cut to somewhere new', () => {
+  it('faces the player the way asked, whichever way their head is turned, once and then lets go', () => {
+    for (const head of [0, 1.1, -2.6]) {
+      const set = headset();
+      set.camera.position.set(0, 1.6, 0);
+      set.camera.quaternion.setFromEuler(new THREE.Euler(0, head, 0, 'YXZ'));
+      set.input.faceTo(0.7);
+      const look = () => {
+        set.input.updateTracking(DT, DEFAULT_SETTINGS);
+        const intent = createIntent();
+        set.input.sample(intent, DT, DEFAULT_SETTINGS);
+        return intent.lookYaw;
+      };
+      expect(look()).toBeCloseTo(0.7, 5);
+      expect(set.body.rotation.y).toBeCloseTo(set.input.turn, 6);
+      // From here on the head is their own again.
+      set.camera.quaternion.setFromEuler(new THREE.Euler(0, head + 0.5, 0, 'YXZ'));
+      expect(look()).toBeCloseTo(1.2, 5);
+    }
+  });
+});

@@ -51,18 +51,25 @@ describe('the grass underfoot', () => {
     const grass = plantGrass(level, profileFor('pc', 'high', DEFAULT_SETTINGS))!;
     const spots = bareSpots(level);
     const trunks = level.colliders.filter((c) => c.kind === 'cylinder' && c.drawAs === 'trunk');
+    // Looked at in the loop and asserted once: an `expect` for every tuft and trunk is millions of them.
+    const wrong: string[] = [];
+    let looked = 0;
     for (let x = -60; x <= 60; x += 15) {
       for (let z = -60; z <= 60; z += 15) {
         grass.see({ x, y: 1, z });
         for (let i = 0; i < grass.mesh.count; i++) {
           grass.mesh.getMatrixAt(i, m);
           const [gx, gy, gz] = [m.elements[12]!, m.elements[13]!, m.elements[14]!];
-          for (const c of trunks) if (c.kind === 'cylinder' && Math.abs(c.center.y - c.halfHeight - gy) < 1) expect(Math.hypot(gx - c.center.x, gz - c.center.z)).toBeGreaterThan(c.radius - 0.05);
-          for (const s of spots) if (Math.abs(s.y - gy) < 1) expect(Math.hypot(gx - s.x, gz - s.z)).toBeGreaterThan(s.radius * 0.4);
-          for (const p of level.pools ?? []) expect(gx > p.minX && gx < p.maxX && gz > p.minZ && gz < p.maxZ).toBe(false);
+          looked++;
+          for (const c of trunks) if (c.kind === 'cylinder' && Math.abs(c.center.y - c.halfHeight - gy) < 1 && !(Math.hypot(gx - c.center.x, gz - c.center.z) > c.radius - 0.05)) wrong.push(`in a trunk at ${gx}, ${gz}`);
+          for (const s of spots) if (Math.abs(s.y - gy) < 1 && !(Math.hypot(gx - s.x, gz - s.z) > s.radius * 0.4)) wrong.push(`on a bare place at ${gx}, ${gz}`);
+          for (const p of level.pools ?? []) if (gx > p.minX && gx < p.maxX && gz > p.minZ && gz < p.maxZ) wrong.push(`in the water at ${gx}, ${gz}`);
         }
       }
     }
+    expect(looked).toBeGreaterThan(1000);
+    expect(trunks.length * spots.length).toBeGreaterThan(0);
+    expect(wrong).toEqual([]);
     grass.dispose();
     expect(plantGrass(buildLevel('glacier-world'), HEADSET)).toBeNull();
     expect(plantGrass(level, { ...HEADSET, textureDetail: 'none' })).toBeNull();

@@ -25,6 +25,8 @@ interface HandTracker {
   gripValue: number;
   /** Where a bare, joint-tracked hand is, in the world: its palm. Null for a controller. */
   palm: THREE.Vector3 | null;
+  /** The rest of a pulse still to come (`HapticPulse.then`). */
+  pulses: ReturnType<typeof setTimeout>[];
   /** A bare hand the runtime has lost (its joints have no pose): held where it was, and not drawn. */
   lost: boolean;
   /** How the hand is held, for drawing it. */
@@ -137,6 +139,8 @@ export class VRInput implements PlatformInput {
   private renderer: Renderer;
   private hands: [HandTracker, HandTracker];
   private turnOffset = 0;
+  /** Where `faceTo` wants the player looking, until there is a head pose to turn from. */
+  private facing: number | null = null;
   private snapArmed = true;
   /** Where the player's room is: how far under the ground, and what spot in it is under the body. */
   readonly stance = new Stance();
@@ -225,6 +229,7 @@ export class VRInput implements PlatformInput {
       tracked: false,
       gripValue: 0,
       palm: null,
+      pulses: [],
       lost: false,
       snap: new SnapDetector(),
       snapping: Infinity,
@@ -333,6 +338,10 @@ export class VRInput implements PlatformInput {
 
     const orientation = new THREE.Euler().setFromQuaternion(xrCamera.quaternion, 'YXZ');
     this.headYaw = orientation.y;
+    if (this.facing !== null) {
+      this.turnOffset = wrapAngle(this.facing - Math.PI - this.headYaw);
+      this.facing = null;
+    }
     this.headPitch = THREE.MathUtils.clamp(orientation.x, -1.45, 1.45);
 
     for (const hand of this.hands) {
@@ -533,6 +542,12 @@ export class VRInput implements PlatformInput {
     actuator?.pulse?.(Math.min(1, Math.max(0, intensity)), durationMs);
   }
 
+  /** The hand that pressed a sign on a panel, by the number three.js gives its controller. */
+  pressed(controller: number): void {
+    const { intensity, durationMs } = hapticFor('ui', this.hapticScale);
+    this.pulse(controller, intensity, durationMs);
+  }
+
   /**
    * Play the feedback for a game event.
    *
@@ -544,13 +559,16 @@ export class VRInput implements PlatformInput {
   feedback(event: HapticEvent, hand: 'left' | 'right' | 'both' = 'both', scale = 1): void {
     // The player's preference multiplies the event's own strength, so 0 is genuinely silent —
     // which is the setting's whole point for anyone the rumble bothers.
-    const { intensity, durationMs } = hapticFor(event, scale * this.hapticScale);
+    const { intensity, durationMs, then = [] } = hapticFor(event, scale * this.hapticScale);
     for (let i = 0; i < this.hands.length; i += 1) {
       if (hand !== 'both') {
         const handedness = this.hands[i]?.source?.handedness;
         if (handedness !== hand) continue;
       }
       this.pulse(i, intensity, durationMs);
+      // What comes after gives way to whatever that hand is told next.
+      for (const timer of this.hands[i]!.pulses.splice(0)) clearTimeout(timer);
+      for (const p of then) this.hands[i]!.pulses.push(setTimeout(() => this.pulse(i, p.intensity, p.durationMs), p.afterMs));
     }
   }
 
@@ -558,9 +576,18 @@ export class VRInput implements PlatformInput {
     return this.turnOffset;
   }
 
+  /**
+   * Turn the room so that the player looks along `yaw`: for a cut, as into the first lesson, where there
+   * is no view to turn away from. A respawn does not (`PlatformInput.setLook`).
+   */
+  faceTo(yaw: number): void {
+    this.facing = yaw;
+  }
+
   /** Face the way the head faces now, from where it is now, at the height it is now. */
   recenter(): void {
     this.stance.reset();
+    this.facing = null;
     this.turnOffset = 0;
     this.renderer.rig.rotation.y = 0;
   }

@@ -140,6 +140,8 @@ export interface PlatformInput {
    * comfort decision, not a correction.
    */
   setLook?(yaw: number, pitch: number): void;
+  /** The same for a headset, and only across a cut, where there is no view to be turned away from. */
+  faceTo?(yaw: number): void;
 }
 
 export interface UiHost {

@@ -1,7 +1,7 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import type { RedemptionLedger } from './purchases.js';
+import type { Payment, RedemptionLedger } from './purchases.js';
 import type { PlayerProfile, SaveStore } from '@kc/core';
 import type { SqlClient } from './leaderboard-store.js';
 import { parseProfile, serializeProfile } from '@kc/core';
@@ -108,21 +108,50 @@ export class SqlSaveStore implements SaveStore {
   }
 }
 
-/** One file a payment, made only if it is not there: two requests at once cannot both make it. */
+/**
+ * One file a payment, made only if it is not there: two requests at once cannot both make it. Beside them,
+ * a file for each payment still open, in a folder for each player, which goes when it is settled.
+ */
 export class FileLedger implements RedemptionLedger {
   constructor(private readonly dir: string) {}
 
-  async claim(transactionId: string, playerId: string): Promise<boolean> {
-    const file = join(this.dir, 'redeemed', `${createHash('sha256').update(transactionId).digest('hex')}.txt`);
+  private openDir(playerId: string): string {
+    return join(this.dir, 'redeemed', 'open', digest(playerId));
+  }
+
+  async claim(payment: Payment, playerId: string): Promise<boolean> {
+    const name = digest(payment.transactionId);
+    const file = join(this.dir, 'redeemed', `${name}.txt`);
     await mkdir(dirname(file), { recursive: true });
     try {
       await writeFile(file, playerId, { encoding: 'utf8', flag: 'wx' });
-      return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      return (await readFile(file, 'utf8')) === playerId;
+      if ((await readFile(file, 'utf8')) !== playerId) return false;
     }
+    const open = join(this.openDir(playerId), `${name}.json`);
+    await mkdir(dirname(open), { recursive: true });
+    await writeFile(`${open}.tmp`, JSON.stringify(payment), 'utf8');
+    await rename(`${open}.tmp`, open);
+    return true;
   }
+
+  async open(playerId: string): Promise<Payment[]> {
+    const dir = this.openDir(playerId);
+    const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    return Promise.all(names.filter((n) => n.endsWith('.json')).map(async (n) => JSON.parse(await readFile(join(dir, n), 'utf8')) as Payment));
+  }
+
+  async settle(transactionId: string, playerId: string): Promise<void> {
+    await rm(join(this.openDir(playerId), `${digest(transactionId)}.json`), { force: true });
+  }
+}
+
+function digest(text: string): string {
+  return createHash('sha256').update(text).digest('hex');
 }
 
 export class SqlLedger implements RedemptionLedger {
@@ -130,11 +159,26 @@ export class SqlLedger implements RedemptionLedger {
 
   async migrate(): Promise<void> {
     await this.sql.query('CREATE TABLE IF NOT EXISTS redeemed_payments (transaction_id TEXT PRIMARY KEY, player_id TEXT NOT NULL, at BIGINT NOT NULL)');
+    await this.sql.query(
+      'CREATE TABLE IF NOT EXISTS open_payments (transaction_id TEXT PRIMARY KEY, player_id TEXT NOT NULL, item_id TEXT NOT NULL, receipt TEXT NOT NULL, at BIGINT NOT NULL)',
+    );
+    await this.sql.query('CREATE INDEX IF NOT EXISTS open_payments_player ON open_payments (player_id)');
   }
 
-  async claim(transactionId: string, playerId: string): Promise<boolean> {
+  async claim({ transactionId, itemId, receipt }: Payment, playerId: string): Promise<boolean> {
     await this.sql.query('INSERT INTO redeemed_payments (transaction_id, player_id, at) VALUES ($1, $2, $3) ON CONFLICT (transaction_id) DO NOTHING', [transactionId, playerId, Date.now()]);
     const result = await this.sql.query('SELECT player_id FROM redeemed_payments WHERE transaction_id = $1', [transactionId]);
-    return result.rows[0]?.player_id === playerId;
+    if (result.rows[0]?.player_id !== playerId) return false;
+    await this.sql.query('INSERT INTO open_payments (transaction_id, player_id, item_id, receipt, at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (transaction_id) DO NOTHING', [transactionId, playerId, itemId, receipt, Date.now()]);
+    return true;
+  }
+
+  async open(playerId: string): Promise<Payment[]> {
+    const { rows } = await this.sql.query('SELECT transaction_id, item_id, receipt FROM open_payments WHERE player_id = $1 ORDER BY at', [playerId]);
+    return rows.map((r) => ({ transactionId: String(r.transaction_id), itemId: String(r.item_id), receipt: String(r.receipt) }));
+  }
+
+  async settle(transactionId: string): Promise<void> {
+    await this.sql.query('DELETE FROM open_payments WHERE transaction_id = $1', [transactionId]);
   }
 }

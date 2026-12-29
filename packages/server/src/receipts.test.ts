@@ -9,7 +9,7 @@ import {
   parseReceipt,
 } from './receipts.js';
 import type { HttpClient, HttpResponse } from './receipts.js';
-import { DevReceiptVerifier } from './purchases.js';
+import { DevReceiptVerifier, StoreSilent } from './purchases.js';
 
 interface Call {
   url: string;
@@ -59,7 +59,8 @@ describe('Meta Horizon verifier', () => {
     const id = await verifier.verify('wolf', 'meta:98765');
 
     expect(id).toBe('meta-app1-98765-wolf-1744148687');
-    expect(calls).toHaveLength(2);
+    // Asked and nothing more: it is used up by `consume`, once somebody has written down whose it is.
+    expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe('https://graph.oculus.com/app1/verify_entitlement');
     // The SKU sent is the item the server is about to grant, never anything the client chose.
     expect(calls[0]?.body).toEqual({ access_token: 'OC|app1|secret1', user_id: '98765', sku: 'wolf' });
@@ -70,27 +71,28 @@ describe('Meta Horizon verifier', () => {
     expect(await new MetaHorizonVerifier('app1', 's', http).verify('wolf', 'meta:98765')).toBeNull();
   });
 
-  it('refuses on a non-200, rather than treating an outage as ownership', async () => {
+  it('takes an outage for neither a yes nor a no', async () => {
     const { http } = stubHttp(() => ({ status: 500, body: null }));
-    expect(await new MetaHorizonVerifier('app1', 's', http).verify('wolf', 'meta:1')).toBeNull();
+    await expect(new MetaHorizonVerifier('app1', 's', http).verify('wolf', 'meta:1')).rejects.toBeInstanceOf(StoreSilent);
   });
 
-  it('consumes a consumable before granting, and refuses if the consume fails', async () => {
+  it('says whether a consumable was used up', async () => {
     const { http, calls } = stubHttp((call) =>
       call.url.endsWith('/consume_entitlement') ? ok({ success: false }) : ok({ success: true, grant_time: 1744148687 }),
     );
     const verifier = new MetaHorizonVerifier('app1', 's', http, true);
 
     // A failed consume means the purchase was not spent; granting anyway would let the same
-    // receipt be redeemed again on the next request.
-    expect(await verifier.verify('coins_100', 'meta:5')).toBeNull();
+    // receipt be redeemed again on the next request (`purchases.test.ts`).
+    expect(await verifier.verify('coins_100', 'meta:5')).not.toBeNull();
+    expect(await verifier.consume('coins_100', 'meta:5')).toBe(false);
     expect(calls.map((c) => c.url)).toEqual([
       'https://graph.oculus.com/app1/verify_entitlement',
       'https://graph.oculus.com/app1/consume_entitlement',
     ]);
   });
 
-  it('grants a consumable once the consume succeeds', async () => {
+  it('names a payment by when it was made', async () => {
     const { http } = stubHttp(() => ok({ success: true, grant_time: 7 }));
     expect(await new MetaHorizonVerifier('app1', 's', http).verify('opals_100', 'meta:5')).toBe('meta-app1-5-opals_100-7');
   });

@@ -184,6 +184,7 @@ export class VrLessons {
       buttons: [
         { id: 'next', label: last ? 'Got it' : 'Next', sign: 'warn' },
         { id: 'before', label: 'Before', disabled: this.at === 0 },
+        { id: 'drill', label: 'Try it: walk, climb, catch', sign: 'go' },
         { id: 'back', label: 'Back' },
       ],
     };

@@ -30,11 +30,14 @@ const LIMIT = Number(value('--frames') ?? Infinity);
 /** The store's own pictures, out of the player's eyes: one frame of each, at the size and tier they are asked for. */
 const STILLS = flag('--stills');
 if (STILLS) Object.assign(SHAPE, { name: 'still' }, flag('--test') ? { width: 1067, height: 600 } : { width: 2560, height: 1440 });
+/** The pictures on the headset's game cards (`scripts/pack-cards.mjs`): one frame each, over a kangaroo's shoulder. */
+const CARDS = flag('--cards');
+if (CARDS) Object.assign(SHAPE, { name: 'card', width: 1024, height: 640 });
 const ONLY = value('--only')?.split(',') ?? null;
 
 const { chromium } = await import('playwright');
-const ffmpeg = findFfmpeg();
-const shots = JSON.parse(await readFile(path.join(root, 'assets', 'trailer', STILLS ? 'stills.json' : 'shots.json'), 'utf8')).filter((s) => !ONLY || ONLY.includes(s.id));
+const ffmpeg = flag('--cards') ? '' : findFfmpeg();
+const shots = JSON.parse(await readFile(path.join(root, 'assets', 'trailer', CARDS ? 'cards.json' : STILLS ? 'stills.json' : 'shots.json'), 'utf8')).filter((s) => !ONLY || ONLY.includes(s.id));
 await mkdir(OUT, { recursive: true });
 const server = await serveDist(process.env.KC_DIST ?? path.join(root, 'dist', 'client'));
 /** A browser a shot: pages of one browser are drawn by one thread between them, and three cores of four stood idle. */
@@ -76,7 +79,7 @@ async function round(shot) {
     const kept = JSON.parse(localStorage.getItem('kc.settings.v1'));
     kept.graphics = { ...kept.graphics, quality: q, postProcessing: q === 'high' };
     localStorage.setItem('kc.settings.v1', JSON.stringify(kept));
-  }, process.env.KC_TIER ?? (STILLS && STRIDE === 1 ? 'high' : 'medium'));
+  }, process.env.KC_TIER ?? ((STILLS || CARDS) && STRIDE === 1 ? 'high' : 'medium'));
   await context.addInitScript(timeControlSource());
   // The round is read as it is made, and has to know that it is a film's before that.
   await context.addInitScript(`window.__kcRound = ${shot.round}; Object.defineProperty(window, '__kcFilm', { configurable: true, set(v) { Object.defineProperty(window, '__kcFilm', { value: v, writable: true }); v.on(); } });`);
@@ -121,9 +124,9 @@ async function film(shot) {
   let out = null;
   try {
     from = await (shot.crate ? opening(shot) : round(shot));
-    if (STILLS && STRIDE === 1) {
+    if ((STILLS || CARDS) && STRIDE === 1) {
       const url = await from.next(1 / FPS, 'png');
-      await writeFile(path.join(root, 'packaging', 'meta-quest', 'listing', `${shot.id}.png`), encodePngRGB(decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'))));
+      await writeFile(path.join(CARDS ? OUT : path.join(root, 'packaging', 'meta-quest', 'listing'), `${CARDS ? 'card-' : ''}${shot.id}.png`), encodePngRGB(decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'))));
       console.log(`${shot.id}.png: ${Math.round((Date.now() - started) / 1000)} s`);
       return;
     }

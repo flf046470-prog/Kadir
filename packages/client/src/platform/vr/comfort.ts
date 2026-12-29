@@ -246,6 +246,11 @@ export type HapticEvent =
   /** A hand knocked on a surface it did not hold, in that hand only. */
   | 'tap'
   | 'release'
+  | 'branch'
+  | 'vine'
+  | 'rock'
+  | 'ledge'
+  | 'root'
   | 'land'
   | 'hardLand'
   | 'punch'
@@ -262,6 +267,8 @@ export type HapticEvent =
 export interface HapticPulse {
   intensity: number;
   durationMs: number;
+  /** More of it, `afterMs` from the start: what makes two things of the same strength feel different. */
+  then?: readonly { afterMs: number; intensity: number; durationMs: number }[];
 }
 
 /**
@@ -278,9 +285,17 @@ const HAPTICS: Record<HapticEvent, HapticPulse> = {
   land: { intensity: 0.3, durationMs: 20 },
   hardLand: { intensity: 0.75, durationMs: 60 },
   punch: { intensity: 0.9, durationMs: 55 },
-  tagged: { intensity: 1, durationMs: 120 },
-  tag: { intensity: 0.8, durationMs: 80 },
-  ui: { intensity: 0.2, durationMs: 12 },
+  // What a hand has closed on (`HoldKind`): wood gives, a creeper is all strands, rock is one hard tick,
+  // an edge is caught and then stood on, and a root is thick.
+  branch: { intensity: 0.5, durationMs: 22, then: [{ afterMs: 60, intensity: 0.2, durationMs: 16 }] },
+  vine: { intensity: 0.3, durationMs: 12, then: [{ afterMs: 40, intensity: 0.26, durationMs: 12 }, { afterMs: 80, intensity: 0.2, durationMs: 12 }] },
+  rock: { intensity: 0.8, durationMs: 12 },
+  ledge: { intensity: 0.9, durationMs: 18, then: [{ afterMs: 45, intensity: 0.5, durationMs: 26 }] },
+  root: { intensity: 0.55, durationMs: 36 },
+  // Caught is two blows, the second the longer; a catch is one and its echo.
+  tagged: { intensity: 1, durationMs: 120, then: [{ afterMs: 190, intensity: 0.85, durationMs: 160 }] },
+  tag: { intensity: 0.8, durationMs: 80, then: [{ afterMs: 130, intensity: 0.45, durationMs: 45 }] },
+  ui: { intensity: 0.4, durationMs: 15 },
   gadgetFire: { intensity: 0.7, durationMs: 40 },
   gadgetHit: { intensity: 0.85, durationMs: 70 },
   // The longest pulse in the table, and deliberately so: it is the only one that fires while the
@@ -292,5 +307,10 @@ const HAPTICS: Record<HapticEvent, HapticPulse> = {
 export function hapticFor(event: HapticEvent, scale = 1): HapticPulse {
   const base = HAPTICS[event];
   const clamped = Math.min(1, Math.max(0, scale));
-  return { intensity: Math.min(1, base.intensity * clamped), durationMs: base.durationMs };
+  const at = (intensity: number) => Math.min(1, intensity * clamped);
+  return {
+    intensity: at(base.intensity),
+    durationMs: base.durationMs,
+    ...(base.then && clamped > 0 ? { then: base.then.map((p) => ({ ...p, intensity: at(p.intensity) })) } : {}),
+  };
 }

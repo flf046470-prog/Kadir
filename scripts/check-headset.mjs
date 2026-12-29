@@ -124,6 +124,7 @@ async function scene({ name, map, mode, sky, crate, shop, watch }) {
   await context.addInitScript(() => {
     Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 });
     localStorage.setItem('kc.settings.v1', JSON.stringify({ comfort: { vrLocomotion: 'assisted' } }));
+    localStorage.setItem('kc.drill.v1', '1');
   });
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);

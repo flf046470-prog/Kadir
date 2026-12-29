@@ -19,19 +19,19 @@ config (`packaging/meta-quest/twa-manifest.template.json`) and every store packa
 
 ## Short description
 
-432 of a maximum 500 characters.
+470 of a maximum 500 characters.
 
 ```
 A social tag game built on real movement, not a stick: your hands and body drive locomotion in
 VR, no separate control scheme bolted on. Hop, climb and vault across a jungle in Kangaroo Chase,
-earn cash for traps and armour in The Hunt, or settle it with fists in Conversion Duel. Cross-play
-with friends on PC and mobile. Free to play: opals buy costumes and passes, and nothing you can buy is
-faster, jumps higher, or hits harder.
+earn cash for traps and armour in The Hunt, or settle it with fists in Conversion Duel. Play
+with friends in a private room, or against bots with no connection at all. Free to play: opals buy
+costumes and passes, and nothing you can buy is faster, jumps higher, or hits harder.
 ```
 
 ## Long description
 
-1455 of a maximum 1500 characters (line breaks counted as two — see `scripts/lib/copy.mjs`).
+1470 of a maximum 1500 characters (line breaks counted as two — see `scripts/lib/copy.mjs`).
 
 ```
 Kangaroo Chase is a physical-movement social game: in VR your hands and body are the controller,
@@ -54,7 +54,7 @@ Seventeen modes across three worlds:
   private rooms.
 
 Up to 32 people per room, with voice chat that fades with distance so you hear who is near
-you. Cross-play with phone and PC.
+you. Mute, block or report anyone in two presses.
 
 Free to play, and fair: every gadget is free and crates are only earned by playing. Opals, some free
 every day, buy costumes and passes: looks only. The server checks every purchase, win and result.
