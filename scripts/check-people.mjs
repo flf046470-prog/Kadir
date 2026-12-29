@@ -100,7 +100,7 @@ try {
     localStorage.setItem('kc.drill.v1', '1');
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(30_000);
+  page.setDefaultTimeout(90_000);
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`${base}/?xrsim`, { waitUntil: 'load' });
   await page.locator('input[type=text]').first().fill('Headset');
@@ -116,7 +116,12 @@ try {
   await page.locator('button', { hasText: 'Enter VR' }).first().click();
   await page.waitForFunction(() => /In VR/.test(document.querySelector('#kc-xrsim')?.textContent ?? '') && window.__kcVr?.()?.wrist);
 
-  await page.locator('canvas').first().click({ position: { x: 640, y: 360 } }); // the first click only takes the mouse
+  // The first click only takes the mouse. Pressed by hand: `locator.click` waits on the page between its steps, and
+  // gave up after 30 s on a CI machine that draws a headset's frame in seconds.
+  await page.mouse.move(640, 360);
+  await page.mouse.down();
+  await wait(300);
+  await page.mouse.up();
   const vr = () => page.evaluate(() => window.__kcVr());
   // The page draws a frame or two a second here, and a press between two frames is no press.
   const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

@@ -507,7 +507,8 @@ try {
       await wait(1200);
       await page.screenshot({ path: path.join(process.env.KC_SHOTS, 'vr-toast.png') });
     }
-    const tookDown = await page.waitForFunction(() => window.__kcVr?.()?.toast === '', null, { timeout: 30000 }).then(() => true).catch(() => false);
+    // It is counted in frames drawn, of which a loaded CI machine manages one in a second or two.
+    const tookDown = await page.waitForFunction(() => window.__kcVr?.()?.toast === '', null, { timeout: 120000 }).then(() => true).catch(() => false);
     check('…and gone again by itself', tookDown);
     await page.evaluate(() => window.__kcEndRound?.());
     await page.waitForFunction(() => window.__kcVr?.()?.results === true, null, { timeout: 30000 }).catch(() => undefined);
